@@ -1,0 +1,33 @@
+library trellis_shared;
+
+// Domain entities
+export 'domain/entities/site_config.dart';
+export 'domain/entities/page.dart';
+export 'domain/entities/page_meta.dart';
+export 'domain/entities/section.dart';
+
+// Domain value objects
+export 'domain/value_objects/color_scheme.dart';
+
+// Domain models
+export 'domain/models/user_role.dart';
+export 'domain/models/permission.dart';
+
+// Application services
+export 'application/services/config_service.dart';
+export 'application/services/auth_service.dart';
+export 'application/services/permission_service.dart';
+export 'application/services/service_locator.dart';
+export 'application/services/style_resolver.dart';
+
+// Infrastructure
+export 'infrastructure/api_client.dart';
+export 'infrastructure/websocket_client.dart';
+export 'infrastructure/logger.dart';
+
+// Presentation
+export 'presentation/section_registry.dart';
+export 'presentation/sections/hero_section.dart';
+export 'presentation/sections/body_section.dart';
+export 'presentation/sections/header_section.dart';
+export 'presentation/sections/footer_section.dart';

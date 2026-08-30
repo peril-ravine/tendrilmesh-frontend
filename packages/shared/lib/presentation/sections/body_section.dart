@@ -1,0 +1,47 @@
+library trellis_shared.presentation.sectionns.body;
+
+import 'dart:js_interop';
+
+import 'package:web/web.dart';
+import '../../domain/entities/section.dart';
+import '../../domain/value_objects/design_tokens.dart';
+
+/// Body sectionn renderer
+Element renderBodySection(Section sectionn, DesignTokens? designTokens) {
+  final body = document.createElement('div');
+  body.className = 'body-sectionn';
+
+  final config = sectionn.config;
+  final content = sectionn.content;
+  final styles = sectionn.styles;
+
+  // Apply styles from sectionn configuration
+  if (styles != null) {
+    final bodyElement = body as HTMLElement;
+    if (styles['backgroundColor'] != null) {
+      bodyElement.style.backgroundColor = styles['backgroundColor'] as String;
+    }
+    if (styles['paddingY'] != null) {
+      final paddingY = styles['paddingY'] as String;
+      bodyElement.style.paddingTop = paddingY;
+      bodyElement.style.paddingBottom = paddingY;
+    }
+    if (styles['textAlign'] != null) {
+      bodyElement.style.textAlign = styles['textAlign'] as String;
+    }
+  }
+
+  // Apply layout
+  final layout = config['layout'] as String? ?? 'full-width';
+  body.className = 'body-sectionn layout-$layout';
+
+  // Add content
+  if (content is String) {
+    (body as HTMLElement).innerHTML = content.toJS;
+  } else if (content is Map<String, dynamic>) {
+    // Handle structured content if needed
+    (body as HTMLElement).textContent = content.toString();
+  }
+
+  return body;
+}

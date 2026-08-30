@@ -1,0 +1,193 @@
+import 'widgets.dart';
+import 'package:trellis_shared/trellis_shared.dart';
+import 'package:web/web.dart';
+import 'dart:js_interop';
+import 'dart:async';
+
+final Map<String, Map<String, dynamic>> availableWidgets = {
+  'ui_log_viewer': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeLogViewerRenderer(config);
+    }
+  },
+  'server_log_viewer': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeServerLogViewerRenderer(config);
+    }
+  },
+  // content_manager deprecated - use individual content widgets instead
+  'user_management': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeUserManagerRenderer(config);
+    }
+  },
+  'profile': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeProfileManagerRenderer(config);
+    }
+  },
+  'site_configurator': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeSiteConfiguratorRenderer(config);
+    }
+  },
+  'my_content': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeMyContentRenderer(config);
+    }
+  },
+  'node_monitor': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeNodeMonitorRenderer(config);
+    }
+  },
+  'website_traffic_analytics': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeWebsiteTrafficAnalyticsRenderer(config);
+    }
+  }
+};
+
+void loadDashboardWidgets(Map<String, dynamic> dashboardConfig) {
+  // 1. Correctly extract apps and categories from the dashboard block
+  final Map<String, dynamic> dashAppData = dashboardConfig['apps'] is Map
+      ? dashboardConfig['apps'] as Map<String, dynamic>
+      : {};
+  final Map<String, dynamic> rawCategories =
+      dashboardConfig['categories'] is Map
+          ? dashboardConfig['categories'] as Map<String, dynamic>
+          : {};
+
+  final List<String> activeCategories = [];
+  final List<Map<String, dynamic>> activeWidgetsList = [];
+
+  dashAppData.forEach((key, value) {
+    if (availableWidgets.containsKey(key)) {
+      // Check if user has permission for this widget
+      try {
+        final permissionService = locator.get<PermissionService>();
+        final authService = locator.get<AuthService>();
+        final currentUserRole = authService.userRole;
+
+        if (!permissionService.canAccessSection(key, currentUserRole)) {
+          TrellisLogger.warn(
+              'Widget permission denied: widget=$key, user_role=$currentUserRole');
+          return; // Skip widget loading
+        }
+      } catch (e) {
+        TrellisLogger.error('Permission service error', e);
+        // Fallback: load widget if permission service fails
+      }
+
+      TrellisLogger.debug('Loading widget: $key');
+      if (value is! Map<String, dynamic>) return;
+      final String category = value['category'] as String? ?? 'general';
+
+      // Safeguard extraction of the nested content configuration map
+      final contentMap = value['content'] is Map
+          ? (value['content'] as Map).cast<String, dynamic>()
+          : <String, dynamic>{};
+
+      if (!activeCategories.contains(category)) {
+        activeCategories.add(category);
+      }
+
+      activeWidgetsList.add({
+        'id': key,
+        'title': contentMap['title']?.toString() ??
+            key.toUpperCase().replaceAll('_', ' '),
+        'icon': contentMap['icon']?.toString() ?? '',
+        'category': category
+      });
+      try {
+        final widgetEntry = availableWidgets[key]!;
+
+        final config_config = value['config'] is Map
+            ? (value['config'] as Map).cast<String, dynamic>()
+            : <String, dynamic>{};
+        final config_content = value['content'] is Map
+            ? (value['content'] as Map).cast<String, dynamic>()
+            : <String, dynamic>{};
+        final configMap = {...config_config, ...config_content};
+
+        // 2. Instantiate element nodes
+        final Function renderFactory = widgetEntry['renderer'] as Function;
+        final HTMLDivElement element =
+            renderFactory(configMap) as HTMLDivElement;
+        element.id = 'widget-render-$key';
+
+        document.body?.appendChild(element);
+      } catch (e) {
+        TrellisLogger.error('Failed executing layout wrapper for $key: $e');
+      }
+    }
+  });
+
+  // 2. Build a flat category transport payload list matching your active apps
+  final List<Map<String, dynamic>> flatCategoryPayload = [];
+  for (var catKey in activeCategories) {
+    if (rawCategories.containsKey(catKey)) {
+      final catMeta = rawCategories[catKey] as Map;
+      flatCategoryPayload.add({
+        'id': catKey,
+        'title': catMeta['title']?.toString() ?? catKey.toUpperCase(),
+        'icon': catMeta['icon']?.toString() ?? ''
+      });
+    } else {
+      TrellisLogger.debug('No metadata found for category $catKey');
+      flatCategoryPayload
+          .add({'id': catKey, 'title': catKey.toUpperCase(), 'icon': ''});
+    }
+  }
+
+  // 3. Dispatch over the broadcast channel
+  Future.microtask(() {
+    final orchestratorChannel =
+        BroadcastChannel('trellis:canvas_orchestration');
+    TrellisLogger.debug(
+        'Posting category and widget data to canvas orchestration channel: Categories - ${flatCategoryPayload.length}, Widgets - ${activeWidgetsList.length}');
+
+    // Send the control bar sync package
+    orchestratorChannel.postMessage(Map<Object, Object?>.from({
+      'action': 'sync-categories',
+      'categories': flatCategoryPayload,
+      'widgets': activeWidgetsList
+    }).jsify());
+
+    // FIX: Loop through dashAppData to send the complete, unmutated application map blocks to the 3D stage
+    dashAppData.forEach((key, value) {
+      if (availableWidgets.containsKey(key) && value is Map) {
+        // 1. Build the internal item configuration structure
+        final Map<String, dynamic> itemMap = {
+          'id': key,
+        };
+
+        // Copy permissions, category, content, and config fields straight into the item map
+        value.forEach((k, v) {
+          itemMap[k.toString()] = v;
+        });
+
+        // --- EXTRACT TITLE AND ICON FOR THE HEADER HERE ---
+        final contentMap = value['content'] is Map
+            ? (value['content'] as Map).cast<String, dynamic>()
+            : <String, dynamic>{};
+
+        // Attach explicit fallbacks matching your control bar sync data
+        itemMap['title'] = contentMap['title']?.toString() ??
+            key.toUpperCase().replaceAll('_', ' ');
+        itemMap['icon'] = contentMap['icon']?.toString() ?? '📦';
+
+        // 2. Wrap it properly in the outer payload object under the 'item' key
+        final Map<String, dynamic> finalPayload = {
+          'action': 'register-canvas-item',
+          'item': itemMap
+        };
+
+        orchestratorChannel
+            .postMessage(Map<Object, Object?>.from(finalPayload).jsify());
+      }
+    });
+
+    orchestratorChannel.close();
+  });
+}

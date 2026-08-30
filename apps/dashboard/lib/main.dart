@@ -1,0 +1,228 @@
+library trellis_frontend;
+
+import 'package:trellis_dashboard/widgets/notification_service.dart';
+import 'package:web/web.dart';
+import 'package:trellis_shared/trellis_shared.dart';
+import 'widgets/load_widgets.dart';
+import 'widgets/notification_service.dart';
+
+// Set debug logging for development
+void main() {
+  TrellisLogger.setLevel(TrellisLogger.DEBUG);
+  final app = TrellisDashboard();
+  app.init().catchError((error, stackTrace) {
+    TrellisLogger.error(
+        'Failed to initialize Trellis Dashboard', error, stackTrace);
+  });
+}
+
+/// Main frontend application
+class TrellisDashboard {
+  late ConfigService _configService;
+  late WebSocketClient _wsClient;
+  late SectionRegistry _sectionRegistry;
+  late SiteConfig _siteConfig;
+
+  /// Initialize the application
+  Future<void> init() async {
+    TrellisLogger.initStep('Starting Trellis Dashboard initialization');
+
+    try {
+      // Get configuration from meta tags
+      TrellisLogger.initStep('Reading configuration from meta tags');
+      final apiUrl = document
+              .querySelector('meta[name="api-url"]')
+              ?.getAttribute('content') ??
+          '';
+      final wsUrl = document
+              .querySelector('meta[name="ws-url"]')
+              ?.getAttribute('content') ??
+          '';
+      final domain = document
+              .querySelector('meta[name="domain"]')
+              ?.getAttribute('content') ??
+          window.location.hostname;
+      TrellisLogger.debug(
+          'Configuration loaded: API URL=$apiUrl, WS URL=$wsUrl, Domain=$domain');
+
+      // 1. Initialize and Register API & Config Services
+      TrellisLogger.initStep('Initializing API client');
+      final apiClient = ApiClient(baseUrl: apiUrl);
+      _configService = ConfigService(apiClient: apiClient);
+      locator.register<ConfigService>(_configService); // <--- REGISTER
+      locator.register<ApiClient>(apiClient);
+      TrellisLogger.info('API client initialized');
+
+      // 2. Initialize other implicit services if applicable
+      // locator.register<AuthService>(AuthService(apiClient));
+      // locator.register<PermissionService>(PermissionService());
+
+      // 3. Initialize and Register WebSocket Client
+      TrellisLogger.initStep('Initializing WebSocket connection');
+      try {
+        if (wsUrl.isEmpty) {
+          throw Exception('ws-url meta tag content is missing');
+        }
+
+        TrellisLogger.debug('Connecting to WebSocket: $wsUrl');
+        _wsClient = WebSocketClient(url: wsUrl);
+
+        // Subscribe to your channels
+        _wsClient.subscribe('site-updates.$domain');
+        _wsClient.subscribe('page-changes.$domain');
+
+        // Listen for WebSocket updates
+        _wsClient.configUpdates.listen(_handleConfigUpdate);
+        locator.register<WebSocketClient>(_wsClient);
+        TrellisLogger.info('WebSocket connection established');
+      } catch (e) {
+        TrellisLogger.warn('WebSocket connection failed: $e');
+        // Continue without WebSocket - app will still work with polling
+      }
+
+      // Initialize section registry
+      TrellisLogger.initStep('Initializing section registry');
+      _sectionRegistry = SectionRegistry();
+      final sectionCount = _registerSections();
+      TrellisLogger.info(
+          'Section registry initialized with $sectionCount sections');
+
+      // Load configuration
+      TrellisLogger.initStep('Loading dashboard configuration');
+      _siteConfig = await _configService.loadConfig();
+      TrellisLogger.configLoad(domain, true);
+      TrellisLogger.info('Loaded ${_siteConfig.pages.length} pages');
+
+      // Register AuthService and PermissionService after loading site configuration
+      TrellisLogger.initStep('Registering auth and permission services');
+      final permissionService =
+          PermissionService.fromSiteConfig(_siteConfig.dashboard);
+      locator.register<PermissionService>(permissionService);
+
+      final authService = AuthService(apiClient);
+      authService.initializeFromStorage();
+      locator.register<AuthService>(authService);
+      TrellisLogger.info('Auth and permission services registered');
+
+      // Register StyleResolver for token-based styling
+      TrellisLogger.initStep('Registering StyleResolver');
+      final styleResolver =
+          StyleResolver(designTokens: _siteConfig.designTokens);
+      locator.register<StyleResolver>(styleResolver);
+      TrellisLogger.info('StyleResolver registered');
+
+      // Register Notification system
+      TrellisLogger.initStep('Registering notification service');
+      final notify = NotificationService();
+      locator.register<NotificationService>(notify);
+      TrellisLogger.info('Notification Service registered');
+
+      // Render initial page
+      TrellisLogger.initStep('Rendering dashboard');
+      _renderDashboard();
+
+      TrellisLogger.initComplete();
+    } catch (e, stackTrace) {
+      TrellisLogger.initFailed(e.toString());
+      TrellisLogger.error('Initialization error', e, stackTrace);
+      rethrow;
+    }
+  }
+
+  /// Register all available sections
+  int _registerSections() {
+    return _sectionRegistry.registerAllSections('Any');
+  }
+
+  /// Render the current page
+  void _renderDashboard() {
+    TrellisLogger.debug('Starting to render dashboard');
+    final container = document.getElementById('app');
+    if (container == null) {
+      TrellisLogger.error('App container not found');
+      return;
+    }
+
+    // Apply color scheme
+    TrellisLogger.debug('Applying color scheme');
+    _applyColorScheme();
+
+    TrellisLogger.debug('Finding page for current route');
+    final currentPath = window.location.pathname;
+    TrellisLogger.pageNavigation('previous', currentPath);
+
+    TrellisLogger.debug('Finding page for route: $currentPath');
+    final page = _siteConfig.findPageByRoute(currentPath);
+
+    if (page != null) {
+      TrellisLogger.info('Rendering page: ${page.title} (${page.slug})');
+      // Update page title
+      document.title = page.title;
+
+      // Render sections
+      TrellisLogger.debug('Rendering sections for page: ${page.title}');
+
+      for (final section in page.sections) {
+        TrellisLogger.sectionRender(section.type.toString(), section.id);
+        final element = _sectionRegistry.createSection(section);
+        container.appendChild(element as Node);
+      }
+      TrellisLogger.info('Rendered ${page.sections.length} sections');
+    } else {
+      TrellisLogger.warn('Page not found for route: $currentPath');
+      container.textContent = 'Page not found';
+    }
+
+    // Load dashboard widgets
+    TrellisLogger.debug('Loading dashboard widgets');
+    // check that canvas3dcontrolbar and canvas3d sections exist before loading apps
+    final Element? canvas_control =
+        document.querySelector('#dashboard-actions');
+    final Element? canvas_3d = document.querySelector('#dashboard-screens');
+    if (canvas_control == null || canvas_3d == null) {
+      TrellisLogger.warn(
+          'dashboard-actions or dashboard-screens section not found, skipping widget loading');
+      return;
+    } else {
+      TrellisLogger.debug(
+          'Found dashboard-actions and dashboard-screens sections, proceeding to load widgets');
+    }
+
+    // Dashboard data contains widget permissions
+    final dashboardData = _siteConfig.dashboard;
+
+    // Render widgets
+    loadDashboardWidgets(dashboardData);
+  }
+
+  /// Apply color scheme to CSS variables
+  void _applyColorScheme() {
+    final root = document.documentElement;
+    if (root is HTMLElement) {
+      root.style.setProperty('--primary', _siteConfig.colorScheme.primary);
+      root.style.setProperty('--secondary', _siteConfig.colorScheme.secondary);
+      root.style
+          .setProperty('--background', _siteConfig.colorScheme.background);
+    }
+  }
+
+  /// Handle configuration updates from WebSocket
+  void _handleConfigUpdate(Map<String, dynamic> event) {
+    // TrellisLogger.debug('Received config update: $event');
+
+    if (event['type'] == 'config-updated' ||
+        event['event'] == 'config-updated') {
+      final configData = event['config'] as Map<String, dynamic>?;
+      if (configData != null) {
+        TrellisLogger.info('Processing config update');
+        _siteConfig = SiteConfig.fromJson(configData);
+        _configService.updateConfig(_siteConfig);
+        _renderDashboard();
+      }
+    } else if (event['type'] == 'page-changed' ||
+        event['event'] == 'page-changed') {
+      TrellisLogger.info('Processing page change event');
+      _renderDashboard();
+    }
+  }
+}

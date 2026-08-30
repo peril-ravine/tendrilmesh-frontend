@@ -1,0 +1,87 @@
+🔍 Browser logger active (MCP server detected). Posting to: http://localhost:8000/_boost/browser-logs
+dashboard:88 [Trellis] [2026-06-24T14:38:49.029] [INFO] Init Step: Starting Trellis Dashboard initialization
+dashboard:88 [Trellis] [2026-06-24T14:38:49.031] [INFO] Init Step: Initializing WebSocket connection
+dashboard:88 [Trellis] [2026-06-24T14:38:49.032] [DEBUG] Connecting to WebSocket: ws://localhost:8080/app/eicudd6vdzbfhlzmjfeo?protocol=7&client=js&version=8.4.0-rc2&flash=false
+dashboard:88 [Trellis] [2026-06-24T14:38:49.033] [WARN] WebSocket connection failed: Unsupported operation: No implementation of the connect api provided
+dashboard:88 [Trellis] [2026-06-24T14:38:49.033] [INFO] Init Step: Initializing module registry
+dashboard:88 [Trellis] [2026-06-24T14:38:49.033] [INFO] Module registry initialized with 28 modules
+dashboard:88 [Trellis] [2026-06-24T14:38:49.034] [INFO] Init Step: Loading dashboard configuration
+dashboard:88 [Trellis] [2026-06-24T14:38:49.034] [DEBUG] API Request: GET http://localhost:8000/api/page-config
+dashboard:88 [Trellis] [2026-06-24T14:38:49.066] [DEBUG] API Response: http://localhost:8000/api/page-config (status: 200)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.068] [INFO] Config loaded: localhost
+dashboard:88 [Trellis] [2026-06-24T14:38:49.069] [INFO] Loaded 4 pages
+dashboard:88 [Trellis] [2026-06-24T14:38:49.069] [INFO] Init Step: Registering auth and permission services
+dashboard:88 [Trellis] [2026-06-24T14:38:49.070] [INFO] Auth and permission services registered
+dashboard:88 [Trellis] [2026-06-24T14:38:49.070] [INFO] Init Step: Registering StyleResolver
+dashboard:88 [Trellis] [2026-06-24T14:38:49.070] [INFO] StyleResolver registered
+dashboard:88 [Trellis] [2026-06-24T14:38:49.070] [INFO] Init Step: Rendering dashboard
+dashboard:88 [Trellis] [2026-06-24T14:38:49.071] [DEBUG] Starting to render dashboard
+dashboard:88 [Trellis] [2026-06-24T14:38:49.071] [DEBUG] Applying color scheme
+dashboard:88 [Trellis] [2026-06-24T14:38:49.071] [DEBUG] Finding page for current route
+dashboard:88 [Trellis] [2026-06-24T14:38:49.072] [INFO] Navigation: previous -> /dashboard
+dashboard:88 [Trellis] [2026-06-24T14:38:49.072] [DEBUG] Finding page for route: /dashboard
+dashboard:88 [Trellis] [2026-06-24T14:38:49.072] [INFO] Rendering page: Dashboard (dashboard)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.073] [DEBUG] Rendering modules for page: Dashboard
+dashboard:88 [Trellis] [2026-06-24T14:38:49.073] [DEBUG] Rendering module: header (id: dashboard-header)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.074] [DEBUG] Module interaction: header - rendered
+dashboard:88 [Trellis] [2026-06-24T14:38:49.075] [DEBUG] Rendering module: div3dControlBar (id: dashboard-actions)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.076] [DEBUG] Rendering module: div3d (id: dashboard-screens)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.077] [DEBUG] Rendering module: footer (id: dashboard-footer)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.078] [INFO] Rendered 4 modules
+dashboard:88 [Trellis] [2026-06-24T14:38:49.079] [DEBUG] Loading dashboard widgets
+dashboard:88 [Trellis] [2026-06-24T14:38:49.079] [DEBUG] Found dashboard-actions and dashboard-screens modules, proceeding to load widgets
+dashboard:88 [Trellis] [2026-06-24T14:38:49.080] [DEBUG] Loading widget: ui_log_viewer
+dashboard:88 [Trellis] [2026-06-24T14:38:49.080] [INFO] Starting ui log stream BroadcastChannel listener
+dashboard:88 [Trellis] [2026-06-24T14:38:49.083] [DEBUG] Loading widget: server_log_viewer
+dashboard:88 [Trellis] [2026-06-24T14:38:49.084] [INFO] Initializing Server Log Viewer Service...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.084] [DEBUG] Fetching historical server logs from API...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.085] [DEBUG] API Request: GET http://localhost:8000/api/dashboard/logs
+dashboard:88 [Trellis] [2026-06-24T14:38:49.086] [DEBUG] Loading widget: this_site_configurator
+dashboard:88 [Trellis] [2026-06-24T14:38:49.087] [INFO] Initializing Site Configurator Service...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.088] [INFO] Loading site configuration
+dashboard:88 [Trellis] [2026-06-24T14:38:49.088] [DEBUG] API Request: GET http://localhost:8000/api/site-config
+dashboard:88 [Trellis] [2026-06-24T14:38:49.089] [DEBUG] Loading widget: user_management
+dashboard:88 [Trellis] [2026-06-24T14:38:49.090] [INFO] Initializing User Manager Service...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.091] [INFO] Fetching users list
+dashboard:88 [Trellis] [2026-06-24T14:38:49.091] [DEBUG] API Request: GET http://localhost:8000/api/users
+dashboard:88 [Trellis] [2026-06-24T14:38:49.093] [DEBUG] Loading widget: profile
+dashboard:88 [Trellis] [2026-06-24T14:38:49.094] [INFO] Initializing Profile Manager Service...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.095] [INFO] Fetching current user
+dashboard:88 [Trellis] [2026-06-24T14:38:49.095] [DEBUG] API Request: GET http://localhost:8000/api/auth/me
+dashboard:88 [Trellis] [2026-06-24T14:38:49.097] [DEBUG] Loading widget: my_content
+dashboard:88 [Trellis] [2026-06-24T14:38:49.098] [INFO] Initializing My Content Service...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.099] [INFO] Initializing Shared Content Service...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.101] [INFO] Initializing Asset Service...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.104] [INFO] Loading user assets
+dashboard:88   Error: {asset_type: null}
+dashboard:88 [Trellis] [2026-06-24T14:38:49.105] [DEBUG] API Request: GET http://localhost:8000/api/assets
+dashboard:88 [Trellis] [2026-06-24T14:38:49.107] [INFO] Initialization complete
+dashboard:88 [Trellis] [2026-06-24T14:38:49.108] [DEBUG] Posting category and widget data to canvas orchestration channel: Categories - 3, Widgets - 6
+6XHR finished loading: GET "<URL>".
+dashboard:88 [Trellis] [2026-06-24T14:38:49.120] [DEBUG] Adding compact category button for: support
+dashboard:88 [Trellis] [2026-06-24T14:38:49.121] [DEBUG] Adding compact category button for: website
+dashboard:88 [Trellis] [2026-06-24T14:38:49.122] [DEBUG] Adding compact category button for: user
+dashboard:88 [Trellis] [2026-06-24T14:38:49.123] [DEBUG] Adding compact icon button for widget ui_log_viewer: ph ph-terminal-window
+dashboard:88 [Trellis] [2026-06-24T14:38:49.124] [DEBUG] Adding compact icon button for widget server_log_viewer: ph ph-log
+dashboard:88 [Trellis] [2026-06-24T14:38:49.125] [DEBUG] Adding compact icon button for widget this_site_configurator: ph ph-pencil-simple
+dashboard:88 [Trellis] [2026-06-24T14:38:49.126] [DEBUG] Adding compact icon button for widget user_management: ph ph-users
+dashboard:88 [Trellis] [2026-06-24T14:38:49.127] [DEBUG] Adding compact icon button for widget profile: ph ph-user
+dashboard:88 [Trellis] [2026-06-24T14:38:49.128] [DEBUG] Adding compact icon button for widget my_content: ph ph-panorama
+dashboard:88 [Trellis] [2026-06-24T14:38:49.130] [INFO] Found DOM node for element id: widget-render-ui_log_viewer
+dashboard:88 [Trellis] [2026-06-24T14:38:49.133] [INFO] Found DOM node for element id: widget-render-server_log_viewer
+dashboard:88 [Trellis] [2026-06-24T14:38:49.136] [INFO] Found DOM node for element id: widget-render-this_site_configurator
+dashboard:88 [Trellis] [2026-06-24T14:38:49.138] [INFO] Found DOM node for element id: widget-render-user_management
+dashboard:88 [Trellis] [2026-06-24T14:38:49.140] [INFO] Found DOM node for element id: widget-render-profile
+dashboard:88 [Trellis] [2026-06-24T14:38:49.143] [INFO] Found DOM node for element id: widget-render-my_content
+dashboard:88 [Trellis] [2026-06-24T14:38:49.145] [DEBUG] API Response: http://localhost:8000/api/dashboard/logs (status: 200)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.146] [INFO] Received 100 historical logs from backend.
+dashboard:88 [Trellis] [2026-06-24T14:38:49.155] [INFO] Attaching service to shared WebSocket client for live updates...
+dashboard:88 [Trellis] [2026-06-24T14:38:49.157] [ERROR] Failed to register real-time tracking socket listener: Bad state: Service Locator: No instance registered for type WebSocketClient. Make sure it is initialized in main.dart.
+dashboard:88 [Trellis] [2026-06-24T14:38:49.169] [DEBUG] API Response: http://localhost:8000/api/site-config (status: 200)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.170] [INFO] Site configuration loaded successfully
+dashboard:88 [Trellis] [2026-06-24T14:38:49.186] [DEBUG] API Response: http://localhost:8000/api/users (status: 200)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.191] [DEBUG] API Response: http://localhost:8000/api/auth/me (status: 200)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.217] [DEBUG] API Response: http://localhost:8000/api/assets (status: 200)
+dashboard:88 [Trellis] [2026-06-24T14:38:49.218] [INFO] User assets loaded successfully
+dashboard:88   Error: {count: 0}
+dashboard:65 Fetch finished loading: POST "http://localhost:8000/_boost/browser-logs".

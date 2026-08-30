@@ -1,0 +1,56 @@
+packages/
+└── shared
+    ├── lib
+    │   ├── application
+    │   │   └── services
+    │   │       ├── auth_service.dart
+    │   │       ├── config_service.dart
+    │   │       └── permission_service.dart
+    │   ├── domain
+    │   │   ├── entities
+    │   │   │   ├── module.dart
+    │   │   │   ├── page.dart
+    │   │   │   ├── page_meta.dart
+    │   │   │   └── site_config.dart
+    │   │   ├── models
+    │   │   │   ├── permission.dart
+    │   │   │   └── user_role.dart
+    │   │   └── value_objects
+    │   │       └── color_scheme.dart
+    │   ├── infrastructure
+    │   │   ├── api_client.dart
+    │   │   ├── logger.dart
+    │   │   └── websocket_client.dart
+    │   ├── presentation
+    │   │   ├── components
+    │   │   │   └── canvas3d
+    │   │   │       └── core
+    │   │   │           ├── canvas_3d_engine.dart
+    │   │   │           ├── canvas_item.dart
+    │   │   │           └── canvas_render_registry.dart
+    │   │   ├── module_registry.dart
+    │   │   ├── modules
+    │   │   │   ├── body_module.dart
+    │   │   │   ├── canvas3dcontrolbar_module.dart
+    │   │   │   ├── canvas3d_module.dart
+    │   │   │   ├── div3dControlbar_module.dart
+    │   │   │   ├── div3d_module.dart
+    │   │   │   ├── footer_module.dart
+    │   │   │   ├── header_module.dart
+    │   │   │   ├── hero_module.dart
+    │   │   │   └── login_modal_module.dart
+    │   │   ├── modules.dart
+    │   │   └── styles
+    │   │       └── trellis.css
+    │   └── trellis_shared.dart
+    ├── pubspec.lock
+    ├── pubspec.yaml
+    └── test
+        ├── domain
+        │   └── entities
+        │       ├── module_test.dart
+        │       ├── site_config_test.dart
+        │       └── user_role_test.dart
+        └── infrastructure
+
+20 directories, 34 files

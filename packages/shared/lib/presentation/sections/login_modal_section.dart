@@ -1,0 +1,378 @@
+library trellis_shared.presentation.sections.login_modal;
+
+import 'dart:convert';
+import 'package:web/web.dart';
+import '../../infrastructure/api_client.dart';
+import '../../infrastructure/logger.dart';
+
+/// Render mode for login section
+enum LoginRenderMode {
+  modal,
+  fullPage,
+}
+
+/// Login section renderer with support for both modal and full-page modes
+Element renderLoginSection({LoginRenderMode mode = LoginRenderMode.modal}) {
+  if (mode == LoginRenderMode.modal) {
+    return _renderLoginModal();
+  } else {
+    return _renderFullPageLogin();
+  }
+}
+
+/// Render login modal
+Element _renderLoginModal() {
+  final modalOverlay = document.createElement('div');
+  modalOverlay.className = 'login-modal-overlay';
+  modalOverlay.id = 'login-modal';
+
+  final modal = document.createElement('div');
+  modal.className = 'login-modal';
+
+  final modalHeader = document.createElement('div');
+  modalHeader.className = 'login-modal-header';
+
+  final title = document.createElement('h2');
+  title.textContent = 'Login to Trellis';
+  modalHeader.append(title);
+
+  final closeButton = document.createElement('button');
+  closeButton.className = 'login-modal-close';
+  closeButton.textContent = '×';
+  closeButton.onClick.listen((event) {
+    event.preventDefault();
+    _closeModal(modalOverlay);
+  });
+  modalHeader.append(closeButton);
+
+  modal.append(modalHeader);
+
+  final modalBody = document.createElement('div');
+  modalBody.className = 'login-modal-body';
+
+  final form = _createLoginForm(false);
+  modalBody.append(form);
+  modal.append(modalBody);
+
+  modalOverlay.append(modal);
+
+  // Close on overlay click
+  modalOverlay.onClick.listen((event) {
+    if (event.target == modalOverlay) {
+      _closeModal(modalOverlay);
+    }
+  });
+
+  return modalOverlay;
+}
+
+/// Render full-page login
+Element _renderFullPageLogin() {
+  final container = document.createElement('div');
+  container.className = 'login-container';
+
+  final header = document.createElement('div');
+  header.className = 'login-header';
+
+  final title = document.createElement('h1');
+  title.textContent = 'Trellis Dashboard';
+  header.append(title);
+
+  container.append(header);
+
+  final form = _createLoginForm(true);
+  container.append(form);
+
+  return container;
+}
+
+/// Create login form
+Element _createLoginForm(bool isFullPage) {
+  final form = document.createElement('form');
+  form.id = isFullPage ? 'login-page-form' : 'login-form';
+
+  final emailGroup = document.createElement('div');
+  emailGroup.className = 'form-group';
+
+  final emailLabel = document.createElement('label') as HTMLLabelElement;
+  emailLabel.textContent = 'Email';
+  emailLabel.htmlFor = isFullPage ? 'login-page-email' : 'login-email';
+  emailGroup.append(emailLabel);
+
+  final emailInput = document.createElement('input') as HTMLInputElement;
+  emailInput.type = 'email';
+  emailInput.id = isFullPage ? 'login-page-email' : 'login-email';
+  emailInput.name = 'email';
+  emailInput.required = true;
+  emailGroup.append(emailInput);
+
+  form.append(emailGroup);
+
+  final passwordGroup = document.createElement('div');
+  passwordGroup.className = 'form-group';
+
+  final passwordLabel = document.createElement('label') as HTMLLabelElement;
+  passwordLabel.textContent = 'Password';
+  passwordLabel.htmlFor = isFullPage ? 'login-page-password' : 'login-password';
+  passwordGroup.append(passwordLabel);
+
+  final passwordInput = document.createElement('input') as HTMLInputElement;
+  passwordInput.type = 'password';
+  passwordInput.id = isFullPage ? 'login-page-password' : 'login-password';
+  passwordInput.name = 'password';
+  passwordInput.required = true;
+  passwordGroup.append(passwordInput);
+
+  form.append(passwordGroup);
+
+  final errorMessage = document.createElement('div');
+  errorMessage.className = 'login-error-message';
+  errorMessage.id = isFullPage ? 'login-page-error' : 'login-error';
+  (errorMessage as HTMLElement).style.display = 'none';
+  form.append(errorMessage);
+
+  final submitButton = document.createElement('button') as HTMLButtonElement;
+  submitButton.type = 'submit';
+  submitButton.className = 'login-submit-button';
+  submitButton.textContent = 'Login';
+  form.append(submitButton);
+
+  final toggleLink = document.createElement('a') as HTMLAnchorElement;
+  toggleLink.href = '#';
+  toggleLink.textContent = "Don't have an account? Register";
+  toggleLink.className = 'login-toggle-link';
+  toggleLink.onClick.listen((event) {
+    event.preventDefault();
+    _toggleForm(form, isFullPage, false);
+  });
+  form.append(toggleLink);
+
+  form.onSubmit.listen((event) {
+    event.preventDefault();
+    _handleLogin(
+        emailInput.value, passwordInput.value, errorMessage, isFullPage);
+  });
+
+  return form;
+}
+
+/// Create registration form
+Element _createRegistrationForm(bool isFullPage) {
+  final form = document.createElement('form');
+  form.id = isFullPage ? 'register-page-form' : 'register-form';
+
+  final nameGroup = document.createElement('div');
+  nameGroup.className = 'form-group';
+
+  final nameLabel = document.createElement('label') as HTMLLabelElement;
+  nameLabel.textContent = 'Name';
+  nameLabel.htmlFor = isFullPage ? 'register-page-name' : 'register-name';
+  nameGroup.append(nameLabel);
+
+  final nameInput = document.createElement('input') as HTMLInputElement;
+  nameInput.type = 'text';
+  nameInput.id = isFullPage ? 'register-page-name' : 'register-name';
+  nameInput.name = 'name';
+  nameInput.required = true;
+  nameGroup.append(nameInput);
+
+  form.append(nameGroup);
+
+  final emailGroup = document.createElement('div');
+  emailGroup.className = 'form-group';
+
+  final emailLabel = document.createElement('label') as HTMLLabelElement;
+  emailLabel.textContent = 'Email';
+  emailLabel.htmlFor = isFullPage ? 'register-page-email' : 'register-email';
+  emailGroup.append(emailLabel);
+
+  final emailInput = document.createElement('input') as HTMLInputElement;
+  emailInput.type = 'email';
+  emailInput.id = isFullPage ? 'register-page-email' : 'register-email';
+  emailInput.name = 'email';
+  emailInput.required = true;
+  emailGroup.append(emailInput);
+
+  form.append(emailGroup);
+
+  final passwordGroup = document.createElement('div');
+  passwordGroup.className = 'form-group';
+
+  final passwordLabel = document.createElement('label') as HTMLLabelElement;
+  passwordLabel.textContent = 'Password';
+  passwordLabel.htmlFor =
+      isFullPage ? 'register-page-password' : 'register-password';
+  passwordGroup.append(passwordLabel);
+
+  final passwordInput = document.createElement('input') as HTMLInputElement;
+  passwordInput.type = 'password';
+  passwordInput.id =
+      isFullPage ? 'register-page-password' : 'register-password';
+  passwordInput.name = 'password';
+  passwordInput.required = true;
+  passwordGroup.append(passwordInput);
+
+  form.append(passwordGroup);
+
+  final passwordConfirmGroup = document.createElement('div');
+  passwordConfirmGroup.className = 'form-group';
+
+  final passwordConfirmLabel =
+      document.createElement('label') as HTMLLabelElement;
+  passwordConfirmLabel.textContent = 'Confirm Password';
+  passwordConfirmLabel.htmlFor = isFullPage
+      ? 'register-page-password-confirm'
+      : 'register-password-confirm';
+  passwordConfirmGroup.append(passwordConfirmLabel);
+
+  final passwordConfirmInput =
+      document.createElement('input') as HTMLInputElement;
+  passwordConfirmInput.type = 'password';
+  passwordConfirmInput.id = isFullPage
+      ? 'register-page-password-confirm'
+      : 'register-password-confirm';
+  passwordConfirmInput.name = 'password_confirmation';
+  passwordConfirmInput.required = true;
+  passwordConfirmGroup.append(passwordConfirmInput);
+
+  form.append(passwordConfirmGroup);
+
+  final errorMessage = document.createElement('div');
+  errorMessage.className = 'login-error-message';
+  errorMessage.id = isFullPage ? 'register-page-error' : 'register-error';
+  (errorMessage as HTMLElement).style.display = 'none';
+  form.append(errorMessage);
+
+  final submitButton = document.createElement('button') as HTMLButtonElement;
+  submitButton.type = 'submit';
+  submitButton.className = 'login-submit-button';
+  submitButton.textContent = 'Register';
+  form.append(submitButton);
+
+  final toggleLink = document.createElement('a') as HTMLAnchorElement;
+  toggleLink.href = '#';
+  toggleLink.textContent = 'Already have an account? Login';
+  toggleLink.className = 'login-toggle-link';
+  toggleLink.onClick.listen((event) {
+    event.preventDefault();
+    _toggleForm(form, isFullPage, true);
+  });
+  form.append(toggleLink);
+
+  form.onSubmit.listen((event) {
+    event.preventDefault();
+    _handleRegistration(nameInput.value, emailInput.value, passwordInput.value,
+        passwordConfirmInput.value, errorMessage, isFullPage);
+  });
+
+  return form;
+}
+
+/// Toggle between login and registration forms
+void _toggleForm(Element currentForm, bool isFullPage, bool toLogin) {
+  final parent = currentForm.parentNode;
+  if (parent == null) return;
+
+  currentForm.remove();
+
+  if (toLogin) {
+    parent.append(_createLoginForm(isFullPage));
+  } else {
+    parent.append(_createRegistrationForm(isFullPage));
+  }
+}
+
+/// Close modal
+void _closeModal(Element modalOverlay) {
+  modalOverlay.remove();
+}
+
+/// Handle login
+void _handleLogin(
+    String email, String password, Element errorMessage, bool isFullPage) {
+  TrellisLogger.userAction('login_attempt');
+
+  final apiUrl =
+      document.querySelector('meta[name="api-url"]') as HTMLMetaElement;
+  final apiClient = ApiClient(baseUrl: apiUrl.content);
+
+  apiClient.post('/auth/login', body: {
+    'email': email,
+    'password': password,
+  }).then((response) {
+    final data = jsonDecode(response) as Map<String, dynamic>;
+    if (data['token'] != null) {
+      final storage = window.localStorage;
+      storage.setItem('auth_token', data['token'] as String);
+      storage.setItem('current_user', jsonEncode(data['user']));
+
+      TrellisLogger.userAction('login_success');
+
+      if (!isFullPage) {
+        _closeModal(document.getElementById('login-modal')!);
+      }
+
+      // Redirect to dashboard
+      window.location.href = '/dashboard';
+    } else {
+      errorMessage.textContent = (data['message'] as String?) ?? 'Login failed';
+      (errorMessage as HTMLElement).style.display = 'block';
+    }
+  }).catchError((error) {
+    errorMessage.textContent = 'An error occurred. Please try again.';
+    (errorMessage as HTMLElement).style.display = 'block';
+    TrellisLogger.error('Login failed: $error');
+  });
+}
+
+/// Handle registration
+void _handleRegistration(String name, String email, String password,
+    String passwordConfirm, Element errorMessage, bool isFullPage) {
+  TrellisLogger.userAction('register_attempt');
+
+  if (password != passwordConfirm) {
+    errorMessage.textContent = 'Passwords do not match';
+    (errorMessage as HTMLElement).style.display = 'block';
+    return;
+  }
+
+  final apiUrl =
+      document.querySelector('meta[name="api-url"]') as HTMLMetaElement;
+  final apiClient = ApiClient(baseUrl: apiUrl.content);
+
+  apiClient.post('/auth/register', body: {
+    'name': name,
+    'email': email,
+    'password': password,
+    'password_confirmation': passwordConfirm,
+  }).then((response) {
+    final data = jsonDecode(response) as Map<String, dynamic>;
+    if (data['token'] != null) {
+      final storage = window.localStorage;
+      storage.setItem('auth_token', data['token'] as String);
+      storage.setItem('current_user', jsonEncode(data['user']));
+
+      TrellisLogger.userAction('register_success');
+
+      if (!isFullPage) {
+        _closeModal(document.getElementById('login-modal')!);
+      }
+
+      // Redirect to dashboard
+      window.location.href = '/dashboard';
+    } else {
+      errorMessage.textContent =
+          (data['message'] as String?) ?? 'Registration failed';
+      (errorMessage as HTMLElement).style.display = 'block';
+    }
+  }).catchError((error) {
+    errorMessage.textContent = 'An error occurred. Please try again.';
+    (errorMessage as HTMLElement).style.display = 'block';
+    TrellisLogger.error('Registration failed: $error');
+  });
+}
+
+/// Backwards compatibility - render login modal
+Element renderLoginModalSection() {
+  return renderLoginSection(mode: LoginRenderMode.modal);
+}
