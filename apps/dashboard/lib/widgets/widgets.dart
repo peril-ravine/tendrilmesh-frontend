@@ -18,3 +18,5 @@ export 'digital_commons/digital_commons_render.dart';
 export 'digital_commons/digital_commons_service.dart';
 export 'reputation_trust/reputation_trust_render.dart';
 export 'reputation_trust/reputation_trust_service.dart';
+export 'website_requests/website_requests_render.dart';
+export 'website_requests/website_requests_service.dart';

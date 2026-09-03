@@ -55,6 +55,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeReputationTrustRenderer(config);
     }
+  },
+  'website_requests': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeWebsiteRequestsRenderer(config);
+    }
   }
 };
 
