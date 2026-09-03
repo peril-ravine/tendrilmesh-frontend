@@ -157,7 +157,12 @@ class TrellisFrontend {
     TrellisLogger.pageNavigation('previous', currentPath);
 
     // "Build a Website" wizard is a built-in route, not a configured page.
-    if (currentPath == '/build' || currentPath == '/get-started') {
+    // `/sitebuilder` is the route the public nav links to; `/build` and
+    // `/get-started` are aliases. The interactive wizard supersedes the old
+    // static "coming soon" sitebuilder page.
+    if (currentPath == '/build' ||
+        currentPath == '/get-started' ||
+        currentPath == '/sitebuilder') {
       TrellisLogger.info('Rendering Build-a-Website wizard');
       _analytics?.trackPageview('build-wizard');
       final wizard = BuildWebsiteWizard(_apiClient);

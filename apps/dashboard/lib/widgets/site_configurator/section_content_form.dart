@@ -130,11 +130,19 @@ void openSectionContentEditor({
 
   document.body?.appendChild(overlay);
 
+  // Inline content from the site-definition (used as a prefill fallback when
+  // no database content row exists yet for this section).
+  final inlineData = (section['content'] is Map)
+      ? (section['content'] as Map).cast<String, dynamic>()
+      : <String, dynamic>{};
+
   service.getPageContent(pageSlug).then((bySection) {
     final existing = bySection[sectionId];
+    // Prefer the DB content row's data; otherwise seed from the section's
+    // inline definition content so the form reflects what's on the page.
     final existingData = (existing?['data'] is Map)
         ? (existing!['data'] as Map).cast<String, dynamic>()
-        : <String, dynamic>{};
+        : Map<String, dynamic>.from(inlineData);
     final contentId = existing?['id'] is int
         ? existing!['id'] as int
         : int.tryParse('${existing?['id']}');

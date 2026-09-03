@@ -35,12 +35,22 @@ Element renderBodySection(Section sectionn, DesignTokens? designTokens) {
   final layout = config['layout'] as String? ?? 'full-width';
   body.className = 'body-sectionn layout-$layout';
 
-  // Add content
+  // Add content. Content may arrive as a raw HTML string, or as a structured
+  // map. The backend content parser wraps plain HTML as `{html: "..."}`
+  // (parseGeneric), so unwrap that; other maps fall back to any `text`/`html`
+  // field, and only stringify as a last resort.
   if (content is String) {
     (body as HTMLElement).innerHTML = content.toJS;
-  } else if (content is Map<String, dynamic>) {
-    // Handle structured content if needed
-    (body as HTMLElement).textContent = content.toString();
+  } else if (content is Map) {
+    final map = content.cast<String, dynamic>();
+    final html = map['html'] ?? map['content'];
+    final text = map['text'];
+    if (html is String) {
+      (body as HTMLElement).innerHTML = html.toJS;
+    } else if (text is String) {
+      (body as HTMLElement).textContent = text;
+    }
+    // Unknown map shape: render nothing rather than dumping a Dart map literal.
   }
 
   return body;
