@@ -3,6 +3,7 @@ library trellis_shared.presentation.section_registry;
 import 'package:web/web.dart';
 import '../domain/entities/section.dart';
 import '../domain/value_objects/design_tokens.dart';
+import '../application/services/style_resolver.dart';
 import 'sections.dart';
 
 final Map<String, Map<String, dynamic>> availableSections = {
@@ -76,10 +77,12 @@ final Map<String, Map<String, dynamic>> availableSections = {
 class SectionRegistry {
   final Map<String, SectionRenderer> _renderers = {};
   DesignTokens? _designTokens;
+  StyleResolver? _styleResolver;
 
   /// Set design tokens for style resolution
   void setDesignTokens(DesignTokens designTokens) {
     _designTokens = designTokens;
+    _styleResolver = StyleResolver(designTokens: designTokens);
   }
 
   /// Register all available sections
@@ -99,13 +102,40 @@ class SectionRegistry {
     _renderers[type] = renderer;
   }
 
-  /// Create a section element
+  /// Create a section element.
+  ///
+  /// Design tokens are resolved centrally here so every renderer receives real
+  /// CSS: `section.styles` values (dotted `tokens.*` refs and bare token keys
+  /// like `paddingY: "lg"`) are resolved, and `tokens.*` references embedded in
+  /// string `content` (raw HTML) are rewritten.
   Element createSection(section) {
     final renderer = _renderers[section.type.toString()];
     if (renderer == null) {
       return _createFallbackSection(section);
     }
-    return renderer(section, _designTokens);
+    return renderer(_resolveSection(section), _designTokens);
+  }
+
+  /// Return a copy of [section] with design tokens resolved in its styles and
+  /// (string) content. No-op when no resolver/tokens are configured.
+  Section _resolveSection(Section section) {
+    final resolver = _styleResolver;
+    if (resolver == null) {
+      return section;
+    }
+
+    final resolvedStyles = section.styles == null
+        ? null
+        : resolver.resolveSectionStyles(section.styles);
+
+    final content = section.content;
+    final resolvedContent =
+        content is String ? resolver.resolveContentTokens(content) : content;
+
+    return section.copyWith(
+      styles: resolvedStyles,
+      content: resolvedContent,
+    );
   }
 
   /// Fallback section for unknown types

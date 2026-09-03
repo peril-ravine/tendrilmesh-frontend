@@ -70,6 +70,111 @@ class StyleResolver {
     return resolved;
   }
 
+  /// Resolve a single section-style value to real CSS, aware of the property
+  /// it belongs to. Handles three input conventions:
+  ///
+  ///  1. Dotted token refs (`tokens.colors.surface`) → delegated to
+  ///     [resolveToken].
+  ///  2. Bare token *keys* mapped by property to the right category — e.g.
+  ///     `paddingY: "lg"` → the `spacing.lg` value, `backgroundColor: "surface"`
+  ///     → the `colors.surface` value. Only applied when the key actually
+  ///     exists in that category.
+  ///  3. Anything else (already-valid CSS like `textAlign: "center"`,
+  ///     `minHeight: "60vh"`, a literal hex) → returned unchanged.
+  String resolveStyleValue(String property, String value) {
+    // 1. Dotted token reference.
+    if (value.startsWith('tokens.')) {
+      return resolveToken(value, value);
+    }
+
+    // 2. Property-aware bare-key mapping.
+    final category = _categoryForProperty(property);
+    if (category != null) {
+      final mapped = _lookup(category, value);
+      if (mapped.isNotEmpty) {
+        return mapped;
+      }
+    }
+
+    // 3. Passthrough — already valid CSS or a value we don't map.
+    return value;
+  }
+
+  /// Resolve every value in a section `styles` map via [resolveStyleValue].
+  Map<String, String> resolveSectionStyles(Map<String, dynamic>? styles) {
+    if (styles == null || styles.isEmpty) {
+      return {};
+    }
+
+    final resolved = <String, String>{};
+    styles.forEach((key, value) {
+      if (value is String) {
+        resolved[key] = resolveStyleValue(key, value);
+      } else if (value != null) {
+        resolved[key] = value.toString();
+      }
+    });
+    return resolved;
+  }
+
+  /// Replace any embedded `tokens.<category>.<key>` references inside a raw
+  /// string (e.g. inline HTML `content`) with their resolved values. Leaves the
+  /// rest of the string untouched.
+  String resolveContentTokens(String content) {
+    if (!content.contains('tokens.')) {
+      return content;
+    }
+    final pattern = RegExp(r'tokens\.(colors|typography|spacing|borderRadius)\.([A-Za-z0-9_-]+)');
+    return content.replaceAllMapped(pattern, (match) {
+      final category = match.group(1)!;
+      final key = match.group(2)!;
+      final resolved = _lookup(category, key);
+      // Keep the original reference if it can't be resolved.
+      return resolved.isEmpty ? match.group(0)! : resolved;
+    });
+  }
+
+  /// Map a section-style property name to the token category its bare values
+  /// should be looked up in, or null if the property is not token-backed.
+  String? _categoryForProperty(String property) {
+    switch (property) {
+      case 'paddingY':
+      case 'paddingX':
+      case 'padding':
+      case 'marginY':
+      case 'marginX':
+      case 'margin':
+      case 'gap':
+        return 'spacing';
+      case 'borderRadius':
+      case 'cardRounding':
+        return 'borderRadius';
+      case 'backgroundColor':
+      case 'textColor':
+      case 'color':
+      case 'overlayColor':
+        return 'colors';
+      default:
+        return null;
+    }
+  }
+
+  /// Look up a bare key in a token category. Returns '' when absent.
+  String _lookup(String category, String key) {
+    switch (category) {
+      case 'colors':
+        return designTokens.getColor(key);
+      case 'typography':
+        return designTokens.getTypography(key);
+      case 'spacing':
+        return designTokens.getSpacing(key);
+      case 'borderRadius':
+        return designTokens.getBorderRadius(key);
+      default:
+        return '';
+    }
+  }
+
   /// Generate CSS class name from style properties
   String generateClassName(Map<String, String> styles) {
     final classes = <String>[];

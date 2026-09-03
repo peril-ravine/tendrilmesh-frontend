@@ -35,6 +35,24 @@ class Section {
       if (styles != null) 'styles': styles,
     };
   }
+
+  /// Return a copy with selected fields replaced. Used to hand renderers a
+  /// section whose styles/content have had design tokens resolved.
+  Section copyWith({
+    String? id,
+    SectionType? type,
+    Map<String, dynamic>? config,
+    dynamic content,
+    Map<String, dynamic>? styles,
+  }) {
+    return Section(
+      id: id ?? this.id,
+      type: type ?? this.type,
+      config: config ?? this.config,
+      content: content ?? this.content,
+      styles: styles ?? this.styles,
+    );
+  }
 }
 
 /// Section type enum

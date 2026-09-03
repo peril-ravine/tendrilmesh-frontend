@@ -130,6 +130,8 @@ class CompiledApp {
       _49: o => Object.keys(o),
       _103: () => new Array(),
       _104: x0 => new Array(x0),
+      _106: x0 => x0.length,
+      _108: (x0,x1) => x0[x1],
       _109: (x0,x1,x2) => { x0[x1] = x2 },
       _113: (x0,x1,x2) => new DataView(x0,x1,x2),
       _115: x0 => new Int8Array(x0),
@@ -169,6 +171,7 @@ class CompiledApp {
           return String(e);
         }
       },
+      _181: (x0,x1) => x0.exec(x1),
       _182: (x0,x1) => x0.test(x1),
       _185: o => o === undefined,
       _187: o => typeof o === 'function' && o[jsWrappedDartFunctionSymbol] === true,
@@ -256,7 +259,13 @@ class CompiledApp {
         }
       },
       _232: x0 => new ArrayBuffer(x0),
+      _235: x0 => x0.index,
       _237: x0 => x0.flags,
+      _238: x0 => x0.multiline,
+      _239: x0 => x0.ignoreCase,
+      _240: x0 => x0.unicode,
+      _241: x0 => x0.dotAll,
+      _242: (x0,x1) => { x0.lastIndex = x1 },
       _244: (o, p) => o[p],
       _247: () => new XMLHttpRequest(),
       _250: (x0,x1,x2) => x0.setRequestHeader(x1,x2),
