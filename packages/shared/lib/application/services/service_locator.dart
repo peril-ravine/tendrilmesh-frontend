@@ -1,7 +1,5 @@
 library trellis_shared.application.service_locator;
 
-import 'package:trellis_shared/trellis_shared.dart';
-
 /// A lightweight, type-safe service locator container
 class ServiceLocator {
   ServiceLocator._internal();

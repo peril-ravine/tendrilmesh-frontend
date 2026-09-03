@@ -56,6 +56,11 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
   final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
   final random = math.Random();
 
+  // Responsive: on mobile the 3D physics/transform loop is suspended and the
+  // widget cards are laid out flat by CSS (.layout-mobile). Updated by the
+  // 'layout-mode' broadcast from LayoutModeService.
+  bool isMobileLayout = false;
+
   // Helper to internalize maximization state updates immediately
   void toggleMaximizeItem(Div3DItem targetItem, bool shouldMaximize) {
     for (var item in items) {
@@ -138,10 +143,10 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
                   'Found DOM node for element id: widget-render-$itemId');
 
               double origWidth =
-                  widgetRenderContainer.getBoundingClientRect().width as double;
+                  widgetRenderContainer.getBoundingClientRect().width;
               double origHeight = widgetRenderContainer
                   .getBoundingClientRect()
-                  .height as double;
+                  .height;
 
               if (origWidth == 0 || origHeight == 0) {
                 origWidth = 600.0;
@@ -373,12 +378,40 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
           final targetItem = items.firstWhere((item) => item.id == targetId);
           toggleMaximizeItem(targetItem, shouldMaximize);
         }
+
+        // 5. Responsive layout-mode switch (from LayoutModeService).
+        // On mobile we suspend the 3D loop and strip inline transforms so the
+        // .layout-mobile CSS can lay the widget cards out in a flat stack.
+        if (action == 'layout-mode' && dartedData['mode'] != null) {
+          final bool goingMobile = dartedData['mode'].toString() == 'mobile';
+          isMobileLayout = goingMobile;
+
+          if (goingMobile) {
+            for (var item in items) {
+              // Clear the 3D positioning so CSS flow layout applies.
+              item.element.style.position = 'relative';
+              item.element.style.left = '';
+              item.element.style.top = '';
+              item.element.style.width = '';
+              item.element.style.height = '';
+              item.element.style.transform = '';
+              item.element.style.zIndex = '';
+            }
+          }
+        }
       }
     }
   }).toJS;
 
   // High-performance projection render loop
   void animate(double time) {
+    // On mobile the widgets are laid out flat by CSS; skip all 3D physics and
+    // transforms but keep the RAF alive so desktop resumes seamlessly.
+    if (isMobileLayout) {
+      window.requestAnimationFrame(animate.toJS);
+      return;
+    }
+
     int len = items.length;
 
     // 1. Calculate Repulsion Forces (AABB Rectangular box approach)

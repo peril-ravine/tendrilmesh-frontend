@@ -1,18 +1,16 @@
 import 'dart:async';
 import 'dart:js_interop';
-import 'dart:math' as math;
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
 import 'node_monitor_service.dart';
 import '../notification_service.dart';
 
 HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
-  final String w = config['width'] != null ? '${config['width']}px' : '600px';
-  final String h = config['height'] != null ? '${config['height']}px' : '400px';
+  final String w = config['width'] != null ? '${config['width']}px' : '720px';
+  final String h = config['height'] != null ? '${config['height']}px' : '480px';
 
-  final NodeMonitorService service = NodeMonitorService();
+  final service = NodeMonitorService();
   service.initialize();
-  locator.register<NodeMonitorService>(service);
 
   final notify = locator.get<NotificationService>();
   final styleResolver = locator.get<StyleResolver>();
@@ -20,179 +18,387 @@ HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
       styleResolver.resolveStyles(config['styles'] as Map<String, dynamic>?);
   final styleClassName = styleResolver.generateClassName(resolvedStyles);
 
-  // Main UI Card Element Frame Container
   final card = document.createElement('div') as HTMLDivElement;
   card.className = 'trellis-widget-card node-monitor $styleClassName';
   card.style.width = w;
   card.style.height = h;
+  card.style.display = 'flex';
+  card.style.flexDirection = 'column';
 
-  // 1. Cyber Header Setup
-  final header = document.createElement('div') as HTMLDivElement;
-  header.className = 'trellis-widget-header';
-
-  final headerTitle = document.createElement('span') as HTMLSpanElement;
-  headerTitle.innerText = '📡 P2P NODE ENGINE // CORE';
-
-  final activePulse = document.createElement('span') as HTMLSpanElement;
-  activePulse.className = 'flash';
-  activePulse.innerText = '● NODE_ONLINE';
-  activePulse.style.fontSize = '11px';
-  activePulse.style.color = 'var(--primary)';
-
+  // Header with live pulse
+  final header = document.createElement('div') as HTMLDivElement
+    ..className = 'trellis-widget-header';
+  final headerTitle = document.createElement('span') as HTMLSpanElement
+    ..innerText = '📡 P2P NETWORK MONITOR';
+  final pulse = document.createElement('span') as HTMLSpanElement
+    ..className = 'flash'
+    ..innerText = '● LIVE'
+    ..style.fontSize = '11px'
+    ..style.color = 'var(--primary)';
   header.append(headerTitle);
-  header.append(activePulse);
+  header.append(pulse);
   card.append(header);
 
-  // 2. Navigation Tab Bar
-  final tabContainer = document.createElement('div') as HTMLDivElement;
-  tabContainer.className = 'tab-container';
+  final tabBar = document.createElement('div') as HTMLDivElement
+    ..className = 'tab-container';
+  card.append(tabBar);
 
-  final peersTab = document.createElement('button') as HTMLButtonElement;
-  peersTab.className = 'tab-button active';
-  peersTab.innerText = 'Connected Peers';
+  final pane = document.createElement('div') as HTMLDivElement
+    ..className = 'trellis-widget-content';
+  pane.style.flex = '1';
+  pane.style.overflowY = 'auto';
+  pane.style.padding = '16px';
+  card.append(pane);
 
-  final bandwidthTab = document.createElement('button') as HTMLButtonElement;
-  bandwidthTab.className = 'tab-button';
-  bandwidthTab.innerText = 'Bandwidth IO';
-
-  final blocksTab = document.createElement('button') as HTMLButtonElement;
-  blocksTab.className = 'tab-button';
-  blocksTab.innerText = 'Block Log';
-
-  tabContainer.append(peersTab);
-  tabContainer.append(bandwidthTab);
-  tabContainer.append(blocksTab);
-  card.append(tabContainer);
-
-  // 3. Central Content Viewer Pane
-  final contentPane = document.createElement('div') as HTMLDivElement;
-  contentPane.className = 'trellis-widget-content';
-  contentPane.style.padding = '16px';
-  contentPane.style.overflowY = 'auto';
-  card.append(contentPane);
-
-  // Layout View Renderers
-  void renderPeers() {
-    contentPane.className = 'trellis-widget-content';
-    contentPane.innerHTML = '''
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Node Address ID</th>
-            <th>Ping</th>
-            <th>Client Version</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td>192.168.42.101:8033</td><td>14ms</td><td>v3.1.0-alpha</td><td style="color:var(--primary)">Synced</td></tr>
-          <tr><td>[2001:db8::ff00:42]:8033</td><td>89ms</td><td>v3.0.8-stable</td><td style="color:var(--primary)">Synced</td></tr>
-          <tr><td>45.79.112.30:8033</td><td>142ms</td><td>v3.1.0-alpha</td><td style="color:var(--warning)">Catching Up</td></tr>
-          <tr><td>104.244.42.1:8033</td><td>310ms</td><td>v2.9.4-legacy</td><td style="color:var(--danger)">Stalled</td></tr>
-        </tbody>
-      </table>
-    '''
-        .toJS;
+  void fail(Object e) {
+    pane.textContent = 'Failed to load.';
+    notify.announce('Node monitor error: $e');
   }
 
-  void renderBandwidth() {
-    contentPane.className = 'trellis-widget-content';
-    contentPane.innerHTML = '''
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Direction</th>
-            <th>Rate</th>
-            <th>Total Aggregated</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td>Inbound Tx (Rx)</td><td>4.21 MB/s</td><td>142.8 GB</td></tr>
-          <tr><td>Outbound Tx (Tx)</td><td>1.89 MB/s</td><td>64.1 GB</td></tr>
-          <tr><td>Dropping Rate</td><td>0.00 B/s</td><td>1.2 MB (Corrupted)</td></tr>
-        </tbody>
-      </table>
-    '''
-        .toJS;
+  // Tracks which tab is active so the refresh timer re-renders the right one.
+  String activeTab = 'Nodes';
+
+  // ----- Nodes -----
+  void renderNodes() {
+    service.getNodes().then((res) {
+      if (activeTab != 'Nodes') return;
+      pane.textContent = '';
+
+      final self = res['self'];
+      if (self is Map) {
+        final info = document.createElement('div') as HTMLDivElement
+          ..className = 'content-item-meta'
+          ..style.marginBottom = '8px'
+          ..textContent =
+              'This host: ${self['host'] ?? '?'} · uptime ${_fmtUptime(self['uptime_seconds'])}';
+        pane.append(info);
+      }
+
+      final nodes = res['nodes'];
+      if (nodes is! List || nodes.isEmpty) {
+        final empty = document.createElement('div') as HTMLDivElement
+          ..textContent = 'No nodes registered yet.';
+        pane.append(empty);
+        return;
+      }
+
+      final tbl = document.createElement('table') as HTMLTableElement
+        ..className = 'data-table';
+      final head = document.createElement('tr') as HTMLTableRowElement;
+      for (final label in const [
+        'Node',
+        'Address',
+        'Tier',
+        'Reputation',
+        'Region',
+        'Status'
+      ]) {
+        final th = document.createElement('th') as HTMLTableCellElement
+          ..textContent = label;
+        head.append(th);
+      }
+      tbl.append(head);
+
+      for (final raw in nodes.whereType<Map>()) {
+        final n = raw.cast<String, dynamic>();
+        final tr = document.createElement('tr') as HTMLTableRowElement;
+        final cells = <String>[
+          n['display_name']?.toString() ?? '—',
+          '${n['address'] ?? '?'}:${n['port'] ?? '?'}',
+          n['access_level']?.toString() ?? 'standard',
+          '${n['reputation_score'] ?? 0}',
+          n['geographic_region']?.toString() ?? '—',
+        ];
+        for (final c in cells) {
+          final td = document.createElement('td') as HTMLTableCellElement
+            ..textContent = c;
+          tr.append(td);
+        }
+        final statusTd = document.createElement('td') as HTMLTableCellElement
+          ..textContent = n['status']?.toString() ?? 'unknown'
+          ..style.color = _statusColor(n['status']?.toString());
+        tr.append(statusTd);
+        tbl.append(tr);
+      }
+      pane.append(tbl);
+    }).catchError((e) {
+      fail(e);
+    });
   }
 
-  void renderBlocks() {
-    contentPane.className = 'trellis-widget-content-uilog';
-    contentPane.innerHTML = ''.toJS;
+  // ----- Summary -----
+  void renderSummary() {
+    service.getSummary().then((res) {
+      if (activeTab != 'Summary') return;
+      pane.textContent = '';
 
-    final logWrapper = document.createElement('div') as HTMLDivElement;
-    logWrapper.style.display = 'flex';
-    logWrapper.style.flexDirection = 'column-reverse';
-    logWrapper.style.maxHeight = '100%';
-    contentPane.append(logWrapper);
+      final nodes = res['nodes'];
+      if (nodes is Map) {
+        final row = document.createElement('div') as HTMLDivElement;
+        row.style.display = 'flex';
+        row.style.gap = '12px';
+        row.style.marginBottom = '16px';
+        row.append(_statCard('Total nodes', '${nodes['total'] ?? 0}'));
+        row.append(_statCard('Active', '${nodes['active'] ?? 0}'));
+        row.append(
+            _statCard('Seen 24h', '${nodes['recently_seen_24h'] ?? 0}'));
+        pane.append(row);
+      }
 
-    // Initial blocks
-    final initialBlocks = [
-      'Validated block #4,891,012 [0x8f2a...1e4c] - 12 Transactions',
-      'Validated block #4,891,013 [0x3c11...89fa] - 45 Transactions',
-      'Validated block #4,891,014 [0xaa12...09bc] - 8 Transactions',
-    ];
+      final trust = res['trust_relationships'];
+      if (trust is Map) {
+        final row = document.createElement('div') as HTMLDivElement;
+        row.style.display = 'flex';
+        row.style.gap = '12px';
+        row.style.marginBottom = '16px';
+        row.append(_statCard('Active trust', '${trust['active'] ?? 0}'));
+        row.append(_statCard('Total trust', '${trust['total'] ?? 0}'));
+        pane.append(row);
+      }
 
-    for (var blockLog in initialBlocks) {
-      final line = document.createElement('span') as HTMLSpanElement;
-      line.className = 'log-line-item';
-      line.innerText =
-          '[${DateTime.now().toIso8601String().substring(11, 19)}] $blockLog';
-      logWrapper.append(line);
-    }
+      final dist = res['reputation_distribution'];
+      if (dist is Map) {
+        final h4 = document.createElement('h4') as HTMLHeadingElement
+          ..textContent = 'Reputation distribution';
+        pane.append(h4);
+        final tbl = document.createElement('table') as HTMLTableElement
+          ..className = 'data-table';
+        dist.forEach((tier, count) {
+          final tr = document.createElement('tr') as HTMLTableRowElement;
+          final tdT = document.createElement('td') as HTMLTableCellElement
+            ..textContent = tier.toString().replaceAll('_', ' ');
+          final tdC = document.createElement('td') as HTMLTableCellElement
+            ..textContent = '${count ?? 0}';
+          tr.append(tdT);
+          tr.append(tdC);
+          tbl.append(tr);
+        });
+        pane.append(tbl);
+      }
+    }).catchError((e) {
+      fail(e);
+    });
   }
 
-  // Interactive Tab Routing Logic
-  void switchTab(HTMLButtonElement selectedButton, Function renderView) {
-    peersTab.className = 'tab-button';
-    bandwidthTab.className = 'tab-button';
-    blocksTab.className = 'tab-button';
+  // ----- Topology -----
+  void renderTopology() {
+    service.getTopology().then((res) {
+      if (activeTab != 'Topology') return;
+      pane.textContent = '';
 
-    selectedButton.className = 'tab-button active';
-    renderView();
+      final nodes = res['nodes'];
+      final edges = res['edges'];
+
+      final nodesHeader = document.createElement('h4') as HTMLHeadingElement
+        ..textContent = 'Active nodes (${nodes is List ? nodes.length : 0})';
+      pane.append(nodesHeader);
+
+      if (nodes is List && nodes.isNotEmpty) {
+        final tbl = document.createElement('table') as HTMLTableElement
+          ..className = 'data-table';
+        for (final raw in nodes.whereType<Map>()) {
+          final n = raw.cast<String, dynamic>();
+          final tr = document.createElement('tr') as HTMLTableRowElement;
+          for (final c in [
+            n['label']?.toString() ?? 'Node #${n['id']}',
+            '${n['tier'] ?? 'standard'}',
+            '★ ${n['reputation'] ?? 0}',
+            n['region']?.toString() ?? '—',
+          ]) {
+            final td = document.createElement('td') as HTMLTableCellElement
+              ..textContent = c;
+            tr.append(td);
+          }
+          tbl.append(tr);
+        }
+        pane.append(tbl);
+      }
+
+      final edgesHeader = document.createElement('h4') as HTMLHeadingElement
+        ..textContent =
+            'Trust edges (${edges is List ? edges.length : 0})'
+        ..style.marginTop = '16px';
+      pane.append(edgesHeader);
+
+      if (edges is List && edges.isNotEmpty) {
+        final tbl = document.createElement('table') as HTMLTableElement
+          ..className = 'data-table';
+        final head = document.createElement('tr') as HTMLTableRowElement;
+        for (final label in const ['From', 'To', 'Trust weight']) {
+          final th = document.createElement('th') as HTMLTableCellElement
+            ..textContent = label;
+          head.append(th);
+        }
+        tbl.append(head);
+        for (final raw in edges.whereType<Map>()) {
+          final ed = raw.cast<String, dynamic>();
+          final tr = document.createElement('tr') as HTMLTableRowElement;
+          for (final c in [
+            '#${ed['from']}',
+            '#${ed['to']}',
+            '${ed['weight'] ?? 0}',
+          ]) {
+            final td = document.createElement('td') as HTMLTableCellElement
+              ..textContent = c;
+            tr.append(td);
+          }
+          tbl.append(tr);
+        }
+        pane.append(tbl);
+      } else {
+        final none = document.createElement('div') as HTMLDivElement
+          ..className = 'content-item-meta'
+          ..textContent = 'No active trust relationships.';
+        pane.append(none);
+      }
+    }).catchError((e) {
+      fail(e);
+    });
   }
 
-  // JS-Interop converted Event Listeners via `.toJS`
-  peersTab.addEventListener(
-      'click', ((Event e) => switchTab(peersTab, renderPeers)).toJS);
-  bandwidthTab.addEventListener(
-      'click', ((Event e) => switchTab(bandwidthTab, renderBandwidth)).toJS);
-  blocksTab.addEventListener(
-      'click', ((Event e) => switchTab(blocksTab, renderBlocks)).toJS);
+  // ----- Histogram -----
+  void renderHistogram() {
+    service.getReputationHistogram().then((res) {
+      if (activeTab != 'Histogram') return;
+      pane.textContent = '';
 
-  // Initialize Default State
-  renderPeers();
+      final hist = res['histogram'];
+      if (hist is! Map || hist.isEmpty) {
+        pane.textContent = 'No reputation data.';
+        return;
+      }
 
-  // 4. Live P2P Ledger Block Stream Event Loop
-  int blockHeight = 4891014;
-  final List<String> nodes = ['0x8f2a', '0x3c11', '0xaa12', '0x5e44', '0x21b2'];
+      // Find max for bar scaling.
+      var maxCount = 1;
+      hist.forEach((_, v) {
+        final c = (v is num) ? v.toInt() : 0;
+        if (c > maxCount) maxCount = c;
+      });
 
-  Timer.periodic(const Duration(milliseconds: 4000), (timer) {
+      final chart = document.createElement('div') as HTMLDivElement;
+      chart.style.display = 'flex';
+      chart.style.flexDirection = 'column';
+      chart.style.gap = '6px';
+
+      hist.forEach((bucket, v) {
+        final count = (v is num) ? v.toInt() : 0;
+        final pct = ((count / maxCount) * 100).clamp(0, 100);
+
+        final rowEl = document.createElement('div') as HTMLDivElement;
+        rowEl.style.display = 'flex';
+        rowEl.style.alignItems = 'center';
+        rowEl.style.gap = '8px';
+
+        final label = document.createElement('span') as HTMLSpanElement
+          ..textContent = bucket.toString()
+          ..style.width = '64px'
+          ..style.fontSize = '0.8rem';
+        final barWrap = document.createElement('div') as HTMLDivElement;
+        barWrap.style.flex = '1';
+        barWrap.style.background = 'var(--surface-2, #eee)';
+        barWrap.style.borderRadius = '3px';
+        final bar = document.createElement('div') as HTMLDivElement;
+        bar.style.width = '$pct%';
+        bar.style.height = '16px';
+        bar.style.background = 'var(--primary)';
+        bar.style.borderRadius = '3px';
+        barWrap.append(bar);
+        final countEl = document.createElement('span') as HTMLSpanElement
+          ..textContent = '$count'
+          ..style.width = '40px'
+          ..style.textAlign = 'right'
+          ..style.fontSize = '0.8rem';
+
+        rowEl.append(label);
+        rowEl.append(barWrap);
+        rowEl.append(countEl);
+        chart.append(rowEl);
+      });
+      pane.append(chart);
+    }).catchError((e) {
+      fail(e);
+    });
+  }
+
+  final tabs = <String, void Function()>{
+    'Nodes': renderNodes,
+    'Summary': renderSummary,
+    'Topology': renderTopology,
+    'Histogram': renderHistogram,
+  };
+
+  final tabButtons = <HTMLButtonElement>[];
+  tabs.forEach((label, renderFn) {
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'tab-button'
+      ..textContent = label;
+    btn.addEventListener(
+        'click',
+        ((Event e) {
+          for (final b in tabButtons) {
+            b.className = 'tab-button';
+          }
+          btn.className = 'tab-button active';
+          activeTab = label;
+          renderFn();
+        }).toJS);
+    tabButtons.add(btn);
+    tabBar.append(btn);
+  });
+
+  tabButtons.first.className = 'tab-button active';
+  renderNodes();
+
+  // Periodic refresh of the active tab (admin live status). Self-cancels when
+  // the widget is detached from the DOM (LAMP-friendly: plain REST polling).
+  Timer.periodic(const Duration(seconds: 15), (timer) {
     if (!document.body!.contains(card)) {
       timer.cancel();
       return;
     }
-
-    if (blocksTab.classList.contains('active')) {
-      final logWrapper = contentPane.firstChild as HTMLDivElement?;
-      if (logWrapper != null) {
-        blockHeight++;
-        final randomHash = (nodes..shuffle()).first;
-        final int txCount = math.Random().nextInt(60) +
-            1; // Generates a number between 1 and 60
-
-        final newLine = document.createElement('span') as HTMLSpanElement;
-        newLine.className = 'log-line-item';
-        newLine.innerText =
-            '[${DateTime.now().toIso8601String().substring(11, 19)}] Validated block #$blockHeight [$randomHash...${blockHeight.toRadixString(16)}] - $txCount Transactions';
-        logWrapper.append(newLine);
-
-        if (logWrapper.children.length > 25) {
-          logWrapper.removeChild(logWrapper.firstChild!);
-        }
-      }
-    }
+    tabs[activeTab]?.call();
   });
 
   return card;
+}
+
+String _statusColor(String? status) {
+  switch (status) {
+    case 'active':
+      return 'var(--primary)';
+    case 'degraded':
+      return 'var(--warning)';
+    case 'offline':
+      return 'var(--danger)';
+    default:
+      return 'inherit';
+  }
+}
+
+String _fmtUptime(dynamic seconds) {
+  if (seconds is! num) return 'unknown';
+  final s = seconds.toInt();
+  final days = s ~/ 86400;
+  final hours = (s % 86400) ~/ 3600;
+  final mins = (s % 3600) ~/ 60;
+  if (days > 0) return '${days}d ${hours}h';
+  if (hours > 0) return '${hours}h ${mins}m';
+  return '${mins}m';
+}
+
+HTMLDivElement _statCard(String label, String value) {
+  final box = document.createElement('div') as HTMLDivElement
+    ..className = 'content-item';
+  box.style.flex = '1';
+  box.style.textAlign = 'center';
+  final v = document.createElement('div') as HTMLDivElement
+    ..textContent = value
+    ..style.fontSize = '1.6rem'
+    ..style.fontWeight = 'bold';
+  final l = document.createElement('div') as HTMLDivElement
+    ..className = 'content-item-meta'
+    ..textContent = label;
+  box.append(v);
+  box.append(l);
+  return box;
 }

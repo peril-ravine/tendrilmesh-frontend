@@ -7,10 +7,35 @@ import 'dart:js_interop';
 import '../domain/entities/site_config.dart';
 import 'logger.dart';
 
-/// WASM-compliant API client using package:web XMLHttpRequest for fetching configuration
+/// Thrown when a request fails authentication after refresh has been exhausted.
+class UnauthorizedException implements Exception {
+  final String message;
+  UnauthorizedException([this.message = 'Unauthorized']);
+  @override
+  String toString() => 'UnauthorizedException: $message';
+}
+
+/// WASM-compliant API client using package:web XMLHttpRequest for fetching configuration.
+///
+/// Token model (aligns with control-server Phase 1.8.5):
+///   - access token  (short-lived) attached as `Authorization: Bearer`
+///   - refresh token (long-lived) exchanged via POST /api/auth/refresh on a 401
+///
+/// A global 401 interceptor transparently attempts a single token refresh and
+/// retries the original request. If refresh fails, [onUnauthorized] fires so the
+/// app can clear session state and route to login.
 class ApiClient {
   final String _baseUrl;
   String? _token;
+  String? _refreshToken;
+
+  /// Invoked when a request is definitively unauthorized (refresh failed/absent).
+  /// Apps wire this to clear localStorage + redirect to login.
+  void Function()? onUnauthorized;
+
+  /// Guards against concurrent refreshes — the first 401 owns the refresh,
+  /// subsequent requests await the same future.
+  Completer<bool>? _refreshInFlight;
 
   ApiClient({required String baseUrl}) : _baseUrl = baseUrl;
 
@@ -20,10 +45,69 @@ class ApiClient {
     _token = value;
   }
 
+  String? get refreshToken => _refreshToken;
+
+  set refreshToken(String? value) {
+    _refreshToken = value;
+  }
+
   String get baseUrl => _baseUrl;
 
-  /// Helper to convert XMLHttpRequest lifecycle to a clean, type-safe Future
-  Future<String> _makeRequest(String method, String url, {dynamic body}) {
+  /// Hydrate tokens from localStorage so the client is authenticated from boot.
+  void initializeFromStorage() {
+    final storage = window.localStorage;
+    _token = storage.getItem('auth_token');
+    _refreshToken = storage.getItem('refresh_token');
+  }
+
+  /// Persist the current access + refresh tokens to localStorage.
+  void persistTokens({String? accessToken, String? refreshToken}) {
+    final storage = window.localStorage;
+    if (accessToken != null) {
+      _token = accessToken;
+      storage.setItem('auth_token', accessToken);
+    }
+    if (refreshToken != null) {
+      _refreshToken = refreshToken;
+      storage.setItem('refresh_token', refreshToken);
+    }
+  }
+
+  /// Clear all token state (used on definitive logout / auth failure).
+  void clearTokens() {
+    _token = null;
+    _refreshToken = null;
+    final storage = window.localStorage;
+    storage.removeItem('auth_token');
+    storage.removeItem('refresh_token');
+  }
+
+  /// Helper to convert XMLHttpRequest lifecycle to a clean, type-safe Future.
+  ///
+  /// On a 401 it will (once) attempt a token refresh and retry, unless
+  /// [allowRefresh] is false (the refresh call itself passes false to avoid
+  /// infinite recursion).
+  Future<String> _makeRequest(String method, String url,
+      {dynamic body, bool allowRefresh = true}) async {
+    try {
+      return await _rawRequest(method, url, body: body);
+    } on _HttpStatusException catch (e) {
+      if (e.status == 401 && allowRefresh) {
+        final refreshed = await _attemptRefresh();
+        if (refreshed) {
+          // Retry once with the new access token.
+          return await _rawRequest(method, url, body: body);
+        }
+        // Refresh failed — surface to the app and throw a typed error.
+        onUnauthorized?.call();
+        throw UnauthorizedException(e.responseText);
+      }
+      throw Exception('HTTP ${e.status}: ${e.responseText}');
+    }
+  }
+
+  /// The bare XHR round-trip. Throws [_HttpStatusException] on non-2xx.
+  Future<String> _rawRequest(String method, String url, {dynamic body}) {
     final completer = Completer<String>();
     final xhr = XMLHttpRequest();
 
@@ -45,7 +129,8 @@ class ApiClient {
       if (status >= 200 && status < 300) {
         completer.complete(xhr.responseText);
       } else {
-        completer.completeError(Exception('HTTP $status: ${xhr.responseText}'));
+        completer.completeError(
+            _HttpStatusException(status, xhr.responseText));
       }
     }.toJS; // package:web callback wrapper definition require explicit .toJS cast on listeners
 
@@ -60,6 +145,47 @@ class ApiClient {
     } else {
       xhr.send();
     }
+
+    return completer.future;
+  }
+
+  /// Attempt a single token refresh. Concurrent 401s share one refresh.
+  /// Returns true if a new access token was obtained.
+  Future<bool> _attemptRefresh() {
+    if (_refreshInFlight != null) {
+      return _refreshInFlight!.future;
+    }
+    final completer = Completer<bool>();
+    _refreshInFlight = completer;
+
+    () async {
+      if (_refreshToken == null) {
+        completer.complete(false);
+        _refreshInFlight = null;
+        return;
+      }
+      try {
+        // The refresh token is presented as the bearer for this one call.
+        final priorAccess = _token;
+        _token = _refreshToken;
+        final response = await _rawRequest('POST', '$_baseUrl/auth/refresh');
+        _token = priorAccess; // restored below by persistTokens
+
+        final data = jsonDecode(response) as Map<String, dynamic>;
+        persistTokens(
+          accessToken: data['token'] as String?,
+          refreshToken: data['refresh_token'] as String?,
+        );
+        TrellisLogger.info('Access token refreshed');
+        completer.complete(true);
+      } catch (e) {
+        TrellisLogger.warn('Token refresh failed', e);
+        clearTokens();
+        completer.complete(false);
+      } finally {
+        _refreshInFlight = null;
+      }
+    }();
 
     return completer.future;
   }
@@ -226,4 +352,47 @@ class ApiClient {
     xhr.send(formData);
     return completer.future;
   }
+
+  // ---------------------------------------------------------------------------
+  // Typed helpers for Phase 1–3 endpoints.
+  //
+  // These return decoded JSON (Map or List) so callers/services don't repeat
+  // jsonDecode. All go through the interceptor-aware get/post/put/delete above.
+  // ---------------------------------------------------------------------------
+
+  /// GET returning a decoded JSON object.
+  Future<Map<String, dynamic>> getJson(String endpoint) async {
+    final raw = await get(endpoint);
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+
+  /// GET returning a decoded JSON array.
+  Future<List<dynamic>> getJsonList(String endpoint) async {
+    final raw = await get(endpoint);
+    return jsonDecode(raw) as List<dynamic>;
+  }
+
+  /// POST returning a decoded JSON object.
+  Future<Map<String, dynamic>> postJson(String endpoint,
+      {Map<String, dynamic>? body}) async {
+    final raw = await post(endpoint, body: body);
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+
+  /// PUT returning a decoded JSON object.
+  Future<Map<String, dynamic>> putJson(String endpoint,
+      {Map<String, dynamic>? body}) async {
+    final raw = await put(endpoint, body: body);
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+}
+
+/// Internal carrier so the interceptor can inspect the HTTP status without
+/// parsing exception message strings.
+class _HttpStatusException implements Exception {
+  final int status;
+  final String responseText;
+  _HttpStatusException(this.status, this.responseText);
+  @override
+  String toString() => 'HTTP $status: $responseText';
 }

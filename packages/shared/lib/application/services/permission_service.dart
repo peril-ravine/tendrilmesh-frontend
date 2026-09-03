@@ -1,6 +1,5 @@
 import '../../domain/models/user_role.dart';
 import '../../domain/models/permission.dart';
-import '../../infrastructure/logger.dart';
 
 /// Permission service for checking section access based on user role
 class PermissionService {

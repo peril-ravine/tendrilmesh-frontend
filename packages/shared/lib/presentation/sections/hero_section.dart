@@ -33,8 +33,8 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
   if (config['backgroundImage'] != null) {
     (hero as HTMLElement).style.backgroundImage =
         'url(${config['backgroundImage']})';
-    (hero as HTMLElement).style.backgroundSize = 'cover';
-    (hero as HTMLElement).style.backgroundPosition = 'center';
+    (hero).style.backgroundSize = 'cover';
+    (hero).style.backgroundPosition = 'center';
   }
 
   // Apply height
@@ -43,17 +43,17 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
 
   // Apply overlay opacity
   final overlayOpacity = (config['overlayOpacity'] as num?)?.toDouble() ?? 0.3;
-  (hero as HTMLElement).style.position = 'relative';
+  (hero).style.position = 'relative';
 
   // Create overlay
   final overlay = document.createElement('div');
   overlay.className = 'hero-overlay';
   (overlay as HTMLElement).style.position = 'absolute';
-  (overlay as HTMLElement).style.top = '0';
-  (overlay as HTMLElement).style.left = '0';
-  (overlay as HTMLElement).style.right = '0';
-  (overlay as HTMLElement).style.bottom = '0';
-  (overlay as HTMLElement).style.backgroundColor =
+  (overlay).style.top = '0';
+  (overlay).style.left = '0';
+  (overlay).style.right = '0';
+  (overlay).style.bottom = '0';
+  (overlay).style.backgroundColor =
       'rgba(0, 0, 0, $overlayOpacity)';
   hero.append(overlay);
 
@@ -61,9 +61,9 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
   final textDiv = document.createElement('div');
   textDiv.className = 'hero-text';
   (textDiv as HTMLElement).style.position = 'relative';
-  (textDiv as HTMLElement).style.zIndex = '1';
-  (textDiv as HTMLElement).style.textAlign = 'center';
-  (textDiv as HTMLElement).style.color = 'white';
+  (textDiv).style.zIndex = '1';
+  (textDiv).style.textAlign = 'center';
+  (textDiv).style.color = 'white';
 
   // Add image
   if (content != null && content['image'] != null) {

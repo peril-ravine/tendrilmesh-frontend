@@ -9,10 +9,11 @@ trellis-frontend/
 ├── packages/
 │   └── shared/          # Shared DDD layers (domain, application, infrastructure, presentation)
 ├── apps/
-│   ├── frontend/        # Page generation app
-│   └── admin/           # Admin dashboard app (Phase 2)
-├── build.sh             # Build script
-└── build.yaml           # Build configuration
+│   ├── frontend/        # Public page-generation renderer
+│   └── dashboard/       # Authenticated dashboard app
+├── build.sh             # Build script (dart compile wasm → trellis-control/public/wasm)
+├── dart_update.sh       # Upgrades + refreshes pub deps across shared/frontend/dashboard
+└── build.yaml           # dart2js build_runner config (used for dev/serve only)
 ```
 
 ## Architecture
@@ -28,8 +29,8 @@ The project follows Domain-Driven Design (DDD) principles:
 
 ### Apps
 
-- **Frontend**: Renders pages based on JSON configuration from Laravel backend
-- **Admin**: Dashboard for content management (to be implemented in Phase 2)
+- **Frontend** (`apps/frontend`): Renders public pages from JSON site configuration served by the control server.
+- **Dashboard** (`apps/dashboard`): Authenticated management UI (user/admin/superAdmin). Handles its own auth via the API (401 interceptor → refresh → login) and switches between a desktop 3D widget layout and a flat mobile layout at runtime.
 
 ## Building
 
@@ -40,10 +41,10 @@ Run the build script to compile Dart to JavaScript and copy assets to the Larave
 ```
 
 This will:
-1. Build the shared package
-2. Compile the frontend app to JavaScript
-3. Compile the admin app to JavaScript
-4. Copy all assets to `../trellis-control/public/wasm/`
+1. Fetch deps for the shared package
+2. Compile the frontend app to WASM (`dart compile wasm`)
+3. Compile the dashboard app to WASM (`dart compile wasm`)
+4. Copy both bundles to `../trellis-control/public/wasm/{frontend,dashboard}/`
 
 ## Development
 
@@ -55,12 +56,18 @@ cd apps/frontend
 dart pub get
 dart run build_runner serve
 
-# Admin
-cd apps/admin
+# Dashboard
+cd apps/dashboard
 dart pub get
 dart run build_runner serve
 ```
 
+To refresh/upgrade pub dependencies across all three packages at once, use
+`./dart_update.sh`.
+
 ## WASM Compilation
 
-Currently using dart2js for JavaScript compilation. WASM compilation can be added in the future using `dart compile wasm` when the ecosystem matures.
+Production builds compile to WebAssembly via `dart compile wasm` (driven by
+`build.sh`), emitting `main.wasm` + `main.mjs` + `main.support.js` into
+`trellis-control/public/wasm/{frontend,dashboard}/`. The `build.yaml` dart2js
+config is used only for `build_runner serve` during local development.

@@ -276,9 +276,9 @@ void _toggleForm(Element currentForm, bool isFullPage, bool toLogin) {
   currentForm.remove();
 
   if (toLogin) {
-    parent.append(_createLoginForm(isFullPage));
+    parent.appendChild(_createLoginForm(isFullPage));
   } else {
-    parent.append(_createRegistrationForm(isFullPage));
+    parent.appendChild(_createRegistrationForm(isFullPage));
   }
 }
 

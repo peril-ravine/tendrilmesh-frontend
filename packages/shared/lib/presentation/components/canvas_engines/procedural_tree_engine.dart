@@ -24,7 +24,7 @@ class ProceduralTreeEngine implements CanvasEngine {
     String resolveColor(String ref, String fallback) {
       if (ref.startsWith('tokens.colors.')) {
         final key = ref.replaceFirst('tokens.colors.', '');
-        if (designTokens != null && designTokens.colors != null) {
+        if (designTokens != null) {
           return designTokens.colors[key] ?? fallback;
         }
       }

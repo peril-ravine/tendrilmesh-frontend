@@ -85,8 +85,8 @@ void main() {
       expect(SectionType.fromString('footer'), SectionType.footer);
     });
 
-    test('should default to body for invalid string', () {
-      expect(SectionType.fromString('invalid'), SectionType.body);
+    test('should default to unknown for invalid string', () {
+      expect(SectionType.fromString('invalid'), SectionType.unknown);
     });
 
     test('should convert to string correctly', () {

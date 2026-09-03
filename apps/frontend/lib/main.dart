@@ -1,9 +1,12 @@
 library trellis_frontend;
 
+import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
+
+import 'wizard.dart';
 
 // Set debug logging for development
 void main() {
@@ -18,7 +21,10 @@ void main() {
 /// Main frontend application
 class TrellisFrontend {
   late ConfigService _configService;
-  late WebSocketClient _wsClient;
+  late ApiClient _apiClient;
+  WebSocketClient? _wsClient;
+  RealtimeService? _realtime;
+  AnalyticsService? _analytics;
   late SectionRegistry _sectionRegistry;
   late SiteConfig _siteConfig;
 
@@ -48,8 +54,17 @@ class TrellisFrontend {
       // Initialize services
       TrellisLogger.initStep('Initializing API client');
       final apiClient = ApiClient(baseUrl: apiUrl);
+      _apiClient = apiClient;
+      // Hydrate any persisted tokens so an authenticated visitor gets
+      // DB-merged rendering content (see _renderCurrentPage).
+      _apiClient.initializeFromStorage();
       _configService = ConfigService(apiClient: apiClient);
       TrellisLogger.info('API client initialized');
+
+      // Analytics: begin a session (emits session_start once per browser).
+      // Fire-and-forget — never blocks or breaks rendering.
+      _analytics = AnalyticsService(apiClient);
+      _analytics!.start();
 
       // Initialize WebSocket (optional - fail gracefully if not available)
       TrellisLogger.initStep('Initializing WebSocket connection');
@@ -62,15 +77,29 @@ class TrellisFrontend {
         _wsClient = WebSocketClient(url: wsUrl);
 
         // Subscribe to your channels
-        _wsClient.subscribe('site-updates.$domain');
-        _wsClient.subscribe('page-changes.$domain');
+        _wsClient!.subscribe('site-updates.$domain');
+        _wsClient!.subscribe('page-changes.$domain');
 
         // Listen for WebSocket updates
-        _wsClient.configUpdates.listen(_handleConfigUpdate);
+        _wsClient!.configUpdates.listen(_handleConfigUpdate);
         TrellisLogger.info('WebSocket connection established');
       } catch (e) {
         TrellisLogger.warn('WebSocket connection failed: $e');
-        // Continue without WebSocket - app will still work with polling
+        _wsClient = null;
+        // Continue without WebSocket - polling fallback below keeps content fresh
+      }
+
+      // Real-time with graceful degradation. When no Reverb daemon is present
+      // (typical on a cheap LAMP host), poll the page-config endpoint so the
+      // rendered site still picks up config changes. See LAMP-Deployment.md.
+      _realtime = RealtimeService(apiClient: apiClient, wsClient: _wsClient);
+      if (!_realtime!.isLive) {
+        _realtime!.pollEndpoint(
+          'page-config',
+          '/page-config',
+          interval: const Duration(seconds: 30),
+        );
+        _realtime!.events.listen(_handlePolledConfig);
       }
 
       // Initialize section registry
@@ -127,6 +156,15 @@ class TrellisFrontend {
     final currentPath = window.location.pathname;
     TrellisLogger.pageNavigation('previous', currentPath);
 
+    // "Build a Website" wizard is a built-in route, not a configured page.
+    if (currentPath == '/build' || currentPath == '/get-started') {
+      TrellisLogger.info('Rendering Build-a-Website wizard');
+      _analytics?.trackPageview('build-wizard');
+      final wizard = BuildWebsiteWizard(_apiClient);
+      container.appendChild(wizard.render() as Node);
+      return;
+    }
+
     final page = _siteConfig.findPageByRoute(currentPath);
 
     if (page != null) {
@@ -134,16 +172,61 @@ class TrellisFrontend {
       // Update page title and SEO meta tags
       _updatePageSeo(page);
 
-      // Render sections
-      for (final section in page.sections) {
-        final element = _sectionRegistry.createSection(section);
-        container.appendChild(element as Node);
-      }
-      TrellisLogger.info('Rendered ${page.sections.length}sections');
+      // Record a pageview (fire-and-forget).
+      _analytics?.trackPageview(page.slug);
+
+      // Render the static sections immediately so the visitor never waits on
+      // the network, then try to enrich with DB-merged content in the
+      // background. This keeps first paint fast and degrades gracefully.
+      _renderSections(container, page.sections);
+      TrellisLogger.info('Rendered ${page.sections.length} static sections');
+
+      _enrichWithRenderingConfig(container, currentPath);
     } else {
       TrellisLogger.warn('Page not found for route: $currentPath');
       container.textContent = 'Page not found';
     }
+  }
+
+  /// Render a list of sections into the container (clearing it first).
+  void _renderSections(HTMLElement container, List<Section> sections) {
+    container.innerHTML = ''.toJS;
+    for (final section in sections) {
+      final element = _sectionRegistry.createSection(section);
+      container.appendChild(element as Node);
+    }
+  }
+
+  /// Fetch the DB-merged rendering config for [route] and, if it provides
+  /// sections, re-render with them (they carry admin-authored content overrides
+  /// that the static bundle doesn't have).
+  ///
+  /// `GET /rendering-config` is an authenticated endpoint. For anonymous
+  /// visitors it returns 401 and we simply keep the already-rendered static
+  /// sections — no error surfaced. Any failure is non-fatal.
+  void _enrichWithRenderingConfig(HTMLElement container, String route) {
+    final query = route.isEmpty ? '' : '?route=${Uri.encodeQueryComponent(route)}';
+    _apiClient.getJson('/rendering-config$query').then((data) {
+      final rawSections = data['sections'];
+      if (rawSections is! List || rawSections.isEmpty) return;
+
+      final merged = rawSections
+          .whereType<Map>()
+          .map((e) => Section.fromJson(e.cast<String, dynamic>()))
+          .toList();
+
+      if (merged.isEmpty) return;
+
+      // Only re-render if the route hasn't changed while we were waiting.
+      if (window.location.pathname != route) return;
+
+      _renderSections(container, merged);
+      TrellisLogger.info(
+          'Enriched with ${merged.length} DB-merged sections from rendering-config');
+    }).catchError((e) {
+      // Anonymous visitor (401) or offline — static sections already showing.
+      TrellisLogger.debug('rendering-config enrichment skipped: $e');
+    });
   }
 
   /// Apply design tokens to CSS variables
@@ -356,6 +439,32 @@ class TrellisFrontend {
         event['event'] == 'page-changed') {
       TrellisLogger.info('Processing page change event');
       _renderCurrentPage();
+    }
+  }
+
+  /// Last-seen serialized config, so polling only re-renders on real changes.
+  String? _lastConfigJson;
+
+  /// Handle a polled page-config payload (RealtimeService fallback).
+  ///
+  /// The event carries the raw response string under `data`. We only re-render
+  /// when the config actually changed to avoid a churny 30s repaint.
+  void _handlePolledConfig(Map<String, dynamic> event) {
+    if (event['event'] != 'page-config') return;
+
+    final raw = event['data'] as String?;
+    if (raw == null || raw == _lastConfigJson) return;
+    _lastConfigJson = raw;
+
+    try {
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      final updated = SiteConfig.fromJson(json);
+      _siteConfig = updated;
+      _configService.updateConfig(updated);
+      TrellisLogger.info('Applied polled config update');
+      _renderCurrentPage();
+    } catch (e, st) {
+      TrellisLogger.error('Failed to apply polled config', e, st);
     }
   }
 }

@@ -1,6 +1,5 @@
 library trellis_frontend.widgets.renderers;
 
-import 'dart:async';
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
@@ -40,9 +39,11 @@ HTMLDivElement initializeSiteConfiguratorRenderer(Map<String, dynamic> config) {
   tabHeaderBar.style.gap = '12px';
   controlBar.append(tabHeaderBar);
 
+  // Changes save per-action against the admin API (validated + broadcast
+  // server-side); this button just refreshes the workspace from the server.
   final saveButton = document.createElement('button') as HTMLButtonElement;
   saveButton.className = 'btn-primary';
-  saveButton.textContent = '💾 Save configuration';
+  saveButton.textContent = '🔄 Refresh';
   saveButton.style.padding = '6px 12px';
   saveButton.style.cursor = 'pointer';
   controlBar.appendChild(saveButton);
@@ -170,7 +171,7 @@ HTMLDivElement initializeSiteConfiguratorRenderer(Map<String, dynamic> config) {
           .cast<Map<String, dynamic>>()
           .toList();
 
-      _renderLeftNavigation(leftSidebar, publicPages, (chosenPage) {
+      _renderLeftNavigation(leftSidebar, publicPages, service, (chosenPage) {
         selectedPageRef = chosenPage;
         triggerWorkspaceRefresh();
       });
@@ -182,10 +183,32 @@ HTMLDivElement initializeSiteConfiguratorRenderer(Map<String, dynamic> config) {
         triggerWorkspaceRefresh();
       }
     }
+
+    // Populate the Website-configuration tab with the design-token editor.
+    _renderDesignTokensEditor(websiteConfigLayout, service);
   });
 
+  // Live reload: when the server broadcasts a config change (from any admin
+  // action, including our own writes), refresh the workspace. Uses the unified
+  // RealtimeService so it also works under the LAMP polling fallback.
+  try {
+    final realtime = locator.get<RealtimeService>();
+    realtime.events.listen((event) {
+      final name = (event['event'] ?? event['type'])?.toString() ?? '';
+      if (name == 'config-updated') {
+        TrellisLogger.info('Site configurator: applying live config update');
+        service.loadSiteConfig().then((_) => triggerWorkspaceRefresh());
+      }
+    });
+  } catch (_) {
+    // RealtimeService not registered (e.g. isolated widget test) — skip.
+  }
+
   saveButton.onClick.listen((MouseEvent event) {
-    notify.announce('Site JSON configuration layout saved successfully.');
+    service.loadSiteConfig().then((_) {
+      triggerWorkspaceRefresh();
+      notify.announce('Configuration reloaded from server.');
+    });
   });
 
   return card;
@@ -194,6 +217,7 @@ HTMLDivElement initializeSiteConfiguratorRenderer(Map<String, dynamic> config) {
 void _renderLeftNavigation(
     HTMLDivElement container,
     List<Map<String, dynamic>> publicPages,
+    SiteConfiguratorService service,
     void Function(Map<String, dynamic>) onPageSelected) {
   container.textContent = '';
   final notify = locator.get<NotificationService>();
@@ -211,26 +235,193 @@ void _renderLeftNavigation(
 
   for (final page in publicPages) {
     final item = document.createElement('li') as HTMLLIElement;
+    item.style.display = 'flex';
+    item.style.justifyContent = 'space-between';
+    item.style.alignItems = 'center';
     item.style.padding = '10px 12px';
     item.style.marginBottom = '6px';
     item.style.borderRadius = '4px';
     item.style.cursor = 'pointer';
-    item.innerHTML =
+
+    final label = document.createElement('span') as HTMLSpanElement;
+    label.innerHTML =
         '📄 <strong>${page['route'] ?? '/'}</strong><br><small style="color:#64748b">${page['title'] ?? 'Page'}</small>'
             .toJS;
-
-    item.onClick.listen((MouseEvent event) {
+    label.style.flex = '1';
+    label.onClick.listen((MouseEvent event) {
       onPageSelected(page);
     });
+    item.appendChild(label);
+
+    // Per-page delete
+    final delBtn = document.createElement('button') as HTMLButtonElement;
+    delBtn.textContent = '🗑️';
+    delBtn.className = 'btn-danger btn-small';
+    delBtn.title = 'Delete page';
+    delBtn.onClick.listen((MouseEvent event) {
+      event.stopPropagation();
+      final slug = page['slug'] as String? ?? '';
+      final ok = window.confirm('Delete page "$slug"? This cannot be undone.');
+      if (!ok) return;
+      service.deletePage(slug).then((_) {
+        notify.announce('Page "$slug" deleted.');
+      }).catchError((e) {
+        notify.announce('Failed to delete page: $e');
+      });
+    });
+    item.appendChild(delBtn);
 
     listElement.appendChild(item);
   }
   container.appendChild(listElement);
+
+  // --- Add-page form ---
+  final addWrap = document.createElement('div') as HTMLDivElement;
+  addWrap.style.marginTop = '16px';
+  addWrap.style.paddingTop = '12px';
+  addWrap.style.borderTop = '1px solid var(--border, #e9ecef)';
+
+  final addHeading = document.createElement('h5') as HTMLHeadingElement;
+  addHeading.textContent = '➕ Add page';
+  addHeading.style.margin = '0 0 8px 0';
+  addWrap.appendChild(addHeading);
+
+  final titleInput = document.createElement('input') as HTMLInputElement
+    ..className = 'form-input'
+    ..placeholder = 'Title (e.g. About)'
+    ..style.width = '100%'
+    ..style.marginBottom = '6px';
+  final slugInput = document.createElement('input') as HTMLInputElement
+    ..className = 'form-input'
+    ..placeholder = 'slug (e.g. about)'
+    ..style.width = '100%'
+    ..style.marginBottom = '6px';
+  final routeInput = document.createElement('input') as HTMLInputElement
+    ..className = 'form-input'
+    ..placeholder = 'route (e.g. /about)'
+    ..style.width = '100%'
+    ..style.marginBottom = '6px';
+
+  final addBtn = document.createElement('button') as HTMLButtonElement
+    ..className = 'btn-primary btn-small'
+    ..textContent = 'Create page';
+  addBtn.onClick.listen((MouseEvent event) {
+    final title = titleInput.value.trim();
+    final slug = slugInput.value.trim();
+    final route = routeInput.value.trim();
+    if (title.isEmpty || slug.isEmpty || route.isEmpty) {
+      notify.announce('Title, slug and route are all required.');
+      return;
+    }
+    service.createPage(slug: slug, title: title, route: route).then((_) {
+      notify.announce('Page "$title" created.');
+    }).catchError((e) {
+      notify.announce('Failed to create page: $e');
+    });
+  });
+
+  addWrap.appendChild(titleInput);
+  addWrap.appendChild(slugInput);
+  addWrap.appendChild(routeInput);
+  addWrap.appendChild(addBtn);
+  container.appendChild(addWrap);
+}
+
+/// Renders the design-token editor into the "Website configuration" tab.
+/// Groups tokens by category (colors/typography/spacing/borderRadius) with a
+/// simple key/value editor and a single save that PUTs /admin/design-tokens.
+void _renderDesignTokensEditor(
+    HTMLDivElement container, SiteConfiguratorService service) {
+  container.textContent = '';
+  final notify = locator.get<NotificationService>();
+
+  final heading = document.createElement('h3') as HTMLHeadingElement;
+  heading.textContent = '🎨 Design Tokens';
+  heading.style.margin = '0 0 16px 0';
+  container.appendChild(heading);
+
+  final status = document.createElement('p') as HTMLParagraphElement;
+  status.style.color = '#64748b';
+  status.textContent = 'Loading design tokens…';
+  container.appendChild(status);
+
+  // key/value inputs registered per "category.key" so we can rebuild the map.
+  final Map<String, HTMLInputElement> tokenInputs = {};
+
+  service.getDesignTokens().then((tokens) {
+    status.remove();
+
+    if (tokens.isEmpty) {
+      final empty = document.createElement('p') as HTMLParagraphElement;
+      empty.style.color = '#64748b';
+      empty.textContent = 'No design tokens defined for this site.';
+      container.appendChild(empty);
+      return;
+    }
+
+    tokens.forEach((category, value) {
+      if (value is! Map) return;
+
+      final catHeading = document.createElement('h4') as HTMLHeadingElement;
+      catHeading.textContent = category;
+      catHeading.style.margin = '16px 0 8px 0';
+      catHeading.style.textTransform = 'capitalize';
+      container.appendChild(catHeading);
+
+      value.forEach((k, v) {
+        final row = document.createElement('div') as HTMLDivElement;
+        row.style.display = 'flex';
+        row.style.alignItems = 'center';
+        row.style.gap = '8px';
+        row.style.marginBottom = '6px';
+
+        final keyLabel = document.createElement('label') as HTMLLabelElement;
+        keyLabel.textContent = k.toString();
+        keyLabel.style.width = '140px';
+        keyLabel.style.fontSize = '13px';
+
+        final input = document.createElement('input') as HTMLInputElement
+          ..className = 'form-input'
+          ..value = v.toString()
+          ..style.flex = '1';
+
+        tokenInputs['$category.$k'] = input;
+
+        row.appendChild(keyLabel);
+        row.appendChild(input);
+        container.appendChild(row);
+      });
+    });
+
+    final saveTokensBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-primary'
+      ..textContent = '💾 Save design tokens'
+      ..style.marginTop = '16px';
+
+    saveTokensBtn.onClick.listen((MouseEvent event) {
+      // Rebuild the nested token map from the flat inputs.
+      final rebuilt = <String, dynamic>{};
+      tokenInputs.forEach((composite, input) {
+        final dot = composite.indexOf('.');
+        final category = composite.substring(0, dot);
+        final key = composite.substring(dot + 1);
+        (rebuilt[category] ??= <String, dynamic>{})[key] = input.value;
+      });
+      service.updateDesignTokens(rebuilt).then((_) {
+        notify.announce('Design tokens saved.');
+      }).catchError((e) {
+        notify.announce('Failed to save design tokens: $e');
+      });
+    });
+
+    container.appendChild(saveTokensBtn);
+  }).catchError((e) {
+    status.textContent = 'Failed to load design tokens: $e';
+  });
 }
 
 void _renderRightPalette(HTMLDivElement container) {
   container.textContent = '';
-  final notify = locator.get<NotificationService>();
   final heading = document.createElement('h4') as HTMLHeadingElement;
   heading.textContent = 'Component Palette';
   heading.style.margin = '0 0 12px 0';
@@ -353,11 +544,11 @@ void _renderCanvasPage(HTMLDivElement canvas, Map<String, dynamic> pageData,
     rowBox.appendChild(actionContainer);
 
     deleteButton.onClick.listen((MouseEvent event) {
-      service
-          .removeSectionFromRoute(
-              pageData['route'] as String, section['id'] as String)
-          .then((_) {
+      final slug = pageData['slug'] as String? ?? '';
+      service.deleteSection(slug, section['id'] as String).then((_) {
         onStateMutation();
+      }).catchError((e) {
+        notify.announce('Failed to remove section: $e');
       });
     });
 
@@ -390,18 +581,18 @@ void _renderCanvasPage(HTMLDivElement canvas, Map<String, dynamic> pageData,
     if (dt != null) {
       final String componentType = dt.getData('text/plain');
       if (componentType.isNotEmpty) {
-        final Map<String, dynamic> instantiatedNewSection = {
-          'id': '$componentType-${DateTime.now().millisecondsSinceEpoch}',
-          'type': componentType,
-          'config': <String, dynamic>{},
-          'content': <String, dynamic>{}
-        };
-
-        service
-            .appendSectionToRoute(
-                pageData['route'] as String, instantiatedNewSection)
-            .then((_) {
+        final slug = pageData['slug'] as String? ?? '';
+        service.addSection(
+          slug,
+          id: '$componentType-${DateTime.now().millisecondsSinceEpoch}',
+          type: componentType,
+          config: <String, dynamic>{},
+          content: <String, dynamic>{},
+        ).then((_) {
           onStateMutation();
+        }).catchError((e) {
+          final notify = locator.get<NotificationService>();
+          notify.announce('Failed to add section: $e');
         });
       }
     }

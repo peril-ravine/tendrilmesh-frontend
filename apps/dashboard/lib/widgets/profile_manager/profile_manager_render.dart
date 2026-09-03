@@ -1,19 +1,12 @@
 import 'dart:js_interop';
-import 'package:trellis_dashboard/widgets/notification_service.dart';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'package:trellis_shared/application/services/style_resolver.dart';
 import 'profile_manager_service.dart';
 import '../notification_service.dart';
 
 HTMLDivElement initializeProfileManagerRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '600px';
   final String h = config['height'] != null ? '${config['height']}px' : '400px';
-  final String title =
-      config['title'] != null ? config['title'].toString() : 'MY PROFILE';
-  final String headerIcon = config['icon'] != null
-      ? "<i class='${config['icon'].toString()}'></i>"
-      : '';
 
   final ProfileManagerService service = ProfileManagerService();
   service.initialize();
@@ -49,11 +42,7 @@ HTMLDivElement initializeProfileManagerRenderer(Map<String, dynamic> config) {
   service.getCurrentUser().then((userData) {
     // Render each field dynamically based on its type
     for (final field in profileFields) {
-      final fieldName = field['name'] as String;
       final fieldType = field['type'] as String;
-      final fieldLabel = field['label'] as String? ?? fieldName;
-      final fieldDescription = field['description'] as String? ?? '';
-      final isRequired = field['required'] as bool? ?? false;
 
       final fieldElement = _renderFieldByType(fieldType, field, userData);
       contentContainer.appendChild(fieldElement);
@@ -165,7 +154,6 @@ HTMLDivElement _renderTextField(
   final fieldName = fieldConfig['name'] as String;
   final fieldLabel = fieldConfig['label'] as String? ?? fieldName;
   final isRequired = fieldConfig['required'] as bool? ?? false;
-  final notify = locator.get<NotificationService>();
 
   final container = document.createElement('div') as HTMLDivElement;
   container.style.marginBottom = '12px';
@@ -196,7 +184,6 @@ HTMLDivElement _renderTextareaField(
   final fieldLabel = fieldConfig['label'] as String? ?? fieldName;
   final maxLength = fieldConfig['maxLength'] as int?;
   final isRequired = fieldConfig['required'] as bool? ?? false;
-  final notify = locator.get<NotificationService>();
 
   final container = document.createElement('div') as HTMLDivElement;
   container.style.marginBottom = '12px';
@@ -232,7 +219,6 @@ HTMLDivElement _renderUrlField(
 
   final container = document.createElement('div') as HTMLDivElement;
   container.style.marginBottom = '12px';
-  final notify = locator.get<NotificationService>();
 
   final label = document.createElement('label') as HTMLLabelElement;
   label.textContent = '$fieldLabel${isRequired ? ' *' : ''}';
@@ -259,7 +245,6 @@ HTMLDivElement _renderEmailField(
   final fieldName = fieldConfig['name'] as String;
   final fieldLabel = fieldConfig['label'] as String? ?? fieldName;
   final isRequired = fieldConfig['required'] as bool? ?? false;
-  final notify = locator.get<NotificationService>();
 
   final container = document.createElement('div') as HTMLDivElement;
   container.style.marginBottom = '12px';
@@ -550,7 +535,6 @@ HTMLDivElement _renderPasswordField() {
   container.style.marginBottom = '12px';
   container.style.paddingTop = '12px';
   container.style.borderTop = '1px solid rgba(74, 246, 38, 0.2)';
-  final notify = locator.get<NotificationService>();
 
   final label = document.createElement('label') as HTMLLabelElement;
   label.textContent = 'Change Password';

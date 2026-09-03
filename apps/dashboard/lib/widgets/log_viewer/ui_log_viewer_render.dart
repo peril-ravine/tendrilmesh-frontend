@@ -1,6 +1,5 @@
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'package:trellis_shared/application/services/style_resolver.dart';
 import 'ui_log_viewer_service.dart';
 
 HTMLDivElement initializeLogViewerRenderer(Map<String, dynamic> config) {

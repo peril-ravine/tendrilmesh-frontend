@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:js_interop';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
@@ -13,7 +12,6 @@ HTMLDivElement initializeWebsiteTrafficAnalyticsRenderer(
   final WebsiteTrafficAnalyticsService service =
       WebsiteTrafficAnalyticsService();
   service.initialize();
-  locator.register<WebsiteTrafficAnalyticsService>(service);
 
   final notify = locator.get<NotificationService>();
   final styleResolver = locator.get<StyleResolver>();
@@ -21,195 +19,235 @@ HTMLDivElement initializeWebsiteTrafficAnalyticsRenderer(
       styleResolver.resolveStyles(config['styles'] as Map<String, dynamic>?);
   final styleClassName = styleResolver.generateClassName(resolvedStyles);
 
-  // Main UI Card Element Frame Container
   final card = document.createElement('div') as HTMLDivElement;
   card.className =
       'trellis-widget-card website-traffic-analytics $styleClassName';
   card.style.width = w;
   card.style.height = h;
+  card.style.display = 'flex';
+  card.style.flexDirection = 'column';
 
-  // 1. Header Area
+  // --- Header with day-range selector ---
   final header = document.createElement('div') as HTMLDivElement;
   header.className = 'trellis-widget-header';
+  header.style.display = 'flex';
+  header.style.justifyContent = 'space-between';
+  header.style.alignItems = 'center';
 
   final headerTitle = document.createElement('span') as HTMLSpanElement;
-  headerTitle.innerText = '🌐 TRAFFIC MONITOR // LIVE';
-
-  final activePulse = document.createElement('span') as HTMLSpanElement;
-  activePulse.className = 'flash';
-  activePulse.innerText = '● LIVE RECON';
-  activePulse.style.fontSize = '11px';
-  activePulse.style.color = 'var(--primary)';
-
+  headerTitle.innerText = '🌐 Traffic Analytics';
   header.append(headerTitle);
-  header.append(activePulse);
+
+  final rangeSelect = document.createElement('select') as HTMLSelectElement
+    ..className = 'form-select';
+  for (final entry in const [
+    ['7', 'Last 7 days'],
+    ['30', 'Last 30 days'],
+    ['90', 'Last 90 days'],
+  ]) {
+    final opt = document.createElement('option') as HTMLOptionElement
+      ..value = entry[0]
+      ..text = entry[1];
+    rangeSelect.appendChild(opt);
+  }
+  header.append(rangeSelect);
   card.append(header);
 
-  // 2. Navigation Tab Bar
+  // --- Tabs ---
   final tabContainer = document.createElement('div') as HTMLDivElement;
   tabContainer.className = 'tab-container';
 
-  final overviewTab = document.createElement('button') as HTMLButtonElement;
-  overviewTab.className = 'tab-button active';
-  overviewTab.innerText = 'Overview';
-
-  final pagesTab = document.createElement('button') as HTMLButtonElement;
-  pagesTab.className = 'tab-button';
-  pagesTab.innerText = 'Top Pages';
-
-  final referrersTab = document.createElement('button') as HTMLButtonElement;
-  referrersTab.className = 'tab-button';
-  referrersTab.innerText = 'Referrers';
+  final overviewTab = document.createElement('button') as HTMLButtonElement
+    ..className = 'tab-button active'
+    ..innerText = 'Overview';
+  final pagesTab = document.createElement('button') as HTMLButtonElement
+    ..className = 'tab-button'
+    ..innerText = 'Top Pages';
+  final referrersTab = document.createElement('button') as HTMLButtonElement
+    ..className = 'tab-button'
+    ..innerText = 'Referrers';
 
   tabContainer.append(overviewTab);
   tabContainer.append(pagesTab);
   tabContainer.append(referrersTab);
   card.append(tabContainer);
 
-  // 3. Central Content Viewer Pane
+  // --- Content pane ---
   final contentPane = document.createElement('div') as HTMLDivElement;
-  contentPane.className = 'trellis-widget-content-uilog';
+  contentPane.className = 'trellis-widget-content';
+  contentPane.style.flex = '1';
   contentPane.style.padding = '16px';
   contentPane.style.overflowY = 'auto';
   card.append(contentPane);
 
-  // Layout View Renderers
+  int currentDays() => int.tryParse(rangeSelect.value) ?? 7;
+
+  void showLoading() {
+    contentPane.textContent = 'Loading…';
+  }
+
+  void showError(Object e) {
+    contentPane.textContent = 'Failed to load analytics.';
+    notify.announce('Analytics error: $e');
+  }
+
+  // --- Overview: stat cards + top-pages summary ---
   void renderOverview() {
-    contentPane.className = 'trellis-widget-content-uilog';
-    contentPane.innerHTML = ''.toJS;
+    showLoading();
+    service.getSummary(days: currentDays()).then((summary) {
+      contentPane.textContent = '';
 
-    final logWrapper = document.createElement('div') as HTMLDivElement;
-    logWrapper.style.display = 'flex';
-    logWrapper.style.flexDirection = 'column-reverse';
-    logWrapper.style.maxHeight = '100%';
-    contentPane.append(logWrapper);
+      final statRow = document.createElement('div') as HTMLDivElement;
+      statRow.style.display = 'flex';
+      statRow.style.gap = '16px';
+      statRow.style.marginBottom = '16px';
+      statRow.style.flexWrap = 'wrap';
 
-    // Initial dummy data logs
-    final initialLogs = [
-      'GET /api/v1/auth - 200 OK [FR]',
-      'GET /dashboard - 200 OK [US]',
-      'POST /telemetry/dispatch - 201 Created [JP]',
-    ];
+      void statCard(String label, String value) {
+        final box = document.createElement('div') as HTMLDivElement;
+        box.style.flex = '1';
+        box.style.minWidth = '120px';
+        box.style.padding = '12px';
+        box.style.border = '1px solid rgba(74, 246, 38, 0.3)';
+        box.style.borderRadius = '4px';
 
-    for (var logText in initialLogs) {
-      final line = document.createElement('span') as HTMLSpanElement;
-      line.className = 'log-line-item';
-      line.innerText =
-          '[${DateTime.now().toIso8601String().substring(11, 19)}] $logText';
-      logWrapper.append(line);
-    }
+        final v = document.createElement('div') as HTMLDivElement
+          ..textContent = value
+          ..style.fontSize = '1.75rem'
+          ..style.fontWeight = 'bold';
+        final l = document.createElement('div') as HTMLDivElement
+          ..textContent = label
+          ..style.fontSize = '0.8rem'
+          ..style.color = '#94a3b8';
+        box.append(v);
+        box.append(l);
+        statRow.append(box);
+      }
+
+      statCard('Pageviews', '${summary['pageviews'] ?? 0}');
+      statCard('Unique sessions', '${summary['unique_sessions'] ?? 0}');
+      contentPane.append(statRow);
+
+      // Top pages from the summary payload
+      final topPages = summary['top_pages'];
+      if (topPages is List && topPages.isNotEmpty) {
+        contentPane.append(_pagesTable(topPages));
+      } else {
+        final empty = document.createElement('p') as HTMLParagraphElement
+          ..textContent = 'No pageviews recorded in this window yet.'
+          ..style.color = '#94a3b8';
+        contentPane.append(empty);
+      }
+    }).catchError((e) {
+      showError(e);
+    });
   }
 
   void renderTopPages() {
-    contentPane.className = 'trellis-widget-content';
-    contentPane.innerHTML = '''
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Endpoint Route</th>
-            <th>Visits</th>
-            <th>Bounce Rate</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td>/dashboard</td><td>14,205</td><td>24.2%</td></tr>
-          <tr><td>/docs/api/v2</td><td>8,912</td><td>12.5%</td></tr>
-          <tr><td>/pricing/enterprise</td><td>3,114</td><td>48.9%</td></tr>
-          <tr><td>/checkout/success</td><td>942</td><td>4.1%</td></tr>
-        </tbody>
-      </table>
-    '''
-        .toJS;
+    showLoading();
+    service.getPages(days: currentDays()).then((pages) {
+      contentPane.textContent = '';
+      if (pages.isEmpty) {
+        contentPane.textContent = 'No page data in this window.';
+        return;
+      }
+      contentPane.append(_pagesTable(pages));
+    }).catchError((e) {
+      showError(e);
+    });
   }
 
   void renderReferrers() {
-    contentPane.className = 'trellis-widget-content';
-    contentPane.innerHTML = '''
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Source Domain</th>
-            <th>Traffic Weight</th>
-            <th>Conversion Rate</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td>github.com/repositories</td><td>54.2%</td><td>12.4%</td></tr>
-          <tr><td>google.com / organic</td><td>28.1%</td><td>8.2%</td></tr>
-          <tr><td>news.ycombinator.com</td><td>12.5%</td><td>18.1%</td></tr>
-          <tr><td>t.co / twitter</td><td>5.2%</td><td>2.0%</td></tr>
-        </tbody>
-      </table>
-    '''
-        .toJS;
+    showLoading();
+    service.getReferrers(days: currentDays()).then((refs) {
+      contentPane.textContent = '';
+      if (refs.isEmpty) {
+        contentPane.textContent = 'No referrer data in this window.';
+        return;
+      }
+
+      final table = document.createElement('table') as HTMLTableElement
+        ..className = 'data-table';
+      final thead = document.createElement('thead') as HTMLTableSectionElement;
+      final hrow = document.createElement('tr') as HTMLTableRowElement;
+      for (final head in const ['Referrer', 'Count']) {
+        final th = document.createElement('th') as HTMLTableCellElement
+          ..textContent = head;
+        hrow.append(th);
+      }
+      thead.append(hrow);
+      table.append(thead);
+
+      final tbody = document.createElement('tbody') as HTMLTableSectionElement;
+      for (final ref in refs) {
+        final row = document.createElement('tr') as HTMLTableRowElement;
+        final refCell = document.createElement('td') as HTMLTableCellElement
+          ..textContent = ref['referrer']?.toString() ?? '(direct)';
+        final countCell = document.createElement('td') as HTMLTableCellElement
+          ..textContent = ref['count']?.toString() ?? '0';
+        row.append(refCell);
+        row.append(countCell);
+        tbody.append(row);
+      }
+      table.append(tbody);
+      contentPane.append(table);
+    }).catchError((e) {
+      showError(e);
+    });
   }
 
-  // Interactive Tab Routing Logic
-  void switchTab(HTMLButtonElement selectedButton, Function renderView) {
+  // Currently active renderer, re-invoked when the day-range changes.
+  void Function() activeRenderer = renderOverview;
+
+  void switchTab(HTMLButtonElement selectedButton, void Function() renderView) {
     overviewTab.className = 'tab-button';
     pagesTab.className = 'tab-button';
     referrersTab.className = 'tab-button';
-
     selectedButton.className = 'tab-button active';
+    activeRenderer = renderView;
     renderView();
   }
 
-  // 2. Add .toJS to convert the Dart closures to JavaScript event listeners
   overviewTab.addEventListener(
       'click', ((Event e) => switchTab(overviewTab, renderOverview)).toJS);
   pagesTab.addEventListener(
       'click', ((Event e) => switchTab(pagesTab, renderTopPages)).toJS);
   referrersTab.addEventListener(
       'click', ((Event e) => switchTab(referrersTab, renderReferrers)).toJS);
+  rangeSelect.addEventListener('change', ((Event e) => activeRenderer()).toJS);
 
-  // Initialize Default State
   renderOverview();
 
-  // 4. Live Stream Traffic Simulator Network Hook
-  final List<String> paths = [
-    '/index',
-    '/analytics',
-    '/billing',
-    '/settings',
-    '/api/v2/metrics'
-  ];
-  final List<String> codes = [
-    '200 OK',
-    '200 OK',
-    '404 Not Found',
-    '500 Err',
-    '204 No Content'
-  ];
-  final List<String> locs = ['US', 'DE', 'BR', 'CA', 'SG', 'UK'];
-
-  Timer.periodic(const Duration(milliseconds: 2500), (timer) {
-    // Stop if the widget element is removed from DOM to avoid memory leak
-    if (!document.body!.contains(card)) {
-      timer.cancel();
-      return;
-    }
-
-    if (overviewTab.classList.contains('active')) {
-      final logWrapper = contentPane.firstChild as HTMLDivElement?;
-      if (logWrapper != null) {
-        final randomPath = (paths..shuffle()).first;
-        final randomCode = (codes..shuffle()).first;
-        final randomLoc = (locs..shuffle()).first;
-
-        final newLine = document.createElement('span') as HTMLSpanElement;
-        newLine.className = 'log-line-item';
-        newLine.innerText =
-            '[${DateTime.now().toIso8601String().substring(11, 19)}] GET $randomPath - $randomCode [$randomLoc]';
-
-        logWrapper.append(newLine);
-
-        // Keep terminal memory footprint lightweight
-        if (logWrapper.children.length > 25) {
-          logWrapper.removeChild(logWrapper.firstChild!);
-        }
-      }
-    }
-  });
-
   return card;
+}
+
+/// Builds a "page / views" table from an analytics pages/top_pages list.
+HTMLTableElement _pagesTable(List<dynamic> pages) {
+  final table = document.createElement('table') as HTMLTableElement
+    ..className = 'data-table';
+
+  final thead = document.createElement('thead') as HTMLTableSectionElement;
+  final hrow = document.createElement('tr') as HTMLTableRowElement;
+  for (final head in const ['Page', 'Views']) {
+    final th = document.createElement('th') as HTMLTableCellElement
+      ..textContent = head;
+    hrow.append(th);
+  }
+  thead.append(hrow);
+  table.append(thead);
+
+  final tbody = document.createElement('tbody') as HTMLTableSectionElement;
+  for (final page in pages) {
+    if (page is! Map) continue;
+    final row = document.createElement('tr') as HTMLTableRowElement;
+    final slugCell = document.createElement('td') as HTMLTableCellElement
+      ..textContent = page['page_slug']?.toString() ?? '(unknown)';
+    final viewsCell = document.createElement('td') as HTMLTableCellElement
+      ..textContent = page['views']?.toString() ?? '0';
+    row.append(slugCell);
+    row.append(viewsCell);
+    tbody.append(row);
+  }
+  table.append(tbody);
+  return table;
 }

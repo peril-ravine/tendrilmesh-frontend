@@ -82,7 +82,7 @@ Element renderDiv3DControlBarSection(
 
           // Add label for categories
           final catLabel = document.createElement('span');
-          catLabel.text = "Categories: ";
+          catLabel.textContent = "Categories: ";
           container.appendChild(catLabel);
 
           // 1. Render Group Category Buttons using Compact Icon Architecture
@@ -133,7 +133,7 @@ Element renderDiv3DControlBarSection(
           container.appendChild(divider);
           // Add label for widgets
           final widgetsLabel = document.createElement('span');
-          widgetsLabel.text = "Widgets: ";
+          widgetsLabel.textContent = "Widgets: ";
           container.appendChild(widgetsLabel);
 
           // Focused Item Buttons

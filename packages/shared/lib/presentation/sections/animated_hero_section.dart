@@ -78,8 +78,7 @@ Element renderAnimatedHeroSection(Section section, DesignTokens? designTokens) {
   final String bgRef = themeConfig['background']?.toString() ?? '';
   String bgColor = '#ffffff';
   if (bgRef.startsWith('tokens.colors.') &&
-      designTokens != null &&
-      designTokens.colors != null) {
+      designTokens != null) {
     bgColor = designTokens.colors[bgRef.replaceFirst('tokens.colors.', '')] ??
         '#ffffff';
   }

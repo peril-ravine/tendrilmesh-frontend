@@ -38,9 +38,9 @@ Element renderFooterSection(Section section, DesignTokens? designTokens) {
   // Add columns if specified
   final columns = config['columns'] as int? ?? 1;
   (container as HTMLElement).style.display = 'grid';
-  (container as HTMLElement).style.gridTemplateColumns =
+  (container).style.gridTemplateColumns =
       'repeat($columns, 1fr)';
-  (container as HTMLElement).style.gap = '20px';
+  (container).style.gap = '20px';
 
   // Add content
   if (content != null) {

@@ -45,6 +45,16 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeWebsiteTrafficAnalyticsRenderer(config);
     }
+  },
+  'digital_commons': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeDigitalCommonsRenderer(config);
+    }
+  },
+  'reputation_trust': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeReputationTrustRenderer(config);
+    }
   }
 };
 

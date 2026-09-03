@@ -147,8 +147,7 @@ HTMLDivElement initializeMyContentRenderer(Map<String, dynamic> config) {
   checkForUpdates();
 
   // Run updates periodically every 5 seconds
-  final timer =
-      Timer.periodic(const Duration(seconds: 5), (_) => checkForUpdates());
+  Timer.periodic(const Duration(seconds: 5), (_) => checkForUpdates());
 
   return card;
 }

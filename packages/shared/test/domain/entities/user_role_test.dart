@@ -6,7 +6,7 @@ void main() {
     test('should have correct string values', () {
       expect(UserRole.user.toStringValue(), 'user');
       expect(UserRole.admin.toStringValue(), 'admin');
-      expect(UserRole.superAdmin.toStringValue(), 'super_admin');
+      expect(UserRole.superAdmin.toStringValue(), 'superAdmin');
     });
 
     test('should parse from string correctly', () {

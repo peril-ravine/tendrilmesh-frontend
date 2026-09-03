@@ -27,8 +27,14 @@ class ProfileManagerService {
   Future<Map<String, dynamic>> getCurrentUser() async {
     try {
       TrellisLogger.info('Fetching current user');
-      final response = await _apiClient.get('/auth/me');
-      return jsonDecode(response) as Map<String, dynamic>;
+      // Prefer the dedicated profile endpoint — it returns a fully-resolved
+      // avatar_url (public disk aware). Falls back to /auth/me if unavailable.
+      try {
+        return await _apiClient.getJson('/profile');
+      } catch (_) {
+        final response = await _apiClient.get('/auth/me');
+        return jsonDecode(response) as Map<String, dynamic>;
+      }
     } catch (e) {
       TrellisLogger.error('Failed to fetch current user', e);
       rethrow;

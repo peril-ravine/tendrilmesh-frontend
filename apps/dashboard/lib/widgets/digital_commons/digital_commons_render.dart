@@ -1,0 +1,403 @@
+import 'dart:js_interop';
+import 'package:web/web.dart';
+import 'package:trellis_shared/trellis_shared.dart';
+import 'digital_commons_service.dart';
+import '../notification_service.dart';
+
+HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
+  final String w = config['width'] != null ? '${config['width']}px' : '1100px';
+  final String h = config['height'] != null ? '${config['height']}px' : '650px';
+
+  final service = DigitalCommonsService();
+  service.initialize();
+
+  final notify = locator.get<NotificationService>();
+  final styleResolver = locator.get<StyleResolver>();
+  final resolvedStyles =
+      styleResolver.resolveStyles(config['styles'] as Map<String, dynamic>?);
+  final styleClassName = styleResolver.generateClassName(resolvedStyles);
+
+  final card = document.createElement('div') as HTMLDivElement;
+  card.className = 'trellis-widget-card digital-commons $styleClassName';
+  card.style.width = w;
+  card.style.height = h;
+  card.style.display = 'flex';
+  card.style.flexDirection = 'column';
+
+  // --- Tab bar ---
+  final tabBar = document.createElement('div') as HTMLDivElement
+    ..className = 'tab-container';
+  card.appendChild(tabBar);
+
+  // --- Content pane ---
+  final pane = document.createElement('div') as HTMLDivElement
+    ..className = 'trellis-widget-content';
+  pane.style.flex = '1';
+  pane.style.overflowY = 'auto';
+  pane.style.padding = '16px';
+  card.appendChild(pane);
+
+  void loading() => pane.textContent = 'Loading…';
+  void error(Object e) {
+    pane.textContent = 'Failed to load.';
+    notify.announce('Digital Commons error: $e');
+  }
+
+  // ----- Renderers per tab -----
+
+  void renderBrowse() {
+    loading();
+    service.listResources().then((page) {
+      pane.textContent = '';
+      final resources = page['data'];
+      if (resources is! List || resources.isEmpty) {
+        pane.textContent = 'No resources yet.';
+        return;
+      }
+      pane.appendChild(_resourceGrid(
+        resources.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList(),
+        service,
+        notify,
+        onChanged: renderBrowse,
+      ));
+    }).catchError((e) {
+      error(e);
+    });
+  }
+
+  void renderTrending() {
+    loading();
+    service.trending().then((list) {
+      pane.textContent = '';
+      if (list.isEmpty) {
+        pane.textContent = 'Nothing trending in the last 7 days.';
+        return;
+      }
+      pane.appendChild(_resourceGrid(list, service, notify, onChanged: renderTrending));
+    }).catchError((e) {
+      error(e);
+    });
+  }
+
+  void renderSearch() {
+    pane.textContent = '';
+
+    final bar = document.createElement('div') as HTMLDivElement;
+    bar.style.display = 'flex';
+    bar.style.gap = '8px';
+    bar.style.marginBottom = '12px';
+    bar.style.flexWrap = 'wrap';
+
+    final qInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'Search…'
+      ..style.flex = '1';
+    final typeInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'type (image, document…)';
+    final tagsInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'tags (comma-sep)';
+    final goBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-primary'
+      ..textContent = 'Search';
+
+    final results = document.createElement('div') as HTMLDivElement;
+
+    void runSearch() {
+      results.textContent = 'Searching…';
+      service
+          .search(
+        q: qInput.value.trim(),
+        type: typeInput.value.trim(),
+        tags: tagsInput.value.trim(),
+      )
+          .then((list) {
+        results.textContent = '';
+        if (list.isEmpty) {
+          results.textContent = 'No matches.';
+          return;
+        }
+        results.appendChild(
+            _resourceGrid(list, service, notify, onChanged: runSearch));
+      }).catchError((e) {
+        error(e);
+      });
+    }
+
+    goBtn.addEventListener('click', ((Event e) => runSearch()).toJS);
+    qInput.addEventListener('input', ((Event e) => runSearch()).toJS);
+
+    bar.append(qInput);
+    bar.append(typeInput);
+    bar.append(tagsInput);
+    bar.append(goBtn);
+    pane.append(bar);
+    pane.append(results);
+  }
+
+  void renderUpload() {
+    pane.textContent = '';
+
+    final form = document.createElement('div') as HTMLDivElement;
+    form.style.maxWidth = '520px';
+    form.style.display = 'flex';
+    form.style.flexDirection = 'column';
+    form.style.gap = '10px';
+
+    final nameInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'Resource name';
+    final typeSelect = document.createElement('select') as HTMLSelectElement
+      ..className = 'form-select';
+    for (final t in const [
+      'document',
+      'image',
+      'video',
+      'audio',
+      'dataset',
+      'code',
+      'other'
+    ]) {
+      final o = document.createElement('option') as HTMLOptionElement
+        ..value = t
+        ..text = t;
+      typeSelect.appendChild(o);
+    }
+    final descInput = document.createElement('textarea') as HTMLTextAreaElement
+      ..className = 'form-input'
+      ..placeholder = 'Description';
+    final licenseInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'License (MIT, CC-BY…)';
+    final tagsInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'tags (comma-separated)';
+    final permSelect = document.createElement('select') as HTMLSelectElement
+      ..className = 'form-select';
+    for (final p in const ['public', 'private', 'collaborative']) {
+      final o = document.createElement('option') as HTMLOptionElement
+        ..value = p
+        ..text = p;
+      permSelect.appendChild(o);
+    }
+    final fileInput = document.createElement('input') as HTMLInputElement
+      ..type = 'file'
+      ..className = 'form-input';
+
+    final createBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-primary'
+      ..textContent = 'Create resource + upload';
+
+    createBtn.addEventListener(
+        'click',
+        ((Event e) {
+          final name = nameInput.value.trim();
+          if (name.isEmpty) {
+            notify.announce('Resource name is required.');
+            return;
+          }
+          final tags = tagsInput.value
+              .split(',')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+
+          service
+              .createResource(
+            name: name,
+            type: typeSelect.value,
+            description: descInput.value.trim(),
+            license: licenseInput.value.trim(),
+            permissionLevel: permSelect.value,
+            tags: tags,
+          )
+              .then((resource) {
+            final id = resource['id']?.toString();
+            final files = fileInput.files;
+            if (id != null && files != null && files.length > 0) {
+              return service.uploadFile(id, files.item(0)!).then((_) {
+                notify.announce('Resource "$name" created and uploaded.');
+                renderBrowse();
+              });
+            }
+            notify.announce('Resource "$name" created.');
+            return null;
+          }).catchError((err) {
+            notify.announce('Failed to create resource: $err');
+          });
+        }).toJS);
+
+    for (final el in [
+      _labeled('Name', nameInput),
+      _labeled('Type', typeSelect),
+      _labeled('Description', descInput),
+      _labeled('License', licenseInput),
+      _labeled('Tags', tagsInput),
+      _labeled('Visibility', permSelect),
+      _labeled('File', fileInput),
+      createBtn,
+    ]) {
+      form.append(el);
+    }
+    pane.append(form);
+  }
+
+  // ----- Tab wiring -----
+  final tabs = <String, void Function()>{
+    'Browse': renderBrowse,
+    'Search': renderSearch,
+    'Trending': renderTrending,
+    'Upload': renderUpload,
+  };
+
+  final tabButtons = <HTMLButtonElement>[];
+  tabs.forEach((label, renderFn) {
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'tab-button'
+      ..textContent = label;
+    btn.addEventListener(
+        'click',
+        ((Event e) {
+          for (final b in tabButtons) {
+            b.className = 'tab-button';
+          }
+          btn.className = 'tab-button active';
+          renderFn();
+        }).toJS);
+    tabButtons.add(btn);
+    tabBar.append(btn);
+  });
+
+  // Default tab
+  tabButtons.first.className = 'tab-button active';
+  renderBrowse();
+
+  return card;
+}
+
+/// A grid of resource cards with rating, share, download, delete.
+HTMLDivElement _resourceGrid(
+  List<Map<String, dynamic>> resources,
+  DigitalCommonsService service,
+  NotificationService notify, {
+  required void Function() onChanged,
+}) {
+  final grid = document.createElement('div') as HTMLDivElement;
+  grid.style.display = 'grid';
+  grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(240px, 1fr))';
+  grid.style.gap = '12px';
+
+  for (final res in resources) {
+    final id = res['id'].toString();
+    final cardEl = document.createElement('div') as HTMLDivElement
+      ..className = 'content-item';
+
+    final title = document.createElement('div') as HTMLDivElement
+      ..className = 'content-item-title'
+      ..textContent = res['name']?.toString() ?? '(untitled)';
+    cardEl.append(title);
+
+    final meta = document.createElement('div') as HTMLDivElement
+      ..className = 'content-item-meta'
+      ..textContent =
+          '${res['type'] ?? '?'} · ★ ${res['rating'] ?? 0} · ${res['download_count'] ?? 0} downloads';
+    cardEl.append(meta);
+
+    if (res['license'] != null) {
+      final lic = document.createElement('div') as HTMLDivElement
+        ..className = 'content-item-meta'
+        ..textContent = 'License: ${res['license']}';
+      cardEl.append(lic);
+    }
+
+    // Action row
+    final actions = document.createElement('div') as HTMLDivElement;
+    actions.style.display = 'flex';
+    actions.style.gap = '6px';
+    actions.style.marginTop = '8px';
+    actions.style.flexWrap = 'wrap';
+
+    final dlBtn = document.createElement('a') as HTMLAnchorElement
+      ..className = 'btn-small'
+      ..textContent = '⬇'
+      ..title = 'Download'
+      ..href = service.downloadUrl(id);
+    dlBtn.target = '_blank';
+    actions.append(dlBtn);
+
+    final rateBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-small'
+      ..textContent = '★'
+      ..title = 'Rate';
+    rateBtn.addEventListener(
+        'click',
+        ((Event e) {
+          final val = window.prompt('Rate 1–5:', '5');
+          final n = int.tryParse(val ?? '');
+          if (n == null || n < 1 || n > 5) return;
+          service.rate(id, n).then((_) {
+            notify.announce('Rated ${res['name']} $n★.');
+            onChanged();
+          }).catchError((err) {
+            notify.announce('Rating failed: $err');
+          });
+        }).toJS);
+    actions.append(rateBtn);
+
+    final shareBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-small'
+      ..textContent = '📡'
+      ..title = 'Share to P2P mesh';
+    shareBtn.addEventListener(
+        'click',
+        ((Event e) {
+          service.share(id).then((result) {
+            notify.announce(
+                'Shared to ${result['peers_contacted'] ?? 0} peer(s).');
+          }).catchError((err) {
+            notify.announce('Share failed: $err');
+          });
+        }).toJS);
+    actions.append(shareBtn);
+
+    final delBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-danger btn-small'
+      ..textContent = '🗑️'
+      ..title = 'Delete';
+    delBtn.addEventListener(
+        'click',
+        ((Event e) {
+          if (!window.confirm('Delete "${res['name']}"?')) return;
+          service.deleteResource(id).then((_) {
+            notify.announce('Resource deleted.');
+            onChanged();
+          }).catchError((err) {
+            notify.announce('Delete failed: $err');
+          });
+        }).toJS);
+    actions.append(delBtn);
+
+    cardEl.append(actions);
+    grid.append(cardEl);
+  }
+
+  return grid;
+}
+
+/// Wraps a form control with a label in a vertical group.
+HTMLDivElement _labeled(String label, HTMLElement control) {
+  final group = document.createElement('div') as HTMLDivElement;
+  group.style.display = 'flex';
+  group.style.flexDirection = 'column';
+  group.style.gap = '4px';
+
+  final lbl = document.createElement('label') as HTMLLabelElement
+    ..textContent = label
+    ..style.fontSize = '0.8rem';
+  control.style.width = '100%';
+
+  group.append(lbl);
+  group.append(control);
+  return group;
+}

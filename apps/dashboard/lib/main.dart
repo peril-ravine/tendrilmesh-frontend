@@ -1,6 +1,5 @@
 library trellis_frontend;
 
-import 'package:trellis_dashboard/widgets/notification_service.dart';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'widgets/load_widgets.dart';
@@ -19,7 +18,7 @@ void main() {
 /// Main frontend application
 class TrellisDashboard {
   late ConfigService _configService;
-  late WebSocketClient _wsClient;
+  WebSocketClient? _wsClient;
   late SectionRegistry _sectionRegistry;
   late SiteConfig _siteConfig;
 
@@ -48,6 +47,9 @@ class TrellisDashboard {
       // 1. Initialize and Register API & Config Services
       TrellisLogger.initStep('Initializing API client');
       final apiClient = ApiClient(baseUrl: apiUrl);
+      // Hydrate access + refresh tokens from storage so requests are
+      // authenticated from boot and the 401 interceptor can refresh.
+      apiClient.initializeFromStorage();
       _configService = ConfigService(apiClient: apiClient);
       locator.register<ConfigService>(_configService); // <--- REGISTER
       locator.register<ApiClient>(apiClient);
@@ -68,17 +70,26 @@ class TrellisDashboard {
         _wsClient = WebSocketClient(url: wsUrl);
 
         // Subscribe to your channels
-        _wsClient.subscribe('site-updates.$domain');
-        _wsClient.subscribe('page-changes.$domain');
+        _wsClient!.subscribe('site-updates.$domain');
+        _wsClient!.subscribe('page-changes.$domain');
 
         // Listen for WebSocket updates
-        _wsClient.configUpdates.listen(_handleConfigUpdate);
-        locator.register<WebSocketClient>(_wsClient);
+        _wsClient!.configUpdates.listen(_handleConfigUpdate);
+        locator.register<WebSocketClient>(_wsClient!);
         TrellisLogger.info('WebSocket connection established');
       } catch (e) {
         TrellisLogger.warn('WebSocket connection failed: $e');
-        // Continue without WebSocket - app will still work with polling
+        _wsClient = null;
+        // Continue without WebSocket - RealtimeService will poll instead
       }
+
+      // Unified real-time source: live WS when available, REST polling otherwise
+      // (LAMP hosts may not run a Reverb daemon — see LAMP-Deployment.md).
+      final realtime =
+          RealtimeService(apiClient: apiClient, wsClient: _wsClient);
+      locator.register<RealtimeService>(realtime);
+      TrellisLogger.info(
+          'RealtimeService registered (live=${realtime.isLive})');
 
       // Initialize section registry
       TrellisLogger.initStep('Initializing section registry');
@@ -116,6 +127,14 @@ class TrellisDashboard {
       final notify = NotificationService();
       locator.register<NotificationService>(notify);
       TrellisLogger.info('Notification Service registered');
+
+      // Responsive layout: desktop 3D widget area vs mobile flat/stacked +
+      // bottom tab bar. Toggles body class + broadcasts to the 3D section.
+      TrellisLogger.initStep('Starting layout mode service');
+      final layoutMode = LayoutModeService();
+      locator.register<LayoutModeService>(layoutMode);
+      layoutMode.start();
+      TrellisLogger.info('Layout mode: ${layoutMode.mode.name}');
 
       // Render initial page
       TrellisLogger.initStep('Rendering dashboard');

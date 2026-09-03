@@ -869,7 +869,82 @@ body {
   margin-bottom: 4px;
 }
 
-/* Responsive Design */
+/* =========================================================================
+   Responsive layout modes (Phase 4.5.2)
+   Driven by LayoutModeService toggling `.layout-desktop` / `.layout-mobile`
+   on <body>. Desktop keeps the 3D perspective widget stage; mobile flattens
+   the widget cards into a scrollable column with a bottom tab bar.
+   ========================================================================= */
+
+/* --- Desktop (default) --- */
+body.layout-desktop .div3d-viewport-stage {
+  perspective: 8000px;
+  transform-style: preserve-3d;
+}
+
+/* --- Mobile --- */
+/* Flatten the 3D stage so stacked cards flow normally. */
+body.layout-mobile .div3d-viewport-stage {
+  perspective: none;
+  transform-style: flat;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  /* leave room for the bottom tab bar */
+  padding-bottom: 5rem;
+}
+
+/* Widget cards mounted to body: stack them full-width in mobile flow. */
+body.layout-mobile [id^="widget-render-"] {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  max-width: 640px;
+  margin: 0 auto 1rem auto;
+  transform: none !important;
+  z-index: auto !important;
+}
+
+/* Hide per-widget maximize control on mobile (cards are already full width). */
+body.layout-mobile .trellis-widget-control-btn.maximize {
+  display: none;
+}
+
+/* Control bar becomes a fixed bottom tab bar in mobile mode. */
+body.layout-mobile .div3d-control-bar-section,
+body.layout-mobile #dashboard-actions {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100000;
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding: 0.5rem;
+  background: var(--secondary);
+  border-top: 1px solid var(--border);
+  -webkit-overflow-scrolling: touch;
+}
+
+body.layout-mobile .div3d-control-bar-section .div3d-btn,
+body.layout-mobile #dashboard-actions .action-bar-button {
+  flex: 0 0 auto;
+  min-width: 56px;
+  font-size: 0.75rem;
+}
+
+/* The notification drawer, if present, anchors above the bottom bar. */
+body.layout-mobile .div3d-dropdown-drawer {
+  bottom: 3.5rem;
+  top: auto;
+}
+
+/* --- Legacy narrow-viewport tweaks (kept for form/control stacking) --- */
 @media (max-width: 768px) {
   .dashboard-layout {
     padding: 1rem;
