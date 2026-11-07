@@ -9,7 +9,7 @@ import '../../domain/value_objects/design_tokens.dart';
 /// Body sectionn renderer
 Element renderBodySection(Section sectionn, DesignTokens? designTokens) {
   final body = document.createElement('div');
-  body.className = 'body-sectionn';
+  body.className = 'body-section';
 
   final config = sectionn.config;
   final content = sectionn.content;
@@ -33,7 +33,7 @@ Element renderBodySection(Section sectionn, DesignTokens? designTokens) {
 
   // Apply layout
   final layout = config['layout'] as String? ?? 'full-width';
-  body.className = 'body-sectionn layout-$layout';
+  body.className = 'body-section layout-$layout';
 
   // Add content. Content may arrive as a raw HTML string, or as a structured
   // map. The backend content parser wraps plain HTML as `{html: "..."}`

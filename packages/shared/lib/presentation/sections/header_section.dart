@@ -44,9 +44,10 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
   final logoDiv = document.createElement('div');
   logoDiv.className = 'header-logo';
 
-  if (config['logo'] != null) {
+  final logoSrc = config['logo'];
+  if (logoSrc is String && logoSrc.isNotEmpty) {
     final logo = document.createElement('img') as HTMLImageElement;
-    logo.src = config['logo'] as String;
+    logo.src = logoSrc;
     logo.alt = 'Logo';
     logoDiv.append(logo);
   } else if (config['logoText'] != null) {

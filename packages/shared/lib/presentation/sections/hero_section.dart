@@ -30,9 +30,10 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
   }
 
   // Apply background image
-  if (config['backgroundImage'] != null) {
+  final backgroundImage = config['backgroundImage'];
+  if (backgroundImage is String && backgroundImage.isNotEmpty) {
     (hero as HTMLElement).style.backgroundImage =
-        'url(${config['backgroundImage']})';
+        'url($backgroundImage)';
     (hero).style.backgroundSize = 'cover';
     (hero).style.backgroundPosition = 'center';
   }
@@ -66,9 +67,10 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
   (textDiv).style.color = 'white';
 
   // Add image
-  if (content != null && content['image'] != null) {
+  final heroImage = content?['image'];
+  if (heroImage is String && heroImage.isNotEmpty) {
     final image = document.createElement('img') as HTMLImageElement;
-    image.src = content['image'] as String;
+    image.src = heroImage;
     textDiv.append(image);
   }
   // Add heading
