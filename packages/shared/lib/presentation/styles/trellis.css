@@ -1,11 +1,16 @@
 /* Trellis Base Styles */
 :root {
-  --primary: #0066cc;
-  --secondary: #333333;
-  --background: #ffffff;
-  --text: #333333;
-  --text-light: #666666;
-  --border: #e0e0e0;
+  /* Design tokens are injected by the frontend as --color-*, --typography-*,
+     --spacing-* and --radius-* custom properties. These aliases keep the
+     generic variable names used below working with or without tokens. */
+  --primary: var(--color-primary, #0066cc);
+  --secondary: var(--color-secondary, #333333);
+  --accent: var(--color-accent, #f5a623);
+  --background: var(--color-background, #ffffff);
+  --surface: var(--color-surface, #f5f5f5);
+  --text: var(--color-textDark, #333333);
+  --text-light: var(--color-textLight, #666666);
+  --border: var(--color-border, #e0e0e0);
 }
 
 * {
@@ -330,5 +335,343 @@ body {
   
   .footer-container {
     grid-template-columns: 1fr !important;
+  }
+}
+
+/* ===== Content Sections ===== */
+
+/* Masonry gallery */
+.masonry-grid {
+  columns: 3;
+  column-gap: 16px;
+  padding: 0 20px 40px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.gallery-item {
+  break-inside: avoid;
+  margin-bottom: 16px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.gallery-item img {
+  width: 100%;
+  display: block;
+}
+
+.gallery-title {
+  text-align: center;
+  padding: 40px 20px 10px;
+}
+
+/* Event timeline */
+.event-timeline {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 40px 20px;
+}
+
+.timeline-title {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.timeline {
+  position: relative;
+  padding-left: 30px;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+
+.timeline-event {
+  position: relative;
+  padding: 0 0 30px 20px;
+}
+
+.timeline-event::before {
+  content: '';
+  position: absolute;
+  left: -26px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.event-name {
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.event-date {
+  color: var(--primary);
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.event-venue {
+  color: var(--text-light);
+}
+
+.event-ticket-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+/* Product grid */
+.product-grid {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 40px 20px;
+}
+
+.products-title {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.products-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 24px;
+}
+
+.product-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.product-image {
+  width: 100%;
+  border-radius: 6px;
+  display: block;
+}
+
+.product-name {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.product-description {
+  color: var(--text-light);
+  font-size: 0.9rem;
+  flex: 1;
+}
+
+.product-price {
+  font-weight: 700;
+  font-size: 1.2rem;
+  color: var(--primary);
+}
+
+.product-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 0.8rem;
+  color: var(--text-light);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.product-link {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Audio player */
+.audio-player {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.player-title {
+  margin-bottom: 16px;
+}
+
+.audio-element {
+  width: 100%;
+  margin-bottom: 16px;
+}
+
+.track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.track-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 6px;
+  gap: 12px;
+}
+
+.track-playable {
+  cursor: pointer;
+}
+
+.track-playable:hover {
+  background: var(--surface);
+}
+
+.track-active {
+  background: var(--surface);
+  outline: 1px solid var(--primary);
+}
+
+.track-title {
+  flex: 1;
+}
+
+.track-duration {
+  color: var(--text-light);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Blog list */
+.blog-list {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 40px 20px;
+}
+
+.blog-list-title {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.blog-list-empty {
+  text-align: center;
+  color: var(--text-light);
+  padding: 40px 0;
+}
+
+.blog-list-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 24px;
+}
+
+.blog-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.blog-card-image {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.blog-card-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.blog-card-date {
+  font-size: 0.8rem;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.blog-card-title {
+  font-size: 1.15rem;
+}
+
+.blog-card-excerpt {
+  color: var(--text-light);
+  font-size: 0.9rem;
+  flex: 1;
+}
+
+.blog-card-link {
+  padding: 0 16px 16px;
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Member cards */
+.members-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 24px;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+}
+
+.member-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 20px;
+  text-align: center;
+}
+
+.member-avatar {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 12px;
+}
+
+.member-bio {
+  color: var(--text-light);
+  font-size: 0.9rem;
+  margin-bottom: 12px;
+}
+
+.member-links a {
+  color: var(--primary);
+  margin: 0 6px;
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 768px) {
+  .masonry-grid {
+    columns: 2;
+  }
+
+  .products-grid,
+  .blog-list-grid {
+    grid-template-columns: 1fr;
   }
 }

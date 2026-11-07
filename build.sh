@@ -34,6 +34,7 @@ cp "$FRONTEND_DIR/web/main.wasm" "$PUBLIC_WASM_DIR/frontend/"
 cp "$FRONTEND_DIR/web/main.mjs" "$PUBLIC_WASM_DIR/frontend/"
 cp "$FRONTEND_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/frontend/"
 cp "$FRONTEND_DIR/web/styles.css" "$PUBLIC_WASM_DIR/frontend/"
+cp "$SCRIPT_DIR/packages/shared/lib/presentation/styles/trellis.css" "$PUBLIC_WASM_DIR/frontend/"
 
 # Build dashboard app using dart compile wasm
 echo "🔧 Building dashboard app..."

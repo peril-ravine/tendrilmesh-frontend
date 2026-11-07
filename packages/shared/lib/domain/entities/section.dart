@@ -89,6 +89,7 @@ enum SectionType {
   serviceMenu,
   testimonialsGrid,
   ctaBlock,
+  blogList,
   // System
   featureMatrix,
   statsCounter,

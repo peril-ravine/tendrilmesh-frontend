@@ -28,3 +28,4 @@ export 'sections/feature_matrix_second.dart';
 export 'sections/stats_counter_section.dart';
 export 'sections/accordion_faq_section.dart';
 export 'sections/alert_banner_section.dart';
+export 'sections/blog_list_section.dart';

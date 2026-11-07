@@ -30,27 +30,70 @@ Element renderProductGridSection(Section section, DesignTokens? designTokens) {
     final productData = product as Map<String, dynamic>?;
     if (productData == null) continue;
 
+    final name = productData['name'] as String? ??
+        productData['title'] as String? ??
+        '';
+    final description = productData['description'] as String? ?? '';
+    final imageUrl = productData['imageUrl'] as String? ?? '';
     final price = productData['price'] as String? ?? '';
     final condition = productData['condition'] as String? ?? 'new';
     final availability = productData['availability'] as String? ?? 'in_stock';
+    final link = productData['link'] as String? ?? '';
 
     final card = document.createElement('div');
     card.className = 'product-card';
 
-    final priceEl = document.createElement('div');
-    priceEl.className = 'product-price';
-    priceEl.textContent = price;
-    card.appendChild(priceEl);
+    if (imageUrl.isNotEmpty) {
+      final img = document.createElement('img') as HTMLImageElement;
+      img.src = imageUrl;
+      img.alt = name;
+      img.className = 'product-image';
+      card.appendChild(img);
+    }
 
-    final conditionEl = document.createElement('div');
+    if (name.isNotEmpty) {
+      final nameEl = document.createElement('div');
+      nameEl.className = 'product-name';
+      nameEl.textContent = name;
+      card.appendChild(nameEl);
+    }
+
+    if (description.isNotEmpty) {
+      final descEl = document.createElement('p');
+      descEl.className = 'product-description';
+      descEl.textContent = description;
+      card.appendChild(descEl);
+    }
+
+    if (price.isNotEmpty) {
+      final priceEl = document.createElement('div');
+      priceEl.className = 'product-price';
+      priceEl.textContent = price;
+      card.appendChild(priceEl);
+    }
+
+    final metaEl = document.createElement('div');
+    metaEl.className = 'product-meta';
+
+    final conditionEl = document.createElement('span');
     conditionEl.className = 'product-condition';
     conditionEl.textContent = condition;
-    card.appendChild(conditionEl);
+    metaEl.appendChild(conditionEl);
 
-    final availabilityEl = document.createElement('div');
+    final availabilityEl = document.createElement('span');
     availabilityEl.className = 'product-availability';
     availabilityEl.textContent = availability;
-    card.appendChild(availabilityEl);
+    metaEl.appendChild(availabilityEl);
+
+    card.appendChild(metaEl);
+
+    if (link.isNotEmpty) {
+      final linkEl = document.createElement('a') as HTMLAnchorElement;
+      linkEl.href = link;
+      linkEl.textContent = 'View';
+      linkEl.className = 'product-link';
+      card.appendChild(linkEl);
+    }
 
     grid.appendChild(card);
   }

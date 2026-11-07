@@ -31,12 +31,22 @@ Element renderEventTimelineSection(
     final eventData = event as Map<String, dynamic>?;
     if (eventData == null) continue;
 
+    final name = eventData['name'] as String? ??
+        eventData['title'] as String? ??
+        '';
     final date = eventData['date'] as String? ?? '';
     final venue = eventData['venue'] as String? ?? '';
     final ticketUrl = eventData['ticketUrl'] as String? ?? '';
 
     final eventEl = document.createElement('div');
     eventEl.className = 'timeline-event';
+
+    if (name.isNotEmpty) {
+      final nameEl = document.createElement('div');
+      nameEl.className = 'event-name';
+      nameEl.textContent = name;
+      eventEl.appendChild(nameEl);
+    }
 
     final dateEl = document.createElement('div');
     dateEl.className = 'event-date';
