@@ -90,6 +90,7 @@ enum SectionType {
   testimonialsGrid,
   ctaBlock,
   blogList,
+  contactForm,
   // System
   featureMatrix,
   statsCounter,

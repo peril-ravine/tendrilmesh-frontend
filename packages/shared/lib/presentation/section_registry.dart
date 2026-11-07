@@ -77,6 +77,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
   },
   'alertBanner': {'category': 'Frontend', 'renderer': renderAlertBannerSection},
   'blogList': {'category': 'Frontend', 'renderer': renderBlogListSection},
+  'contactForm': {
+    'category': 'Frontend',
+    'renderer': renderContactFormSection
+  },
 };
 
 /// Section registry for creating UI components
