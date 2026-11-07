@@ -83,6 +83,21 @@ Element renderDiv2DControlBarSection(
         catLabel.textContent = "Categories: ";
         actionsContainer.appendChild(catLabel);
 
+        final allButton = document.createElement('button') as HTMLButtonElement;
+        allButton.className = 'div2d-btn group-btn';
+        final allLabel = document.createElement('span');
+        allLabel.textContent = 'All';
+        allButton.appendChild(allLabel);
+        allButton.addEventListener(
+            'click',
+            ((Event e) {
+              orchestratorChannel.postMessage(Map<Object, Object?>.from({
+                'action': 'focus',
+                'category': 'all'
+              }).jsify());
+            }).toJS);
+        actionsContainer.appendChild(allButton);
+
         for (var c in categories) {
           if (c is! Map) continue;
           final catData = c.cast<String, dynamic>();
@@ -171,14 +186,6 @@ Element renderDiv2DControlBarSection(
             data['message']?.toString() ?? 'New System Event';
 
         buttonText.textContent = '$message';
-
-        triggerButton.classList.add('flash');
-        triggerButton.addEventListener(
-            'animationend',
-            ((Event e) {
-              triggerButton.classList.remove('flash');
-            }).toJS,
-            Map<String, Object?>.from({'once': true}).jsify()!);
 
         final item = document.createElement('div') as HTMLDivElement;
         item.className = 'div2d-notification-item';
