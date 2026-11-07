@@ -1019,15 +1019,17 @@ body.layout-mobile .div3d-dropdown-drawer {
 
 .div2d-category-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(480px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 500px));
   gap: 1rem;
   align-items: start;
+  justify-content: start;
 }
 
 .div2d-category-grid > [id^="widget-render-"] {
   display: flex;
   flex-direction: column;
   min-height: 200px;
+  max-width: 500px;
 }
 
 .div2d-item--dimmed {
