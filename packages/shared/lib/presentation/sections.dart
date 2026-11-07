@@ -5,6 +5,8 @@ export 'sections/header_section.dart';
 export 'sections/hero_section.dart';
 export 'sections/div3d_section.dart';
 export 'sections/div3dControlbar_section.dart';
+export 'sections/div2d_section.dart';
+export 'sections/div2dControlbar_section.dart';
 export 'sections/showcase_galleries_section.dart';
 export 'sections/price_tiers_section.dart';
 export 'sections/masonry_gallery_section.dart';

@@ -192,13 +192,14 @@ class TrellisDashboard {
       container.textContent = 'Page not found';
     }
 
-    // Load dashboard widgets
-    TrellisLogger.debug('Loading dashboard widgets');
-    // check that canvas3dcontrolbar and canvas3d sections exist before loading apps
-    final Element? canvas_control =
-        document.querySelector('#dashboard-actions');
-    final Element? canvas_3d = document.querySelector('#dashboard-screens');
-    if (canvas_control == null || canvas_3d == null) {
+    // Load dashboard widgets. The paired control-bar + widget-stage sections
+    // may be the legacy div3d pair or the newer div2d pair; both mount widgets
+    // through the same canvas_orchestration channel.
+    final Element? canvas_control = document.querySelector(
+        '#dashboard-actions, .div3d-control-bar-section, .div2d-control-bar-section');
+    final Element? canvas_stage = document.querySelector(
+        '#dashboard-screens, .div3d-viewport-stage, .div2d-viewport');
+    if (canvas_control == null || canvas_stage == null) {
       TrellisLogger.warn(
           'dashboard-actions or dashboard-screens section not found, skipping widget loading');
       return;

@@ -25,6 +25,11 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Dashboard',
     'renderer': renderDiv3DControlBarSection
   },
+  'div2d': {'category': 'Dashboard', 'renderer': renderDiv2DSection},
+  'div2dControlBar': {
+    'category': 'Dashboard',
+    'renderer': renderDiv2DControlBarSection
+  },
   'masonryGallery': {
     'category': 'Frontend',
     'renderer': renderMasonryGallerySection

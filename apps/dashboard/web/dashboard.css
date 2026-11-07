@@ -988,3 +988,173 @@ body.layout-mobile .div3d-dropdown-drawer {
     justify-content: center;
   }
 }
+
+/* =========================================================================
+   Div2D dashboard sections (cockpit layout)
+   Flat CSS-grid counterpart to the div3d stage. Widgets mount into
+   .div2d-viewport; .div2d-control-bar-section hosts category/widget buttons.
+   ========================================================================= */
+
+.div2d-viewport {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  align-items: start;
+}
+
+.div2d-viewport > [id^="widget-render-"] {
+  display: flex;
+  flex-direction: column;
+  min-height: 200px;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.div2d-item--dimmed {
+  opacity: 0.35;
+  filter: grayscale(0.6);
+}
+
+.div2d-item--active {
+  opacity: 1;
+  filter: none;
+}
+
+.div2d-widget-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+}
+
+.div2d-widget-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.div2d-widget-header-left .widget-header-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- Control bar --- */
+.div2d-control-bar-section {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  flex-wrap: wrap;
+}
+
+.div2d-actions-container {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.div2d-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  background: rgba(74, 246, 38, 0.12);
+  color: #4AF626;
+  border: 1px solid rgba(74, 246, 38, 0.35);
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.div2d-btn:hover {
+  background: rgba(74, 246, 38, 0.25);
+}
+
+.div2d-divider {
+  color: rgba(74, 246, 38, 0.4);
+}
+
+/* --- Notification drawer --- */
+.div2d-notification {
+  position: relative;
+  margin-left: auto;
+}
+
+.notification-trigger {
+  padding: 0.375rem 0.75rem;
+  background: rgba(74, 246, 38, 0.12);
+  color: #4AF626;
+  border: 1px solid rgba(74, 246, 38, 0.35);
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.div2d-dropdown-drawer {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 0.25rem;
+  min-width: 280px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: #141414;
+  border: 1px solid rgba(74, 246, 38, 0.35);
+  border-radius: 4px;
+  z-index: 1000;
+}
+
+.div2d-notification-item {
+  padding: 0.5rem 0.75rem;
+  color: #ffffff;
+  font-family: monospace;
+  font-size: 0.8rem;
+  border-bottom: 1px solid rgba(74, 246, 38, 0.15);
+}
+
+@keyframes div2d-flash {
+  0% { background: rgba(74, 246, 38, 0.5); }
+  100% { background: rgba(74, 246, 38, 0.12); }
+}
+
+.notification-trigger.flash {
+  animation: div2d-flash 0.8s ease-out;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* --- Mobile layout --- */
+body.layout-mobile .div2d-viewport {
+  grid-template-columns: 1fr;
+}
+
+body.layout-mobile .div2d-control-bar-section {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100000;
+  background: var(--secondary);
+  border-top: 1px solid var(--border);
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.layout-mobile .div2d-control-bar-section .div2d-btn {
+  flex: 0 0 auto;
+  min-width: 56px;
+}
+
+body.layout-mobile .div2d-dropdown-drawer {
+  bottom: 3.5rem;
+  top: auto;
+}

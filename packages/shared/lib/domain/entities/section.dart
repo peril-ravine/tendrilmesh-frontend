@@ -65,6 +65,8 @@ enum SectionType {
   footer,
   div3d,
   div3dControlBar,
+  div2d,
+  div2dControlBar,
   animatedHero,
   showcaseGalleries,
   priceTiers,
