@@ -738,6 +738,7 @@ body {
   box-shadow: 0 10px 30px rgba(0,0,0,0.5);
   border: 2px solid #4AF626;
   border-radius: 4px;
+  overflow: auto;
 }
 
 .trellis-widget-header {
