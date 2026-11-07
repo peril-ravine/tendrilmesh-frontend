@@ -1,8 +1,6 @@
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'reputation_trust_service.dart';
-import '../notification_service.dart';
 
 HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '1000px';

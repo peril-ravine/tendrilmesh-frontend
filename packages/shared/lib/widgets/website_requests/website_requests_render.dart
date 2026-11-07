@@ -1,8 +1,6 @@
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'website_requests_service.dart';
-import '../notification_service.dart';
 
 HTMLDivElement initializeWebsiteRequestsRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '900px';

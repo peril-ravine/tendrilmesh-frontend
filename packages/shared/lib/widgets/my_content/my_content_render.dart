@@ -1,7 +1,5 @@
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
-import 'my_content_service.dart';
-import '../notification_service.dart';
 import 'dart:async';
 
 HTMLDivElement initializeMyContentRenderer(Map<String, dynamic> config) {

@@ -34,3 +34,8 @@ export 'presentation/sections/hero_section.dart';
 export 'presentation/sections/body_section.dart';
 export 'presentation/sections/header_section.dart';
 export 'presentation/sections/footer_section.dart';
+
+// Dashboard widgets (shared so any host app can mount them into div2d/div3d)
+export 'widgets/widgets.dart';
+export 'widgets/load_widgets.dart';
+export 'widgets/notification_service.dart';

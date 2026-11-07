@@ -1,7 +1,6 @@
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'server_log_viewer_service.dart';
 
 HTMLDivElement initializeServerLogViewerRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '650px';

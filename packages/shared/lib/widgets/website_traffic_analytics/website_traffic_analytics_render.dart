@@ -1,8 +1,6 @@
 import 'dart:js_interop';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
-import 'website_traffic_analytics_service.dart';
-import '../notification_service.dart';
 
 HTMLDivElement initializeWebsiteTrafficAnalyticsRenderer(
     Map<String, dynamic> config) {

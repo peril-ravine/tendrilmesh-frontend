@@ -1,8 +1,6 @@
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'site_configurator_service.dart';
-import '../notification_service.dart';
 
 /// A single editable field in a section-content form.
 class _Field {

@@ -1,6 +1,5 @@
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'ui_log_viewer_service.dart';
 
 HTMLDivElement initializeLogViewerRenderer(Map<String, dynamic> config) {
   // Read size strings directly from your localhost.json configuration file

@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
-import 'node_monitor_service.dart';
-import '../notification_service.dart';
 
 HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '720px';

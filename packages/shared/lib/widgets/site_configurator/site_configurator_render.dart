@@ -1,11 +1,9 @@
-library trellis_frontend.widgets.renderers;
+library trellis_shared.widgets.site_configurator_render;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'site_configurator_service.dart';
 import 'section_content_form.dart';
-import '../notification_service.dart';
 
 /// Initializes the public site design layout widget panel.
 /// Fully optimized with explicit MouseEvent-to-DragEvent casts for WASM runtimes.

@@ -2,8 +2,6 @@ library trellis_frontend;
 
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import 'widgets/load_widgets.dart';
-import 'widgets/notification_service.dart';
 
 // Set debug logging for development
 void main() {

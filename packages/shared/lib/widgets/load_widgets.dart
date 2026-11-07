@@ -1,4 +1,3 @@
-import 'widgets.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
 import 'dart:js_interop';
