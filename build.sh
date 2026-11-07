@@ -48,6 +48,7 @@ mkdir -p "$PUBLIC_WASM_DIR/dashboard"
 cp "$DASHBOARD_DIR/web/main.wasm" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/main.mjs" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/dashboard/"
+cp "$DASHBOARD_DIR/web/dashboard.css" "$PUBLIC_WASM_DIR/dashboard/"
 
 echo "✅ Build complete!"
 echo "📁 Frontend assets: $PUBLIC_WASM_DIR/frontend"
