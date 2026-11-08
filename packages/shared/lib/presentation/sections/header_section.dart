@@ -1,6 +1,9 @@
 library trellis_shared.presentation.sections.header;
 
+import 'dart:js_interop';
+
 import 'package:web/web.dart';
+import '../../application/services/cart_store.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
@@ -88,6 +91,12 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
     header.append(nav);
   }
 
+  // Cart icon with item-count badge (enabled via `cartIcon` option).
+  final showCart = opts['cartIcon'] == true || opts['cartIcon'] == 'true';
+  if (showCart) {
+    header.append(_renderCartLink());
+  }
+
   // Create login/logout button if configured
   final showLogin = opts['showLogin'] == true || opts['showLogin'] == 'true';
   if (showLogin) {
@@ -133,6 +142,46 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
 
   TrellisLogger.sectionInteraction('header', 'rendered');
   return header;
+}
+
+/// Cart link with a live item-count badge. One CartStore listener is
+/// registered process-wide and updates every `.header-cart-badge` on the
+/// page, so SPA re-renders don't accumulate listeners.
+Element _renderCartLink() {
+  _registerCartBadgeSync();
+
+  final link = document.createElement('a') as HTMLAnchorElement
+    ..className = 'header-cart'
+    ..href = '/cart'
+    ..title = 'Cart'
+    ..setAttribute('aria-label', 'Cart');
+  link.innerHTML =
+      ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>').toJS;
+
+  final badge = document.createElement('span') as HTMLElement
+    ..className = 'header-cart-badge';
+  link.append(badge);
+  _syncCartBadges();
+  return link;
+}
+
+bool _cartBadgeSyncRegistered = false;
+
+void _registerCartBadgeSync() {
+  if (_cartBadgeSyncRegistered) return;
+  _cartBadgeSyncRegistered = true;
+  CartStore.instance.addListener(_syncCartBadges);
+}
+
+void _syncCartBadges() {
+  final count = CartStore.instance.count;
+  final label = count > 99 ? '99+' : '$count';
+  final badges = document.querySelectorAll('.header-cart-badge');
+  for (var i = 0; i < badges.length; i++) {
+    final badge = badges.item(i) as HTMLElement;
+    badge.textContent = label;
+    badge.style.display = count > 0 ? '' : 'none';
+  }
 }
 
 void _showLoginModal() {
