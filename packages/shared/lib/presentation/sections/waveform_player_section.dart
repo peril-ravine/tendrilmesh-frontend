@@ -109,8 +109,17 @@ Element renderWaveformPlayerSection(
       final barHeight = math.max(2.0, amp * h * 0.9);
       final x = i * (barWidth + gap);
       final y = (h - barHeight) / 2;
-      // Canvas can't resolve CSS vars — literal colors matching the theme.
-      ctx.fillStyle = (x < playedUntil ? '#e8b04b' : '#555').toJS;
+      // Canvas can't resolve CSS vars — read the computed token instead.
+      String token(String name, String fallback) {
+        final v = window.getComputedStyle(document.documentElement!)
+            .getPropertyValue(name)
+            .trim();
+        return v.isEmpty ? fallback : v;
+      }
+
+      final playedColor =
+          x < playedUntil ? token('--color-accent', '#f5a623') : token('--color-textLight', '#8e8e9f');
+      ctx.fillStyle = playedColor.toJS;
       ctx.fillRect(x, y, barWidth, barHeight);
     }
   }

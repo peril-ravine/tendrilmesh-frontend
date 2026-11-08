@@ -168,8 +168,8 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               headerBar.style.alignItems = 'center';
               headerBar.style.justifyContent = 'space-between';
               headerBar.style.padding = '8px 12px';
-              headerBar.style.background = 'rgba(0, 0, 0, 0.05)';
-              headerBar.style.borderBottom = '1px solid rgba(0, 0, 0, 0.1)';
+              headerBar.style.background = 'var(--color-surface)';
+              headerBar.style.borderBottom = '1px solid var(--color-border)';
               headerBar.style.userSelect = 'none';
               headerBar.style.cursor = 'pointer';
 

@@ -43,11 +43,11 @@ Element renderShowcaseGalleriesSection(
   // Apply theme
   final containerElement = container as HTMLElement;
   if (theme == 'dark') {
-    containerElement.style.backgroundColor = '#1a1a1a';
-    containerElement.style.color = '#ffffff';
+    containerElement.style.backgroundColor = 'var(--color-background)';
+    containerElement.style.color = 'var(--color-textDark)';
   } else {
-    containerElement.style.backgroundColor = '#ffffff';
-    containerElement.style.color = '#333333';
+    containerElement.style.backgroundColor = 'var(--color-surface)';
+    containerElement.style.color = 'var(--color-textDark)';
   }
 
   // Create title section
@@ -116,7 +116,7 @@ Element _createShowcaseItem(Map<String, dynamic> item, bool animateOnHover) {
   final imageContainer = document.createElement('div') as HTMLElement;
   imageContainer.style.position = 'relative';
   imageContainer.style.paddingTop = '56.25%'; // 16:9 aspect ratio
-  imageContainer.style.backgroundColor = '#f0f0f0';
+  imageContainer.style.backgroundColor = 'var(--color-border)';
 
   final imageUrl = item['image'] as String?;
   if (imageUrl != null && imageUrl.isNotEmpty) {
@@ -157,7 +157,7 @@ Element _createShowcaseItem(Map<String, dynamic> item, bool animateOnHover) {
     descElement.style.margin = '0 0 15px 0';
     descElement.style.fontSize = '0.95rem';
     descElement.style.lineHeight = '1.5';
-    descElement.style.color = '#666666';
+    descElement.style.color = 'var(--color-textLight)';
     contentOverlay.appendChild(descElement);
   }
 
@@ -172,8 +172,8 @@ Element _createShowcaseItem(Map<String, dynamic> item, bool animateOnHover) {
       button.textContent = ctaText;
       button.style.display = 'inline-block';
       button.style.padding = '10px 20px';
-      button.style.backgroundColor = '#0066cc';
-      button.style.color = '#ffffff';
+      button.style.backgroundColor = 'var(--color-primary)';
+      button.style.color = 'var(--color-background)';
       button.style.textDecoration = 'none';
       button.style.borderRadius = '4px';
       button.style.fontWeight = '500';
@@ -181,12 +181,12 @@ Element _createShowcaseItem(Map<String, dynamic> item, bool animateOnHover) {
       button.addEventListener(
           'mouseenter',
           ((Event event) {
-            button.style.backgroundColor = '#0052a3';
+            button.style.backgroundColor = 'var(--color-accent)';
           }).toJS);
       button.addEventListener(
           'mouseleave',
           ((Event event) {
-            button.style.backgroundColor = '#0066cc';
+            button.style.backgroundColor = 'var(--color-primary)';
           }).toJS);
       contentOverlay.appendChild(button);
     }

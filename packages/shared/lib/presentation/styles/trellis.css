@@ -1213,3 +1213,210 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
   width: 100%;
 }
 .commerce-add-cart { margin-top: 0.75rem; }
+
+/* ==========================================================================
+   PerilRavine noir/terminal theme layer — ported from public.css
+   Palette is driven by site designTokens; these rules add the CRT artifacts,
+   terminal-green glow utilities, and live-update animation.
+   ========================================================================== */
+
+:root {
+  --color-terminal-green: #39ff14;
+  --color-terminal-glow: rgba(57, 255, 20, 0.25);
+  --color-terminal-dim: #1b8a0c;
+  --color-noir-bg: #0a0a0c;
+  --color-noir-surface: #16161a;
+  --color-noir-border: #2a2a32;
+  --color-noir-muted: #8e8e9f;
+}
+
+body {
+  font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* CRT scanline overlay — fixed, non-interactive, above content */
+body::before {
+  content: " ";
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  background:
+    linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.22) 50%),
+    linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.015), rgba(0, 0, 255, 0.05));
+  background-size: 100% 4px, 6px 100%;
+  z-index: 900;
+  pointer-events: none;
+}
+
+/* Travelling scan beam */
+body::after {
+  content: " ";
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  background: rgba(57, 255, 20, 0.014);
+  opacity: 0;
+  z-index: 900;
+  pointer-events: none;
+  animation: scanline-roll 8s linear infinite;
+}
+
+@keyframes monitor-flicker {
+  0% { opacity: 0.995; }
+  50% { opacity: 0.99; }
+  100% { opacity: 0.995; }
+}
+
+@keyframes scanline-roll {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100%); }
+}
+
+@keyframes live-update-roll-in {
+  0% { opacity: 0; transform: translateY(-28px); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.crt-flicker {
+  animation: monitor-flicker 0.15s infinite;
+}
+
+.live-update {
+  animation: live-update-roll-in 2s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::after,
+  .crt-flicker,
+  .live-update {
+    animation: none;
+  }
+}
+
+/* Terminal glow utilities (ported from public.css @utility blocks) */
+.text-glow {
+  text-shadow: 0 0 4px var(--color-terminal-glow), 0 0 12px var(--color-terminal-glow);
+}
+
+.text-glow-intense {
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.8), 0 0 8px var(--color-terminal-green), 0 0 20px var(--color-terminal-green);
+}
+
+.box-glow {
+  box-shadow: 0 0 10px rgba(57, 255, 20, 0.15), inset 0 0 8px rgba(57, 255, 20, 0.05);
+}
+
+.box-glow-hover {
+  transition: box-shadow 1.3s ease-in-out, border-color 1.3s ease-in-out;
+}
+.box-glow-hover:hover,
+.box-glow-hover:focus,
+.box-glow-hover:focus-within {
+  box-shadow: 0 0 15px rgba(57, 255, 20, 0.3), inset 0 0 12px rgba(57, 255, 20, 0.1);
+  border-color: var(--color-terminal-green);
+}
+
+/* Terminal-green accents on interactive elements */
+a { color: var(--color-terminal-green); }
+.hero-section h1,
+.hero-text h1 {
+  text-shadow: 0 0 8px var(--color-terminal-glow), 0 0 24px var(--color-terminal-glow);
+}
+.hero-section .hero-text p {
+  color: var(--color-noir-muted);
+}
+.hero-overlay {
+  background: linear-gradient(180deg, rgba(10,10,12,0.55) 0%, rgba(10,10,12,0.85) 100%);
+}
+
+/* Monospace labels — the original used font-mono for metadata */
+.post-detail-meta,
+.timeline-entry-meta,
+.track-item-header,
+.cart-item-price,
+.commerce-panel-price,
+.waveform-time,
+.timeline-tech-chip,
+.cart-item-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Prose-ish content blocks (postDetail body, blog bodies) */
+.prose-noir h1, .prose-noir h2, .prose-noir h3 { color: #e5e7eb; }
+.prose-noir a { color: var(--color-terminal-green); }
+.prose-noir ul { list-style: disc; padding-left: 1.5rem; }
+.prose-noir ol { list-style: decimal; padding-left: 1.5rem; }
+
+/* Feed list */
+.feed-list { max-width: 1100px; margin: 0 auto; padding: 1rem 0; }
+.feed-title { margin-bottom: 1rem; }
+.feed-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.feed-card {
+  position: relative;
+  border: 1px solid var(--color-noir-border, #2a2a32);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--color-noir-surface, #16161a);
+  transition: box-shadow 0.4s ease, border-color 0.4s ease;
+}
+.feed-card:hover {
+  border-color: var(--color-terminal-green, #39ff14);
+  box-shadow: 0 0 15px rgba(57,255,20,0.15);
+}
+.feed-card-image {
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  display: block;
+}
+.feed-card-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: rgba(10,10,12,0.85);
+  color: var(--color-terminal-green, #39ff14);
+  border: 1px solid var(--color-terminal-dim, #1b8a0c);
+  padding: 2px 8px;
+  border-radius: 3px;
+}
+.feed-card-body { padding: 0.75rem 0.9rem 0.9rem; }
+.feed-card-title {
+  color: #e5e7eb;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
+  display: block;
+  margin-bottom: 0.3rem;
+}
+.feed-card-title:hover { color: var(--color-terminal-green, #39ff14); }
+.feed-card-excerpt {
+  font-size: 0.82rem;
+  color: var(--color-noir-muted, #8e8e9f);
+  line-height: 1.45;
+  margin: 0 0 0.5rem;
+}
+.feed-card-foot {
+  display: flex;
+  gap: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  color: var(--color-noir-muted, #8e8e9f);
+}
+.feed-card-price { color: var(--color-terminal-green, #39ff14); }
+.feed-empty { color: var(--color-noir-muted, #8e8e9f); padding: 2rem 0; text-align: center; }

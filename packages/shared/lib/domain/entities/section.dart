@@ -20,10 +20,21 @@ class Section {
     return Section(
       id: json['id'] as String,
       type: SectionType.fromString(json['type'] as String),
-      config: json['config'] as Map<String, dynamic>? ?? {},
-      content: json['content'],
-      styles: json['styles'] as Map<String, dynamic>?,
+      config: _asStringKeyedMap(json['config']) ?? {},
+      content: json['content'] is Map
+          ? (json['content'] as Map).cast<String, dynamic>()
+          : <String, dynamic>{},
+      styles: _asStringKeyedMap(json['styles']),
     );
+  }
+
+  /// Site definitions sometimes carry `[]` where an object was intended;
+  /// treat any non-Map value as absent instead of crashing the parse.
+  static Map<String, dynamic>? _asStringKeyedMap(dynamic value) {
+    if (value is Map) {
+      return value.cast<String, dynamic>();
+    }
+    return null;
   }
 
   Map<String, dynamic> toJson() {
@@ -102,6 +113,7 @@ enum SectionType {
   trackList,
   timelineFeed,
   cartPanel,
+  feedList,
   // System
   featureMatrix,
   statsCounter,

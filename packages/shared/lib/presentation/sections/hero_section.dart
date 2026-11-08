@@ -64,7 +64,7 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
   (textDiv as HTMLElement).style.position = 'relative';
   (textDiv).style.zIndex = '1';
   (textDiv).style.textAlign = 'center';
-  (textDiv).style.color = 'white';
+  (textDiv).style.color = 'var(--color-textDark)';
 
   // Add image
   final heroImage = content?['image'];

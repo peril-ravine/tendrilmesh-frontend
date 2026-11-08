@@ -76,11 +76,11 @@ Element renderAnimatedHeroSection(Section section, DesignTokens? designTokens) {
   // Establish shared background layout parameters
   final themeConfig = config['theme'] as Map? ?? {};
   final String bgRef = themeConfig['background']?.toString() ?? '';
-  String bgColor = '#ffffff';
+  String bgColor = 'var(--color-background)';
   if (bgRef.startsWith('tokens.colors.') &&
       designTokens != null) {
     bgColor = designTokens.colors[bgRef.replaceFirst('tokens.colors.', '')] ??
-        '#ffffff';
+        'var(--color-background)';
   }
   containerElement.style.backgroundColor = bgColor;
 

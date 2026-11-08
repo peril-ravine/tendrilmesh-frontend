@@ -39,7 +39,7 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
       mainTitle.style.textAlign = 'center';
       mainTitle.style.fontSize = '2.5rem';
       mainTitle.style.fontWeight = '800';
-      mainTitle.style.color = '#1d2d44';
+      mainTitle.style.color = 'var(--color-textDark)';
       mainTitle.style.margin = '0 0 12px 0';
       mainTitle.style.letterSpacing = '-0.5px';
       container.appendChild(mainTitle);
@@ -49,7 +49,7 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
       mainSubtitle.textContent = content['subtitle'].toString();
       mainSubtitle.style.textAlign = 'center';
       mainSubtitle.style.fontSize = '1.15rem';
-      mainSubtitle.style.color = '#666666';
+      mainSubtitle.style.color = 'var(--color-textLight)';
       mainSubtitle.style.margin = '0 auto 40px auto';
       mainSubtitle.style.maxWidth = '600px';
       mainSubtitle.style.lineHeight = '1.5';
@@ -92,13 +92,13 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
       card.style.minWidth = '300px';
       card.style.maxWidth = '360px';
       card.style.padding = '40px 32px';
-      card.style.backgroundColor = '#ffffff';
+      card.style.backgroundColor = 'var(--color-surface)';
       card.style.border =
-          isHighlighted ? '2px solid #2b9348' : '1px solid #e9ecef';
+          isHighlighted ? '2px solid var(--color-primary)' : '1px solid var(--color-border)';
       card.style.borderRadius = '16px';
       card.style.boxShadow = isHighlighted
-          ? '0 20px 40px rgba(43, 147, 72, 0.08)'
-          : '0 10px 30px rgba(0, 0, 0, 0.03)';
+          ? '0 20px 40px rgba(0, 0, 0, 0.25)'
+          : '0 10px 30px rgba(0, 0, 0, 0.2)';
       card.style.display = 'flex';
       card.style.flexDirection = 'column';
       card.style.boxSizing = 'border-box';
@@ -113,14 +113,14 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
         badge.style.top = '-14px';
         badge.style.left = '50%';
         badge.style.transform = 'translateX(-50%)';
-        badge.style.backgroundColor = '#2b9348';
-        badge.style.color = '#ffffff';
+        badge.style.backgroundColor = 'var(--color-primary)';
+        badge.style.color = 'var(--color-background)';
         badge.style.padding = '6px 16px';
         badge.style.borderRadius = '30px';
         badge.style.fontSize = '0.7rem';
         badge.style.fontWeight = '800';
         badge.style.letterSpacing = '1px';
-        badge.style.boxShadow = '0 4px 10px rgba(43, 147, 72, 0.2)';
+        badge.style.boxShadow = '0 4px 10px rgba(0, 0, 0, 0.3)';
         card.appendChild(badge);
       }
 
@@ -130,14 +130,14 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
       title.style.margin = '0 0 8px 0';
       title.style.fontSize = '1.5rem';
       title.style.fontWeight = '700';
-      title.style.color = '#1d2d44';
+      title.style.color = 'var(--color-textDark)';
       card.appendChild(title);
 
       // CARD SUBSCRIPTIONS PARAGRAPH
       final desc = document.createElement('p') as HTMLElement;
       desc.textContent = description;
       desc.style.margin = '0 0 28px 0';
-      desc.style.color = '#5c677d';
+      desc.style.color = 'var(--color-textLight)';
       desc.style.fontSize = '0.95rem';
       desc.style.lineHeight = '1.4';
       desc.style.minHeight = '42px';
@@ -153,14 +153,14 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
       priceVal.textContent = price;
       priceVal.style.fontSize = '2.6rem';
       priceVal.style.fontWeight = '800';
-      priceVal.style.color = '#1d2d44';
+      priceVal.style.color = 'var(--color-textDark)';
       priceVal.style.letterSpacing = '-1px';
       priceContainer.appendChild(priceVal);
 
       if (period.isNotEmpty) {
         final pricePeriod = document.createElement('span') as HTMLElement;
         pricePeriod.textContent = ' /$period';
-        pricePeriod.style.color = '#7f8c8d';
+        pricePeriod.style.color = 'var(--color-textLight)';
         pricePeriod.style.marginLeft = '6px';
         pricePeriod.style.fontSize = '1rem';
         pricePeriod.style.fontWeight = '500';
@@ -180,14 +180,14 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
         for (final feature in features) {
           final featureItem = document.createElement('li') as HTMLElement;
           featureItem.style.padding = '12px 0';
-          featureItem.style.borderBottom = '1px solid #f1f3f5';
-          featureItem.style.color = '#333333';
+          featureItem.style.borderBottom = '1px solid var(--color-border)';
+          featureItem.style.color = 'var(--color-textDark)';
           featureItem.style.fontSize = '0.95rem';
           featureItem.style.display = 'flex';
           featureItem.style.alignItems = 'center';
 
           featureItem.innerHTML =
-              '<span style="color: #2b9348; margin-right: 12px; font-weight: 700; font-size: 1.1rem;">✓</span> '
+              '<span style="color: var(--color-primary); margin-right: 12px; font-weight: 700; font-size: 1.1rem;">✓</span> '
                       '<span style="line-height: 1.2;">${feature.toString()}</span>'
                   .toJS;
           featuresList.appendChild(featureItem);
@@ -208,15 +208,15 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
           button.style.width = '100%';
           button.style.padding = '15px 0';
           button.style.textAlign = 'center';
-          button.style.backgroundColor = isHighlighted ? '#2b9348' : '#1d2d44';
-          button.style.color = '#ffffff';
+          button.style.backgroundColor = isHighlighted ? 'var(--color-primary)' : 'var(--color-secondary)';
+          button.style.color = 'var(--color-textDark)';
           button.style.textDecoration = 'none';
           button.style.borderRadius = '10px';
           button.style.fontWeight = '600';
           button.style.fontSize = '1rem';
           button.style.boxSizing = 'border-box';
           button.style.boxShadow =
-              isHighlighted ? '0 8px 20px rgba(43, 147, 72, 0.15)' : 'none';
+              isHighlighted ? '0 8px 20px rgba(0, 0, 0, 0.3)' : 'none';
           button.style.transition = 'all 0.2s ease';
 
           card.appendChild(button);
