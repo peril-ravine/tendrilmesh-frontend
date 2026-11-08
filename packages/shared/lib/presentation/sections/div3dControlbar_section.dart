@@ -5,12 +5,16 @@ import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
+import '../layout_switcher.dart';
 
 Element renderDiv3DControlBarSection(
     Section section, DesignTokens? designTokens) {
   final controlBar = document.createElement('div') as HTMLDivElement;
   controlBar.className = 'div3d-control-bar-section';
   controlBar.id = section.id;
+
+  // Layout switcher: 3D / 2D / Cockpit
+  controlBar.appendChild(buildDashboardLayoutSwitcher(null));
 
   final container = document.createElement('div') as HTMLDivElement;
   container.className = 'div3d-actions-container';
@@ -72,13 +76,9 @@ Element renderDiv3DControlBarSection(
         final List widgets =
             data['widgets'] is List ? data['widgets'] as List : [];
 
-        final groupContainer =
-            document.getElementById('dashboard-actions') as HTMLDivElement?;
-        if (groupContainer != null) {
-          //groupContainer.textContent = ''; // Clear stale nodes
-
-          final container =
-              document.getElementById('actions-container') as HTMLDivElement;
+        // The actions container is the local `container` element created
+        // above — no DOM lookup needed (section ids differ per layout pair).
+        {
 
           // Add label for categories
           final catLabel = document.createElement('span');

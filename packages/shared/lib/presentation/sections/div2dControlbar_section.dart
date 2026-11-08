@@ -4,6 +4,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../layout_switcher.dart';
 
 /// Render the 2D dashboard control bar.
 ///
@@ -16,6 +17,9 @@ Element renderDiv2DControlBarSection(
   final controlBar = document.createElement('div') as HTMLDivElement;
   controlBar.className = 'div2d-control-bar-section';
   controlBar.id = section.id;
+
+  // Layout switcher: 3D / 2D / Cockpit
+  controlBar.appendChild(buildDashboardLayoutSwitcher(null));
 
   final container = document.createElement('div') as HTMLDivElement;
   container.className = 'div2d-actions-container';
@@ -74,9 +78,8 @@ Element renderDiv2DControlBarSection(
         final List widgets =
             data['widgets'] is List ? data['widgets'] as List : [];
 
-        final actionsContainer =
-            document.getElementById('actions-container') as HTMLDivElement?;
-        if (actionsContainer == null) return;
+        // Use the local actions container (section ids differ per layout pair)
+        final actionsContainer = container;
 
         // Categories
         final catLabel = document.createElement('span');

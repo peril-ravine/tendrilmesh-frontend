@@ -1,5 +1,6 @@
 library trellis_frontend;
 
+import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 
@@ -134,6 +135,14 @@ class TrellisDashboard {
       layoutMode.start();
       TrellisLogger.info('Layout mode: ${layoutMode.mode.name}');
 
+      // Dashboard widget-stage layout preference (3D / 2D / Cockpit).
+      // Pages declare every layout pair; only the active one renders.
+      final dashboardLayout = DashboardLayoutService();
+      locator.register<DashboardLayoutService>(dashboardLayout);
+      dashboardLayout.start();
+      dashboardLayout.changes.listen((_) => _renderDashboard());
+      TrellisLogger.info('Dashboard layout: ${dashboardLayout.layout.name}');
+
       // Render initial page
       TrellisLogger.initStep('Rendering dashboard');
       _renderDashboard();
@@ -160,6 +169,14 @@ class TrellisDashboard {
       return;
     }
 
+    // Clear previous render: sections AND mounted widget elements (they are
+    // re-created by loadDashboardWidgets below).
+    (container as HTMLElement).innerHTML = ''.toJS;
+    final staleWidgets = document.querySelectorAll('[id^="widget-render-"]');
+    for (var i = 0; i < staleWidgets.length; i++) {
+      (staleWidgets.item(i) as Element?)?.remove();
+    }
+
     // Apply color scheme
     TrellisLogger.debug('Applying color scheme');
     _applyColorScheme();
@@ -176,27 +193,31 @@ class TrellisDashboard {
       // Update page title
       document.title = page.title;
 
-      // Render sections
+      // Render sections — only the layout pair matching the user's
+      // dashboard layout preference is visible; other pairs are filtered out.
       TrellisLogger.debug('Rendering sections for page: ${page.title}');
+      final layoutService = locator.get<DashboardLayoutService>();
+      final visibleSections = layoutService.visibleSections(page.sections);
 
-      for (final section in page.sections) {
+      for (final section in visibleSections) {
         TrellisLogger.sectionRender(section.type.toString(), section.id);
         final element = _sectionRegistry.createSection(section);
         container.appendChild(element as Node);
       }
-      TrellisLogger.info('Rendered ${page.sections.length} sections');
+      TrellisLogger.info('Rendered ${visibleSections.length} sections');
     } else {
       TrellisLogger.warn('Page not found for route: $currentPath');
       container.textContent = 'Page not found';
     }
 
     // Load dashboard widgets. The paired control-bar + widget-stage sections
-    // may be the legacy div3d pair or the newer div2d pair; both mount widgets
-    // through the same canvas_orchestration channel.
+    // may be any of the layout pairs (div3d/div2d/cockpit); all mount widgets
+    // through the same canvas_orchestration channel. Only the pair matching
+    // the active layout preference was rendered above.
     final Element? canvas_control = document.querySelector(
-        '#dashboard-actions, .div3d-control-bar-section, .div2d-control-bar-section');
+        '#dashboard-actions, .div3d-control-bar-section, .div2d-control-bar-section, .cockpit-control-bar-section');
     final Element? canvas_stage = document.querySelector(
-        '#dashboard-screens, .div3d-viewport-stage, .div2d-viewport');
+        '#dashboard-screens, .div3d-viewport-stage, .div2d-viewport, .cockpit-viewport');
     if (canvas_control == null || canvas_stage == null) {
       TrellisLogger.warn(
           'dashboard-actions or dashboard-screens section not found, skipping widget loading');
