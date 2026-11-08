@@ -114,6 +114,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderTrackListSection
   },
+  'timelineFeed': {
+    'category': 'Frontend',
+    'renderer': renderTimelineFeedSection
+  },
 };
 
 /// Section registry for creating UI components

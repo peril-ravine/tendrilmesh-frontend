@@ -100,6 +100,7 @@ enum SectionType {
   donationForm,
   waveformPlayer,
   trackList,
+  timelineFeed,
   // System
   featureMatrix,
   statsCounter,

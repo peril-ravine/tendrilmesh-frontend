@@ -933,3 +933,104 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
   color: var(--color-muted, #999);
   margin-bottom: 0.35rem;
 }
+
+/* Timeline feed */
+.timeline-feed {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 1rem 0;
+}
+.timeline-title {
+  margin-bottom: 0.75rem;
+}
+.timeline-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+.timeline-chip {
+  border: 1px solid var(--color-border, #444);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.25rem 0.8rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.timeline-chip.active {
+  background: var(--color-accent, #e8b04b);
+  border-color: var(--color-accent, #e8b04b);
+  color: #111;
+}
+.timeline-chip-sep {
+  color: var(--color-muted, #777);
+}
+.timeline-year {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.4rem;
+  border-bottom: 1px solid var(--color-border, #333);
+  padding-bottom: 0.3rem;
+}
+.timeline-entry {
+  display: flex;
+  gap: 1rem;
+  border: 1px solid var(--color-border, #333);
+  border-radius: 10px;
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+  background: var(--color-surface, rgba(255,255,255,0.03));
+}
+.timeline-entry.featured {
+  border-color: var(--color-accent, #e8b04b);
+}
+.timeline-entry-image {
+  width: 120px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.timeline-entry-body {
+  flex: 1;
+  min-width: 0;
+}
+.timeline-entry-meta {
+  font-size: 0.78rem;
+  color: var(--color-muted, #999);
+  margin-bottom: 0.2rem;
+}
+.timeline-entry-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+.timeline-entry-tagline {
+  font-style: italic;
+  color: var(--color-muted, #bbb);
+  margin: 0 0 0.4rem;
+  font-size: 0.9rem;
+}
+.timeline-entry-desc {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  margin: 0 0 0.5rem;
+  color: var(--color-text, #ddd);
+}
+.timeline-tech {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.timeline-tech-chip {
+  font-size: 0.72rem;
+  border: 1px solid var(--color-border, #444);
+  border-radius: 4px;
+  padding: 0.1rem 0.45rem;
+  color: var(--color-muted, #aaa);
+}
+.timeline-empty {
+  color: var(--color-muted, #999);
+  padding: 2rem 0;
+  text-align: center;
+}
