@@ -1,12 +1,13 @@
-/* Dashboard Styles */
+/* Dashboard Styles — neutral admin theme, independent of the public site's
+   colorScheme. The app still applies site --primary/--secondary accents. */
 :root {
   --primary: #0066cc;
-  --secondary: #333333;
-  --background: #000000;
-  --surface: #a7a7a7;
-  --text: #333333;
-  --text-light: #666666;
-  --border: #e0e0e0;
+  --secondary: #2a2f36;
+  --background: #181b1f;
+  --surface: #22262c;
+  --text: #e6e8eb;
+  --text-light: #9aa3ad;
+  --border: #2e333a;
   --success: #28a745;
   --warning: #ffc107;
   --danger: #dc3545;

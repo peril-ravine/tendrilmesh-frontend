@@ -244,14 +244,17 @@ class TrellisDashboard {
     loadDashboardWidgets(dashboardData, scope: page?.dashboardScope);
   }
 
-  /// Apply color scheme to CSS variables
+  /// Apply color scheme to CSS variables.
+  ///
+  /// Only accent colors are taken from the site — the dashboard keeps its
+  /// own neutral admin palette (dashboard.css `:root`) for background,
+  /// surface, text and borders so admin UI stays readable regardless of
+  /// the public site's theme.
   void _applyColorScheme() {
     final root = document.documentElement;
     if (root is HTMLElement) {
       root.style.setProperty('--primary', _siteConfig.colorScheme.primary);
       root.style.setProperty('--secondary', _siteConfig.colorScheme.secondary);
-      root.style
-          .setProperty('--background', _siteConfig.colorScheme.background);
     }
   }
 
