@@ -84,6 +84,48 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeMusicManagerRenderer(config);
     }
+  },
+  // Generic content-collection admin widgets — the backing collection is
+  // declared per app via config.collection in the site definition.
+  'blogs': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeContentAdminRenderer(config);
+    }
+  },
+  'projects': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeContentAdminRenderer(config);
+    }
+  },
+  'events': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeContentAdminRenderer(config);
+    }
+  },
+  'media': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeContentAdminRenderer(config);
+    }
+  },
+  'merch': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeContentAdminRenderer(config);
+    }
+  },
+  'statuses': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeContentAdminRenderer(config);
+    }
+  },
+  'series_admin': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeSeriesAdminRenderer(config);
+    }
+  },
+  'comments_admin': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeCommentsAdminRenderer(config);
+    }
   }
 };
 

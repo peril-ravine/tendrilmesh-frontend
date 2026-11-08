@@ -1960,3 +1960,62 @@ body.layout-mobile .cockpit-dropdown-drawer {
 .cockpit-viewport [id^="widget-render-"]:not(.cockpit-item--maximized) .trellis-widget-content {
   max-height: min(var(--widget-content-max, min(520px, 70vh)), 1000px);
 }
+
+/* ── Content/series/comments admin widgets ─────────────────────── */
+.content-admin-row,
+.series-admin-row,
+.comments-admin-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border, #2e333a);
+}
+.content-admin-row:last-child,
+.series-admin-row:last-child,
+.comments-admin-row:last-child { border-bottom: none; }
+.content-admin-row-head,
+.series-admin-row-head,
+.comments-admin-row-head {
+  display: flex; align-items: center; gap: 8px;
+}
+.content-admin-status,
+.series-admin-status {
+  font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em;
+  padding: 1px 6px; border-radius: 3px;
+  background: var(--bg-secondary, #1a1a1a);
+  border: 1px solid var(--border, #2e333a);
+}
+.content-admin-status-published,
+.series-admin-status-published { color: var(--primary, #39ff14); }
+.content-admin-status-draft,
+.series-admin-status-draft { color: #e6b800; }
+.content-admin-row-meta,
+.series-admin-row-meta,
+.comments-admin-row-meta,
+.comments-admin-target {
+  font-size: 0.72rem; color: var(--text-muted, #9aa0a6); margin-top: 2px;
+}
+.comments-admin-target { margin-left: auto; }
+.content-admin-row-excerpt,
+.series-admin-row-excerpt,
+.comments-admin-row-body {
+  font-size: 0.8rem; color: var(--text, #e6e8eb); margin-top: 4px;
+  white-space: pre-wrap;
+}
+.content-admin-actions,
+.series-admin-actions,
+.comments-admin-actions {
+  display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;
+}
+.content-admin-delete,
+.series-admin-delete,
+.comments-admin-delete { color: #ff6b6b; }
+.content-admin-empty,
+.series-admin-empty,
+.comments-admin-empty,
+.content-admin-error,
+.series-admin-error,
+.comments-admin-error {
+  padding: 16px; font-size: 0.85rem; color: var(--text-muted, #9aa0a6);
+}
+.content-admin-error,
+.series-admin-error,
+.comments-admin-error { color: #ff6b6b; }
