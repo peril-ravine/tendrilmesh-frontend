@@ -1,9 +1,11 @@
 library trellis_shared.presentation.sections.commerce_panel;
 
 import 'dart:convert';
+import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:web/web.dart';
+import '../../application/services/cart_store.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
@@ -110,6 +112,38 @@ Element renderCommercePanelSection(
     form.append(submit);
     form.append(status);
     container.appendChild(form);
+
+    // "Add to cart" — port of the original merch ProductDetail cart action.
+    // Uses the shared CartStore (localStorage) consumed by cartPanel.
+    final cartBtn = document.createElement('button') as HTMLButtonElement
+      ..type = 'button'
+      ..className = 'contact-submit commerce-add-cart'
+      ..textContent = content['cartText'] as String? ?? 'Add to cart';
+    cartBtn.addEventListener('click', ((Event e) {
+      final qty = int.tryParse(qtyInput.value) ?? 1;
+      final numericPrice = double.tryParse(
+              price.replaceAll(RegExp(r'[^0-9.]'), '')) ??
+          0;
+      for (var i = 0; i < qty; i++) {
+        CartStore.instance.add(
+          id: slug,
+          name: name,
+          price: numericPrice,
+          imageUrl: (product['image'] ??
+                  product['image_url'] ??
+                  (product['metadata'] is Map
+                      ? product['metadata']['image']
+                      : null))
+              ?.toString(),
+        );
+      }
+      cartBtn.textContent = 'Added ✓';
+      Future.delayed(const Duration(seconds: 2), () {
+        cartBtn.textContent =
+            content['cartText'] as String? ?? 'Add to cart';
+      });
+    }).toJS);
+    container.appendChild(cartBtn);
 
     form.onSubmit.listen((event) async {
       event.preventDefault();

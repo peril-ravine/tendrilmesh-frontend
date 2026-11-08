@@ -101,6 +101,7 @@ enum SectionType {
   waveformPlayer,
   trackList,
   timelineFeed,
+  cartPanel,
   // System
   featureMatrix,
   statsCounter,

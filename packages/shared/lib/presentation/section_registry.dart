@@ -118,6 +118,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderTimelineFeedSection
   },
+  'cartPanel': {
+    'category': 'Frontend',
+    'renderer': renderCartPanelSection
+  },
 };
 
 /// Section registry for creating UI components
