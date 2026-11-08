@@ -3,7 +3,10 @@ library trellis_shared.application.dashboard_layout_service;
 import 'dart:async';
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
+import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+import 'auth_service.dart';
+import 'service_locator.dart';
 
 /// Widget-stage layout styles available for dashboard pages.
 ///
@@ -37,12 +40,15 @@ enum DashboardLayout {
 
 /// Holds the user's preferred dashboard widget-stage layout.
 ///
-/// The preference persists in `localStorage` (per browser) and changes are
-/// broadcast on [changes] so the host app can re-render the active layout
-/// pair. Pages declare every layout pair; sections whose type maps to a
-/// different layout are filtered out before rendering.
+/// Resolution order: the account's `preferences.dashboard_layout` (synced
+/// via `/api/profile` when authenticated) wins over the `localStorage` cache,
+/// which is the fallback for anonymous visitors. Changes broadcast on
+/// [changes] so the host app can re-render the active layout pair. Pages
+/// declare every layout pair; sections whose type maps to a different
+/// layout are filtered out before rendering.
 class DashboardLayoutService {
   static const String storageKey = 'trellis.dashboard.layout';
+  static const String preferenceKey = 'dashboard_layout';
   static const DashboardLayout defaultLayout = DashboardLayout.cockpit;
 
   DashboardLayout _layout = defaultLayout;
@@ -50,10 +56,14 @@ class DashboardLayoutService {
       StreamController<DashboardLayout>.broadcast();
   bool _started = false;
 
+  /// Remote preferences map as last read from /api/profile.
+  Map<String, dynamic> _remotePreferences = {};
+
   DashboardLayout get layout => _layout;
   Stream<DashboardLayout> get changes => _changes.stream;
 
-  /// Load the stored preference. Idempotent.
+  /// Load the stored preference, then sync from the user account when
+  /// authenticated. Idempotent.
   void start() {
     if (_started) return;
     _started = true;
@@ -73,11 +83,44 @@ class DashboardLayoutService {
     }
 
     TrellisLogger.info('Dashboard layout: ${_layout.name}');
+    unawaited(_syncFromServer());
   }
 
-  /// Switch layout, persist the preference, and notify listeners.
+  /// Pull `preferences.dashboard_layout` from the user profile and apply it
+  /// when present. No-op for anonymous visitors or on any failure — the
+  /// localStorage/default layout remains in effect.
+  Future<void> _syncFromServer() async {
+    try {
+      final auth = locator.get<AuthService>();
+      if (!auth.isAuthenticated) return;
+
+      final api = locator.get<ApiClient>();
+      final profile = await api.getJson('/profile');
+      final prefs = profile['preferences'];
+      _remotePreferences =
+          prefs is Map ? prefs.cast<String, dynamic>() : <String, dynamic>{};
+
+      final remote = _remotePreferences[preferenceKey]?.toString();
+      final parsed = DashboardLayout.values
+          .where((l) => l.name == remote)
+          .firstOrNull;
+      if (parsed != null && parsed != _layout) {
+        _applyLocal(parsed);
+      }
+    } catch (e) {
+      TrellisLogger.debug('Dashboard layout server sync skipped: $e');
+    }
+  }
+
+  /// Switch layout, persist locally and to the user account, and notify
+  /// listeners.
   void setLayout(DashboardLayout layout) {
     if (layout == _layout) return;
+    _applyLocal(layout);
+    unawaited(_persistRemote());
+  }
+
+  void _applyLocal(DashboardLayout layout) {
     _layout = layout;
 
     try {
@@ -88,6 +131,26 @@ class DashboardLayoutService {
 
     TrellisLogger.info('Dashboard layout changed: ${layout.name}');
     _changes.add(layout);
+  }
+
+  /// Write the preference into the account's preferences object. The server
+  /// merges it over stored preferences, so other keys are preserved.
+  Future<void> _persistRemote() async {
+    try {
+      final auth = locator.get<AuthService>();
+      if (!auth.isAuthenticated) return;
+
+      final api = locator.get<ApiClient>();
+      await api.put('/auth/profile', body: {
+        'preferences': {
+          ..._remotePreferences,
+          preferenceKey: _layout.name,
+        },
+      });
+      _remotePreferences[preferenceKey] = _layout.name;
+    } catch (e) {
+      TrellisLogger.warn('Could not persist dashboard layout remotely: $e');
+    }
   }
 
   /// The layout a section type belongs to, or null for layout-agnostic
