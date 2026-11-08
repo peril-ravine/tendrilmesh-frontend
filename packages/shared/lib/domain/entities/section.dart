@@ -98,6 +98,8 @@ enum SectionType {
   fanJoin,
   commercePanel,
   donationForm,
+  waveformPlayer,
+  trackList,
   // System
   featureMatrix,
   statsCounter,

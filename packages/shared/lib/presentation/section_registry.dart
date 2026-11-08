@@ -106,6 +106,14 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderDonationFormSection
   },
+  'waveformPlayer': {
+    'category': 'Frontend',
+    'renderer': renderWaveformPlayerSection
+  },
+  'trackList': {
+    'category': 'Frontend',
+    'renderer': renderTrackListSection
+  },
 };
 
 /// Section registry for creating UI components

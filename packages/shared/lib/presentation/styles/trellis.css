@@ -876,3 +876,60 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
   border-color: var(--color-accent, #e8b04b);
   color: var(--color-accent, #e8b04b);
 }
+
+/* Waveform player & track list */
+.waveform-player {
+  max-width: 640px;
+  padding: 0.75rem 0;
+}
+.waveform-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+.waveform-play {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border, #444);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.waveform-time {
+  font-size: 0.8rem;
+  color: var(--color-muted, #999);
+  font-variant-numeric: tabular-nums;
+}
+.waveform-canvas {
+  display: block;
+  cursor: pointer;
+}
+.waveform-label {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--color-muted, #999);
+}
+.track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.track-list-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+.track-item {
+  border: 1px solid var(--color-border, #333);
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+.track-item-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--color-muted, #999);
+  margin-bottom: 0.35rem;
+}
