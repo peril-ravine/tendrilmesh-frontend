@@ -15,7 +15,8 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
 
   // Banner variant — the bordered mono title block used on perilravine.com's
   // feed homepage (feed.blade.php). No overlay, image, or CTA.
-  if (config['variant'] == 'banner') {
+  final opts = <String, dynamic>{...?content, ...config};
+  if (opts['variant'] == 'banner') {
     final banner = document.createElement('div');
     banner.className = 'hero-banner';
     final inner = document.createElement('div') as HTMLElement

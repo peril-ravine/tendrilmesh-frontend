@@ -973,44 +973,48 @@ void _renderRightPalette(HTMLDivElement container) {
   heading.style.margin = '0 0 12px 0';
   container.appendChild(heading);
 
-  // TODO: This should be populated dynamically
+  // Palette is generated from the shared section registry so every
+  // registered Frontend section (including the PerilRavine-parity ones)
+  // is draggable onto any page.
+  const paletteMeta = <String, (String, String)>{
+    'header': ('🧱 Site Header', 'Navigation link bar'),
+    'hero': ('🚀 Hero Banner', 'Impact main header section'),
+    'footer': ('🗄️ Page Footer', 'Copyrights & metadata area'),
+    'feedList': ('📰 Content Feed', 'Aggregated type-filterable feed'),
+    'postDetail': ('📄 Detail View', 'Noir content detail chrome'),
+    'seriesList': ('📚 Series Index', 'Grid of series cards'),
+    'seriesDetail': ('🗂️ Series Detail', 'Sections + media lightbox'),
+    'trackList': ('🎵 Track List', 'Song tracks with players'),
+    'waveformPlayer': ('🌊 Waveform', 'Canvas waveform audio player'),
+    'timelineFeed': ('🕰️ Timeline', 'Year-grouped timeline feed'),
+    'cartPanel': ('🛒 Cart & Checkout', 'Shopping cart panel'),
+    'commercePanel': ('💳 Buy Box', 'Product purchase panel'),
+    'donationForm': ('❤️ Donation', 'Donation form'),
+    'comments': ('💬 Comments', 'Comment list + form'),
+    'fanJoin': ('🤘 Fan Signup', 'Fan registration form'),
+    'masonryGallery': ('📸 Image Showcase', 'Fluid asymmetric photo grid'),
+    'showcaseGalleries': ('🎨 Showcase Gallery', 'Clean feature card layout'),
+    'priceTiers': ('💳 Pricing Matrix', 'Commercial subscription blocks'),
+    'newsletterForm': ('📧 Lead Sign-Up Box', 'Newsletter subscription capture'),
+    'blogList': ('📝 Blog List', 'Post card grid'),
+    'eventTimeline': ('📅 Events', 'Event schedule'),
+    'productGrid': ('🛍️ Products', 'Merch card grid'),
+    'audioPlayer': ('🎧 Player', 'Audio player'),
+    'contactForm': ('✉️ Contact', 'Contact form'),
+    'body': ('📄 Body', 'Rich text body'),
+    'statsCounter': ('📊 Stats', 'Animated counters'),
+    'ctaBlock': ('👉 CTA', 'Call to action block'),
+    'alertBanner': ('🚨 Banner', 'Alert banner'),
+  };
 
-  final List<Map<String, String>> publicComponents = [
-    {
-      'type': 'header',
-      'label': '🧱 Site Header',
-      'desc': 'Navigation link bar'
-    },
-    {
-      'type': 'hero',
-      'label': '🚀 Hero Banner',
-      'desc': 'Impact main header section'
-    },
-    {
-      'type': 'showcaseGalleries',
-      'label': '🎨 Showcase Gallery',
-      'desc': 'Clean feature card layout'
-    },
-    {
-      'type': 'priceTiers',
-      'label': '💳 Pricing Matrix',
-      'desc': 'Commercial subscription blocks'
-    },
-    {
-      'type': 'masonryGallery',
-      'label': '📸 Image Showcase',
-      'desc': 'Fluid asymmetric photo grid'
-    },
-    {
-      'type': 'newsletterForm',
-      'label': '📧 Lead Sign-Up Box',
-      'desc': 'Newsletter subscription capture'
-    },
-    {
-      'type': 'footer',
-      'label': '🗄️ Page Footer',
-      'desc': 'Copyrights & metadata area'
-    },
+  final publicComponents = <Map<String, String>>[
+    for (final entry in availableSections.entries)
+      if (entry.value['category'] == 'Frontend')
+        {
+          'type': entry.key,
+          'label': '${paletteMeta[entry.key]?.$1 ?? entry.key}',
+          'desc': '${paletteMeta[entry.key]?.$2 ?? 'Section'}',
+        },
   ];
 
   for (final component in publicComponents) {

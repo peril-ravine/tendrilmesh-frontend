@@ -13,9 +13,13 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
 
   final config = section.config;
   final content = section.content;
+  final contentMap = content is Map
+      ? content.cast<String, dynamic>()
+      : const <String, dynamic>{};
+  final opts = <String, dynamic>{...contentMap, ...config};
 
   // Apply sticky option
-  final sticky = config['sticky'] as bool? ?? false;
+  final sticky = opts['sticky'] == true || opts['sticky'] == 'true';
   if (sticky) {
     final headerElement = header as HTMLElement;
     headerElement.style.position = 'sticky';
@@ -44,8 +48,8 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
   final logoDiv = document.createElement('div');
   logoDiv.className = 'header-logo';
 
-  final logoSrc = config['logo'];
-  final logoText = config['logoText'];
+  final logoSrc = opts['logo'];
+  final logoText = opts['logoText'];
   final hasLogo = logoSrc is String && logoSrc.isNotEmpty;
   if (hasLogo || logoText != null) {
     final brand = document.createElement('a') as HTMLAnchorElement
@@ -85,7 +89,7 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
   }
 
   // Create login/logout button if configured
-  final showLogin = config['showLogin'] as bool? ?? false;
+  final showLogin = opts['showLogin'] == true || opts['showLogin'] == 'true';
   if (showLogin) {
     final authDiv = document.createElement('div');
     authDiv.className = 'header-auth';

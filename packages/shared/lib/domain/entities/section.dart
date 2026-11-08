@@ -114,6 +114,8 @@ enum SectionType {
   timelineFeed,
   cartPanel,
   feedList,
+  seriesDetail,
+  seriesList,
   // System
   featureMatrix,
   statsCounter,

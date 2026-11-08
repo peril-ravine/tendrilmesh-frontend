@@ -21,16 +21,22 @@ enum _FieldKind { text, multiline, url, number, boolean }
 /// via the generic editor so nothing is un-editable.
 const Map<String, List<_Field>> _typeFields = {
   'hero': [
+    _Field('variant', 'Variant (banner for the noir title block)'),
+    _Field('eyebrow', 'Eyebrow (banner variant)'),
     _Field('heading', 'Heading'),
     _Field('subheading', 'Subheading'),
     _Field('backgroundImage', 'Background image URL', _FieldKind.url),
     _Field('buttonText', 'Button text'),
     _Field('buttonLink', 'Button link', _FieldKind.url),
+    _Field('cta', 'CTA (JSON object {text,link})'),
   ],
   'header': [
     _Field('title', 'Title'),
+    _Field('logoText', 'Brand text'),
     _Field('logo', 'Logo URL', _FieldKind.url),
     _Field('tagline', 'Tagline'),
+    _Field('showLogin', 'Show login/dashboard button', _FieldKind.boolean),
+    _Field('sticky', 'Sticky header', _FieldKind.boolean),
   ],
   'ctaBlock': [
     _Field('title', 'Title'),
@@ -68,6 +74,53 @@ const Map<String, List<_Field>> _typeFields = {
   ],
   'searchBar': [
     _Field('placeholder', 'Placeholder'),
+  ],
+  // PerilRavine-parity sections. Variant/options are read from content with
+  // config override, so they are editable here.
+  'footer': [
+    _Field('variant', 'Variant (noir for the 3-column footer)'),
+    _Field('brand', 'Brand (JSON {name,tagline,logo})'),
+    _Field('newsletter', 'Newsletter (JSON {title,text,button})'),
+    _Field('bottom', 'Bottom bar (JSON {copyright,links})'),
+  ],
+  'postDetail': [
+    _Field('variant', 'Variant (noir for PerilRavine detail chrome)'),
+    _Field('backPath', 'Back link path'),
+    _Field('backLabel', 'Back link label'),
+    _Field('enrichPath', 'Enrich API path (e.g. /songs)'),
+    _Field('emptyText', 'Empty text'),
+  ],
+  'feedList': [
+    _Field('title', 'Heading (optional)'),
+    _Field('collections', 'Collections override (JSON map)'),
+  ],
+  'seriesList': [
+    _Field('title', 'Heading (optional)'),
+  ],
+  'seriesDetail': [
+    _Field('backPath', 'Back link path'),
+    _Field('backLabel', 'Back link label'),
+  ],
+  'trackList': [
+    _Field('title', 'Heading'),
+  ],
+  'timelineFeed': [
+    _Field('title', 'Heading'),
+  ],
+  'cartPanel': [
+    _Field('title', 'Heading'),
+  ],
+  'commercePanel': [
+    _Field('title', 'Heading'),
+  ],
+  'donationForm': [
+    _Field('title', 'Heading'),
+  ],
+  'comments': [
+    _Field('title', 'Heading'),
+  ],
+  'fanJoin': [
+    _Field('title', 'Heading'),
   ],
 };
 

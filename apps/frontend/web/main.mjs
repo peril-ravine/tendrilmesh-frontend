@@ -109,6 +109,13 @@ class CompiledApp {
         }
         return parseFloat(s);
       },
+      _12: () => {
+        // On browsers return `globalThis.location.href`
+        if (globalThis.location != null) {
+          return globalThis.location.href;
+        }
+        return null;
+      },
       _29: s => JSON.stringify(s),
       _30: s => printToConsole(s),
       _31: o => {
@@ -580,6 +587,7 @@ class CompiledApp {
       _5474: x0 => x0.clientWidth,
       _5475: x0 => x0.clientHeight,
       _5481: (x0,x1) => { x0.innerHTML = x1 },
+      _5484: x0 => x0.children,
       _5486: x0 => x0.lastElementChild,
       _5787: x0 => x0.clientX,
       _5886: x0 => x0.key,

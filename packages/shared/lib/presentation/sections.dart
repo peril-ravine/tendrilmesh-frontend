@@ -44,3 +44,5 @@ export 'sections/accordion_faq_section.dart';
 export 'sections/alert_banner_section.dart';
 export 'sections/blog_list_section.dart';
 export 'sections/feed_list_section.dart';
+export 'sections/series_detail_section.dart';
+export 'sections/series_list_section.dart';

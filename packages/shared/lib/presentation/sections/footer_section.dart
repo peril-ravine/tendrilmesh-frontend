@@ -12,7 +12,11 @@ import '../../infrastructure/logger.dart';
 Element renderFooterSection(Section section, DesignTokens? designTokens) {
   // Noir variant — the 3-column brand/newsletter/bottom-bar footer from
   // perilravine.com's public.blade.php.
-  if (section.config['variant'] == 'noir') {
+  final sectionContent = section.content is Map
+      ? (section.content as Map).cast<String, dynamic>()
+      : const <String, dynamic>{};
+  final footerOpts = <String, dynamic>{...sectionContent, ...section.config};
+  if (footerOpts['variant'] == 'noir') {
     return _renderNoirFooter(section);
   }
 
