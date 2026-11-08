@@ -104,9 +104,9 @@ class OpaOverviewRep {
   Future<void> fetch(ApiClient api) async {
     try {
       final data = await api.getJson(endpoint);
-      value = _extract(data, field);
+      value = extractField(data, field);
       if (maxField != null) {
-        final raw = _extract(data, maxField!);
+        final raw = extractField(data, maxField!);
         _maxValue = raw is num ? raw.toDouble() : null;
       }
       error = null;
@@ -117,7 +117,7 @@ class OpaOverviewRep {
           series = direct;
         } else if (historyEndpoint != null) {
           final hist = await api.getJson(historyEndpoint!);
-          final raw = _extract(hist, historyField ?? field);
+          final raw = extractField(hist, historyField ?? field);
           series = raw is List ? _nums(raw) : null;
         }
       }
@@ -319,9 +319,9 @@ class OpaOverviewRep {
     return out.isEmpty ? null : out;
   }
 
-  /// Dot-path extraction with `_total`/`_items`/`_count` conveniences for
+  /// Dot-path extraction (public for overview stat specs) with `_total`/`_items`/`_count` conveniences for
   /// paginated and content-collection payloads.
-  static dynamic _extract(Map<String, dynamic> data, String path) {
+  static dynamic extractField(Map<String, dynamic> data, String path) {
     if (path.isEmpty) return data;
     if (path == '_total' || path == '_count') {
       final t = data['total'] ?? data['total_count'] ?? data['count'];

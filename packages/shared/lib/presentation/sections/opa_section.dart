@@ -9,6 +9,7 @@ import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
+import '../opa/capabilities.dart';
 import '../opa/opa_view.dart';
 import '../opa/views/comments_view.dart';
 import '../opa/views/content_view.dart';
@@ -170,12 +171,10 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   OpaView? currentView;
   final mounted = <String, OpaView>{};
 
-  // Tabs whose backing API exists on this server. Probes run async after
-  // first paint; until then every tab is optimistically available.
-  final unavailable = <String>{};
-
-  bool _available(String tab) =>
-      tab == 'overview' || !unavailable.contains(tab);
+  // Tabs whose backing API exists on this server live in the shared
+  // OpaCapabilities registry — probes run async after first paint, and
+  // views subscribe to its changes stream.
+  bool _available(String tab) => OpaCapabilities.instance.isAvailable(tab);
 
   void _hideNavButton(String tab) {
     final nav = document.getElementById('opa-nav');
@@ -241,7 +240,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
         // Any failure means this server can't serve the tab — control's
         // /api/content/{id} route 500s on collection names, node-only
         // admin routes 404. The tab's own view would only show an error.
-        unavailable.add(entry.key);
+        OpaCapabilities.instance.markUnavailable(entry.key);
         _hideNavButton(entry.key);
         if (activeTab == entry.key) activate('overview');
       }

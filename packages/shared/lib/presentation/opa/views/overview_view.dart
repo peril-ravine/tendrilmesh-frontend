@@ -5,19 +5,38 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import '../../../application/services/config_service.dart';
+import '../../../application/services/service_locator.dart';
 import '../../../infrastructure/logger.dart';
+import '../../opa/capabilities.dart';
 import '../../opa/opa_view.dart';
 import '../../opa/overview_rep.dart';
 import '../../opa/ui_kit.dart';
 
-/// Overview tab — port of PerilRavine's overview_view: quick-action tiles,
-/// stat cards summarizing site activity, and the status-post composer.
+/// Overview tab — everything on it is driven by the site config's
+/// `dashboard.overview` block so each server only shows what it can serve:
+///
+/// ```json
+/// "overview": {
+///   "stats":    [{"label": "...", "endpoint": "/stats", "field": "total_hits", "target": "site"}],
+///   "actions":  [{"label": "...", "icon": "...", "target": "projects"}],   // optional override
+///   "statusComposer": true,
+///   "statusCollection": "statuses",
+///   "collections": ["blog", "gallery"]
+/// }
+/// ```
+///
+/// Quick actions default to every available OPA tab when `actions` is not
+/// declared; tab availability comes from [OpaCapabilities] probes.
 class OpaOverviewView extends OpaView {
-  Map<String, dynamic> _stats = {};
+  Map<String, dynamic> _overviewCfg = {};
+  List<Map<String, dynamic>> _statSpecs = [];
+  final Map<String, String> _statValues = {};
+  List<Map<String, dynamic>> _actionSpecs = [];
+  bool _statusComposer = false;
+  String _statusCollection = 'statuses';
+  List<String> _collections = [];
   Map<String, int> _collectionCounts = {};
-  int _pendingComments = 0;
-  int _fanCount = 0;
-  int _orderCount = 0;
   String _statusError = '';
   String _statusSuccess = '';
   bool _posting = false;
@@ -26,22 +45,83 @@ class OpaOverviewView extends OpaView {
   List<OpaOverviewRep> _reps = [];
   Timer? _repTimer;
   bool _repFetching = false;
-
-  static const _collections = [
-    'blog', 'gallery', 'events', 'songs', 'projects', 'merch', 'statuses',
-  ];
+  StreamSubscription<Set<String>>? _capSub;
 
   @override
   Future<void> load() async {
+    _readOverviewConfig();
     await Future.wait([
       _loadStats(),
       _loadCollectionCounts(),
-      _loadPendingComments(),
-      _loadFans(),
-      _loadOrders(),
       _loadReps(),
     ]);
   }
+
+  void _readOverviewConfig() {
+    try {
+      final dashboard =
+          locator.get<ConfigService>().cachedConfig.dashboard;
+      final ov = dashboard['overview'];
+      _overviewCfg = ov is Map ? ov.cast<String, dynamic>() : {};
+    } catch (_) {
+      _overviewCfg = {};
+    }
+
+    final stats = _overviewCfg['stats'];
+    _statSpecs = stats is List
+        ? stats.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
+        : [];
+
+    final actions = _overviewCfg['actions'];
+    _actionSpecs = actions is List
+        ? actions.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
+        : [];
+
+    _statusComposer = _overviewCfg['statusComposer'] == true;
+    _statusCollection =
+        _overviewCfg['statusCollection']?.toString() ?? 'statuses';
+
+    final cols = _overviewCfg['collections'];
+    _collections = cols is List ? cols.map((e) => e.toString()).toList() : [];
+  }
+
+  Future<void> _loadStats() async {
+    await Future.wait(_statSpecs.map((spec) async {
+      final label = spec['label']?.toString() ?? '';
+      final endpoint = spec['endpoint']?.toString() ?? '';
+      final field = spec['field']?.toString() ?? '';
+      if (label.isEmpty || endpoint.isEmpty) return;
+      try {
+        final data = await api.getJson(endpoint);
+        _statValues[label] = _fmtStat(OpaOverviewRep.extractField(data, field));
+      } catch (_) {
+        _statValues[label] = '—';
+      }
+    }));
+  }
+
+  static String _fmtStat(dynamic v) {
+    if (v is num) {
+      if (v is int || v == v.roundToDouble()) return v.toInt().toString();
+      return v.toStringAsPrecision(3);
+    }
+    return v?.toString() ?? '—';
+  }
+
+  Future<void> _loadCollectionCounts() async {
+    for (final c in _collections) {
+      try {
+        final data = await api.getJson('/content/$c?all=1');
+        final items = data['items'];
+        _collectionCounts[c] = items is List ? items.length : 0;
+      } catch (_) {
+        _collectionCounts[c] = 0;
+      }
+    }
+  }
+
+  int _totalItems() =>
+      _collectionCounts.values.fold(0, (a, b) => a + b);
 
   /// Collect `overview` specs from the site config (role + per-user
   /// visibility already applied) and fetch each representative once.
@@ -66,53 +146,30 @@ class OpaOverviewView extends OpaView {
     }
   }
 
-  Future<void> _loadStats() async {
-    try {
-      _stats = await api.getJson('/stats');
-    } catch (_) {}
-  }
+  /// Quick-action tiles: config `actions` when declared, otherwise every
+  /// OPA tab the server can serve (except Overview itself). Unavailable
+  /// tabs are filtered out either way.
+  List<Map<String, String>> _quickActions() {
+    final caps = OpaCapabilities.instance;
+    bool ok(String? target) =>
+        target != null && target.isNotEmpty && caps.isAvailable(target);
 
-  Future<void> _loadCollectionCounts() async {
-    for (final c in _collections) {
-      try {
-        final data = await api.getJson('/content/$c?all=1');
-        final items = data['items'];
-        _collectionCounts[c] = items is List ? items.length : 0;
-      } catch (_) {
-        _collectionCounts[c] = 0;
-      }
+    if (_actionSpecs.isNotEmpty) {
+      return _actionSpecs
+          .where((a) => ok(a['target']?.toString()))
+          .map((a) => {
+                'label': a['label']?.toString() ?? '',
+                'icon': a['icon']?.toString() ?? '🔗',
+                'target': a['target'].toString(),
+              })
+          .toList();
     }
-  }
 
-  int _totalItems() =>
-      _collectionCounts.values.fold(0, (a, b) => a + b);
-
-  Future<void> _loadPendingComments() async {
-    try {
-      final data = await api.getJson('/admin/comments?status=pending&per_page=1');
-      _pendingComments = _totalOf(data);
-    } catch (_) {}
-  }
-
-  Future<void> _loadFans() async {
-    try {
-      final data = await api.getJson('/admin/fans?per_page=1');
-      _fanCount = _totalOf(data);
-    } catch (_) {}
-  }
-
-  Future<void> _loadOrders() async {
-    try {
-      final data = await api.getJson('/admin/merch-sales?per_page=1');
-      _orderCount = _totalOf(data);
-    } catch (_) {}
-  }
-
-  int _totalOf(Map<String, dynamic> data) {
-    final t = data['total'] ?? data['total_count'] ?? data['count'];
-    if (t is num) return t.toInt();
-    final items = data['items'] ?? data['data'];
-    return items is List ? items.length : 0;
+    return [
+      for (final item in opaNavItems)
+        if (item.id != 'overview' && caps.isAvailable(item.id))
+          {'label': item.label, 'icon': item.icon, 'target': item.id},
+    ];
   }
 
   @override
@@ -121,26 +178,29 @@ class OpaOverviewView extends OpaView {
     buf.write(OpaWidgets.pageHeader('Overview',
         subtitle: 'Site activity at a glance'));
 
-    // Quick actions — the PerilRavine overview tile row.
-    buf.write('''<div class="opa-quick-grid">
-      ${OpaWidgets.quickAction(label: 'Projects', icon: '🚀', target: 'projects')}
-      ${OpaWidgets.quickAction(label: 'Blogs', icon: '📝', target: 'blogs')}
-      ${OpaWidgets.quickAction(label: 'Series', icon: '🗂️', target: 'series')}
-      ${OpaWidgets.quickAction(label: 'Events', icon: '📅', target: 'events')}
-      ${OpaWidgets.quickAction(label: 'Media', icon: '🖼️', target: 'media')}
-      ${OpaWidgets.quickAction(label: 'Merch', icon: '🛍️', target: 'merch')}
-      ${OpaWidgets.quickAction(label: 'Fanbase', icon: '🧑‍🤝‍🧑', target: 'fanbase')}
-    </div>''');
+    // Quick actions — capability-filtered so they never point at tabs
+    // this server doesn't serve.
+    final actions = _quickActions();
+    if (actions.isNotEmpty) {
+      buf.write('<div class="opa-quick-grid">');
+      for (final a in actions) {
+        buf.write(OpaWidgets.quickAction(
+            label: a['label']!, icon: a['icon']!, target: a['target']!));
+      }
+      buf.write('</div>');
+    }
 
-    // Stat cards.
-    final hits = _stats['total_hits'] ?? _stats['hits'] ?? 0;
-    buf.write('''<div class="opa-stat-grid">
-      ${OpaWidgets.statCard('Content Items', '${_totalItems()}', target: 'blogs')}
-      ${OpaWidgets.statCard('Page Hits', '$hits', target: 'site')}
-      ${OpaWidgets.statCard('Pending Comments', '$_pendingComments', color: 'opa-stat-warn', target: 'comments')}
-      ${OpaWidgets.statCard('Fans', '$_fanCount', target: 'fanbase')}
-      ${OpaWidgets.statCard('Orders', '$_orderCount', target: 'merch')}
-    </div>''');
+    // Stat cards — declarative per site; each fetches its own endpoint.
+    if (_statSpecs.isNotEmpty) {
+      buf.write('<div class="opa-stat-grid">');
+      for (final spec in _statSpecs) {
+        final label = spec['label']?.toString() ?? '';
+        buf.write(OpaWidgets.statCard(label, _statValues[label] ?? '…',
+            color: spec['color']?.toString() ?? '',
+            target: spec['target']?.toString() ?? ''));
+      }
+      buf.write('</div>');
+    }
 
     // Widget representatives — small live visuals declared per dashboard
     // app in the site config (`overview` blocks). Apps without one, or
@@ -153,9 +213,9 @@ class OpaOverviewView extends OpaView {
       buf.write('</div>');
     }
 
-    // Status composer — posts into the statuses collection like the
-    // original dashboard's "what's on your mind" box.
-    buf.write(OpaWidgets.card('''
+    // Status composer — opt-in per site (`statusComposer: true`).
+    if (_statusComposer) {
+      buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Post a status</h3>
       ${_statusError.isEmpty ? '' : '<p class="opa-error">${OpaDom.esc(_statusError)}</p>'}
       ${_statusSuccess.isEmpty ? '' : '<p class="opa-success">${OpaDom.esc(_statusSuccess)}</p>'}
@@ -168,14 +228,18 @@ class OpaOverviewView extends OpaView {
           </button>
         </div>
       </form>'''));
+    }
 
-    // Collection breakdown.
-    final counts = _collectionCounts.entries
-        .map((e) => '<span class="opa-chip">${OpaDom.esc(e.key)}: ${e.value}</span>')
-        .join(' ');
-    buf.write(OpaWidgets.card('''
-      <h3 class="opa-card-title">Collections</h3>
+    // Collection breakdown — only for sites that declare collections.
+    if (_collections.isNotEmpty) {
+      final total = _totalItems();
+      final counts = _collectionCounts.entries
+          .map((e) => '<span class="opa-chip">${OpaDom.esc(e.key)}: ${e.value}</span>')
+          .join(' ');
+      buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Collections <span class="opa-chip">$total total</span></h3>
       <div class="opa-chip-row">$counts</div>'''));
+    }
 
     return buf.toString();
   }
@@ -192,6 +256,10 @@ class OpaOverviewView extends OpaView {
       _repTimer = Timer.periodic(
           Duration(seconds: seconds), (_) => unawaited(_refreshReps()));
     }
+
+    // Repaint when capability probes resolve so quick actions drop tabs
+    // this server can't serve.
+    _capSub ??= OpaCapabilities.instance.changes.listen((_) => rerender());
 
     // Status composer submit.
     root.addEventListener('submit', ((web.Event e) {
@@ -213,7 +281,7 @@ class OpaOverviewView extends OpaView {
     try {
       final slug =
           'status-${DateTime.now().millisecondsSinceEpoch}';
-      await api.post('/content/statuses', body: {
+      await api.post('/content/$_statusCollection', body: {
         'slug': slug,
         'body': body,
         'date': _todayLabel(),
@@ -235,6 +303,8 @@ class OpaOverviewView extends OpaView {
   void destroy() {
     _repTimer?.cancel();
     _repTimer = null;
+    _capSub?.cancel();
+    _capSub = null;
   }
 
   String _todayLabel() {
