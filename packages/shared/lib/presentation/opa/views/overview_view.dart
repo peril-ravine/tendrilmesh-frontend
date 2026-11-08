@@ -1,11 +1,13 @@
 library trellis_shared.presentation.opa.views;
 
+import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
 import '../../../infrastructure/logger.dart';
 import '../../opa/opa_view.dart';
+import '../../opa/overview_rep.dart';
 import '../../opa/ui_kit.dart';
 
 /// Overview tab — port of PerilRavine's overview_view: quick-action tiles,
@@ -20,6 +22,11 @@ class OpaOverviewView extends OpaView {
   String _statusSuccess = '';
   bool _posting = false;
 
+  /// Live widget representatives declared via `dashboard.apps.*.overview`.
+  List<OpaOverviewRep> _reps = [];
+  Timer? _repTimer;
+  bool _repFetching = false;
+
   static const _collections = [
     'blog', 'gallery', 'events', 'songs', 'projects', 'merch', 'statuses',
   ];
@@ -32,7 +39,31 @@ class OpaOverviewView extends OpaView {
       _loadPendingComments(),
       _loadFans(),
       _loadOrders(),
+      _loadReps(),
     ]);
+  }
+
+  /// Collect `overview` specs from the site config (role + per-user
+  /// visibility already applied) and fetch each representative once.
+  Future<void> _loadReps() async {
+    _reps = collectOverviewReps();
+    if (_reps.isEmpty) return;
+    await Future.wait(_reps.map((r) => r.fetch(api)));
+  }
+
+  /// Poll all representatives and patch their cards in place — no full
+  /// repaint, so the page doesn't jump while data refreshes.
+  Future<void> _refreshReps() async {
+    if (_repFetching || _reps.isEmpty) return;
+    _repFetching = true;
+    try {
+      await Future.wait(_reps.map((r) => r.fetch(api)));
+      for (final rep in _reps) {
+        rep.updateDom(root);
+      }
+    } finally {
+      _repFetching = false;
+    }
   }
 
   Future<void> _loadStats() async {
@@ -111,6 +142,17 @@ class OpaOverviewView extends OpaView {
       ${OpaWidgets.statCard('Orders', '$_orderCount', target: 'merch')}
     </div>''');
 
+    // Widget representatives — small live visuals declared per dashboard
+    // app in the site config (`overview` blocks). Apps without one, or
+    // whose rep endpoint isn't served here, simply don't appear.
+    if (_reps.isNotEmpty) {
+      buf.write('<div class="opa-rep-grid">');
+      for (final rep in _reps) {
+        buf.write(rep.renderCard());
+      }
+      buf.write('</div>');
+    }
+
     // Status composer — posts into the statuses collection like the
     // original dashboard's "what's on your mind" box.
     buf.write(OpaWidgets.card('''
@@ -140,6 +182,17 @@ class OpaOverviewView extends OpaView {
 
   @override
   void mount() {
+    // Live updates: poll representatives on their fastest declared cadence.
+    // mount() runs on every paint, so guard against stacking timers.
+    if (_reps.isNotEmpty &&
+        (_repTimer == null || !_repTimer!.isActive)) {
+      final seconds = _reps
+          .map((r) => r.refreshSeconds)
+          .reduce((a, b) => a < b ? a : b);
+      _repTimer = Timer.periodic(
+          Duration(seconds: seconds), (_) => unawaited(_refreshReps()));
+    }
+
     // Status composer submit.
     root.addEventListener('submit', ((web.Event e) {
       final form = e.target as web.Element?;
@@ -176,6 +229,12 @@ class OpaOverviewView extends OpaView {
       TrellisLogger.warn('Status post failed: $e');
       rerender();
     }
+  }
+
+  @override
+  void destroy() {
+    _repTimer?.cancel();
+    _repTimer = null;
   }
 
   String _todayLabel() {

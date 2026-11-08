@@ -1867,3 +1867,62 @@ body.layout-mobile .cockpit-dropdown-drawer {
 .widget-picker-name { flex: 1; }
 .widget-picker-key { font-size: 0.7rem; color: var(--text-muted, #9aa0a6); }
 .widget-picker-empty { color: var(--text-muted, #9aa0a6); font-size: 0.85rem; text-align: center; padding: 20px; }
+
+/* ── OPA overview widget representatives ─────────────────────────── */
+.opa-rep-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.opa-rep-card {
+  background: var(--surface, #16161a);
+  border: 1px solid var(--border, #2a2a30);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 110px;
+}
+.opa-rep-link { cursor: pointer; transition: border-color .15s, transform .15s; }
+.opa-rep-link:hover { border-color: var(--primary, #39ff14); transform: translateY(-1px); }
+.opa-rep-head { display: flex; align-items: center; gap: 8px; }
+.opa-rep-icon { font-size: 1rem; }
+.opa-rep-label {
+  font-size: 0.72rem; font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--text-muted, #9aa0a6);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.opa-rep-viz { min-height: 36px; display: flex; align-items: center; }
+.opa-rep-value {
+  font-size: 1.35rem; font-weight: 700; color: var(--text, #e6e8eb);
+  font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.opa-rep-sub { font-size: 0.7rem; color: var(--text-muted, #9aa0a6); }
+.opa-rep-empty { color: var(--text-muted, #9aa0a6); font-size: 0.75rem; }
+.opa-rep-error { color: #ff6b6b; font-size: 0.85rem; }
+
+.opa-spark { width: 100%; height: 36px; display: block; }
+.opa-spark-line {
+  fill: none; stroke: var(--primary, #39ff14);
+  stroke-width: 1.6; vector-effect: non-scaling-stroke;
+}
+.opa-spark-area { fill: var(--primary, #39ff14); opacity: .12; }
+
+.opa-dial { width: 80px; height: 46px; margin: 0 auto; display: block; }
+.opa-dial-track { fill: none; stroke: var(--border, #2a2a30); stroke-width: 7; stroke-linecap: round; }
+.opa-dial-fill { fill: none; stroke: var(--primary, #39ff14); stroke-width: 7; stroke-linecap: round; }
+
+.opa-bars { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.opa-bar-row { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; }
+.opa-bar-label {
+  flex: 0 0 34%; color: var(--text-muted, #9aa0a6);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.opa-bar-track {
+  flex: 1; height: 6px; background: var(--border, #2a2a30);
+  border-radius: 3px; overflow: hidden;
+}
+.opa-bar-fill { display: block; height: 100%; background: var(--primary, #39ff14); border-radius: 3px; }
+.opa-bar-value { flex: 0 0 auto; color: var(--text, #e6e8eb); font-variant-numeric: tabular-nums; }
