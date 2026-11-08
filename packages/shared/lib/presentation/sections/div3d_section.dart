@@ -174,6 +174,11 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               widgetRenderContainer.style.backfaceVisibility = 'hidden';
               widgetRenderContainer.style.display = 'flex';
               widgetRenderContainer.style.flexDirection = 'column';
+              // Opaque card background — widgets stay in document.body
+              // (positioned in 3D space), so scoped CSS can't reach them
+              // and the translucent content fill lets cards bleed through.
+              widgetRenderContainer.style.background =
+                  'var(--surface, #22262c)';
 
               final headerBar = document.createElement('div') as HTMLDivElement;
               headerBar.className = 'trellis-widget-header';

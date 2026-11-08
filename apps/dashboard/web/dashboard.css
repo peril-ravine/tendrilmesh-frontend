@@ -1945,13 +1945,3 @@ body.layout-mobile .cockpit-dropdown-drawer {
     grid-column: span 1;
   }
 }
-
-/* 3D stage: widget cards need opaque backgrounds — the translucent
-   .trellis-widget-content fill lets overlapping cards bleed through
-   each other in perspective space. */
-.div3d-viewport-stage [id^="widget-render-"].trellis-widget-card {
-  background: var(--surface, #22262c);
-}
-.div3d-viewport-stage [id^="widget-render-"] .trellis-widget-content {
-  background-color: transparent;
-}
