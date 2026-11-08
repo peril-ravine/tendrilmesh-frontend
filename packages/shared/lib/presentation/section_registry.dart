@@ -35,6 +35,11 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Dashboard',
     'renderer': renderCockpitControlBarSection
   },
+  'opa': {'category': 'Dashboard', 'renderer': renderOpaSection},
+  'opaControlBar': {
+    'category': 'Dashboard',
+    'renderer': renderOpaControlBarSection
+  },
   'masonryGallery': {
     'category': 'Frontend',
     'renderer': renderMasonryGallerySection

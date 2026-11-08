@@ -1,0 +1,281 @@
+library trellis_shared.presentation.opa.ui_kit;
+
+import 'dart:js_interop';
+
+import 'package:web/web.dart' as web;
+
+/// Shared DOM/HTML helpers for OPA dashboard views — consolidated port of
+/// the PerilRavine dashboard's `ui/dom.dart`, `ui/widgets.dart`, `ui/modal.dart`
+/// and `ui/tile.dart`, adapted to package:web and the Trellis design tokens.
+class OpaDom {
+  OpaDom._();
+
+  static String esc(String? value) => (value ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+
+  /// Parse an HTML string into an Element.
+  static web.Element html(String markup) {
+    final tpl = web.document.createElement('template') as web.HTMLTemplateElement;
+    tpl.innerHTML = markup.toJS;
+    return tpl.content.firstChild as web.Element;
+  }
+
+  /// Read named fields out of a form element (input/select/textarea by name).
+  static Map<String, String> readForm(web.Element form) {
+    final fields = <String, String>{};
+    final inputs = form.querySelectorAll('input, select, textarea');
+    for (var i = 0; i < inputs.length; i++) {
+      final el = inputs.item(i) as web.Element?;
+      if (el == null) continue;
+      final name = el.getAttribute('name');
+      if (name == null || name.isEmpty) continue;
+      if (el is web.HTMLInputElement) {
+        fields[name] =
+            el.type == 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
+      } else if (el is web.HTMLSelectElement) {
+        fields[name] = el.value;
+      } else if (el is web.HTMLTextAreaElement) {
+        fields[name] = el.value;
+      } else {
+        fields[name] = '';
+      }
+    }
+    return fields;
+  }
+}
+
+/// HTML snippet builders — Tailwind-free; styles come from trellis.css
+/// `.opa-*` classes so views stay theme-consistent.
+class OpaWidgets {
+  OpaWidgets._();
+
+  static String pageHeader(String title, {String subtitle = '', String actions = ''}) =>
+      '''
+    <div class="opa-page-header">
+      <div>
+        <h2 class="opa-page-title">${OpaDom.esc(title)}</h2>
+        ${subtitle.isEmpty ? '' : '<p class="opa-page-subtitle">${OpaDom.esc(subtitle)}</p>'}
+      </div>
+      <div class="opa-page-actions">$actions</div>
+    </div>''';
+
+  static String button(String label,
+          {String action = '', Map<String, String> data = const {},
+          String variant = 'primary', bool disabled = false}) =>
+      '''<button type="button" class="opa-btn opa-btn-$variant"
+        ${disabled ? 'disabled' : ''}
+        ${action.isEmpty ? '' : 'data-action="${OpaDom.esc(action)}"'}
+        ${data.entries.map((e) => 'data-${OpaDom.esc(e.key)}="${OpaDom.esc(e.value)}"').join(' ')}
+        >${OpaDom.esc(label)}</button>''';
+
+  static String iconButton(String icon, String action,
+          {Map<String, String> data = const {}, String title = ''}) =>
+      '''<button type="button" class="opa-icon-btn" title="${OpaDom.esc(title)}"
+        data-action="${OpaDom.esc(action)}"
+        ${data.entries.map((e) => 'data-${OpaDom.esc(e.key)}="${OpaDom.esc(e.value)}"').join(' ')}
+        >$icon</button>''';
+
+  /// Quick-action tile used on Overview — navigates to another OPA tab.
+  static String quickAction(
+          {required String label, required String icon, required String target}) =>
+      '''<button type="button" class="opa-quick-action" data-action="navigate" data-target="${OpaDom.esc(target)}">
+        <span class="opa-quick-action-icon">$icon</span>
+        <span class="opa-quick-action-label">${OpaDom.esc(label)}</span>
+      </button>''';
+
+  /// Stat card for Overview / Site pages. [value] is pre-formatted.
+  static String statCard(String label, String value,
+          {String color = '', String subtitle = '', String target = ''}) =>
+      '''<button type="button" class="opa-stat-card ${target.isEmpty ? '' : 'opa-stat-card--link'}"
+        ${target.isEmpty ? '' : 'data-action="navigate" data-target="${OpaDom.esc(target)}"'}>
+        <span class="opa-stat-value $color">${OpaDom.esc(value)}</span>
+        <span class="opa-stat-label">${OpaDom.esc(label)}</span>
+        ${subtitle.isEmpty ? '' : '<span class="opa-stat-sub">${OpaDom.esc(subtitle)}</span>'}
+      </button>''';
+
+  static String card(String inner, {String className = ''}) =>
+      '<div class="opa-card $className">$inner</div>';
+
+  static String emptyState(String message) =>
+      '<div class="opa-empty">${OpaDom.esc(message)}</div>';
+}
+
+/// Modal helper — renders an overlay dialog; `wireModal` closes on
+/// backdrop click / Escape / [data-action="close-modal"].
+class OpaModal {
+  OpaModal._();
+
+  static const String hostId = 'opa-modal-host';
+
+  /// Show a modal. [contentHtml] is injected raw (caller escapes user data).
+  /// Returns the host element so callers can wire form handlers.
+  static web.Element show({
+    required String title,
+    required String contentHtml,
+    String size = 'medium',
+    void Function(web.Element host)? onReady,
+  }) {
+    close();
+    final host = OpaDom.html('''
+      <div class="opa-modal-backdrop" data-action="close-modal-backdrop">
+        <div class="opa-modal opa-modal-$size" role="dialog" aria-modal="true">
+          <div class="opa-modal-header">
+            <h3>${OpaDom.esc(title)}</h3>
+            <button type="button" class="opa-modal-close" data-action="close-modal" aria-label="Close">×</button>
+          </div>
+          <div class="opa-modal-body">$contentHtml</div>
+        </div>
+      </div>''');
+    (web.document.body ?? web.document.documentElement)!.append(host);
+    onReady?.call(host);
+    return host;
+  }
+
+  static void close() {
+    web.document.getElementById(hostId)?.remove();
+    // Modal hosts are appended without the id on the backdrop; remove any
+    // stray opa-modal-backdrop nodes too.
+    final strays = web.document.querySelectorAll('.opa-modal-backdrop');
+    for (var i = 0; i < strays.length; i++) {
+      (strays.item(i) as web.Element?)?.remove();
+    }
+  }
+
+  /// Wire close handling once per modal host.
+  static void wire(web.Element host) {
+    host.addEventListener(
+      'click',
+      ((web.Event e) {
+        final target = e.target as web.Element?;
+        if (target == null) return;
+        if (target.closest('[data-action="close-modal"]') != null ||
+            target.getAttribute('data-action') == 'close-modal-backdrop' ||
+            target.hasAttribute('data-action-close-backdrop')) {
+          close();
+        }
+      }).toJS,
+    );
+  }
+}
+
+/// Lightweight contenteditable rich-text editor — port of PerilRavine's
+/// RichEditor: toolbar + editable region syncing to a hidden input so the
+/// standard form-read flow picks it up.
+class OpaRichEditor {
+  OpaRichEditor._();
+
+  /// Field markup: label + toolbar + editable div + hidden input `name`.
+  static String field(String label, String name,
+      {String html = '', int minHeightPx = 220}) {
+    return '''
+      <div class="opa-field">
+        <label class="opa-field-label">${OpaDom.esc(label)}</label>
+        <div class="opa-rich-editor" data-rich-editor>
+          <div class="opa-rich-toolbar">
+            <button type="button" data-cmd="bold" title="Bold"><b>B</b></button>
+            <button type="button" data-cmd="italic" title="Italic"><i>I</i></button>
+            <button type="button" data-cmd="underline" title="Underline"><u>U</u></button>
+            <button type="button" data-cmd="formatBlock" data-value="h2" title="Heading">H2</button>
+            <button type="button" data-cmd="insertUnorderedList" title="List">•≡</button>
+            <button type="button" data-cmd="formatBlock" data-value="blockquote" title="Quote">❝</button>
+            <button type="button" data-cmd="createLink" title="Link">🔗</button>
+          </div>
+          <div class="opa-rich-body" contenteditable="true"
+               style="min-height:${minHeightPx}px">${html}</div>
+          <input type="hidden" name="$name" value="">
+        </div>
+      </div>''';
+  }
+
+  /// Wire all rich editors inside [root]: toolbar commands, input syncing.
+  static void mount(web.Element root) {
+    final editors = root.querySelectorAll('[data-rich-editor]');
+    for (var i = 0; i < editors.length; i++) {
+      final editor = editors.item(i) as web.Element?;
+      if (editor == null) continue;
+      final body = editor.querySelector('.opa-rich-body');
+      final input = editor.querySelector('input[type="hidden"]');
+      if (body == null || input == null) continue;
+
+      void sync() {
+        (input as web.HTMLInputElement).value = (body.innerHTML as String?) ?? '';
+      }
+
+      body.addEventListener('input', ((web.Event _) => sync()).toJS);
+      sync();
+
+      final buttons = editor.querySelectorAll('[data-cmd]');
+      for (var j = 0; j < buttons.length; j++) {
+        final btn = buttons.item(j) as web.Element?;
+        if (btn == null) continue;
+        btn.addEventListener(
+          'click',
+          ((web.MouseEvent e) {
+            e.preventDefault();
+            final cmd = btn.getAttribute('data-cmd') ?? '';
+            final value = btn.getAttribute('data-value');
+            if (cmd == 'createLink') {
+              final url = web.window.prompt('Link URL', 'https://') ?? '';
+              if (url.isNotEmpty) {
+                web.document.execCommand(cmd, false, url);
+              }
+            } else {
+              web.document.execCommand(cmd, false, value ?? '');
+            }
+            sync();
+          }).toJS,
+        );
+      }
+    }
+  }
+}
+
+/// Form-field builders for CRUD modals.
+class OpaFields {
+  OpaFields._();
+
+  static String text(String name, String label,
+          {String value = '', String placeholder = '', bool required = false}) =>
+      '''<div class="opa-field">
+        <label class="opa-field-label">${OpaDom.esc(label)}</label>
+        <input type="text" name="$name" class="opa-input" value="${OpaDom.esc(value)}"
+               placeholder="${OpaDom.esc(placeholder)}" ${required ? 'required' : ''}>
+      </div>''';
+
+  static String textarea(String name, String label,
+          {String value = '', int rows = 3}) =>
+      '''<div class="opa-field">
+        <label class="opa-field-label">${OpaDom.esc(label)}</label>
+        <textarea name="$name" class="opa-input opa-textarea" rows="$rows">${OpaDom.esc(value)}</textarea>
+      </div>''';
+
+  static String select(String name, String label, Map<String, String> options,
+          {String value = ''}) =>
+      '''<div class="opa-field">
+        <label class="opa-field-label">${OpaDom.esc(label)}</label>
+        <select name="$name" class="opa-input">
+          ${options.entries.map((e) => '<option value="${OpaDom.esc(e.key)}" ${e.key == value ? 'selected' : ''}>${OpaDom.esc(e.value)}</option>').join('')}
+        </select>
+      </div>''';
+
+  static String checkbox(String name, String label, {bool checked = false}) =>
+      '''<label class="opa-field opa-field--inline">
+        <input type="checkbox" name="$name" ${checked ? 'checked' : ''}>
+        <span>${OpaDom.esc(label)}</span>
+      </label>''';
+
+  static String imagePicker(String name, String label, {String value = ''}) =>
+      '''<div class="opa-field">
+        <label class="opa-field-label">${OpaDom.esc(label)}</label>
+        <div class="opa-image-picker">
+          <input type="text" name="$name" class="opa-input" value="${OpaDom.esc(value)}"
+                 placeholder="/assets/... or https://...">
+          <img class="opa-image-preview" src="${OpaDom.esc(value)}" alt=""
+               style="display:${value.isEmpty ? 'none' : 'block'}">
+        </div>
+      </div>''';
+}

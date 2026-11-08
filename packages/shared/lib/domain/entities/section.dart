@@ -80,6 +80,8 @@ enum SectionType {
   div2dControlBar,
   cockpit,
   cockpitControlBar,
+  opaControlBar,
+  opa,
   animatedHero,
   showcaseGalleries,
   priceTiers,

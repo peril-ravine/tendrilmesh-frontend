@@ -9,6 +9,8 @@ export 'sections/div2d_section.dart';
 export 'sections/div2dControlbar_section.dart';
 export 'sections/cockpit_section.dart';
 export 'sections/cockpitControlbar_section.dart';
+export 'sections/opa_section.dart';
+export 'sections/opaControlbar_section.dart';
 export 'layout_switcher.dart';
 export 'widget_navigation.dart';
 export 'sections/showcase_galleries_section.dart';

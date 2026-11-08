@@ -1,0 +1,253 @@
+library trellis_shared.presentation.sections.opa;
+
+import 'dart:async';
+import 'dart:js_interop';
+
+import 'package:web/web.dart';
+
+import '../../domain/entities/section.dart';
+import '../../domain/value_objects/design_tokens.dart';
+import '../opa/opa_view.dart';
+import '../opa/views/comments_view.dart';
+import '../opa/views/content_view.dart';
+import '../opa/views/fanbase_view.dart';
+import '../opa/views/overview_view.dart';
+import '../opa/views/series_view.dart';
+import '../opa/views/site_view.dart';
+
+/// Field set shared by the plain content tabs (title/slug/date/body/image).
+List<OpaFieldDef> _stdFields(String titleField) => [
+      OpaFieldDef(titleField, 'Title', required: true),
+      OpaFieldDef('slug', 'Slug'),
+      OpaFieldDef('date', 'Date'),
+      OpaFieldDef('image', 'Image', type: 'image'),
+      OpaFieldDef('excerpt', 'Excerpt', type: 'textarea'),
+      OpaFieldDef('body', 'Body', type: 'rich'),
+      OpaFieldDef('status', 'Status', type: 'select', options: {
+        'published': 'Published',
+        'draft': 'Draft',
+      }),
+    ];
+
+/// OPA tab registry — one [OpaView] factory per navigation destination.
+/// Content tabs reuse [OpaContentView] with per-collection field configs.
+final Map<String, OpaView Function()> opaViewFactories = {
+  'overview': OpaOverviewView.new,
+  'projects': () => OpaContentView(OpaContentConfig(
+        id: 'projects',
+        title: 'Projects',
+        icon: '🚀',
+        collection: 'projects',
+        subtitle: 'Portfolio projects and case studies',
+        detailPath: '/projects',
+        fields: [
+          OpaFieldDef('title', 'Title', required: true),
+          OpaFieldDef('slug', 'Slug'),
+          OpaFieldDef('date', 'Date'),
+          OpaFieldDef('image', 'Image', type: 'image'),
+          OpaFieldDef('excerpt', 'Excerpt', type: 'textarea'),
+          OpaFieldDef('body', 'Body', type: 'rich'),
+          OpaFieldDef('project_type', 'Type'),
+          OpaFieldDef('status', 'Status', type: 'select', options: {
+            'published': 'Published',
+            'draft': 'Draft',
+          }),
+        ],
+      )),
+  'blogs': () => OpaContentView(OpaContentConfig(
+        id: 'blogs',
+        title: 'Blogs',
+        icon: '📝',
+        collection: 'blog',
+        subtitle: 'Articles and posts',
+        detailPath: '/blog',
+        fields: _stdFields('title'),
+      )),
+  'series': OpaSeriesView.new,
+  'events': () => OpaContentView(OpaContentConfig(
+        id: 'events',
+        title: 'Events',
+        icon: '📅',
+        collection: 'events',
+        subtitle: 'Shows, releases and appearances',
+        detailPath: '/events',
+        fields: [
+          OpaFieldDef('title', 'Title', required: true),
+          OpaFieldDef('slug', 'Slug'),
+          OpaFieldDef('date', 'Date'),
+          OpaFieldDef('start_date', 'Start date'),
+          OpaFieldDef('venue', 'Venue'),
+          OpaFieldDef('location', 'Location'),
+          OpaFieldDef('image', 'Image', type: 'image'),
+          OpaFieldDef('excerpt', 'Excerpt', type: 'textarea'),
+          OpaFieldDef('body', 'Body', type: 'rich'),
+          OpaFieldDef('status', 'Status', type: 'select', options: {
+            'published': 'Published',
+            'draft': 'Draft',
+          }),
+        ],
+      )),
+  'media': () => OpaContentView(OpaContentConfig(
+        id: 'media',
+        title: 'Media',
+        icon: '🖼️',
+        collection: 'gallery',
+        subtitle: 'Images and media collections',
+        detailPath: '/gallery',
+        fields: [
+          OpaFieldDef('title', 'Title', required: true),
+          OpaFieldDef('slug', 'Slug'),
+          OpaFieldDef('image', 'Image', type: 'image'),
+          OpaFieldDef('body', 'Description', type: 'rich'),
+          OpaFieldDef('status', 'Status', type: 'select', options: {
+            'published': 'Published',
+            'draft': 'Draft',
+          }),
+        ],
+      )),
+  'merch': () => OpaContentView(OpaContentConfig(
+        id: 'merch',
+        title: 'Merch',
+        icon: '🛍️',
+        collection: 'merch',
+        subtitle: 'Products and store items',
+        detailPath: '/merch',
+        fields: [
+          OpaFieldDef('name', 'Name', required: true),
+          OpaFieldDef('slug', 'Slug'),
+          OpaFieldDef('price', 'Price'),
+          OpaFieldDef('image', 'Image', type: 'image'),
+          OpaFieldDef('description', 'Description', type: 'textarea'),
+          OpaFieldDef('stock', 'Stock'),
+          OpaFieldDef('status', 'Status', type: 'select', options: {
+            'published': 'Published',
+            'draft': 'Draft',
+          }),
+        ],
+      )),
+  'fanbase': OpaFanbaseView.new,
+  'comments': OpaCommentsView.new,
+  'site': OpaSiteView.new,
+};
+
+/// Render the OPA tabbed stage — the paired section for `opaControlBar`.
+///
+/// Behaves like the PerilRavine dashboard's ViewRouter: the active tab is
+/// synced to `location.hash` (`#projects`), views lazy-mount on first
+/// visit, and `navigate` broadcasts on `trellis:canvas_orchestration`
+/// switch tabs. Navigating away from a tab calls its `destroy()` so
+/// timers/subscriptions don't leak.
+Element renderOpaSection(Section section, DesignTokens? designTokens) {
+  final stage = document.createElement('div') as HTMLDivElement;
+  stage.className = 'opa-stage';
+  stage.id = section.id;
+
+  final viewport = document.createElement('div') as HTMLDivElement;
+  viewport.className = 'opa-viewport';
+  stage.appendChild(viewport);
+
+  final orchestratorChannel =
+      BroadcastChannel('trellis:canvas_orchestration');
+
+  String activeTab = _tabFromHash(window.location.hash) ?? 'overview';
+  OpaView? currentView;
+  final mounted = <String, OpaView>{};
+
+  final loaded = <String>{};
+
+  void paint(OpaView view) {
+    viewport.innerHTML = ''.toJS;
+    final host = document.createElement('div') as HTMLDivElement;
+    host.className = 'opa-view-host';
+    viewport.appendChild(host);
+    view.paint(host);
+  }
+
+  void activate(String tab) {
+    final factory = opaViewFactories[tab];
+    if (factory == null) return;
+
+    final normalized = opaViewFactories.containsKey(tab) ? tab : 'overview';
+    final switching = normalized != activeTab;
+    if (switching) {
+      activeTab = normalized;
+      // Keep hash in sync without spamming history.
+      final hash = '#$activeTab';
+      if (window.location.hash != hash) {
+        window.history.replaceState(null, '', hash);
+      }
+      _markActiveNav(normalized);
+      currentView?.destroy();
+    }
+
+    final view = mounted.putIfAbsent(normalized, factory);
+    currentView = view;
+    view.rerender = () => paint(view);
+
+    if (loaded.add(normalized)) {
+      // First visit: load data, then paint. Subsequent visits paint the
+      // cached view immediately (views refresh via their own actions).
+      unawaited(view.load().then((_) => paint(view)));
+    } else {
+      paint(view);
+    }
+  }
+
+  // Listen for navigate broadcasts (control bar buttons, quick actions,
+  // stat-card links inside views all use `data-action="navigate"`).
+  orchestratorChannel.onmessage = ((MessageEvent event) {
+    final dynamic jsData = event.data;
+    if (jsData == null || jsData is! JSObject) return;
+    final dynamic darted = jsData.dartify();
+    if (darted is! Map) return;
+    final data = darted.cast<String, dynamic>();
+    if (data['action']?.toString() == 'navigate') {
+      final target = data['target']?.toString() ?? '';
+      if (opaViewFactories.containsKey(target) && target != activeTab) {
+        activate(target);
+      }
+    }
+  }).toJS;
+
+  // In-view click delegation: data-action="navigate" targets tabs,
+  // data-action="refresh" etc. handled by each view's own mount().
+  stage.addEventListener('click', ((MouseEvent e) {
+    final target = e.target as Element?;
+    final nav = target?.closest('[data-action="navigate"]');
+    if (nav == null) return;
+    e.preventDefault();
+    final dest = nav.getAttribute('data-target') ?? '';
+    if (opaViewFactories.containsKey(dest)) {
+      activate(dest);
+    }
+  }).toJS);
+
+  // Hash changes (back/forward) switch tabs too.
+  window.addEventListener('hashchange', ((Event _) {
+    final tab = _tabFromHash(window.location.hash);
+    if (tab != null && tab != activeTab) {
+      activate(tab);
+    }
+  }).toJS);
+
+  _markActiveNav(activeTab);
+  activate(activeTab);
+
+  return stage;
+}
+
+String? _tabFromHash(String hash) {
+  final tab = hash.replaceFirst('#', '').trim();
+  return opaViewFactories.containsKey(tab) ? tab : null;
+}
+
+void _markActiveNav(String tab) {
+  final nav = document.getElementById('opa-nav');
+  if (nav == null) return;
+  final buttons = nav.querySelectorAll('[data-opa-nav]');
+  for (var i = 0; i < buttons.length; i++) {
+    final btn = buttons.item(i) as Element?;
+    if (btn == null) continue;
+    btn.classList.toggle('active', btn.getAttribute('data-opa-nav') == tab);
+  }
+}

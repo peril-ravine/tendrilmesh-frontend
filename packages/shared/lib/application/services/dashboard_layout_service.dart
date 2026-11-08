@@ -21,13 +21,15 @@ import 'service_locator.dart';
 enum DashboardLayout {
   div3d,
   div2d,
-  cockpit;
+  cockpit,
+  opa;
 
   /// Short label for the layout switcher.
   String get label => switch (this) {
         DashboardLayout.div3d => '3D',
         DashboardLayout.div2d => '2D',
         DashboardLayout.cockpit => 'Cockpit',
+        DashboardLayout.opa => 'OPA',
       };
 
   /// Phosphor icon class for the layout switcher.
@@ -35,6 +37,7 @@ enum DashboardLayout {
         DashboardLayout.div3d => 'ph ph-cube',
         DashboardLayout.div2d => 'ph ph-squares-four',
         DashboardLayout.cockpit => 'ph ph-television',
+        DashboardLayout.opa => 'ph ph-squares-four',
       };
 }
 
@@ -164,6 +167,9 @@ class DashboardLayoutService {
     }
     if (type.startsWith(DashboardLayout.cockpit.name)) {
       return DashboardLayout.cockpit.name;
+    }
+    if (type.startsWith(DashboardLayout.opa.name)) {
+      return DashboardLayout.opa.name;
     }
     return null;
   }
