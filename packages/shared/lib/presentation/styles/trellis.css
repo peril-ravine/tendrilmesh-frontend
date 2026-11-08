@@ -823,3 +823,56 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
 .fan-join-status { margin: 0; }
 .fan-join-ok { color: var(--color-success, #4caf50); }
 .fan-join-error { color: var(--color-error, #e57373); }
+
+/* Commerce panel & donation form */
+.commerce-panel {
+  max-width: 480px;
+  padding: 1.5rem;
+  border: 1px solid var(--color-border, #333);
+  border-radius: 8px;
+}
+.commerce-panel-title { margin: 0 0 0.25rem; }
+.commerce-panel-price {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--color-accent, #e8b04b);
+  margin-bottom: 0.5rem;
+}
+.commerce-panel-desc {
+  color: var(--color-muted, #aaa);
+  margin-bottom: 1rem;
+}
+.commerce-form,
+.donation-form-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.commerce-form-status,
+.donation-form-status { margin: 0; }
+.commerce-form-ok,
+.donation-form-ok { color: var(--color-success, #4caf50); }
+.commerce-form-error,
+.donation-form-error { color: var(--color-error, #e57373); }
+.commerce-panel-loading { color: var(--color-muted, #888); }
+
+.donation-form { max-width: 480px; }
+.donation-title { margin-bottom: 1rem; }
+.donation-presets {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.donation-preset {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--color-border, #444);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.donation-preset-active {
+  border-color: var(--color-accent, #e8b04b);
+  color: var(--color-accent, #e8b04b);
+}

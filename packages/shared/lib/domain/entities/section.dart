@@ -96,6 +96,8 @@ enum SectionType {
   postDetail,
   comments,
   fanJoin,
+  commercePanel,
+  donationForm,
   // System
   featureMatrix,
   statsCounter,

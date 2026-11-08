@@ -28,6 +28,8 @@ export 'sections/contact_form_section.dart';
 export 'sections/post_detail_section.dart';
 export 'sections/comments_section.dart';
 export 'sections/fan_join_section.dart';
+export 'sections/commerce_panel_section.dart';
+export 'sections/donation_form_section.dart';
 export 'sections/video_embed_section.dart';
 export 'sections/service_menu_section.dart';
 export 'sections/testimonials_grid_section.dart';
