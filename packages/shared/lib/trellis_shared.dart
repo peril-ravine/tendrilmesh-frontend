@@ -20,6 +20,7 @@ export 'application/services/permission_service.dart';
 export 'application/services/realtime_service.dart';
 export 'application/services/layout_mode_service.dart';
 export 'application/services/dashboard_layout_service.dart';
+export 'application/services/widget_visibility_service.dart';
 export 'application/services/analytics_service.dart';
 export 'application/services/service_locator.dart';
 export 'application/services/style_resolver.dart';

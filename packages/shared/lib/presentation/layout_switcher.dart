@@ -5,6 +5,7 @@ import 'package:web/web.dart';
 import '../application/services/dashboard_layout_service.dart';
 import '../application/services/service_locator.dart';
 import '../infrastructure/logger.dart';
+import 'widget_visibility_picker.dart';
 
 /// Build the dashboard layout switcher (3D / 2D / Cockpit buttons).
 ///
@@ -53,6 +54,10 @@ Element buildDashboardLayoutSwitcher(DashboardLayoutService? service) {
 
     wrap.appendChild(button);
   }
+
+  // Per-user widget visibility picker — sits beside the layout buttons in
+  // every control bar.
+  wrap.appendChild(buildWidgetVisibilityPicker());
 
   return wrap;
 }

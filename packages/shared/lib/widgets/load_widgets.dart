@@ -149,6 +149,28 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         // Fallback: load widget if permission service fails
       }
 
+      // Record id → title before the hidden check so the visibility picker
+      // can list every permitted app, including hidden ones.
+      try {
+        final vis = locator.get<WidgetVisibilityService>();
+        final vc = value is Map && value['content'] is Map
+            ? (value['content'] as Map).cast<String, dynamic>()
+            : <String, dynamic>{};
+        vis.registerApp(key, vc['title']?.toString() ?? key);
+      } catch (_) {}
+
+      // Per-user hidden widgets — role permissions above still apply first;
+      // a hidden widget is skipped even when permitted.
+      try {
+        final visibility = locator.get<WidgetVisibilityService>();
+        if (visibility.isHidden(key)) {
+          TrellisLogger.debug('Widget hidden by user preference: $key');
+          return;
+        }
+      } catch (_) {
+        // Visibility service not registered (e.g. frontend app) — show all.
+      }
+
       TrellisLogger.debug('Loading widget: $key');
       if (value is! Map<String, dynamic>) return;
       final String category = value['category'] as String? ?? 'general';

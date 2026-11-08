@@ -143,6 +143,15 @@ class TrellisDashboard {
       dashboardLayout.changes.listen((_) => _renderDashboard());
       TrellisLogger.info('Dashboard layout: ${dashboardLayout.layout.name}');
 
+      // Per-user widget visibility — hidden apps are filtered out of
+      // load_widgets; changes re-render the dashboard with the new set.
+      final widgetVisibility = WidgetVisibilityService();
+      locator.register<WidgetVisibilityService>(widgetVisibility);
+      widgetVisibility.start();
+      widgetVisibility.changes.listen((_) => _renderDashboard());
+      TrellisLogger.info(
+          'Hidden dashboard widgets: ${widgetVisibility.hidden.length}');
+
       // Render initial page
       TrellisLogger.initStep('Rendering dashboard');
       _renderDashboard();

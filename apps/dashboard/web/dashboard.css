@@ -1824,3 +1824,45 @@ body.layout-mobile .cockpit-dropdown-drawer {
   .opa-viewport { padding: 12px; }
   .opa-page-header { flex-direction: column; }
 }
+
+/* Widget visibility picker (per-user hidden widgets) */
+.widget-visibility-btn {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--border, #2a2d33);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.95rem;
+  cursor: pointer;
+  color: var(--text-muted, #9aa0a6);
+}
+.widget-visibility-btn:hover { color: var(--text, #e8eaed); border-color: var(--accent, #39ff14); }
+.widget-picker-backdrop {
+  position: fixed; inset: 0; z-index: 10001;
+  background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+}
+.widget-picker {
+  width: 100%; max-width: 480px; max-height: 80vh; display: flex; flex-direction: column;
+  background: var(--surface, #14161a); border: 1px solid var(--border, #2a2d33);
+  border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,.6);
+}
+.widget-picker-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 14px 18px; border-bottom: 1px solid var(--border, #2a2d33);
+}
+.widget-picker-header h3 { margin: 0; font-size: 1rem; color: var(--text, #e8eaed); }
+.widget-picker-close {
+  background: transparent; border: none; color: var(--text-muted, #9aa0a6);
+  font-size: 1.4rem; cursor: pointer; line-height: 1;
+}
+.widget-picker-hint { margin: 0; padding: 10px 18px 0; font-size: 0.78rem; color: var(--text-muted, #9aa0a6); }
+.widget-picker-list { overflow-y: auto; padding: 10px 18px 16px; display: flex; flex-direction: column; gap: 4px; }
+.widget-picker-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border-radius: 7px; cursor: pointer; font-size: 0.85rem; color: var(--text, #e8eaed);
+}
+.widget-picker-item:hover { background: rgba(255,255,255,.05); }
+.widget-picker-name { flex: 1; }
+.widget-picker-key { font-size: 0.7rem; color: var(--text-muted, #9aa0a6); }
+.widget-picker-empty { color: var(--text-muted, #9aa0a6); font-size: 0.85rem; text-align: center; padding: 20px; }
