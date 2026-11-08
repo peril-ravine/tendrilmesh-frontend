@@ -2154,3 +2154,14 @@ select option {
   line-height: 16px;
   text-align: center;
 }
+
+/* ---- Sticky-footer layout: #app is a flex column so footers with
+   margin-top:auto pin to the bottom of short pages ---- */
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+}
+.footer-section { margin-top: auto; }
