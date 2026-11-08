@@ -10,6 +10,7 @@ export 'sections/div2dControlbar_section.dart';
 export 'sections/cockpit_section.dart';
 export 'sections/cockpitControlbar_section.dart';
 export 'layout_switcher.dart';
+export 'widget_navigation.dart';
 export 'sections/showcase_galleries_section.dart';
 export 'sections/price_tiers_section.dart';
 export 'sections/masonry_gallery_section.dart';

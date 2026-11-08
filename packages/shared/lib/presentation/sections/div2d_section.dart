@@ -5,6 +5,7 @@ import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
+import '../widget_navigation.dart';
 
 /// A dashboard widget mounted inside a [renderDiv2DSection] grid.
 ///
@@ -149,6 +150,24 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
         titleEl.className = 'widget-header-title';
         titleEl.innerText = itemTitle;
         headerBar.appendChild(titleEl);
+
+        // Open button: widgets with a `target` route navigate to a page or
+        // a nested cockpit scoped to a widget subset.
+        final target = widgetTargetOf(itemRaw);
+        if (target != null) {
+          final openButton =
+              document.createElement('button') as HTMLButtonElement;
+          openButton.className = 'trellis-widget-control-btn open';
+          openButton.innerText = '↗';
+          openButton.title = 'Open $itemTitle';
+          openButton.addEventListener(
+              'click',
+              ((Event e) {
+                e.stopPropagation();
+                navigateToWidgetTarget(target);
+              }).toJS);
+          headerBar.appendChild(openButton);
+        }
 
         widgetRenderContainer.insertBefore(
             headerBar, widgetRenderContainer.firstChild);

@@ -230,8 +230,9 @@ class TrellisDashboard {
     // Dashboard data contains widget permissions
     final dashboardData = _siteConfig.dashboard;
 
-    // Render widgets
-    loadDashboardWidgets(dashboardData);
+    // Render widgets — scoped pages (nested cockpits) only load their
+    // configured subset of apps.
+    loadDashboardWidgets(dashboardData, scope: page?.dashboardScope);
   }
 
   /// Apply color scheme to CSS variables

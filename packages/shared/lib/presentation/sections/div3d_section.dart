@@ -6,6 +6,7 @@ import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
+import '../widget_navigation.dart';
 
 class Div3DItem {
   final String id;
@@ -207,6 +208,29 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               maxButton.style.padding = '2px 6px';
 
               controlSection.appendChild(maxButton);
+
+              // Open button: widgets with a `target` route navigate to a
+              // page or a nested cockpit scoped to a widget subset.
+              final target = widgetTargetOf(itemRaw);
+              if (target != null) {
+                final openButton =
+                    document.createElement('button') as HTMLButtonElement;
+                openButton.className = 'trellis-widget-control-btn open';
+                openButton.innerText = '↗';
+                openButton.title = 'Open $itemTitle';
+                openButton.style.background = 'none';
+                openButton.style.border = 'none';
+                openButton.style.cursor = 'pointer';
+                openButton.style.padding = '2px 6px';
+                openButton.addEventListener(
+                    'click',
+                    ((Event e) {
+                      e.stopPropagation();
+                      navigateToWidgetTarget(target);
+                    }).toJS);
+                controlSection.appendChild(openButton);
+              }
+
               headerBar.appendChild(controlSection);
 
               widgetRenderContainer.insertBefore(

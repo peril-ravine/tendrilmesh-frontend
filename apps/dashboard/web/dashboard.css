@@ -1216,7 +1216,7 @@ body.layout-mobile .div2d-dropdown-drawer {
   white-space: nowrap;
 }
 
-.trellis-widget-control-btn.maximize {
+.trellis-widget-control-btn {
   flex: 0 0 auto;
   padding: 2px 8px;
   background: transparent;
@@ -1229,7 +1229,7 @@ body.layout-mobile .div2d-dropdown-drawer {
   cursor: pointer;
 }
 
-.trellis-widget-control-btn.maximize:hover {
+.trellis-widget-control-btn:hover {
   background: rgba(74, 246, 38, 0.2);
 }
 

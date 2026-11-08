@@ -67,11 +67,37 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
   }
 };
 
-void loadDashboardWidgets(Map<String, dynamic> dashboardConfig) {
+void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
+    {Map<String, dynamic>? scope}) {
   // 1. Correctly extract apps and categories from the dashboard block
   final Map<String, dynamic> dashAppData = dashboardConfig['apps'] is Map
-      ? dashboardConfig['apps'] as Map<String, dynamic>
+      ? Map<String, dynamic>.from(
+          (dashboardConfig['apps'] as Map).cast<String, dynamic>())
       : {};
+
+  // Page-level widget scope (nested cockpits): `categories` and/or
+  // `widgets` restrict which apps load on this page.
+  if (scope != null) {
+    final List? scopeCategories = scope['categories'] is List
+        ? scope['categories'] as List
+        : null;
+    final List? scopeWidgets =
+        scope['widgets'] is List ? scope['widgets'] as List : null;
+    dashAppData.removeWhere((key, value) {
+      if (scopeWidgets != null &&
+          scopeWidgets.isNotEmpty &&
+          !scopeWidgets.contains(key)) {
+        return true;
+      }
+      if (scopeCategories != null && scopeCategories.isNotEmpty) {
+        final cat = value is Map ? value['category']?.toString() : null;
+        if (!scopeCategories.contains(cat)) {
+          return true;
+        }
+      }
+      return false;
+    });
+  }
   final Map<String, dynamic> rawCategories =
       dashboardConfig['categories'] is Map
           ? dashboardConfig['categories'] as Map<String, dynamic>

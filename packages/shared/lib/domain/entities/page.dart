@@ -18,6 +18,12 @@ class Page {
   /// `/content/{collection}/{paramValue}` and injects it as `content.item`.
   final Map<String, dynamic>? dynamicSource;
 
+  /// Dashboard widget scope for cockpit pages. Shape:
+  /// `{categories: ['content', ...], widgets: ['my_content', ...]}` —
+  /// restricts which `site.dashboard.apps` load on this page, enabling
+  /// nested cockpits (a cockpit showing a subset of widgets).
+  final Map<String, dynamic>? dashboardScope;
+
   Page({
     required this.slug,
     required this.title,
@@ -26,6 +32,7 @@ class Page {
     this.seo,
     required this.sections,
     this.dynamicSource,
+    this.dashboardScope,
   });
 
   factory Page.fromJson(Map<String, dynamic> json) {
@@ -46,6 +53,9 @@ class Page {
       dynamicSource: json['dynamic'] is Map
           ? (json['dynamic'] as Map).cast<String, dynamic>()
           : null,
+      dashboardScope: json['dashboardScope'] is Map
+          ? (json['dashboardScope'] as Map).cast<String, dynamic>()
+          : null,
     );
   }
 
@@ -58,6 +68,7 @@ class Page {
       if (seo != null) 'seo': seo!.toJson(),
       'sections': sections.map((m) => m.toJson()).toList(),
       if (dynamicSource != null) 'dynamic': dynamicSource,
+      if (dashboardScope != null) 'dashboardScope': dashboardScope,
     };
   }
 }
