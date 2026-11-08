@@ -5,8 +5,10 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart';
 
+import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../../infrastructure/api_client.dart';
 import '../opa/opa_view.dart';
 import '../opa/views/comments_view.dart';
 import '../opa/views/content_view.dart';
@@ -28,6 +30,21 @@ List<OpaFieldDef> _stdFields(String titleField) => [
         'draft': 'Draft',
       }),
     ];
+
+/// Cheap endpoint each tab needs to be useful. Probed once when the OPA
+/// stage mounts — tabs whose backend 404s (e.g. node-only APIs on
+/// trellis-control) are hidden so each server shows only what it serves.
+const Map<String, String> opaTabProbes = {
+  'projects': '/content/projects',
+  'blogs': '/content/blog',
+  'series': '/admin/series?per_page=1',
+  'events': '/content/events',
+  'media': '/content/gallery',
+  'merch': '/content/merch',
+  'fanbase': '/admin/fans?per_page=1',
+  'comments': '/admin/comments?per_page=1',
+  'site': '/admin/site-config',
+};
 
 /// OPA tab registry — one [OpaView] factory per navigation destination.
 /// Content tabs reuse [OpaContentView] with per-collection field configs.
@@ -153,6 +170,20 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   OpaView? currentView;
   final mounted = <String, OpaView>{};
 
+  // Tabs whose backing API exists on this server. Probes run async after
+  // first paint; until then every tab is optimistically available.
+  final unavailable = <String>{};
+
+  bool _available(String tab) =>
+      tab == 'overview' || !unavailable.contains(tab);
+
+  void _hideNavButton(String tab) {
+    final nav = document.getElementById('opa-nav');
+    if (nav == null) return;
+    final btn = nav.querySelector('[data-opa-nav="${tab}"]');
+    (btn as HTMLElement?)?.style.display = 'none';
+  }
+
   final loaded = <String>{};
 
   void paint(OpaView view) {
@@ -164,10 +195,11 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   }
 
   void activate(String tab) {
+    if (!_available(tab)) return;
     final factory = opaViewFactories[tab];
     if (factory == null) return;
 
-    final normalized = opaViewFactories.containsKey(tab) ? tab : 'overview';
+    final normalized = tab;
     final switching = normalized != activeTab;
     if (switching) {
       activeTab = normalized;
@@ -193,6 +225,29 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     }
   }
 
+  /// Probe each tab's endpoint; hide tabs that 404 so the nav only shows
+  /// destinations this server can actually serve.
+  Future<void> _probeCapabilities() async {
+    ApiClient? api;
+    try {
+      api = locator.get<ApiClient>();
+    } catch (_) {
+      return; // No API client — leave all tabs visible.
+    }
+    await Future.wait(opaTabProbes.entries.map((entry) async {
+      try {
+        await api!.getJson(entry.value);
+      } catch (_) {
+        // Any failure means this server can't serve the tab — control's
+        // /api/content/{id} route 500s on collection names, node-only
+        // admin routes 404. The tab's own view would only show an error.
+        unavailable.add(entry.key);
+        _hideNavButton(entry.key);
+        if (activeTab == entry.key) activate('overview');
+      }
+    }));
+  }
+
   // Listen for navigate broadcasts (control bar buttons, quick actions,
   // stat-card links inside views all use `data-action="navigate"`).
   orchestratorChannel.onmessage = ((MessageEvent event) {
@@ -203,7 +258,9 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     final data = darted.cast<String, dynamic>();
     if (data['action']?.toString() == 'navigate') {
       final target = data['target']?.toString() ?? '';
-      if (opaViewFactories.containsKey(target) && target != activeTab) {
+      if (opaViewFactories.containsKey(target) &&
+          target != activeTab &&
+          _available(target)) {
         activate(target);
       }
     }
@@ -217,7 +274,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     if (nav == null) return;
     e.preventDefault();
     final dest = nav.getAttribute('data-target') ?? '';
-    if (opaViewFactories.containsKey(dest)) {
+    if (opaViewFactories.containsKey(dest) && _available(dest)) {
       activate(dest);
     }
   }).toJS);
@@ -232,6 +289,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
 
   _markActiveNav(activeTab);
   activate(activeTab);
+  unawaited(_probeCapabilities());
 
   return stage;
 }
