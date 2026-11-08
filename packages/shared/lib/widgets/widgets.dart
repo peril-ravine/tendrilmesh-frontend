@@ -30,3 +30,5 @@ export 'venues/venues_render.dart';
 export 'venues/venues_service.dart';
 export 'music_manager/music_manager_render.dart';
 export 'music_manager/music_manager_service.dart';
+export 'diagnostics/diagnostics_render.dart';
+export 'diagnostics/diagnostics_service.dart';

@@ -40,6 +40,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeNodeMonitorRenderer(config);
     }
   },
+  'diagnostics': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeDiagnosticsRenderer(config);
+    }
+  },
   'website_traffic_analytics': {
     'renderer': (Map<String, dynamic> config) {
       return initializeWebsiteTrafficAnalyticsRenderer(config);
