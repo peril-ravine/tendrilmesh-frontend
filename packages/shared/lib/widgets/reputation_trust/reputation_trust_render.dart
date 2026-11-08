@@ -284,24 +284,31 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
         return;
       }
 
-      final trusted = nodes
+      final all = nodes
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
-          .where((n) => ((n['trust_level'] as num?)?.toDouble() ?? 0) > 0)
           .toList();
+
+      bool isTrusted(Map<String, dynamic> n) {
+        // Node rows carry trust_level; control rows carry control_trust
+        // (the reciprocated relationship) plus reported trusted_peers.
+        if (((n['trust_level'] as num?)?.toDouble() ?? 0) > 0) return true;
+        return n['control_trust'] != null;
+      }
+
+      final trustedCount = all.where(isTrusted).length;
 
       final intro = document.createElement('p') as HTMLParagraphElement
         ..className = 'content-item-meta'
-        ..textContent = trusted.isEmpty
-            ? 'No trusted peers yet. Nodes automatically trust peers whose '
-                'reputation estimation exceeds 5.0, and always trust the '
-                'control plane (bootstrap).'
-            : '${trusted.length} trusted peer(s). Trust is automatic once a '
-                'peer\'s reputation estimation exceeds 5.0; the control '
-                'plane is trusted by default.';
+        ..textContent = all.isEmpty
+            ? 'No mesh peers known yet.'
+            : '$trustedCount of ${all.length} peer(s) trusted. Trust is '
+                'automatic once a peer\'s reputation estimation exceeds '
+                '5.0; the control plane is trusted by default. Use the '
+                'toggle to manually trust or revoke a peer.';
       pane.append(intro);
 
-      if (trusted.isEmpty) return;
+      if (all.isEmpty) return;
 
       final tbl = document.createElement('table') as HTMLTableElement
         ..className = 'data-table';
@@ -310,10 +317,11 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
         'Peer',
         'Address',
         'Estimation',
-        'Trust level',
+        'Trust',
         'Source',
-        'Trusted since',
+        'Trusted peers',
         'Status',
+        '',
       ]) {
         final th = document.createElement('th') as HTMLTableCellElement
           ..textContent = label;
@@ -321,22 +329,56 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
       }
       tbl.append(head);
 
-      for (final n in trusted) {
+      for (final n in all) {
         final tr = document.createElement('tr') as HTMLTableRowElement;
         final trust = (n['trust_level'] as num?)?.toDouble() ?? 0;
+        final controlTrust = n['control_trust'];
+        final ctLevel = controlTrust is Map
+            ? ((controlTrust['level'] as num?)?.toDouble() ?? 0)
+            : 0.0;
+        final reported = n['trusted_peers'];
+        final reportedCount = reported is List ? reported.length : 0;
+        final trusted = isTrusted(n);
+        final trustLabel = trusted
+            ? (trust > 0
+                ? trust.toStringAsFixed(
+                    trust == trust.roundToDouble() ? 0 : 1)
+                : ctLevel.toStringAsFixed(
+                    ctLevel == ctLevel.roundToDouble() ? 0 : 1))
+            : '—';
         for (final c in [
           n['display_name']?.toString() ?? '—',
           '${n['address'] ?? '?'}:${n['port'] ?? '?'}',
           '${n['reputation_score'] ?? 0}',
-          trust.toStringAsFixed(trust == trust.roundToDouble() ? 0 : 1),
-          n['trust_source']?.toString() ?? '—',
-          (n['trusted_at']?.toString() ?? '').split(' ').first,
+          trustLabel,
+          n['trust_source']?.toString() ??
+              (controlTrust != null ? 'control' : '—'),
+          '$reportedCount',
           n['status']?.toString() ?? '—',
         ]) {
           final td = document.createElement('td') as HTMLTableCellElement
             ..textContent = c;
           tr.append(td);
         }
+        final actionTd = document.createElement('td') as HTMLTableCellElement;
+        final toggle = document.createElement('button') as HTMLButtonElement
+          ..className = 'tab-button'
+          ..textContent = trusted ? 'Revoke' : 'Trust';
+        toggle.addEventListener(
+            'click',
+            ((Event e) {
+              toggle.disabled = true;
+              service.setMeshTrust(n, !trusted).then((ok) {
+                toggle.disabled = false;
+                if (ok) {
+                  renderMeshTrust();
+                } else {
+                  window.alert('Trust update failed.');
+                }
+              });
+            }).toJS);
+        actionTd.append(toggle);
+        tr.append(actionTd);
         tbl.append(tr);
       }
       pane.append(tbl);

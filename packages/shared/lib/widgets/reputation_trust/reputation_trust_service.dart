@@ -91,6 +91,29 @@ class ReputationTrustService {
 
   /// Node monitor payload: self + gossip-discovered peers, each with
   /// trust_level/trust_source once automatic or bootstrap trust exists.
+  /// On trellis-control the same endpoint returns Node records with
+  /// reported `trusted_peers` and `control_trust` reciprocation state.
   Future<Map<String, dynamic>> getMeshNodes() =>
       _apiClient.getJson('/admin/nodes');
+
+  /// Toggle a mesh trust relationship (admin only). Tries the node-local
+  /// peer endpoint first, then falls back to control's node endpoint.
+  Future<bool> setMeshTrust(Map<String, dynamic> node, bool trusted) async {
+    final id = '${node['peer_id'] ?? node['id'] ?? ''}';
+    if (id.isEmpty) return false;
+    try {
+      await _apiClient.putJson('/admin/peers/$id/trust',
+          body: {'trusted': trusted});
+      return true;
+    } catch (_) {
+      try {
+        await _apiClient.putJson('/admin/nodes/$id/trust',
+            body: {'trusted': trusted});
+        return true;
+      } catch (e) {
+        TrellisLogger.error('setMeshTrust failed', e);
+        return false;
+      }
+    }
+  }
 }
