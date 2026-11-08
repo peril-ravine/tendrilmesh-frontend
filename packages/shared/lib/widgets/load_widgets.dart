@@ -69,6 +69,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeCommerceAdminRenderer(config);
     }
+  },
+  'timeline_manager': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeTimelineManagerRenderer(config);
+    }
   }
 };
 

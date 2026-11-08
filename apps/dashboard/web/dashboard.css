@@ -1443,3 +1443,37 @@ body.layout-mobile .cockpit-dropdown-drawer {
   color: var(--text-muted, #999);
 }
 .commerce-admin-error { color: #e07a7a; }
+
+/* Timeline manager widget */
+.timeline-manager-field { margin-bottom: 6px; }
+.timeline-manager-field label { display: block; margin-bottom: 2px; }
+.timeline-manager-input {
+  width: 100%;
+  padding: 5px 8px;
+  background: var(--bg-secondary, #1a1a1a);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: inherit;
+  font-size: 0.8rem;
+  box-sizing: border-box;
+}
+.timeline-manager-input[name="description"] { resize: vertical; }
+.timeline-manager-status { font-size: 0.78rem; color: var(--text-muted,#999); margin: 0; }
+.timeline-manager-row {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.timeline-manager-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.timeline-manager-era { font-size: 0.75rem; color: var(--text-muted,#999); }
+.timeline-manager-row-meta { font-size: 0.78rem; color: var(--text-muted,#999); margin: 4px 0; }
+.timeline-manager-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.timeline-manager-delete { color: #e07a7a; }
+.timeline-manager-empty, .timeline-manager-error { font-size: 0.82rem; color: var(--text-muted,#999); }
+.timeline-manager-error { color: #e07a7a; }

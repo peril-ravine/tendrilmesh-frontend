@@ -24,3 +24,5 @@ export 'messages/messages_render.dart';
 export 'messages/messages_service.dart';
 export 'commerce_admin/commerce_admin_render.dart';
 export 'commerce_admin/commerce_admin_service.dart';
+export 'timeline_manager/timeline_manager_render.dart';
+export 'timeline_manager/timeline_manager_service.dart';
