@@ -152,9 +152,10 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               TrellisLogger.info(
                   'Found DOM node for element id: widget-render-$itemId');
 
-              // Honor the app's declared canvas size before measuring —
-              // the 3D physics uses originalWidth/originalHeight for
-              // spacing, repulsion, and projection scale.
+              // Honor the app's declared canvas size — the 3D physics uses
+              // originalWidth/originalHeight for spacing, repulsion, and
+              // projection scale. Declared sizes are used directly; only
+              // widgets without them fall back to measuring the DOM.
               final declaredSize = widgetSizeOf(itemRaw);
               if (declaredSize.width != null) {
                 widgetRenderContainer.style.width =
@@ -165,16 +166,10 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
                     '${declaredSize.height}px';
               }
 
-              double origWidth =
-                  widgetRenderContainer.getBoundingClientRect().width;
-              double origHeight = widgetRenderContainer
-                  .getBoundingClientRect()
-                  .height;
-
-              if (origWidth == 0 || origHeight == 0) {
-                origWidth = 600.0;
-                origHeight = 450.0;
-              }
+              double origWidth = declaredSize.width ?? 600.0;
+              double origHeight = declaredSize.height ?? 450.0;
+              final bool needsMeasure =
+                  declaredSize.width == null || declaredSize.height == null;
 
               widgetRenderContainer.style.position = 'absolute';
               widgetRenderContainer.style.left = '50%';
@@ -271,6 +266,32 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
 
               newItem.originalWidth = origWidth;
               newItem.originalHeight = origHeight;
+
+              // Widgets without declared dimensions still need real
+              // measurements — but reading layout before the page's `load`
+              // event forces synchronous layout and triggers a browser
+              // warning, so defer until load when necessary.
+              if (needsMeasure) {
+                void measure() {
+                  final rect =
+                      widgetRenderContainer.getBoundingClientRect();
+                  if (rect.width > 0) {
+                    newItem.originalWidth = rect.width;
+                  }
+                  if (rect.height > 0) {
+                    newItem.originalHeight = rect.height;
+                  }
+                }
+
+                if (document.readyState == 'complete') {
+                  measure();
+                } else {
+                  window.addEventListener(
+                      'load',
+                      ((Event _) => measure()).toJS,
+                      AddEventListenerOptions(once: true));
+                }
+              }
 
               headerBar.addEventListener(
                   'click',
