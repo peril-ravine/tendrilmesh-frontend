@@ -79,6 +79,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeVenuesRenderer(config);
     }
+  },
+  'music_manager': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeMusicManagerRenderer(config);
+    }
   }
 };
 

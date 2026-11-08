@@ -1505,3 +1505,15 @@ body.layout-mobile .cockpit-dropdown-drawer {
 .venues-delete { color: #e07a7a; }
 .venues-empty, .venues-error { font-size: 0.82rem; color: var(--text-muted,#999); }
 .venues-error { color: #e07a7a; }
+
+/* Music manager widget */
+.music-manager-row {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.music-manager-row-head { font-size: 0.85rem; }
+.music-manager-row-meta { font-size: 0.78rem; color: var(--text-muted,#999); margin: 3px 0; }
+.music-manager-empty, .music-manager-error { font-size: 0.82rem; color: var(--text-muted,#999); }
+.music-manager-error { color: #e07a7a; }
