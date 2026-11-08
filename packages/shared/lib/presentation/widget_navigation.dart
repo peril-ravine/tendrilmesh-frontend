@@ -27,6 +27,53 @@ void navigateToWidgetTarget(String target) {
   window.location.href = target;
 }
 
+/// Reset a widget card element for mounting into a grid layout.
+///
+/// Clears inline styles and removes header bars / state classes left behind
+/// by a previous layout (3D physics transforms, cockpit/3D maximize overlays,
+/// stale span/dim classes). Layout-injected headers are direct children with
+/// the `trellis-widget-header` class — widget-owned headers live inside
+/// `.trellis-widget-content` and are untouched.
+void resetWidgetForGridMount(HTMLDivElement element) {
+  final staleHeaders =
+      element.querySelectorAll(':scope > .trellis-widget-header');
+  for (var i = staleHeaders.length - 1; i >= 0; i--) {
+    (staleHeaders.item(i) as Element?)?.remove();
+  }
+
+  const styleProps = [
+    'position',
+    'left',
+    'top',
+    'right',
+    'bottom',
+    'inset',
+    'transform',
+    'transform-origin',
+    'z-index',
+    'width',
+    'height',
+    'max-width',
+    'display',
+    'flex-direction',
+    'background',
+    'backface-visibility',
+  ];
+  for (final prop in styleProps) {
+    element.style.removeProperty(prop);
+  }
+
+  for (final cls in [
+    'widget-span2',
+    'widget-spanfull',
+    'div2d-item--dimmed',
+    'cockpit-item--dimmed',
+    'cockpit-item--active',
+  ]) {
+    element.classList.remove(cls);
+  }
+}
+
 /// Resolve a widget's declared canvas size from its item payload.
 ///
 /// `config.width`/`config.height` accept numbers (pixels) or the strings

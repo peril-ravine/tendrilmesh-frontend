@@ -41,6 +41,10 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
   final Map<String, String> categoryTitles = {};
   String? focusedCategory;
   String? focusedItemId;
+  // Set once mounted; lets the handler distinguish "not attached yet"
+  // (still accept registrations) from "detached by a layout switch"
+  // (go inert so we don't mutate widgets owned by another layout).
+  bool viewportWasConnected = false;
   final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
 
   HTMLDivElement categoryBlockFor(String category, String title) {
@@ -96,6 +100,13 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
   }
 
   orchestratorChannel.onmessage = ((MessageEvent event) {
+    // Once this viewport is detached (layout switch), go inert — otherwise
+    // stale listeners keep mutating widget elements mounted elsewhere.
+    if (viewport.isConnected) {
+      viewportWasConnected = true;
+    } else if (viewportWasConnected) {
+      return;
+    }
     final Object? jsData = event.data;
     if (jsData == null) return;
 
@@ -137,6 +148,10 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
               'Missing registered widget element id: widget-render-$itemId');
           return;
         }
+
+        // Clear inline styles / headers / state classes left by a previous
+        // layout (3D transforms, maximize overlays, stale span classes).
+        resetWidgetForGridMount(widgetRenderContainer);
 
         // Honor the app's declared canvas width — wide widgets span
         // multiple grid columns instead of being crushed to 500px.

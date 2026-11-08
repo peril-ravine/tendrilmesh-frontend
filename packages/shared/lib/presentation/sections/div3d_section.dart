@@ -62,6 +62,11 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
   // 'layout-mode' broadcast from LayoutModeService.
   bool isMobileLayout = false;
 
+  // Set once the stage has been attached to the document. Used to
+  // distinguish "not mounted yet" from "detached by a layout switch" so
+  // the message handler and RAF loop can go inert only in the latter case.
+  bool stageWasConnected = false;
+
   // Helper to internalize maximization state updates immediately
   void toggleMaximizeItem(Div3DItem targetItem, bool shouldMaximize) {
     for (var item in items) {
@@ -116,6 +121,10 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
   }
 
   orchestratorChannel.onmessage = ((MessageEvent event) {
+    // Once this stage has been mounted and is then detached (layout
+    // switch), go inert — otherwise stale listeners keep mutating widget
+    // elements that a different layout has reparented.
+    if (stageWasConnected && !viewport.isConnected) return;
     final Object? jsData = event.data;
     if (jsData == null) return;
 
@@ -447,6 +456,19 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
 
   // High-performance projection render loop
   void animate(double time) {
+    final bool connected = viewport.isConnected;
+    if (connected) {
+      stageWasConnected = true;
+    } else if (stageWasConnected) {
+      // The stage was mounted and is now detached — stop the loop so it
+      // stops writing 3D transforms onto widgets another layout owns.
+      return;
+    } else {
+      // Rendered but not yet attached to the document — keep waiting.
+      window.requestAnimationFrame(animate.toJS);
+      return;
+    }
+
     // On mobile the widgets are laid out flat by CSS; skip all 3D physics and
     // transforms but keep the RAF alive so desktop resumes seamlessly.
     if (isMobileLayout) {
