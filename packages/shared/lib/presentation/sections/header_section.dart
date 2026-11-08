@@ -45,15 +45,24 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
   logoDiv.className = 'header-logo';
 
   final logoSrc = config['logo'];
-  if (logoSrc is String && logoSrc.isNotEmpty) {
-    final logo = document.createElement('img') as HTMLImageElement;
-    logo.src = logoSrc;
-    logo.alt = 'Logo';
-    logoDiv.append(logo);
-  } else if (config['logoText'] != null) {
-    final logoText = document.createElement('h1');
-    logoText.textContent = config['logoText'] as String;
-    logoDiv.append(logoText);
+  final logoText = config['logoText'];
+  final hasLogo = logoSrc is String && logoSrc.isNotEmpty;
+  if (hasLogo || logoText != null) {
+    final brand = document.createElement('a') as HTMLAnchorElement
+      ..className = 'header-brand'
+      ..href = '/';
+    if (hasLogo) {
+      final logo = document.createElement('img') as HTMLImageElement;
+      logo.src = logoSrc;
+      logo.alt = 'Logo';
+      brand.append(logo);
+    }
+    if (logoText != null) {
+      brand.append(document.createElement('span') as HTMLElement
+        ..className = 'header-brand-text'
+        ..textContent = logoText as String);
+    }
+    logoDiv.append(brand);
   }
 
   header.append(logoDiv);

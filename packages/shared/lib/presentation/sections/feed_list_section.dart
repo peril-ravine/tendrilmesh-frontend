@@ -6,14 +6,15 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 
-/// Unified content feed — port of PerilRavine's FeedIndex.vue. Fetches
-/// every configured collection and renders type-badged cards linking to
-/// each item's detail page.
+/// Unified content feed — faithful port of PerilRavine's FeedIndex.vue.
+/// Fetches every configured collection, renders type-filterable tile
+/// cards (aspect-video media, type badge, mono meta/title/excerpt,
+/// "Read →"), and appends the LiveStats telemetry box.
 ///
 /// Content options:
-///   title       — heading (default 'Feed')
-///   collections — map of collection → {label, path} overrides; defaults
-///                 cover blog/gallery/events/songs/projects/merch.
+///   title       — optional heading above the filters
+///   collections — map of collection → {label, path, plural} overrides;
+///                 defaults cover blog/gallery/events/songs/projects/merch.
 Element renderFeedListSection(
     Section section, DesignTokens? designTokens) {
   final container = document.createElement('div');
@@ -23,157 +24,321 @@ Element renderFeedListSection(
       ? (section.content as Map).cast<String, dynamic>()
       : <String, dynamic>{};
 
-  final title = (content['title'] ?? 'Feed').toString();
-
-  final heading = document.createElement('h2') as HTMLElement
-    ..className = 'feed-title'
-    ..textContent = title;
-  container.appendChild(heading);
-
   final apiUrl =
       document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
   if (apiUrl == null) return container;
   final client = ApiClient(baseUrl: apiUrl.content);
 
-  // collection → (label, detail path prefix)
+  // collection → presentation metadata (mirrors getTypeLabel/getTypeColor/
+  // getTypeIcon in FeedIndex.vue).
+  final defaults = <String, _FeedType>{
+    'blog': const _FeedType(
+        label: 'Blog Post', chip: 'Blogs', icon: '📝', path: '/blog'),
+    'gallery': const _FeedType(
+        label: 'Gallery', chip: 'Galleries', icon: '🖼️', path: '/gallery'),
+    'events': const _FeedType(
+        label: 'Event', chip: 'Events', icon: '📅', path: '/events'),
+    'songs': const _FeedType(
+        label: 'Song', chip: 'Songs', icon: '🎵', path: '/songs'),
+    'projects': const _FeedType(
+        label: 'Project', chip: 'Projects', icon: '🚀', path: '/projects'),
+    'merch': const _FeedType(
+        label: 'Merch', chip: 'Merch', icon: '🛍️', path: '/merch'),
+  };
+
   final configured = content['collections'] is Map
       ? (content['collections'] as Map).cast<String, dynamic>()
       : <String, dynamic>{};
 
-  final sources = <String, ({String label, String path})>{
-    for (final entry in {
-      'blog': (label: 'Blog', path: '/blog'),
-      'gallery': (label: 'Gallery', path: '/gallery'),
-      'events': (label: 'Events', path: '/events'),
-      'songs': (label: 'Songs', path: '/songs'),
-      'projects': (label: 'Projects', path: '/projects'),
-      'merch': (label: 'Merch', path: '/merch'),
-    }.entries)
+  final sources = <String, _FeedType>{
+    for (final entry in defaults.entries)
       entry.key: configured[entry.key] is Map
-          ? (
+          ? _FeedType(
               label: '${(configured[entry.key] as Map)['label'] ?? entry.value.label}',
+              chip: '${(configured[entry.key] as Map)['chip'] ?? entry.value.chip}',
+              icon: '${(configured[entry.key] as Map)['icon'] ?? entry.value.icon}',
               path: '${(configured[entry.key] as Map)['path'] ?? entry.value.path}',
             )
           : entry.value,
   };
 
+  final title = (content['title'] ?? '').toString();
+  if (title.isNotEmpty) {
+    final heading = document.createElement('h2') as HTMLElement
+      ..className = 'feed-title'
+      ..textContent = title;
+    container.appendChild(heading);
+  }
+
+  // Filter chips — "All" plus one per collection.
+  final filters = document.createElement('div') as HTMLElement
+    ..className = 'feed-filters';
+  container.appendChild(filters);
+
   final grid = document.createElement('div') as HTMLElement
     ..className = 'feed-grid';
   container.appendChild(grid);
 
-  var pending = sources.length;
-  final cards = <HTMLElement>[];
+  String? activeFilter;
 
-  void maybeDone() {
-    pending--;
-    if (pending <= 0) {
-      // Sort newest-first by best-effort date, then append.
-      cards.sort((a, b) =>
-          b.dataset['sort'].compareTo(a.dataset['sort']));
-      for (final c in cards) {
-        grid.appendChild(c);
-      }
-      if (cards.isEmpty) {
-        grid.appendChild(document.createElement('p') as HTMLElement
-          ..className = 'feed-empty'
-          ..textContent = 'Nothing here yet.');
-      }
+  final items = <_FeedItem>[];
+
+  void paintGrid() {
+    grid.textContent = '';
+    final visible = activeFilter == null
+        ? items
+        : items.where((i) => i.type == activeFilter).toList();
+
+    if (items.isEmpty) {
+      grid.appendChild(document.createElement('p') as HTMLElement
+        ..className = 'feed-empty'
+        ..textContent = 'Loading feed...');
+      return;
+    }
+    if (visible.isEmpty) {
+      grid.appendChild(document.createElement('p') as HTMLElement
+        ..className = 'feed-empty'
+        ..textContent = 'No content found.');
+      return;
+    }
+
+    // Newest first.
+    visible.sort((a, b) => b.sortKey.compareTo(a.sortKey));
+    for (final item in visible) {
+      grid.appendChild(_tile(item, sources[item.type]!));
     }
   }
 
+  void paintFilters() {
+    filters.textContent = '';
+    void chip(String? key, String label) {
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className =
+            'feed-chip${activeFilter == key ? ' feed-chip-active' : ''}'
+        ..textContent = label;
+      btn.onClick.listen((_) {
+        activeFilter = key;
+        paintFilters();
+        paintGrid();
+      });
+      filters.appendChild(btn);
+    }
+
+    chip(null, 'All');
+    for (final source in sources.entries) {
+      chip(source.key, source.value.chip);
+    }
+  }
+
+  var pending = sources.length;
   for (final source in sources.entries) {
     client.getJson('/content/${source.key}').then((data) {
       final list = data['items'] ?? data['data'] ?? data['list'];
       if (list is! List) return;
       for (final raw in list) {
         if (raw is! Map) continue;
-        final item = raw.cast<String, dynamic>();
-        final card = _card(item, source.key, source.value);
-        if (card != null) cards.add(card as HTMLElement);
+        final item = _FeedItem.fromJson(
+            raw.cast<String, dynamic>(), source.key, source.value);
+        if (item != null) items.add(item);
       }
     }).catchError((Object e) {
       TrellisLogger.error('feed fetch failed: ${source.key}', e);
-    }).whenComplete(maybeDone);
+    }).whenComplete(() {
+      pending--;
+      if (pending <= 0) paintGrid();
+    });
   }
 
+  // LiveStats telemetry box — port of LiveStats.vue.
+  final stats = _liveStats(client);
+  container.appendChild(stats);
+
+  paintFilters();
+  paintGrid();
   return container;
 }
 
-/// Normalize heterogeneous content shapes into a feed card.
-Element? _card(Map<String, dynamic> item, String collection,
-    ({String label, String path}) source) {
-  final meta = item['metadata'] is Map
-      ? (item['metadata'] as Map).cast<String, dynamic>()
-      : <String, dynamic>{};
+class _FeedType {
+  final String label;
+  final String chip;
+  final String icon;
+  final String path;
+  const _FeedType(
+      {required this.label,
+      required this.chip,
+      required this.icon,
+      required this.path});
+}
 
-  String pick(List<String> keys) {
-    for (final k in keys) {
-      final v = item[k] ?? meta[k];
-      if (v != null && '$v'.isNotEmpty) return '$v';
+class _FeedItem {
+  final String type;
+  final String title;
+  final String excerpt;
+  final String date;
+  final String? image;
+  final String? url;
+  final String context;
+  final int sortKey;
+
+  const _FeedItem({
+    required this.type,
+    required this.title,
+    required this.excerpt,
+    required this.date,
+    required this.image,
+    required this.url,
+    required this.context,
+    required this.sortKey,
+  });
+
+  static _FeedItem? fromJson(
+      Map<String, dynamic> item, String type, _FeedType meta) {
+    final m = item['metadata'] is Map
+        ? (item['metadata'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+
+    String pick(List<String> keys) {
+      for (final k in keys) {
+        final v = item[k] ?? m[k];
+        if (v != null && '$v'.isNotEmpty) return '$v';
+      }
+      return '';
     }
-    return '';
+
+    final title = pick(['title', 'name']);
+    if (title.isEmpty) return null;
+
+    final slug = pick(['slug', 'id']);
+    final date = pick(['date', 'start_date', 'published_at', 'year', 'created_at']);
+    final image = pick(['imageUrl', 'image_url', 'featured_image', 'thumbnail'])
+        .isNotEmpty
+        ? pick(['imageUrl', 'image_url', 'featured_image', 'thumbnail'])
+        : (m['image']?.toString() ?? '');
+
+    // Meta-row context (left side) — mirrors the Vue meta logic loosely:
+    // venue for events, artist/album for songs, price for merch.
+    final context = switch (type) {
+      'events' => pick(['venue']),
+      'songs' => pick(['artist', 'album']),
+      'merch' => pick(['price']),
+      _ => '',
+    };
+
+    return _FeedItem(
+      type: type,
+      title: title,
+      excerpt: pick(['excerpt', 'description', 'tagline']),
+      date: date,
+      image: image.isEmpty ? null : image,
+      url: slug.isEmpty ? null : '${meta.path}/$slug',
+      context: context,
+      sortKey: DateTime.tryParse(date)?.millisecondsSinceEpoch ?? 0,
+    );
   }
+}
 
-  final title = pick(['title', 'name']);
-  if (title.isEmpty) return null;
-  final slug = pick(['slug', 'id']);
-  final excerpt = pick(['excerpt', 'description', 'tagline']);
-  final date = pick(['date', 'start_date', 'year', 'published_at']);
-  final image = pick(['imageUrl', 'image_url', 'featured_image'])
-      .isNotEmpty
-      ? pick(['imageUrl', 'image_url', 'featured_image'])
-      : (meta['image']?.toString() ?? '');
-  final price = pick(['price']);
+/// One feed tile — mirrors the Vue card: media area with type badge,
+/// meta row, mono title, clamped excerpt, "Read →".
+Element _tile(_FeedItem item, _FeedType meta) {
+  final Element tile;
+  if (item.url != null) {
+    tile = (document.createElement('a') as HTMLAnchorElement)
+      ..href = item.url!;
+  } else {
+    tile = document.createElement('div');
+  }
+  tile.className = 'feed-tile';
 
-  final card = document.createElement('article') as HTMLElement
-    ..className = 'feed-card feed-card-$collection'
-    ..dataset['sort'] = date;
-
-  if (image.isNotEmpty) {
+  // Media: image or themed icon placeholder (aspect-video).
+  final media = document.createElement('div') as HTMLElement
+    ..className = 'feed-media';
+  if (item.image != null) {
     final img = document.createElement('img') as HTMLImageElement
-      ..className = 'feed-card-image'
-      ..src = image
-      ..alt = ''
+      ..src = item.image!
+      ..alt = item.title
       ..loading = 'lazy';
-    card.appendChild(img);
+    media.appendChild(img);
+  } else {
+    media.appendChild(document.createElement('span') as HTMLElement
+      ..className = 'feed-type-icon feed-type-${item.type}'
+      ..textContent = meta.icon);
   }
-
-  final badge = document.createElement('span') as HTMLElement
-    ..className = 'feed-card-badge feed-badge-$collection'
-    ..textContent = source.label;
-  card.appendChild(badge);
+  media.appendChild(document.createElement('span') as HTMLElement
+    ..className = 'feed-badge feed-badge-${item.type}'
+    ..textContent = meta.label);
+  tile.appendChild(media);
 
   final body = document.createElement('div') as HTMLElement
-    ..className = 'feed-card-body';
+    ..className = 'feed-body';
 
-  final link = document.createElement('a') as HTMLAnchorElement
-    ..className = 'feed-card-title'
-    ..href = slug.isEmpty ? source.path : '${source.path}/$slug'
-    ..textContent = title;
-  body.appendChild(link);
+  final metaRow = document.createElement('div') as HTMLElement
+    ..className = 'feed-meta';
+  metaRow.appendChild(document.createElement('span') as HTMLElement
+    ..className = 'feed-meta-context'
+    ..textContent = item.context);
+  metaRow.appendChild(document.createElement('span') as HTMLElement
+    ..textContent = item.date);
+  body.appendChild(metaRow);
 
-  if (excerpt.isNotEmpty) {
+  body.appendChild(document.createElement('h3') as HTMLElement
+    ..className = 'feed-title'
+    ..textContent = item.title);
+
+  if (item.excerpt.isNotEmpty) {
     body.appendChild(document.createElement('p') as HTMLElement
-      ..className = 'feed-card-excerpt'
-      ..textContent = excerpt.length > 180
-          ? '${excerpt.substring(0, 180)}…'
-          : excerpt);
+      ..className = 'feed-excerpt'
+      ..textContent = item.excerpt);
   }
 
-  final foot = document.createElement('div') as HTMLElement
-    ..className = 'feed-card-foot';
-  if (date.isNotEmpty) {
-    foot.appendChild(document.createElement('span') as HTMLElement
-      ..className = 'feed-card-date'
-      ..textContent = date);
+  if (item.url != null) {
+    body.appendChild(document.createElement('span') as HTMLElement
+      ..className = 'feed-read'
+      ..textContent = 'Read →');
   }
-  if (price.isNotEmpty) {
-    foot.appendChild(document.createElement('span') as HTMLElement
-      ..className = 'feed-card-price'
-      ..textContent = price);
-  }
-  if (foot.children.length > 0) body.appendChild(foot);
 
-  card.appendChild(body);
-  return card;
+  tile.appendChild(body);
+  return tile;
+}
+
+/// Telemetry box — port of LiveStats.vue; GET /api/stats.
+Element _liveStats(ApiClient client) {
+  final box = document.createElement('div') as HTMLElement
+    ..className = 'live-stats';
+  box.appendChild(document.createElement('div') as HTMLElement
+    ..className = 'live-stats-header'
+    ..textContent = '// TELEMETRY_STREAM ACTIVE //');
+
+  final rows = <String, HTMLElement>{};
+  for (final label in [
+    'TOTAL_LOGGED_HITS',
+    'UNIQUE_RESOLVED_NODES',
+    'ACTIVE_WEBSOCKETS',
+  ]) {
+    final row = document.createElement('div') as HTMLElement
+      ..className = 'live-stats-row';
+    row.appendChild(document.createTextNode('$label: '));
+    final value = document.createElement('span') as HTMLElement
+      ..className = 'live-stats-value'
+      ..textContent = 'LOADING...';
+    row.appendChild(value);
+    rows[label] = value;
+    box.appendChild(row);
+  }
+
+  client.getJson('/stats').then((data) {
+    void set(String label, Object? v) {
+      rows[label]?.textContent = '${v ?? 0}';
+    }
+
+    set('TOTAL_LOGGED_HITS', data['total_hits']);
+    set('UNIQUE_RESOLVED_NODES', data['unique_nodes']);
+    set('ACTIVE_WEBSOCKETS', data['active_connections']);
+  }).catchError((Object e) {
+    TrellisLogger.error('live stats fetch failed', e);
+    for (final v in rows.values) {
+      v.textContent = 'OFFLINE';
+    }
+  });
+
+  return box;
 }

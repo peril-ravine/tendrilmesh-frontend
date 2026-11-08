@@ -13,6 +13,33 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
   final content = section.content as Map<String, dynamic>?;
   final styles = section.styles;
 
+  // Banner variant — the bordered mono title block used on perilravine.com's
+  // feed homepage (feed.blade.php). No overlay, image, or CTA.
+  if (config['variant'] == 'banner') {
+    final banner = document.createElement('div');
+    banner.className = 'hero-banner';
+    final inner = document.createElement('div') as HTMLElement
+      ..className = 'hero-banner-inner';
+
+    if (content?['eyebrow'] != null) {
+      inner.appendChild(document.createElement('p') as HTMLElement
+        ..className = 'hero-eyebrow'
+        ..textContent = content!['eyebrow'] as String);
+    }
+    if (content?['heading'] != null) {
+      inner.appendChild(document.createElement('h1') as HTMLElement
+        ..className = 'hero-banner-title'
+        ..textContent = content!['heading'] as String);
+    }
+    if (content?['subheading'] != null) {
+      inner.appendChild(document.createElement('p') as HTMLElement
+        ..className = 'hero-banner-tagline'
+        ..textContent = content!['subheading'] as String);
+    }
+    banner.appendChild(inner);
+    return banner;
+  }
+
   // Apply styles from section configuration
   if (styles != null) {
     final heroElement = hero as HTMLElement;
