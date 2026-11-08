@@ -2,9 +2,9 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 
-/// Dashboard widget: contact-form inbox + newsletter subscribers.
-/// Admin-gated; backed by `/admin/messages` and
-/// `/admin/newsletter-subscribers`.
+/// Dashboard widget: contact inbox, comment moderation, newsletter
+/// subscribers, and the fan registry. Admin-gated; backed by the node's
+/// /admin/* community endpoints.
 HTMLDivElement initializeMessagesRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '700px';
   final String h = config['height'] != null ? '${config['height']}px' : '500px';
@@ -24,7 +24,7 @@ HTMLDivElement initializeMessagesRenderer(Map<String, dynamic> config) {
   card.style.display = 'flex';
   card.style.flexDirection = 'column';
 
-  // --- Header: title + refresh ---
+  // --- Header ---
   final header = document.createElement('div') as HTMLDivElement;
   header.className = 'trellis-widget-header';
   header.style.display = 'flex';
@@ -33,7 +33,7 @@ HTMLDivElement initializeMessagesRenderer(Map<String, dynamic> config) {
 
   final title = document.createElement('span') as HTMLSpanElement
     ..className = 'trellis-widget-title'
-    ..textContent = 'Messages & Newsletter';
+    ..textContent = 'Messages & Community';
   header.appendChild(title);
 
   final refreshBtn = document.createElement('button') as HTMLButtonElement
@@ -43,21 +43,7 @@ HTMLDivElement initializeMessagesRenderer(Map<String, dynamic> config) {
   header.appendChild(refreshBtn);
   card.appendChild(header);
 
-  // --- Tab bar ---
-  final tabBar = document.createElement('div') as HTMLDivElement;
-  tabBar.className = 'messages-tabs';
-  tabBar.style.display = 'flex';
-  tabBar.style.gap = '6px';
-  tabBar.style.padding = '0 12px 8px';
-
-  String activeTab = 'messages';
-  final messagesTab = _tabButton('Messages', true);
-  final subscribersTab = _tabButton('Subscribers', false);
-  tabBar.append(messagesTab);
-  tabBar.append(subscribersTab);
-  card.appendChild(tabBar);
-
-  // --- Content area ---
+  // --- Content area (declared before tabs so closures can capture it) ---
   final body = document.createElement('div') as HTMLDivElement;
   body.className = 'trellis-widget-content messages-body';
   body.style.flex = '1';
@@ -65,53 +51,39 @@ HTMLDivElement initializeMessagesRenderer(Map<String, dynamic> config) {
   body.style.padding = '0 12px 12px';
   card.appendChild(body);
 
-  void selectTab(String tab) {
-    activeTab = tab;
-    _styleTab(messagesTab, tab == 'messages');
-    _styleTab(subscribersTab, tab == 'subscribers');
-    _render(service, body, activeTab);
-  }
+  // --- Tabs ---
+  final tabs = <String, HTMLButtonElement>{};
+  final tabBar = document.createElement('div') as HTMLDivElement;
+  tabBar.className = 'messages-tabs';
+  tabBar.style.display = 'flex';
+  tabBar.style.gap = '6px';
+  tabBar.style.padding = '0 12px 8px';
+  tabBar.style.flexWrap = 'wrap';
 
-  messagesTab.addEventListener(
-      'click', ((Event e) { selectTab('messages'); }).toJS);
-  subscribersTab.addEventListener(
-      'click', ((Event e) { selectTab('subscribers'); }).toJS);
-
-  // Status filter (messages tab only)
-  final filterBar = document.createElement('div') as HTMLDivElement;
-  filterBar.className = 'messages-filter';
-  filterBar.style.display = 'flex';
-  filterBar.style.gap = '6px';
-  filterBar.style.padding = '4px 0 8px';
-
-  final filterSelect = document.createElement('select') as HTMLSelectElement
-    ..className = 'form-select';
+  String activeTab = 'messages';
   for (final entry in const [
-    ['new', 'New'],
-    ['read', 'Read'],
-    ['archived', 'Archived'],
-    ['', 'All'],
+    ['messages', 'Messages'],
+    ['comments', 'Comments'],
+    ['subscribers', 'Subscribers'],
+    ['fans', 'Fans'],
   ]) {
-    final opt = document.createElement('option') as HTMLOptionElement
-      ..value = entry[0]
-      ..text = entry[1];
-    filterSelect.appendChild(opt);
+    final btn = _tabButton(entry[1], entry[0] == activeTab);
+    tabs[entry[0]] = btn;
+    btn.addEventListener('click', ((Event e) {
+      activeTab = entry[0];
+      tabs.forEach((k, b) => _styleTab(b, k == activeTab));
+      _render(service, body, activeTab);
+    }).toJS);
+    tabBar.appendChild(btn);
   }
-  filterSelect.value = service.statusFilter;
-  filterSelect.addEventListener(
-      'change',
-      ((Event e) {
-        service.statusFilter = filterSelect.value;
-        service.refresh();
-      }).toJS);
-  filterBar.appendChild(filterSelect);
+  card.appendChild(tabBar);
 
-  // Re-render on data changes; keep filter bar inside messages view.
+  // Re-render on data changes.
   EventStreamProviders.messageEvent.forTarget(window).listen((event) {
-    _render(service, body, activeTab, filterBar: filterBar);
+    _render(service, body, activeTab);
   });
 
-  _render(service, body, activeTab, filterBar: filterBar);
+  _render(service, body, activeTab);
 
   return card;
 }
@@ -135,8 +107,22 @@ void _styleTab(HTMLButtonElement btn, bool active) {
   btn.style.color = active ? '#fff' : 'var(--color-text, #eee)';
 }
 
-void _render(MessagesService service, HTMLDivElement body, String tab,
-    {HTMLDivElement? filterBar}) {
+HTMLSelectElement _filterSelect(
+    List<List<String>> options, String current, void Function(String) onChange) {
+  final sel = document.createElement('select') as HTMLSelectElement
+    ..className = 'form-select';
+  for (final entry in options) {
+    final opt = document.createElement('option') as HTMLOptionElement
+      ..value = entry[0]
+      ..text = entry[1];
+    sel.appendChild(opt);
+  }
+  sel.value = current;
+  sel.addEventListener('change', ((Event e) => onChange(sel.value)).toJS);
+  return sel;
+}
+
+void _render(MessagesService service, HTMLDivElement body, String tab) {
   body.textContent = '';
 
   if (service.error != null) {
@@ -147,56 +133,168 @@ void _render(MessagesService service, HTMLDivElement body, String tab,
     return;
   }
 
-  if (tab == 'messages') {
-    if (filterBar != null) body.appendChild(filterBar);
-    if (service.messages.isEmpty) {
-      body.appendChild(_empty('No ${service.statusFilter.isEmpty ? '' : '${service.statusFilter} '}messages.'));
-      return;
-    }
-    final count = document.createElement('p') as HTMLParagraphElement
-      ..className = 'messages-count'
-      ..textContent = '${service.messagesTotal} message(s)';
-    body.appendChild(count);
-
-    for (final m in service.messages) {
-      body.appendChild(_messageCard(service, m));
-    }
-  } else {
-    if (service.subscribers.isEmpty) {
-      body.appendChild(_empty('No subscribers yet.'));
-      return;
-    }
-    body.appendChild(_empty('${service.subscribers.length} subscriber(s)',
-        isCount: true));
-    for (final s in service.subscribers) {
-      final row = document.createElement('div') as HTMLDivElement
-        ..className = 'messages-subscriber';
-      row.style.padding = '6px 0';
-      row.style.borderBottom = '1px solid var(--color-border, #333)';
-      final email = document.createElement('strong') as HTMLElement
-        ..textContent = (s['email'] ?? '').toString();
-      final meta = document.createElement('span') as HTMLSpanElement
-        ..textContent =
-            '  ${(s['name'] ?? '').toString()} · ${(s['created_at'] ?? '').toString().substring(0, 10)}';
-      row.append(email);
-      row.append(meta);
-      body.appendChild(row);
-    }
+  switch (tab) {
+    case 'comments':
+      _renderComments(service, body);
+    case 'subscribers':
+      _renderSubscribers(service, body);
+    case 'fans':
+      _renderFans(service, body);
+    default:
+      _renderMessages(service, body);
   }
 }
 
-HTMLParagraphElement _empty(String text, {bool isCount = false}) {
-  final p = document.createElement('p') as HTMLParagraphElement
-    ..className = isCount ? 'messages-count' : 'messages-empty'
-    ..textContent = text;
-  return p;
+void _filterRow(HTMLDivElement body, Node child) {
+  final bar = document.createElement('div') as HTMLDivElement;
+  bar.style.display = 'flex';
+  bar.style.gap = '6px';
+  bar.style.padding = '4px 0 8px';
+  bar.appendChild(child);
+  body.appendChild(bar);
+}
+
+void _renderMessages(MessagesService service, HTMLDivElement body) {
+  _filterRow(
+      body,
+      _filterSelect(const [
+        ['new', 'New'],
+        ['read', 'Read'],
+        ['archived', 'Archived'],
+        ['', 'All'],
+      ], service.statusFilter, (v) {
+        service.statusFilter = v;
+        service.refresh();
+      }));
+
+  if (service.messages.isEmpty) {
+    body.appendChild(_empty(
+        'No ${service.statusFilter.isEmpty ? '' : '${service.statusFilter} '}messages.'));
+    return;
+  }
+  body.appendChild(_count('${service.messagesTotal} message(s)'));
+  for (final m in service.messages) {
+    body.appendChild(_messageCard(service, m));
+  }
+}
+
+void _renderComments(MessagesService service, HTMLDivElement body) {
+  _filterRow(
+      body,
+      _filterSelect(const [
+        ['pending', 'Pending'],
+        ['approved', 'Approved'],
+        ['rejected', 'Rejected'],
+        ['spam', 'Spam'],
+        ['', 'All'],
+      ], service.commentFilter, (v) {
+        service.commentFilter = v;
+        service.refresh();
+      }));
+
+  if (service.comments.isEmpty) {
+    body.appendChild(_empty('No ${service.commentFilter.isEmpty ? '' : '${service.commentFilter} '}comments.'));
+    return;
+  }
+  body.appendChild(_count('${service.commentsTotal} comment(s)'));
+  for (final c in service.comments) {
+    body.appendChild(_commentCard(service, c));
+  }
+}
+
+void _renderSubscribers(MessagesService service, HTMLDivElement body) {
+  if (service.subscribers.isEmpty) {
+    body.appendChild(_empty('No subscribers yet.'));
+    return;
+  }
+  body.appendChild(_count('${service.subscribers.length} subscriber(s)'));
+  for (final s in service.subscribers) {
+    final row = document.createElement('div') as HTMLDivElement
+      ..className = 'messages-subscriber';
+    row.style.padding = '6px 0';
+    row.style.borderBottom = '1px solid var(--color-border, #333)';
+    final email = document.createElement('strong') as HTMLElement
+      ..textContent = (s['email'] ?? '').toString();
+    final meta = document.createElement('span') as HTMLSpanElement
+      ..textContent =
+          '  ${(s['name'] ?? '').toString()} · ${(s['created_at'] ?? '').toString().substring(0, 10)}';
+    row.append(email);
+    row.append(meta);
+    body.appendChild(row);
+  }
+}
+
+void _renderFans(MessagesService service, HTMLDivElement body) {
+  final search = document.createElement('input') as HTMLInputElement
+    ..className = 'contact-input'
+    ..placeholder = 'Search fans…'
+    ..value = service.fanSearch;
+  search.addEventListener('keydown', ((KeyboardEvent e) {
+    if (e.key == 'Enter') {
+      service.fanSearch = search.value;
+      service.refresh();
+    }
+  }).toJS);
+  final searchBtn = document.createElement('button') as HTMLButtonElement
+    ..className = 'trellis-btn trellis-btn-sm'
+    ..textContent = 'Search';
+  searchBtn.addEventListener('click', ((Event e) {
+    service.fanSearch = search.value;
+    service.refresh();
+  }).toJS);
+  final bar = document.createElement('div') as HTMLDivElement;
+  bar.style.display = 'flex';
+  bar.style.gap = '6px';
+  bar.style.padding = '4px 0 8px';
+  bar.appendChild(search);
+  bar.appendChild(searchBtn);
+  body.appendChild(bar);
+
+  if (service.fans.isEmpty) {
+    body.appendChild(_empty('No fans found.'));
+    return;
+  }
+  body.appendChild(_count('${service.fans.length} fan(s)'));
+  for (final f in service.fans) {
+    body.appendChild(_fanCard(service, f));
+  }
+}
+
+HTMLParagraphElement _empty(String text) =>
+    document.createElement('p') as HTMLParagraphElement
+      ..className = 'messages-empty'
+      ..textContent = text;
+
+HTMLParagraphElement _count(String text) =>
+    document.createElement('p') as HTMLParagraphElement
+      ..className = 'messages-count'
+      ..textContent = text;
+
+HTMLDivElement _actionsRow() {
+  final actions = document.createElement('div') as HTMLDivElement;
+  actions.style.display = 'flex';
+  actions.style.gap = '6px';
+  actions.style.flexWrap = 'wrap';
+  return actions;
+}
+
+HTMLButtonElement _actionBtn(String label, void Function() onClick) {
+  final btn = document.createElement('button') as HTMLButtonElement
+    ..className = 'trellis-btn trellis-btn-sm'
+    ..textContent = label;
+  btn.addEventListener('click', ((Event e) => onClick()).toJS);
+  return btn;
+}
+
+void _cardShell(HTMLDivElement card) {
+  card.style.padding = '10px 0';
+  card.style.borderBottom = '1px solid var(--color-border, #333)';
 }
 
 HTMLDivElement _messageCard(MessagesService service, Map<String, dynamic> m) {
   final card = document.createElement('div') as HTMLDivElement
     ..className = 'messages-item';
-  card.style.padding = '10px 0';
-  card.style.borderBottom = '1px solid var(--color-border, #333)';
+  _cardShell(card);
 
   final head = document.createElement('div') as HTMLDivElement;
   head.style.display = 'flex';
@@ -219,10 +317,7 @@ HTMLDivElement _messageCard(MessagesService service, Map<String, dynamic> m) {
   bodyText.style.whiteSpace = 'pre-wrap';
   card.appendChild(bodyText);
 
-  final actions = document.createElement('div') as HTMLDivElement;
-  actions.style.display = 'flex';
-  actions.style.gap = '6px';
-
+  final actions = _actionsRow();
   final id = (m['id'] as num?)?.toInt() ?? 0;
   final status = (m['status'] ?? 'new').toString();
   for (final entry in [
@@ -231,14 +326,92 @@ HTMLDivElement _messageCard(MessagesService service, Map<String, dynamic> m) {
     ['archived', 'Archive'],
   ]) {
     if (entry[0] == status) continue;
-    final btn = document.createElement('button') as HTMLButtonElement
-      ..className = 'trellis-btn trellis-btn-sm'
-      ..textContent = entry[1];
-    btn.addEventListener(
-        'click',
-        ((Event e) { service.setMessageStatus(id, entry[0]); }).toJS);
-    actions.appendChild(btn);
+    actions.appendChild(
+        _actionBtn(entry[1], () => service.setMessageStatus(id, entry[0])));
   }
+  card.appendChild(actions);
+  return card;
+}
+
+HTMLDivElement _commentCard(MessagesService service, Map<String, dynamic> c) {
+  final card = document.createElement('div') as HTMLDivElement
+    ..className = 'messages-item';
+  _cardShell(card);
+
+  final head = document.createElement('div') as HTMLDivElement;
+  head.style.display = 'flex';
+  head.style.justifyContent = 'space-between';
+  head.style.gap = '8px';
+  final who = document.createElement('strong') as HTMLElement
+    ..textContent = '${c['author_name'] ?? 'Anonymous'} '
+        'on ${c['collection']}/${c['slug']}';
+  final when = document.createElement('span') as HTMLSpanElement
+    ..className = 'comment-date'
+    ..textContent = (c['created_at'] ?? '').toString().substring(0, 10);
+  head.append(who);
+  head.append(when);
+  card.appendChild(head);
+
+  final bodyText = document.createElement('p') as HTMLParagraphElement
+    ..className = 'messages-body-text'
+    ..textContent = (c['body'] ?? '').toString();
+  bodyText.style.margin = '6px 0';
+  bodyText.style.whiteSpace = 'pre-wrap';
+  card.appendChild(bodyText);
+
+  final actions = _actionsRow();
+  final id = (c['id'] as num?)?.toInt() ?? 0;
+  final status = (c['status'] ?? 'pending').toString();
+  if (status != 'approved') {
+    actions.appendChild(
+        _actionBtn('Approve', () => service.setCommentStatus(id, 'approved')));
+  }
+  if (status != 'rejected') {
+    actions.appendChild(
+        _actionBtn('Reject', () => service.setCommentStatus(id, 'rejected')));
+  }
+  if (status != 'spam') {
+    actions.appendChild(
+        _actionBtn('Spam', () => service.setCommentStatus(id, 'spam')));
+  }
+  actions.appendChild(_actionBtn('Delete', () => service.deleteComment(id)));
+  card.appendChild(actions);
+  return card;
+}
+
+HTMLDivElement _fanCard(MessagesService service, Map<String, dynamic> f) {
+  final card = document.createElement('div') as HTMLDivElement
+    ..className = 'messages-item';
+  _cardShell(card);
+
+  final head = document.createElement('div') as HTMLDivElement;
+  head.style.display = 'flex';
+  head.style.justifyContent = 'space-between';
+  head.style.gap = '8px';
+  final who = document.createElement('strong') as HTMLElement
+    ..textContent = '${f['name'] ?? ''} <${f['email'] ?? ''}>'.replaceAll('  ', ' ');
+  final badge = document.createElement('span') as HTMLSpanElement
+    ..className = 'messages-count'
+    ..textContent = (f['is_subscribed'] == true || f['is_subscribed'] == 1)
+        ? 'subscribed'
+        : 'unsubscribed';
+  head.append(who);
+  head.append(badge);
+  card.appendChild(head);
+
+  final meta = document.createElement('p') as HTMLParagraphElement
+    ..className = 'messages-body-text'
+    ..textContent =
+        '${f['city'] ?? ''} · joined ${(f['join_date'] ?? '').toString().substring(0, 10)}';
+  card.appendChild(meta);
+
+  final actions = _actionsRow();
+  final id = (f['id'] as num?)?.toInt() ?? 0;
+  final subscribed = f['is_subscribed'] == true || f['is_subscribed'] == 1;
+  actions.appendChild(_actionBtn(
+      subscribed ? 'Unsubscribe' : 'Subscribe',
+      () => service.setFanSubscribed(id, !subscribed)));
+  actions.appendChild(_actionBtn('Delete', () => service.deleteFan(id)));
   card.appendChild(actions);
   return card;
 }

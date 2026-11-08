@@ -232,15 +232,18 @@ class TrellisFrontend {
       final current = _siteConfig.matchPagePattern(window.location.pathname);
       if (current == null || !identical(current.page, page)) return;
 
+      final dynamicInfo = {'collection': collection, 'slug': slug};
       final sections = page.sections.map((section) {
         final content = section.content;
         if (content is Map) {
           final merged = Map<String, dynamic>.from(
               content.cast<String, dynamic>());
           merged['item'] = item;
+          merged['dynamic'] = dynamicInfo;
           return section.copyWith(content: merged);
         }
-        return section.copyWith(content: {'item': item});
+        return section.copyWith(
+            content: {'item': item, 'dynamic': dynamicInfo});
       }).toList();
 
       _renderSections(container, sections);

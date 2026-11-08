@@ -764,3 +764,62 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
 }
 .post-detail-body p { margin-bottom: 1rem; }
 .post-detail-excerpt { font-style: italic; color: var(--color-muted, #aaa); }
+
+/* Comments */
+.comments-section {
+  max-width: 720px;
+  margin: 2rem auto 0;
+  padding: 0 1rem;
+}
+.comments-title { margin-bottom: 1rem; }
+.comment-item {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--color-border, #333);
+}
+.comment-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 0.25rem;
+}
+.comment-date {
+  color: var(--color-muted, #888);
+  font-size: 0.8rem;
+}
+.comment-body { margin: 0; white-space: pre-wrap; }
+.comments-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin-top: 1.5rem;
+}
+.comments-form-status { margin: 0; }
+.comments-form-ok { color: var(--color-success, #4caf50); }
+.comments-form-error { color: var(--color-error, #e57373); }
+
+/* Fan join */
+.fan-join {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+.fan-join-title { margin-bottom: 0.5rem; }
+.fan-join-description {
+  color: var(--color-muted, #888);
+  margin-bottom: 1.25rem;
+}
+.fan-join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.fan-join-subscribe {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--color-muted, #aaa);
+}
+.fan-join-status { margin: 0; }
+.fan-join-ok { color: var(--color-success, #4caf50); }
+.fan-join-error { color: var(--color-error, #e57373); }

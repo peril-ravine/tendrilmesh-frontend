@@ -92,6 +92,8 @@ enum SectionType {
   blogList,
   contactForm,
   postDetail,
+  comments,
+  fanJoin,
   // System
   featureMatrix,
   statsCounter,

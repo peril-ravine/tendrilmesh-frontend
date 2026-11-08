@@ -22,6 +22,8 @@ export 'sections/tour_dates_section.dart';
 export 'sections/newsletter_form_section.dart';
 export 'sections/contact_form_section.dart';
 export 'sections/post_detail_section.dart';
+export 'sections/comments_section.dart';
+export 'sections/fan_join_section.dart';
 export 'sections/video_embed_section.dart';
 export 'sections/service_menu_section.dart';
 export 'sections/testimonials_grid_section.dart';

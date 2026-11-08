@@ -85,6 +85,14 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderPostDetailSection
   },
+  'comments': {
+    'category': 'Frontend',
+    'renderer': renderCommentsSection
+  },
+  'fanJoin': {
+    'category': 'Frontend',
+    'renderer': renderFanJoinSection
+  },
 };
 
 /// Section registry for creating UI components
