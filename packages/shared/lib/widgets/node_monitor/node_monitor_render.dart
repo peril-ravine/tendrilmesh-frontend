@@ -88,6 +88,7 @@ HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
         'Address',
         'Tier',
         'Reputation',
+        'Trust',
         'Region',
         'Status'
       ]) {
@@ -105,6 +106,7 @@ HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
           '${n['address'] ?? '?'}:${n['port'] ?? '?'}',
           n['access_level']?.toString() ?? 'standard',
           '${n['reputation_score'] ?? 0}',
+          _trustLabel(n),
           n['geographic_region']?.toString() ?? '—',
         ];
         for (final c in cells) {
@@ -231,10 +233,11 @@ HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
         for (final raw in edges.whereType<Map>()) {
           final ed = raw.cast<String, dynamic>();
           final tr = document.createElement('tr') as HTMLTableRowElement;
+          final weight = (ed['weight'] as num?)?.toDouble() ?? 0;
           for (final c in [
             '#${ed['from']}',
             '#${ed['to']}',
-            '${ed['weight'] ?? 0}',
+            weight > 0 ? weight.toStringAsFixed(1) : 'untrusted',
           ]) {
             final td = document.createElement('td') as HTMLTableCellElement
               ..textContent = c;
@@ -358,6 +361,14 @@ HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
   });
 
   return card;
+}
+
+String _trustLabel(Map<String, dynamic> n) {
+  final level = (n['trust_level'] as num?)?.toDouble() ?? 0;
+  if (level <= 0) return '—';
+  final source = n['trust_source']?.toString();
+  final suffix = source == 'bootstrap' ? ' ⭑' : '';
+  return '${level.toStringAsFixed(level == level.roundToDouble() ? 0 : 1)}$suffix';
 }
 
 String _statusColor(String? status) {

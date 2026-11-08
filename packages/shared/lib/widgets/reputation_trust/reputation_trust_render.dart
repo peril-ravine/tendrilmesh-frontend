@@ -273,10 +273,83 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
     pane.append(form);
   }
 
+  // ----- Mesh trust (node-level automatic relationships) -----
+  void renderMeshTrust() {
+    loading();
+    service.getMeshNodes().then((res) {
+      pane.textContent = '';
+      final nodes = res['nodes'];
+      if (nodes is! List) {
+        pane.textContent = 'No mesh data.';
+        return;
+      }
+
+      final trusted = nodes
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .where((n) => ((n['trust_level'] as num?)?.toDouble() ?? 0) > 0)
+          .toList();
+
+      final intro = document.createElement('p') as HTMLParagraphElement
+        ..className = 'content-item-meta'
+        ..textContent = trusted.isEmpty
+            ? 'No trusted peers yet. Nodes automatically trust peers whose '
+                'reputation estimation exceeds 5.0, and always trust the '
+                'control plane (bootstrap).'
+            : '${trusted.length} trusted peer(s). Trust is automatic once a '
+                'peer\'s reputation estimation exceeds 5.0; the control '
+                'plane is trusted by default.';
+      pane.append(intro);
+
+      if (trusted.isEmpty) return;
+
+      final tbl = document.createElement('table') as HTMLTableElement
+        ..className = 'data-table';
+      final head = document.createElement('tr') as HTMLTableRowElement;
+      for (final label in const [
+        'Peer',
+        'Address',
+        'Estimation',
+        'Trust level',
+        'Source',
+        'Trusted since',
+        'Status',
+      ]) {
+        final th = document.createElement('th') as HTMLTableCellElement
+          ..textContent = label;
+        head.append(th);
+      }
+      tbl.append(head);
+
+      for (final n in trusted) {
+        final tr = document.createElement('tr') as HTMLTableRowElement;
+        final trust = (n['trust_level'] as num?)?.toDouble() ?? 0;
+        for (final c in [
+          n['display_name']?.toString() ?? '—',
+          '${n['address'] ?? '?'}:${n['port'] ?? '?'}',
+          '${n['reputation_score'] ?? 0}',
+          trust.toStringAsFixed(trust == trust.roundToDouble() ? 0 : 1),
+          n['trust_source']?.toString() ?? '—',
+          (n['trusted_at']?.toString() ?? '').split(' ').first,
+          n['status']?.toString() ?? '—',
+        ]) {
+          final td = document.createElement('td') as HTMLTableCellElement
+            ..textContent = c;
+          tr.append(td);
+        }
+        tbl.append(tr);
+      }
+      pane.append(tbl);
+    }).catchError((e) {
+      fail(e);
+    });
+  }
+
   // ----- Tab wiring -----
   final tabs = <String, void Function()>{
     'My Reputation': renderReputation,
     'Trust Relationships': renderRelationships,
+    'Mesh Trust': renderMeshTrust,
     'Establish Trust': renderEstablish,
   };
 

@@ -86,4 +86,11 @@ class ReputationTrustService {
   Future<void> revokeTrust(int relationshipId) async {
     await _apiClient.delete('/trust/$relationshipId');
   }
+
+  // --- Mesh (node-level) trust ---
+
+  /// Node monitor payload: self + gossip-discovered peers, each with
+  /// trust_level/trust_source once automatic or bootstrap trust exists.
+  Future<Map<String, dynamic>> getMeshNodes() =>
+      _apiClient.getJson('/admin/nodes');
 }
