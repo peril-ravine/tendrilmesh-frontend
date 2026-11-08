@@ -5,6 +5,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+import 'comments_section.dart';
 
 /// Unified content feed — faithful port of PerilRavine's FeedIndex.vue.
 /// Fetches every configured collection, renders type-filterable tile
@@ -44,6 +45,8 @@ Element renderFeedListSection(
         label: 'Project', chip: 'Projects', icon: '🚀', path: '/projects'),
     'merch': const _FeedType(
         label: 'Merch', chip: 'Merch', icon: '🛍️', path: '/merch'),
+    'statuses': const _FeedType(
+        label: 'Status', chip: 'Statuses', icon: '💬', path: ''),
   };
 
   final configured = content['collections'] is Map
@@ -105,7 +108,9 @@ Element renderFeedListSection(
     // Newest first.
     visible.sort((a, b) => b.sortKey.compareTo(a.sortKey));
     for (final item in visible) {
-      grid.appendChild(_tile(item, sources[item.type]!));
+      grid.appendChild(item.type == 'statuses'
+          ? _statusTile(item)
+          : _tile(item, sources[item.type]!));
     }
   }
 
@@ -172,6 +177,7 @@ class _FeedType {
 
 class _FeedItem {
   final String type;
+  final String slug;
   final String title;
   final String excerpt;
   final String date;
@@ -182,6 +188,7 @@ class _FeedItem {
 
   const _FeedItem({
     required this.type,
+    required this.slug,
     required this.title,
     required this.excerpt,
     required this.date,
@@ -206,10 +213,19 @@ class _FeedItem {
     }
 
     final title = pick(['title', 'name']);
-    if (title.isEmpty) return null;
-
     final slug = pick(['slug', 'id']);
     final date = pick(['date', 'start_date', 'published_at', 'year', 'created_at']);
+    final body = pick(['body']);
+
+    // Status posts have no title — first body line, capped at 100 chars,
+    // matching StatusPost::getTitleAttribute in the original app.
+    var displayTitle = title;
+    if (displayTitle.isEmpty && body.isNotEmpty) {
+      final firstLine = body.split('\n').first;
+      displayTitle =
+          firstLine.length <= 100 ? firstLine : firstLine.substring(0, 100);
+    }
+    if (displayTitle.isEmpty) return null;
     final image = pick(['imageUrl', 'image_url', 'featured_image', 'thumbnail'])
         .isNotEmpty
         ? pick(['imageUrl', 'image_url', 'featured_image', 'thumbnail'])
@@ -226,8 +242,9 @@ class _FeedItem {
 
     return _FeedItem(
       type: type,
-      title: title,
-      excerpt: pick(['excerpt', 'description', 'tagline']),
+      slug: slug,
+      title: displayTitle,
+      excerpt: pick(['excerpt', 'description', 'tagline', 'body']),
       date: date,
       image: image.isEmpty ? null : image,
       url: slug.isEmpty ? null : '${meta.path}/$slug',
@@ -341,4 +358,73 @@ Element _liveStats(ApiClient client) {
   });
 
   return box;
+}
+
+/// Status card — port of the status branch in FeedIndex.vue: full-width
+/// orange-bordered card, 💬 badge, peril-head avatar floated in the body,
+/// and an expandable comments panel.
+Element _statusTile(_FeedItem item) {
+  final card = document.createElement('div') as HTMLElement
+    ..className = 'feed-status';
+
+  final inner = document.createElement('div') as HTMLElement
+    ..className = 'feed-status-inner';
+
+  final head = document.createElement('div') as HTMLElement
+    ..className = 'feed-status-head';
+  head.appendChild(document.createElement('span') as HTMLElement
+    ..className = 'feed-status-icon'
+    ..textContent = '💬');
+  head.appendChild(document.createElement('span') as HTMLElement
+    ..className = 'feed-status-label'
+    ..textContent = 'Status');
+  head.appendChild(document.createElement('span') as HTMLElement
+    ..className = 'feed-status-date'
+    ..textContent = item.date);
+  inner.appendChild(head);
+
+  final body = document.createElement('p') as HTMLElement
+    ..className = 'feed-status-body'
+    ..textContent = item.excerpt;
+  final avatar = document.createElement('img') as HTMLImageElement
+    ..className = 'feed-status-avatar'
+    ..src = '/brand/peril-head.png'
+    ..alt = '';
+  body.appendChild(avatar);
+  // Avatar must precede the text node visually — prepend instead.
+  body.insertBefore(avatar, body.firstChild);
+  inner.appendChild(body);
+
+  final commentsHost = document.createElement('div') as HTMLElement
+    ..className = 'feed-status-comments'
+    ..style.display = 'none';
+  final toggle = document.createElement('button') as HTMLButtonElement
+    ..className = 'feed-status-toggle'
+    ..type = 'button'
+    ..textContent = '▸ Show comments';
+  var open = false;
+  toggle.onClick.listen((_) {
+    open = !open;
+    commentsHost.style.display = open ? '' : 'none';
+    toggle.textContent = open ? '▾ Hide comments' : '▸ Show comments';
+    if (open && commentsHost.children.length == 0 && item.slug.isNotEmpty) {
+      commentsHost.appendChild(renderCommentsSection(
+        Section.fromJson({
+          'id': 'feed-status-comments-${item.slug}',
+          'type': 'comments',
+          'config': <String, dynamic>{},
+          'content': <String, dynamic>{
+            'collection': 'statuses',
+            'slug': item.slug,
+            'title': 'Comments',
+          },
+        }),
+        null,
+      ));
+    }
+  });
+  inner.appendChild(toggle);
+  card.appendChild(inner);
+  card.appendChild(commentsHost);
+  return card;
 }

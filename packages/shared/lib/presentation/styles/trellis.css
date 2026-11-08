@@ -2062,3 +2062,67 @@ select option {
 .series-media-thumb:hover { border-color: color-mix(in srgb, var(--color-terminal-green, #39ff14) 50%, transparent); }
 .series-media-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .series-list { padding-top: 2rem; }
+
+/* ---- Status posts (FeedIndex.vue status branch) ---- */
+.feed-status {
+  grid-column: 1 / -1;
+  background: var(--color-noir-surface, #16161a);
+  border: 1px solid rgba(251, 146, 60, 0.3);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+.feed-status:hover { border-color: rgba(251, 146, 60, 0.6); }
+.feed-status-inner { padding: 1.25rem; }
+.feed-status-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.feed-status-icon { font-size: 1rem; }
+.feed-status-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #fb923c;
+}
+.feed-status-date {
+  margin-left: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+.feed-status-body {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #e5e7eb;
+  line-height: 1.625;
+  margin: 0;
+  white-space: pre-wrap;
+  position: relative;
+}
+.feed-status-avatar {
+  float: left;
+  max-width: 150px;
+  height: auto;
+  margin-right: 0.75rem;
+  margin-bottom: 0.5rem;
+  opacity: 0.7;
+}
+.feed-status-toggle {
+  margin-top: 0.75rem;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  color: rgba(251, 146, 60, 0.7);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.feed-status-toggle:hover { color: #fb923c; }
+.feed-status-comments {
+  border-top: 1px solid var(--color-noir-border, #2a2a32);
+  padding: 1rem 1.25rem 1.25rem;
+}
