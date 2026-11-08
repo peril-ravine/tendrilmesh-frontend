@@ -27,6 +27,7 @@ class MessagesService {
         api.getJson('/admin/newsletter-subscribers'),
         api.getJson('/admin/fans?per_page=100'
             '${fanSearch.isEmpty ? '' : '&search=${Uri.encodeQueryComponent(fanSearch)}'}'),
+        api.getJson('/admin/fan-groups?per_page=100'),
       ]);
       final msgData = results[0];
       messages = [
