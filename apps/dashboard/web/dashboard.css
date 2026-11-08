@@ -758,6 +758,12 @@ body {
   background-color: #6a6868c0;
 }
 
+/* Cockpit maximize overlay — the card is transparent by default, which
+   looks broken fullscreen over the page background. */
+.cockpit-item--maximized {
+  background: var(--surface, #22262c);
+}
+
 .tab-container {
   display: flex;
   border-bottom: 1px solid rgba(74, 246, 38, 0.2);
