@@ -170,7 +170,17 @@ class TrellisFrontend {
       return;
     }
 
-    final page = _siteConfig.findPageByRoute(currentPath);
+    Page? page = _siteConfig.findPageByRoute(currentPath);
+    Map<String, String>? routeParams;
+
+    // Pattern routes like `/blog/:slug` — resolved after exact matches.
+    if (page == null) {
+      final match = _siteConfig.matchPagePattern(currentPath);
+      if (match != null) {
+        page = match.page;
+        routeParams = match.params;
+      }
+    }
 
     if (page != null) {
       TrellisLogger.info('Rendering page: ${page.title} (${page.slug})');
@@ -179,6 +189,11 @@ class TrellisFrontend {
 
       // Record a pageview (fire-and-forget).
       _analytics?.trackPageview(page.slug);
+
+      if (page.dynamicSource != null && routeParams != null) {
+        _renderDynamicPage(container, page, routeParams);
+        return;
+      }
 
       // Render the static sections immediately so the visitor never waits on
       // the network, then try to enrich with DB-merged content in the
@@ -191,6 +206,49 @@ class TrellisFrontend {
       TrellisLogger.warn('Page not found for route: $currentPath');
       container.textContent = 'Page not found';
     }
+  }
+
+  /// Render a pattern-routed page (e.g. `/blog/:slug`) by fetching its
+  /// dynamic content item and injecting it into each section's content as
+  /// `item` so detail renderers (postDetail etc.) can display it.
+  void _renderDynamicPage(
+      HTMLElement container, Page page, Map<String, String> params) {
+    final dyn = page.dynamicSource!;
+    final collection = dyn['collection']?.toString() ?? '';
+    final paramName = dyn['param']?.toString() ?? 'slug';
+    final slug = params[paramName] ?? '';
+
+    if (collection.isEmpty || slug.isEmpty) {
+      _renderSections(container, page.sections);
+      return;
+    }
+
+    // Render the shell immediately, then swap in the item when it arrives.
+    _renderSections(container, page.sections);
+
+    _apiClient.getJson('/content/$collection/${Uri.encodeComponent(slug)}')
+        .then((item) {
+      // Navigated away while fetching — drop the result.
+      final current = _siteConfig.matchPagePattern(window.location.pathname);
+      if (current == null || !identical(current.page, page)) return;
+
+      final sections = page.sections.map((section) {
+        final content = section.content;
+        if (content is Map) {
+          final merged = Map<String, dynamic>.from(
+              content.cast<String, dynamic>());
+          merged['item'] = item;
+          return section.copyWith(content: merged);
+        }
+        return section.copyWith(content: {'item': item});
+      }).toList();
+
+      _renderSections(container, sections);
+      TrellisLogger.info(
+          'Rendered dynamic page ${page.slug} with $collection/$slug');
+    }).catchError((e) {
+      TrellisLogger.warn('Dynamic content fetch failed for $collection/$slug: $e');
+    });
   }
 
   /// Render a list of sections into the container (clearing it first).

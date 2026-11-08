@@ -42,7 +42,9 @@ Element renderBlogListSection(Section section, DesignTokens? designTokens) {
     final excerpt = postData['excerpt'] as String? ?? '';
     final date = postData['date'] as String? ?? '';
     final imageUrl = postData['imageUrl'] as String? ?? '';
-    final link = postData['link'] as String? ?? '';
+    final slug = postData['slug'] as String? ?? '';
+    final link = postData['link'] as String? ??
+        (slug.isNotEmpty ? '/blog/$slug' : '');
 
     final card = document.createElement('article');
     card.className = 'blog-card';

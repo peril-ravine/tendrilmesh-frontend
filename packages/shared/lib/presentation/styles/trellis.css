@@ -740,3 +740,27 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
 .contact-form-status { margin: 0; }
 .contact-form-ok { color: var(--color-success, #4caf50); }
 .contact-form-error { color: var(--color-error, #e57373); }
+
+/* Post detail (dynamic pages) */
+.post-detail {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+.post-detail-title { margin-bottom: 0.5rem; }
+.post-detail-meta {
+  color: var(--color-muted, #888);
+  font-size: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+.post-detail-image {
+  width: 100%;
+  border-radius: 8px;
+  margin-bottom: 1.5rem;
+}
+.post-detail-body {
+  line-height: 1.7;
+  font-size: 1.05rem;
+}
+.post-detail-body p { margin-bottom: 1rem; }
+.post-detail-excerpt { font-style: italic; color: var(--color-muted, #aaa); }

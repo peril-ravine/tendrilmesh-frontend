@@ -91,6 +91,7 @@ enum SectionType {
   ctaBlock,
   blogList,
   contactForm,
+  postDetail,
   // System
   featureMatrix,
   statsCounter,

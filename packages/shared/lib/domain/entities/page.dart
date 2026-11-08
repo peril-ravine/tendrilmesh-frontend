@@ -13,6 +13,11 @@ class Page {
   final PageSeo? seo;
   final List<Section> sections;
 
+  /// Dynamic content binding for pattern routes (e.g. `/blog/:slug`).
+  /// Shape: `{collection: 'blog', param: 'slug'}` — the frontend fetches
+  /// `/content/{collection}/{paramValue}` and injects it as `content.item`.
+  final Map<String, dynamic>? dynamicSource;
+
   Page({
     required this.slug,
     required this.title,
@@ -20,6 +25,7 @@ class Page {
     this.meta,
     this.seo,
     required this.sections,
+    this.dynamicSource,
   });
 
   factory Page.fromJson(Map<String, dynamic> json) {
@@ -37,6 +43,9 @@ class Page {
               ?.map((e) => Section.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
+      dynamicSource: json['dynamic'] is Map
+          ? (json['dynamic'] as Map).cast<String, dynamic>()
+          : null,
     );
   }
 
@@ -48,6 +57,7 @@ class Page {
       if (meta != null) 'meta': meta!.toJson(),
       if (seo != null) 'seo': seo!.toJson(),
       'sections': sections.map((m) => m.toJson()).toList(),
+      if (dynamicSource != null) 'dynamic': dynamicSource,
     };
   }
 }

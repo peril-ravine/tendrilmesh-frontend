@@ -96,4 +96,36 @@ class SiteConfig {
     }
     return null;
   }
+
+  /// Match [path] against pages with parameterized routes like
+  /// `/blog/:slug`. Returns the page and extracted params, or null.
+  /// Exact matches are handled by [findPageByRoute] first.
+  ({Page page, Map<String, String> params})? matchPagePattern(String path) {
+    final pathSegments = _segments(path);
+    for (final page in pages) {
+      if (!page.route.contains(':')) continue;
+      final routeSegments = _segments(page.route);
+      if (routeSegments.length != pathSegments.length) continue;
+
+      final params = <String, String>{};
+      var matched = true;
+      for (var i = 0; i < routeSegments.length; i++) {
+        final seg = routeSegments[i];
+        if (seg.startsWith(':')) {
+          params[seg.substring(1)] = pathSegments[i];
+        } else if (seg != pathSegments[i]) {
+          matched = false;
+          break;
+        }
+      }
+      if (matched) return (page: page, params: params);
+    }
+    return null;
+  }
+
+  List<String> _segments(String path) => path
+      .split('/')
+      .where((s) => s.isNotEmpty)
+      .map((s) => Uri.decodeComponent(s))
+      .toList();
 }
