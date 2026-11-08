@@ -66,6 +66,7 @@ HTMLDivElement initializeMessagesRenderer(Map<String, dynamic> config) {
     ['comments', 'Comments'],
     ['subscribers', 'Subscribers'],
     ['fans', 'Fans'],
+    ['groups', 'Groups'],
   ]) {
     final btn = _tabButton(entry[1], entry[0] == activeTab);
     tabs[entry[0]] = btn;
@@ -140,6 +141,8 @@ void _render(MessagesService service, HTMLDivElement body, String tab) {
       _renderSubscribers(service, body);
     case 'fans':
       _renderFans(service, body);
+    case 'groups':
+      _renderGroups(service, body);
     default:
       _renderMessages(service, body);
   }
@@ -414,4 +417,92 @@ HTMLDivElement _fanCard(MessagesService service, Map<String, dynamic> f) {
   actions.appendChild(_actionBtn('Delete', () => service.deleteFan(id)));
   card.appendChild(actions);
   return card;
+}
+
+void _renderGroups(MessagesService service, HTMLDivElement body) {
+  // Create form
+  final form = document.createElement('div') as HTMLDivElement
+    ..style.display = 'flex'
+    ..style.gap = '6px'
+    ..style.padding = '4px 0 8px'
+    ..style.flexWrap = 'wrap';
+  final nameInput = document.createElement('input') as HTMLInputElement
+    ..placeholder = 'Group name'
+    ..style.cssText =
+        'flex:2;padding:5px 8px;background:var(--bg-secondary,#1a1a1a);border:1px solid var(--border);border-radius:4px;color:inherit;font-size:0.8rem;';
+  final descInput = document.createElement('input') as HTMLInputElement
+    ..placeholder = 'Description (optional)'
+    ..style.cssText =
+        'flex:3;padding:5px 8px;background:var(--bg-secondary,#1a1a1a);border:1px solid var(--border);border-radius:4px;color:inherit;font-size:0.8rem;';
+  final createBtn = document.createElement('button') as HTMLButtonElement
+    ..type = 'button'
+    ..className = 'trellis-btn trellis-btn-sm'
+    ..textContent = 'Create';
+  createBtn.addEventListener('click', ((Event e) {
+    final name = nameInput.value.trim();
+    if (name.isEmpty) return;
+    service.createFanGroup({
+      'name': name,
+      'description': descInput.value.trim(),
+      'status': 'active',
+    });
+    nameInput.value = '';
+    descInput.value = '';
+  }).toJS);
+  form.appendChild(nameInput);
+  form.appendChild(descInput);
+  form.appendChild(createBtn);
+  body.appendChild(form);
+
+  if (service.fanGroups.isEmpty) {
+    body.appendChild(document.createElement('p') as HTMLElement
+      ..className = 'messages-empty'
+      ..textContent = 'No fan groups yet.');
+    return;
+  }
+
+  for (final g in service.fanGroups) {
+    final row = document.createElement('div') as HTMLElement
+      ..className = 'messages-row';
+    final head = document.createElement('div') as HTMLElement
+      ..className = 'messages-row-head';
+    head.appendChild(document.createElement('strong') as HTMLElement
+      ..textContent = (g['name'] ?? '').toString());
+    head.appendChild(document.createElement('span') as HTMLElement
+      ..className = 'messages-count'
+      ..textContent = '${g['member_count'] ?? 0} members');
+    row.appendChild(head);
+    final meta = document.createElement('div') as HTMLElement
+      ..className = 'messages-row-meta'
+      ..textContent = [
+        g['slug'],
+        g['status'],
+        (g['description'] ?? '').toString(),
+      ].where((e) => '$e'.isNotEmpty).join(' · ');
+    row.appendChild(meta);
+
+    final actions = document.createElement('div') as HTMLElement
+      ..style.display = 'flex'
+      ..style.gap = '6px'
+      ..style.marginTop = '6px';
+    final status = (g['status'] ?? 'active').toString();
+    void action(String label, void Function() fn) {
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..type = 'button'
+        ..className = 'trellis-btn trellis-btn-sm'
+        ..textContent = label;
+      btn.addEventListener('click', ((Event e) => fn()).toJS);
+      actions.appendChild(btn);
+    }
+
+    action(status == 'active' ? 'Archive' : 'Activate', () {
+      service.updateFanGroup((g['id'] as num).toInt(),
+          {'status': status == 'active' ? 'archived' : 'active'});
+    });
+    action('Delete', () {
+      service.deleteFanGroup((g['id'] as num).toInt());
+    });
+    row.appendChild(actions);
+    body.appendChild(row);
+  }
 }

@@ -9,6 +9,7 @@ class MessagesService {
   List<Map<String, dynamic>> comments = [];
   List<Map<String, dynamic>> subscribers = [];
   List<Map<String, dynamic>> fans = [];
+  List<Map<String, dynamic>> fanGroups = [];
   int messagesTotal = 0;
   int commentsTotal = 0;
   String statusFilter = 'new';
@@ -51,6 +52,12 @@ class MessagesService {
       fans = [
         for (final f in (fanData['data'] as List? ?? const []))
           if (f is Map) f.cast<String, dynamic>(),
+      ];
+
+      final groupData = results[4];
+      fanGroups = [
+        for (final g in (groupData['data'] as List? ?? const []))
+          if (g is Map) g.cast<String, dynamic>(),
       ];
     } catch (e) {
       error = e.toString();
@@ -108,6 +115,36 @@ class MessagesService {
       await refresh();
     } catch (e) {
       _fail('deleteFan', e);
+    }
+  }
+
+  Future<void> createFanGroup(Map<String, dynamic> fields) async {
+    try {
+      final api = locator.get<ApiClient>();
+      await api.postJson('/admin/fan-groups', body: fields);
+      await refresh();
+    } catch (e) {
+      _fail('createFanGroup', e);
+    }
+  }
+
+  Future<void> updateFanGroup(int id, Map<String, dynamic> fields) async {
+    try {
+      final api = locator.get<ApiClient>();
+      await api.putJson('/admin/fan-groups/$id', body: fields);
+      await refresh();
+    } catch (e) {
+      _fail('updateFanGroup', e);
+    }
+  }
+
+  Future<void> deleteFanGroup(int id) async {
+    try {
+      final api = locator.get<ApiClient>();
+      await api.delete('/admin/fan-groups/$id');
+      await refresh();
+    } catch (e) {
+      _fail('deleteFanGroup', e);
     }
   }
 
