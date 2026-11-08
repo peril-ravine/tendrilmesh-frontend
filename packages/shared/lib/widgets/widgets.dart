@@ -26,3 +26,5 @@ export 'commerce_admin/commerce_admin_render.dart';
 export 'commerce_admin/commerce_admin_service.dart';
 export 'timeline_manager/timeline_manager_render.dart';
 export 'timeline_manager/timeline_manager_service.dart';
+export 'venues/venues_render.dart';
+export 'venues/venues_service.dart';

@@ -1477,3 +1477,31 @@ body.layout-mobile .cockpit-dropdown-drawer {
 .timeline-manager-delete { color: #e07a7a; }
 .timeline-manager-empty, .timeline-manager-error { font-size: 0.82rem; color: var(--text-muted,#999); }
 .timeline-manager-error { color: #e07a7a; }
+
+/* Venues widget */
+.venues-field { margin-bottom: 6px; }
+.venues-field label { display: block; margin-bottom: 2px; }
+.venues-input {
+  width: 100%;
+  padding: 5px 8px;
+  background: var(--bg-secondary, #1a1a1a);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: inherit;
+  font-size: 0.8rem;
+  box-sizing: border-box;
+}
+.venues-status { font-size: 0.78rem; color: var(--text-muted,#999); margin: 0; }
+.venues-row {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.venues-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.venues-status-tag { font-size: 0.72rem; color: var(--text-muted,#999); text-transform: uppercase; }
+.venues-row-meta { font-size: 0.78rem; color: var(--text-muted,#999); margin: 4px 0; }
+.venues-actions { display: flex; gap: 6px; }
+.venues-delete { color: #e07a7a; }
+.venues-empty, .venues-error { font-size: 0.82rem; color: var(--text-muted,#999); }
+.venues-error { color: #e07a7a; }
