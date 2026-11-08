@@ -147,6 +147,23 @@ final Map<String, OpaView Function()> opaViewFactories = {
           }),
         ],
       )),
+  'statuses': () => OpaContentView(OpaContentConfig(
+        id: 'statuses',
+        title: 'Statuses',
+        icon: '✨',
+        collection: 'statuses',
+        subtitle: 'Micro-posts and status updates',
+        fields: [
+          OpaFieldDef('date', 'Date'),
+          OpaFieldDef('body', 'Content', type: 'textarea', required: true),
+          OpaFieldDef('image', 'Image', type: 'image'),
+          OpaFieldDef('link', 'Link'),
+          OpaFieldDef('status', 'Status', type: 'select', options: {
+            'published': 'Published',
+            'draft': 'Draft',
+          }),
+        ],
+      )),
   'fanbase': OpaFanbaseView.new,
   'comments': OpaCommentsView.new,
   'support': OpaSupportView.new,

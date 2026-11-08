@@ -85,51 +85,53 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeMusicManagerRenderer(config);
     }
   },
-  // Generic content-collection admin widgets — the backing collection is
-  // declared per app via config.collection in the site definition.
+  // OPA-view widgets — each card embeds the full OPA tab view (tile
+  // grid + CRUD modal) inside the grid layouts. The backing view is
+  // selected per key; `statuses`/`series`/`comments`/`support` map onto
+  // their OPA tab equivalents.
   'blogs': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeContentAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'blogs');
     }
   },
   'projects': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeContentAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'projects');
     }
   },
   'events': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeContentAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'events');
     }
   },
   'media': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeContentAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'media');
     }
   },
   'merch': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeContentAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'merch');
     }
   },
   'statuses': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeContentAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'statuses');
     }
   },
   'series_admin': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeSeriesAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'series');
     }
   },
   'comments_admin': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeCommentsAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'comments');
     }
   },
   'support_admin': {
     'renderer': (Map<String, dynamic> config) {
-      return initializeSupportAdminRenderer(config);
+      return initializeOpaViewRenderer(config, 'support');
     }
   }
 };
