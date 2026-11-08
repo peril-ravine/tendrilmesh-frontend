@@ -59,6 +59,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeWebsiteRequestsRenderer(config);
     }
+  },
+  'messages': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeMessagesRenderer(config);
+    }
   }
 };
 

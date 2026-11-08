@@ -20,3 +20,5 @@ export 'reputation_trust/reputation_trust_render.dart';
 export 'reputation_trust/reputation_trust_service.dart';
 export 'website_requests/website_requests_render.dart';
 export 'website_requests/website_requests_service.dart';
+export 'messages/messages_render.dart';
+export 'messages/messages_service.dart';
