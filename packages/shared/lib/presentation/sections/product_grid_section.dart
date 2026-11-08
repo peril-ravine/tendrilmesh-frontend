@@ -38,7 +38,9 @@ Element renderProductGridSection(Section section, DesignTokens? designTokens) {
     final price = productData['price'] as String? ?? '';
     final condition = productData['condition'] as String? ?? 'new';
     final availability = productData['availability'] as String? ?? 'in_stock';
-    final link = productData['link'] as String? ?? '';
+    final slug = productData['slug'] as String? ?? '';
+    final link = productData['link'] as String? ??
+        (slug.isNotEmpty ? '/merch/$slug' : '');
 
     final card = document.createElement('div');
     card.className = 'product-card';

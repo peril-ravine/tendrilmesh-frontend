@@ -13,6 +13,10 @@ import '../../domain/value_objects/design_tokens.dart';
 /// `dynamic: {collection, param}`. The frontend injects the fetched item
 /// into `content['item']` before rendering. Falls back to the section's own
 /// `content` keys so the section also works standalone.
+///
+/// Field resolution checks the item, then `item.metadata`, then the
+/// section content — collections use heterogeneous shapes (`title` vs
+/// `name`, `imageUrl` vs `image`, etc.).
 Element renderPostDetailSection(
     Section section, DesignTokens? designTokens) {
   final container = document.createElement('article');
@@ -24,12 +28,29 @@ Element renderPostDetailSection(
 
   final item = content['item'] is Map
       ? (content['item'] as Map).cast<String, dynamic>()
-      : content;
+      : const <String, dynamic>{};
 
-  String pick(String key) =>
-      (item[key] ?? content[key])?.toString() ?? '';
+  Map<String, dynamic> metaOf(Map<String, dynamic> src) =>
+      src['metadata'] is Map
+          ? (src['metadata'] as Map).cast<String, dynamic>()
+          : const <String, dynamic>{};
 
-  final title = pick('title');
+  final itemMeta = metaOf(item);
+  final contentMeta = metaOf(content);
+
+  /// First non-empty value across item keys, item.metadata, section
+  /// content keys, and section content.metadata.
+  String pick(List<String> keys) {
+    for (final key in keys) {
+      for (final source in [item, itemMeta, content, contentMeta]) {
+        final v = source[key];
+        if (v != null && v.toString().isNotEmpty) return v.toString();
+      }
+    }
+    return '';
+  }
+
+  final title = pick(['title', 'name']);
   if (title.isNotEmpty) {
     final heading = document.createElement('h1');
     heading.className = 'post-detail-title';
@@ -38,10 +59,10 @@ Element renderPostDetailSection(
   }
 
   final metaBits = <String>[
-    pick('date'),
-    pick('author'),
-    pick('category'),
-  ].where((s) => s.isNotEmpty).toList();
+    pick(['date', 'year', 'publishedAt']),
+    pick(['author', 'artist']),
+    pick(['category', 'album', 'venue']),
+  ].where((s) => s.isNotEmpty).toSet().toList();
   if (metaBits.isNotEmpty) {
     final meta = document.createElement('p');
     meta.className = 'post-detail-meta';
@@ -49,9 +70,7 @@ Element renderPostDetailSection(
     container.appendChild(meta);
   }
 
-  final imageUrl = pick('imageUrl').isNotEmpty
-      ? pick('imageUrl')
-      : pick('image');
+  final imageUrl = pick(['imageUrl', 'image', 'cover', 'thumbnail']);
   if (imageUrl.isNotEmpty) {
     final img = document.createElement('img') as HTMLImageElement
       ..src = imageUrl
@@ -61,30 +80,48 @@ Element renderPostDetailSection(
   }
 
   // `body` may be HTML (rendered via innerHTML) or plain text; `content`
-  // key is an alias. `excerpt` shows when no body exists.
-  final rawBody = pick('body').isNotEmpty ? pick('body') : pick('content');
+  // key is an alias. `excerpt`/`description` show when no body exists.
+  final rawBody = pick(['body', 'content', 'description', 'excerpt']);
   if (rawBody.isNotEmpty) {
-    if (content['bodyIsHtml'] == true ||
-        content['item'] is Map &&
-            ((content['item'] as Map)['bodyIsHtml'] == true)) {
-      final html = document.createElement('div') as HTMLDivElement
-        ..className = 'post-detail-body'
-        ..innerHTML = rawBody.toJS;
-      container.appendChild(html);
+    final isHtml = item['bodyIsHtml'] == true ||
+        content['bodyIsHtml'] == true ||
+        rawBody.contains('<');
+    final body = document.createElement('div') as HTMLDivElement
+      ..className = 'post-detail-body';
+    if (isHtml) {
+      body.innerHTML = rawBody.toJS;
     } else {
-      final body = document.createElement('div') as HTMLDivElement
-        ..className = 'post-detail-body'
-        ..textContent = rawBody;
-      container.appendChild(body);
+      body.textContent = rawBody;
     }
-  } else {
-    final excerpt = pick('excerpt');
-    if (excerpt.isNotEmpty) {
-      final body = document.createElement('div') as HTMLDivElement
-        ..className = 'post-detail-body post-detail-excerpt'
-        ..textContent = excerpt;
-      container.appendChild(body);
-    }
+    container.appendChild(body);
+  }
+
+  // Collection-specific extras rendered as a small fact list.
+  final facts = <String, String>{
+    'price': pick(['price']),
+    'duration': pick(['duration']),
+    'availability': pick(['availability']),
+    'condition': pick(['condition']),
+    'ticketUrl': pick(['ticketUrl']),
+  }..removeWhere((_, v) => v.isEmpty);
+  if (facts.isNotEmpty) {
+    final list = document.createElement('ul') as HTMLUListElement
+      ..className = 'post-detail-facts';
+    facts.forEach((key, value) {
+      final li = document.createElement('li') as HTMLLIElement
+        ..innerHTML = '<strong>${key}:</strong> $value'.toJS;
+      list.appendChild(li);
+    });
+    container.appendChild(list);
+  }
+
+  final ticketUrl = pick(['ticketUrl']);
+  if (ticketUrl.isNotEmpty && ticketUrl != '#') {
+    final link = document.createElement('a') as HTMLAnchorElement
+      ..href = ticketUrl
+      ..textContent = 'Get tickets'
+      ..className = 'post-detail-cta';
+    container.appendChild(link);
   }
 
   return container;

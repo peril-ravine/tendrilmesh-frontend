@@ -15,6 +15,8 @@ Element renderBlogListSection(Section section, DesignTokens? designTokens) {
 
   final title = content['title'] as String? ?? '';
   final posts = content['posts'] as List<dynamic>? ?? [];
+  // Detail route prefix for cards, e.g. '/blog' or '/projects'.
+  final linkPrefix = content['linkPrefix'] as String? ?? '/blog';
 
   if (title.isNotEmpty) {
     final heading = document.createElement('h2');
@@ -44,7 +46,7 @@ Element renderBlogListSection(Section section, DesignTokens? designTokens) {
     final imageUrl = postData['imageUrl'] as String? ?? '';
     final slug = postData['slug'] as String? ?? '';
     final link = postData['link'] as String? ??
-        (slug.isNotEmpty ? '/blog/$slug' : '');
+        (slug.isNotEmpty ? '$linkPrefix/$slug' : '');
 
     final card = document.createElement('article');
     card.className = 'blog-card';

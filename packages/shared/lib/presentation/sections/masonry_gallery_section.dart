@@ -39,11 +39,21 @@ Element renderMasonryGallerySection(
     card.className = 'gallery-item';
     card.setAttribute('data-aspect-ratio', aspectRatio);
 
+    final slug = itemData['slug'] as String? ?? '';
+
     if (imageUrl.isNotEmpty) {
       final img = document.createElement('img') as HTMLImageElement;
       img.src = imageUrl;
       img.alt = metadata['title'] as String? ?? '';
-      card.appendChild(img);
+      if (slug.isNotEmpty) {
+        final link = document.createElement('a') as HTMLAnchorElement
+          ..href = '/gallery/$slug'
+          ..className = 'gallery-item-link';
+        link.appendChild(img);
+        card.appendChild(link);
+      } else {
+        card.appendChild(img);
+      }
     }
 
     grid.appendChild(card);
