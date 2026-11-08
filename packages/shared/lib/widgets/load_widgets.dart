@@ -64,6 +64,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeMessagesRenderer(config);
     }
+  },
+  'commerce_admin': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeCommerceAdminRenderer(config);
+    }
   }
 };
 

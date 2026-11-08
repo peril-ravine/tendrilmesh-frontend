@@ -1376,3 +1376,70 @@ body.layout-mobile .cockpit-dropdown-drawer {
   bottom: 3.5rem;
   top: auto;
 }
+
+/* Commerce admin widget */
+.commerce-admin-filter {
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  background: var(--bg-secondary, #1a1a1a);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: inherit;
+  font-size: 0.8rem;
+}
+.commerce-admin-row {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.commerce-admin-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.commerce-admin-total {
+  color: var(--accent, #e8b04b);
+  font-weight: 600;
+}
+.commerce-admin-row-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted, #999);
+  margin: 4px 0;
+}
+.commerce-admin-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.commerce-admin-actions select {
+  padding: 3px 6px;
+  background: var(--bg-secondary, #1a1a1a);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: inherit;
+  font-size: 0.75rem;
+}
+.commerce-admin-setting-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+.commerce-admin-url-input {
+  flex: 1;
+  padding: 5px 8px;
+  background: var(--bg-secondary, #1a1a1a);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: inherit;
+  font-size: 0.8rem;
+}
+.commerce-admin-hint,
+.commerce-admin-empty,
+.commerce-admin-error {
+  font-size: 0.82rem;
+  color: var(--text-muted, #999);
+}
+.commerce-admin-error { color: #e07a7a; }
