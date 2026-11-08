@@ -763,6 +763,7 @@ class CompiledApp {
       _10051: (x0,x1) => { x0.fontWeight = x1 },
       _10061: (x0,x1) => { x0.gap = x1 },
       _10097: (x0,x1) => { x0.gridTemplateColumns = x1 },
+      _10102: x0 => x0.height,
       _10103: (x0,x1) => { x0.height = x1 },
       _10135: (x0,x1) => { x0.inset = x1 },
       _10153: (x0,x1) => { x0.justifyContent = x1 },

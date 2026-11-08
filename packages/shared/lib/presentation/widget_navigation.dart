@@ -41,6 +41,12 @@ void resetWidgetForGridMount(HTMLDivElement element) {
     (staleHeaders.item(i) as Element?)?.remove();
   }
 
+  // width is cleared — the grid cell + span classes own horizontal sizing,
+  // and 3D leaves px widths that would overflow single-column tracks.
+  // height is preserved: widget renderers set it from config.height at
+  // creation (self-managing canvases like the site configurator rely on
+  // it), and 3D writes the same declared/measured px value. A
+  // cockpit/3D-maximized widget's 100% height is cleared below.
   const styleProps = [
     'position',
     'left',
@@ -52,8 +58,6 @@ void resetWidgetForGridMount(HTMLDivElement element) {
     'transform-origin',
     'z-index',
     'width',
-    'height',
-    'max-width',
     'display',
     'flex-direction',
     'background',
@@ -63,6 +67,12 @@ void resetWidgetForGridMount(HTMLDivElement element) {
     element.style.removeProperty(prop);
   }
   element.style.removeProperty('--widget-content-max');
+
+  // A widget switched away mid-maximize keeps the overlay's 100% height —
+  // clear it so the grid/content cap can size the card normally.
+  if (element.style.height == '100%') {
+    element.style.removeProperty('height');
+  }
 
   for (final cls in [
     'widget-span2',

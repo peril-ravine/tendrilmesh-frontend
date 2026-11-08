@@ -25,7 +25,7 @@ HTMLDivElement initializeLogViewerRenderer(Map<String, dynamic> config) {
 
   // 3. Scrollable Screen Terminal Panel Body
   final logBody = document.createElement('div') as HTMLDivElement;
-  logBody.className = 'trellis-widget-content-uilog';
+  logBody.className = 'trellis-widget-content trellis-widget-content-uilog';
   logBody.style.padding = resolvedStyles['padding'] ?? '12px';
   logBody.style.fontFamily = 'monospace';
   logBody.style.color = resolvedStyles['textColor'] ?? '#4AF626';
