@@ -8,8 +8,6 @@ export 'profile_manager/profile_manager_service.dart';
 export 'profile_manager/profile_manager_render.dart';
 export 'site_configurator/site_configurator_service.dart';
 export 'site_configurator/site_configurator_render.dart';
-export 'my_content/my_content_render.dart';
-export 'my_content/my_content_service.dart';
 export 'node_monitor/node_monitor_render.dart';
 export 'node_monitor/node_monitor_service.dart';
 export 'website_traffic_analytics/website_traffic_analytics_render.dart';

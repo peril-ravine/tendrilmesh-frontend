@@ -19,7 +19,7 @@ class Page {
   final Map<String, dynamic>? dynamicSource;
 
   /// Dashboard widget scope for cockpit pages. Shape:
-  /// `{categories: ['content', ...], widgets: ['my_content', ...]}` —
+  /// `{categories: ['content', ...], widgets: ['profile', ...]}` —
   /// restricts which `site.dashboard.apps` load on this page, enabling
   /// nested cockpits (a cockpit showing a subset of widgets).
   final Map<String, dynamic>? dashboardScope;

@@ -30,11 +30,6 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeSiteConfiguratorRenderer(config);
     }
   },
-  'my_content': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeMyContentRenderer(config);
-    }
-  },
   'node_monitor': {
     'renderer': (Map<String, dynamic> config) {
       return initializeNodeMonitorRenderer(config);
