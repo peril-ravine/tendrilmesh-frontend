@@ -1,5 +1,6 @@
 library trellis_shared.presentation.opa.views;
 
+import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
@@ -18,8 +19,14 @@ class OpaSiteView extends OpaView {
   List<dynamic> _logs = [];
   final Map<String, String?> _errors = {};
 
+  /// Cards whose backing endpoint returned 404 — the server doesn't
+  /// implement them, so they're hidden entirely (same idea as the OPA
+  /// tab capability probes, one level down).
+  final Set<String> _unavailable = {};
+
   @override
   Future<void> load() async {
+    _unavailable.clear();
     await Future.wait([
       _fetch('/admin/site-config', 'siteConfig', (d) => _siteConfig = d),
       _fetch('/admin/diagnostics', 'diagnostics', (d) => _diagnostics = d),
@@ -38,7 +45,31 @@ class OpaSiteView extends OpaView {
       apply(data);
       _errors.remove(key);
     } catch (e) {
-      _errors[key] = '$e';
+      final msg = '$e';
+      final m = RegExp(r'HTTP (\d{3}):\s*(.*)$', dotAll: true)
+          .firstMatch(msg);
+      final status = m != null ? int.tryParse(m.group(1)!) : null;
+      var body = m != null ? m.group(2)! : msg;
+
+      if (status == 404) {
+        _unavailable.add(key);
+        _errors.remove(key);
+      } else {
+        // Surface the API's "message" field rather than the full
+        // exception/stack payload.
+        String detail = body;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['message'] is String) {
+            detail = decoded['message'] as String;
+          }
+        } catch (_) {}
+        if (detail.length > 200) {
+          detail = '${detail.substring(0, 200)}…';
+        }
+        _errors[key] =
+            status != null ? 'HTTP $status — $detail' : detail;
+      }
       TrellisLogger.warn('Site view fetch $path failed: $e');
     }
   }
@@ -51,32 +82,40 @@ class OpaSiteView extends OpaView {
         actions: OpaWidgets.button('↻ Refresh', action: 'refresh')));
 
     // ── Diagnostics ──
-    buf.write(OpaWidgets.card('''
+    if (!_unavailable.contains('diagnostics')) {
+      buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Diagnostics</h3>
       ${_errors['diagnostics'] != null ? '<p class="opa-error">${OpaDom.esc(_errors['diagnostics']!)}</p>' : ''}
       ${_diagnostics == null ? OpaWidgets.emptyState('Running checks…') : _diagnosticsHtml()}
     '''));
+    }
 
     // ── Analytics ──
-    buf.write(OpaWidgets.card('''
+    if (!_unavailable.contains('analytics')) {
+      buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Analytics (30 days)</h3>
       ${_errors['analytics'] != null ? '<p class="opa-error">${OpaDom.esc(_errors['analytics']!)}</p>' : ''}
       ${_analytics == null ? OpaWidgets.emptyState('No data.') : _analyticsHtml()}
     '''));
+    }
 
     // ── Site config ──
-    buf.write(OpaWidgets.card('''
+    if (!_unavailable.contains('siteConfig')) {
+      buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Site Configuration</h3>
       ${_errors['siteConfig'] != null ? '<p class="opa-error">${OpaDom.esc(_errors['siteConfig']!)}</p>' : ''}
       ${_siteConfig == null ? OpaWidgets.emptyState('Unavailable.') : _siteConfigHtml()}
     '''));
+    }
 
     // ── Logs ──
-    buf.write(OpaWidgets.card('''
+    if (!_unavailable.contains('logs')) {
+      buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Recent Requests</h3>
       ${_errors['logs'] != null ? '<p class="opa-error">${OpaDom.esc(_errors['logs']!)}</p>' : ''}
       ${_logs.isEmpty ? OpaWidgets.emptyState('No logged requests.') : _logsHtml()}
     '''));
+    }
 
     return buf.toString();
   }
