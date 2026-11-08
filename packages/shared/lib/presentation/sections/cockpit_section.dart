@@ -79,6 +79,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
       }
 
       if (item.isMaximized) {
+        item.element.classList.add('cockpit-item--maximized');
         item.element.style.position = 'fixed';
         item.element.style.inset = '0';
         item.element.style.width = '100%';
@@ -86,6 +87,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
         item.element.style.zIndex = '99999';
         item.element.classList.remove('cockpit-item--dimmed');
       } else {
+        item.element.classList.remove('cockpit-item--maximized');
         item.element.style.position = '';
         item.element.style.inset = '';
         item.element.style.width = '';
@@ -151,6 +153,13 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
         final spanClass = widgetSizeOf(itemRaw).spanClass;
         if (spanClass.isNotEmpty) {
           widgetRenderContainer.classList.add(spanClass);
+        }
+
+        // Per-widget height cap (falls back to the CSS default).
+        final declaredHeight = widgetSizeOf(itemRaw).height;
+        if (declaredHeight != null) {
+          widgetRenderContainer.style
+              .setProperty('--widget-content-max', '${declaredHeight}px');
         }
 
         // Header bar: icon + title on the left, maximize control on the right

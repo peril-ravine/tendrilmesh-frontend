@@ -62,6 +62,7 @@ void resetWidgetForGridMount(HTMLDivElement element) {
   for (final prop in styleProps) {
     element.style.removeProperty(prop);
   }
+  element.style.removeProperty('--widget-content-max');
 
   for (final cls in [
     'widget-span2',
@@ -69,6 +70,7 @@ void resetWidgetForGridMount(HTMLDivElement element) {
     'div2d-item--dimmed',
     'cockpit-item--dimmed',
     'cockpit-item--active',
+    'cockpit-item--maximized',
   ]) {
     element.classList.remove(cls);
   }

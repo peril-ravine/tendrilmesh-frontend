@@ -1945,3 +1945,12 @@ body.layout-mobile .cockpit-dropdown-drawer {
     grid-column: span 1;
   }
 }
+
+/* Widget height limits — long lists scroll inside the card instead of
+   stretching it. Per-widget config.height overrides via the
+   --widget-content-max custom property; cockpit-maximized widgets are
+   exempt so fullscreen isn't capped. */
+.div2d-category-grid [id^="widget-render-"] .trellis-widget-content,
+.cockpit-viewport [id^="widget-render-"]:not(.cockpit-item--maximized) .trellis-widget-content {
+  max-height: var(--widget-content-max, min(520px, 70vh));
+}

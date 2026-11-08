@@ -160,6 +160,13 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
           widgetRenderContainer.classList.add(spanClass);
         }
 
+        // Per-widget height cap (falls back to the CSS default).
+        final declaredHeight = widgetSizeOf(itemRaw).height;
+        if (declaredHeight != null) {
+          widgetRenderContainer.style
+              .setProperty('--widget-content-max', '${declaredHeight}px');
+        }
+
         // Header bar: icon + title
         final headerBar = document.createElement('div') as HTMLDivElement;
         headerBar.className = 'trellis-widget-header div2d-widget-header';
