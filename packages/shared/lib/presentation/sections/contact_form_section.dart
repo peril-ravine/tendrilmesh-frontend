@@ -46,27 +46,32 @@ Element renderContactFormSection(
     final wrap = document.createElement('div');
     wrap.className = 'contact-field';
 
-    final input = document.createElement(
-            type == 'textarea' ? 'textarea' : 'input')
-        as HTMLInputElement;
-    input.name = name;
-    if (type != 'textarea') {
-      (input as dynamic).type = type;
-    }
-    input.required = required;
-    if (placeholder.isNotEmpty) {
-      input.placeholder = placeholder;
-    }
-    input.className = 'contact-input';
-
     final labelEl = document.createElement('label') as HTMLLabelElement;
     labelEl.className = 'contact-label';
     labelEl.textContent = label;
     labelEl.htmlFor = 'contact-$name';
-    input.id = 'contact-$name';
 
     wrap.appendChild(labelEl);
-    wrap.appendChild(input);
+
+    if (type == 'textarea') {
+      final area = document.createElement('textarea') as HTMLTextAreaElement
+        ..name = name
+        ..required = required
+        ..placeholder = placeholder
+        ..className = 'contact-input'
+        ..id = 'contact-$name';
+      wrap.appendChild(area);
+    } else {
+      final input = document.createElement('input') as HTMLInputElement
+        ..name = name
+        ..type = type
+        ..required = required
+        ..placeholder = placeholder
+        ..className = 'contact-input'
+        ..id = 'contact-$name';
+      wrap.appendChild(input);
+    }
+
     form.appendChild(wrap);
   }
 
