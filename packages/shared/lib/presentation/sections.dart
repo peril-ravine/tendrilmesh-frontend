@@ -46,3 +46,4 @@ export 'sections/blog_list_section.dart';
 export 'sections/feed_list_section.dart';
 export 'sections/series_detail_section.dart';
 export 'sections/series_list_section.dart';
+export 'sections/bio_page_section.dart';

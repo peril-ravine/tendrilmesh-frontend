@@ -122,6 +122,17 @@ const Map<String, List<_Field>> _typeFields = {
   'fanJoin': [
     _Field('title', 'Heading'),
   ],
+  'bioPage': [
+    _Field('title', 'Title'),
+    _Field('intro', 'Intro paragraph'),
+    _Field('blocks', 'Content blocks (JSON list of {heading, html})'),
+    _Field('hireLabel', 'Hire button label'),
+    _Field('hireUrl', 'Hire button URL'),
+    _Field('timelineLabel', 'Timeline link label'),
+    _Field('timelineHref', 'Timeline link target'),
+    _Field('showHire', 'Show hire button (true/false)'),
+    _Field('showTimeline', 'Show timeline link (true/false)'),
+  ],
 };
 
 /// Opens a modal to edit the content of a single section. Prefills from the

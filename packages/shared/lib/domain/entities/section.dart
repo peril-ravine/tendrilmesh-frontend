@@ -116,6 +116,7 @@ enum SectionType {
   feedList,
   seriesDetail,
   seriesList,
+  bioPage,
   // System
   featureMatrix,
   statsCounter,

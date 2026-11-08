@@ -26,6 +26,8 @@ Element renderTimelineFeedSection(
 
   final title = (content['title'] ?? 'Timeline').toString();
   final showFilters = content['showFilters'] != false;
+  final anchorId = (content['anchorId'] ?? '').toString();
+  if (anchorId.isNotEmpty) container.id = anchorId;
 
   final heading = document.createElement('h2') as HTMLElement
     ..className = 'timeline-title'
