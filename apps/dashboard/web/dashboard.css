@@ -2019,3 +2019,50 @@ body.layout-mobile .cockpit-dropdown-drawer {
 .content-admin-error,
 .series-admin-error,
 .comments-admin-error { color: #ff6b6b; }
+
+/* Support / developer views */
+.opa-badge {
+  font-size: 0.68rem; padding: 2px 8px; border-radius: 10px;
+  border: 1px solid var(--border, #2a2d33); color: var(--text-muted, #9aa0a6);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.opa-badge-ok { color: var(--accent, #39ff14); border-color: rgba(57,255,20,.4); }
+.opa-badge-warn { color: #ffb020; border-color: rgba(255,176,32,.4); }
+.opa-form-row { display: flex; gap: 12px; }
+.opa-form-row .opa-field { flex: 1; }
+.opa-comment-meta { font-size: 0.75rem; color: var(--text-muted, #9aa0a6); margin-bottom: 8px; }
+.opa-log-list {
+  font-family: monospace; font-size: 0.78rem; line-height: 1.5;
+  background: var(--bg-secondary, #14161a); border: 1px solid var(--border, #2a2d33);
+  border-radius: 10px; padding: 12px 14px; max-height: 560px; overflow-y: auto;
+}
+.opa-log-line { white-space: pre-wrap; word-break: break-word; color: var(--text, #e8eaed); }
+.opa-log-error { color: #ff8a8a; }
+.opa-log-warn { color: #ffb020; }
+.opa-log-ts { color: var(--text-muted, #9aa0a6); margin-right: 8px; }
+.opa-log-level { font-weight: 700; margin-right: 8px; }
+.opa-diag-card { margin-bottom: 14px; }
+.opa-diag-card h3 { margin: 0 0 10px; font-size: 0.9rem; text-transform: capitalize; }
+
+/* Support admin widget */
+.support-admin-summary { min-height: 18px; }
+.support-admin-row { padding: 8px 0; border-bottom: 1px solid var(--border, #2a2d33); }
+.support-admin-row:last-child { border-bottom: none; }
+.support-admin-row-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.support-admin-row-head strong { font-size: 0.82rem; color: var(--text, #e8eaed); }
+.support-admin-status {
+  font-size: 0.65rem; padding: 1px 7px; border-radius: 8px; text-transform: uppercase;
+  border: 1px solid var(--border, #2a2d33); color: var(--text-muted, #9aa0a6);
+}
+.support-admin-status-open { color: #ffb020; border-color: rgba(255,176,32,.4); }
+.support-admin-status-in_progress { color: #6ab0ff; border-color: rgba(106,176,255,.4); }
+.support-admin-status-resolved,
+.support-admin-status-closed { color: var(--accent, #39ff14); border-color: rgba(57,255,20,.4); }
+.support-admin-row-body {
+  font-size: 0.78rem; color: var(--text, #e8eaed); margin-top: 4px;
+  white-space: pre-wrap; max-height: 80px; overflow: hidden;
+}
+.support-admin-row-meta { font-size: 0.7rem; color: var(--text-muted, #9aa0a6); margin-top: 3px; }
+.support-admin-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.support-admin-empty, .support-admin-error { padding: 16px; font-size: 0.85rem; color: var(--text-muted, #9aa0a6); }
+.support-admin-error { color: #e07a7a; }

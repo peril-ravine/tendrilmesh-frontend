@@ -71,5 +71,7 @@ const List<OpaNavItem> opaNavItems = [
   OpaNavItem('merch', 'Merch', '🛍️'),
   OpaNavItem('fanbase', 'Fanbase', '🧑‍🤝‍🧑'),
   OpaNavItem('comments', 'Comments', '💬'),
+  OpaNavItem('support', 'Support', '🎫'),
+  OpaNavItem('developer', 'Developer', '🛠️'),
   OpaNavItem('site', 'Site', '🌐'),
 ];

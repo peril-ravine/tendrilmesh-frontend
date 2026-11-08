@@ -126,6 +126,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeCommentsAdminRenderer(config);
     }
+  },
+  'support_admin': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeSupportAdminRenderer(config);
+    }
   }
 };
 

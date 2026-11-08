@@ -13,10 +13,12 @@ import '../opa/capabilities.dart';
 import '../opa/opa_view.dart';
 import '../opa/views/comments_view.dart';
 import '../opa/views/content_view.dart';
+import '../opa/views/developer_view.dart';
 import '../opa/views/fanbase_view.dart';
 import '../opa/views/overview_view.dart';
 import '../opa/views/series_view.dart';
 import '../opa/views/site_view.dart';
+import '../opa/views/support_view.dart';
 
 /// Field set shared by the plain content tabs (title/slug/date/body/image).
 List<OpaFieldDef> _stdFields(String titleField) => [
@@ -44,6 +46,8 @@ const Map<String, String> opaTabProbes = {
   'merch': '/content/merch',
   'fanbase': '/admin/fans?per_page=1',
   'comments': '/admin/comments?per_page=1',
+  'support': '/support/tickets?per_page=1',
+  'developer': '/admin/support/tickets?per_page=1',
   'site': '/admin/site-config',
 };
 
@@ -145,6 +149,8 @@ final Map<String, OpaView Function()> opaViewFactories = {
       )),
   'fanbase': OpaFanbaseView.new,
   'comments': OpaCommentsView.new,
+  'support': OpaSupportView.new,
+  'developer': OpaDeveloperView.new,
   'site': OpaSiteView.new,
 };
 

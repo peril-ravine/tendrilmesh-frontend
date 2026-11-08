@@ -36,3 +36,5 @@ export 'series_admin/series_admin_service.dart';
 export 'series_admin/series_admin_render.dart';
 export 'comments_admin/comments_admin_service.dart';
 export 'comments_admin/comments_admin_render.dart';
+export 'support_admin/support_admin_service.dart';
+export 'support_admin/support_admin_render.dart';

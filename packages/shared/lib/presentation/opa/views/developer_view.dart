@@ -1,0 +1,289 @@
+library trellis_shared.presentation.opa.views;
+
+import 'dart:convert';
+import 'dart:js_interop';
+
+import 'package:web/web.dart' as web;
+
+import '../../../infrastructure/logger.dart';
+import '../../opa/opa_view.dart';
+import '../../opa/ui_kit.dart';
+
+/// Developer tab — admin/superAdmin diagnostics hub: support-ticket
+/// triage across all nodes, server logs, and runtime summaries.
+/// Only visible where /api/admin/support/* exists (trellis-control).
+class OpaDeveloperView extends OpaView {
+  String _tab = 'tickets';
+  List<Map<String, dynamic>> _tickets = [];
+  Map<String, dynamic>? _summary;
+  List<Map<String, dynamic>> _logs = [];
+  Map<String, List<Map<String, dynamic>>> _diag = {};
+  String? _error;
+  String? _diagError;
+
+  static const _statuses = ['open', 'in_progress', 'resolved', 'closed'];
+
+  @override
+  Future<void> load() async {
+    await Future.wait([_loadTickets(), _loadLogs(), _loadDiagnostics()]);
+  }
+
+  Future<void> _loadTickets() async {
+    try {
+      final data = await api.getJson('/admin/support/tickets?per_page=100');
+      final raw = data['data'];
+      _tickets = raw is List
+          ? raw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
+          : [];
+      _summary = data['summary'] is Map
+          ? (data['summary'] as Map).cast<String, dynamic>()
+          : null;
+      _error = null;
+    } catch (e) {
+      _error = 'Failed to load tickets: $e';
+      TrellisLogger.warn(_error!);
+    }
+  }
+
+  Future<void> _loadLogs() async {
+    try {
+      final data = await api.getJson('/dashboard/logs?limit=150');
+      final raw = data['logs'] ?? data['data'];
+      _logs = raw is List
+          ? raw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
+          : [];
+    } catch (e) {
+      TrellisLogger.warn('Developer logs failed: $e');
+      _logs = [];
+    }
+  }
+
+  Future<void> _loadDiagnostics() async {
+    _diag = {};
+    _diagError = null;
+    final endpoints = {
+      'support': '/admin/support/summary',
+      'nodes': '/admin/nodes/metrics/summary',
+      'analytics': '/admin/analytics/summary?days=7',
+      'site': '/admin/site-config',
+    };
+    await Future.wait(endpoints.entries.map((e) async {
+      try {
+        final data = await api.getJson(e.value);
+        _diag[e.key] = [data];
+      } catch (err) {
+        TrellisLogger.warn('Diagnostics ${e.key} failed: $err');
+      }
+    }));
+    if (_diag.isEmpty) {
+      _diagError = 'No diagnostic endpoints responded.';
+    }
+  }
+
+  String _statusBadge(String status) {
+    final cls = switch (status) {
+      'resolved' || 'closed' => 'opa-badge opa-badge-ok',
+      'in_progress' => 'opa-badge opa-badge-warn',
+      _ => 'opa-badge',
+    };
+    return '<span class="$cls">${OpaDom.esc(status.replaceAll('_', ' '))}</span>';
+  }
+
+  @override
+  String render() {
+    final buf = StringBuffer();
+    buf.write(OpaWidgets.pageHeader('🛠️ Developer',
+        subtitle: 'Issue tracking, logs and diagnostics'));
+
+    buf.write('<div class="opa-subtabs">');
+    for (final t in ['tickets', 'logs', 'diagnostics']) {
+      buf.write('<button type="button" class="opa-subtab ${_tab == t ? 'active' : ''}" data-action="subtab" data-tab="$t">${t[0].toUpperCase()}${t.substring(1)}</button>');
+    }
+    buf.write('</div>');
+
+    switch (_tab) {
+      case 'tickets':
+        buf.write(_renderTickets());
+      case 'logs':
+        buf.write(_renderLogs());
+      default:
+        buf.write(_renderDiagnostics());
+    }
+    return buf.toString();
+  }
+
+  String _renderTickets() {
+    final buf = StringBuffer();
+    if (_error != null) {
+      buf.write(OpaWidgets.card('<p class="opa-error">${OpaDom.esc(_error!)}</p>'));
+      return buf.toString();
+    }
+    if (_summary != null) {
+      buf.write('<div class="opa-stat-grid">');
+      for (final st in _statuses) {
+        buf.write(OpaWidgets.statCard(
+            'Tickets ${st.replaceAll('_', ' ')}', '${_summary?[st] ?? 0}'));
+      }
+      buf.write(OpaWidgets.statCard('Total', '${_summary?['total'] ?? _tickets.length}'));
+      buf.write('</div>');
+    }
+    if (_tickets.isEmpty) {
+      buf.write(OpaWidgets.emptyState('No support tickets.'));
+      return buf.toString();
+    }
+    buf.write('<div class="opa-comment-list">');
+    for (final t in _tickets) {
+      final id = t['id'];
+      final status = '${t['status'] ?? 'open'}';
+      buf.write('''<div class="opa-comment" data-ticket="${OpaDom.esc('$id')}">
+        <div class="opa-comment-head">
+          <strong>#${OpaDom.esc('$id')} ${OpaDom.esc('${t['subject'] ?? ''}')}</strong>
+          ${_statusBadge(status)}
+          <span class="opa-badge">${OpaDom.esc('${t['priority'] ?? 'normal'}')}</span>
+          ${t['node_domain'] != null ? '<span class="opa-comment-target">${OpaDom.esc('${t['node_domain']}')}</span>' : ''}
+          <span class="opa-comment-date">${OpaDom.esc('${t['created_at'] ?? ''}')}</span>
+        </div>
+        <p class="opa-comment-body">${OpaDom.esc('${t['body'] ?? ''}')}</p>
+        <div class="opa-comment-meta">${OpaDom.esc('${t['submitter_name'] ?? t['submitter_email'] ?? 'anonymous'}')}${t['assignee'] != null ? ' · assigned: ${OpaDom.esc('${t['assignee']}')}' : ''}</div>
+        <div class="opa-comment-actions">
+          <button type="button" class="opa-btn opa-btn-ghost opa-btn-sm" data-action="ticket-detail" data-id="${OpaDom.esc('$id')}">Details</button>
+          ${status != 'in_progress' ? '<button type="button" class="opa-btn opa-btn-ghost opa-btn-sm" data-action="ticket-status" data-id="${OpaDom.esc('$id')}" data-status="in_progress">In progress</button>' : ''}
+          ${status != 'resolved' ? '<button type="button" class="opa-btn opa-btn-success opa-btn-sm" data-action="ticket-status" data-id="${OpaDom.esc('$id')}" data-status="resolved">Resolve</button>' : ''}
+          ${status != 'closed' ? '<button type="button" class="opa-btn opa-btn-ghost opa-btn-sm" data-action="ticket-status" data-id="${OpaDom.esc('$id')}" data-status="closed">Close</button>' : ''}
+        </div>
+      </div>''');
+    }
+    buf.write('</div>');
+    return buf.toString();
+  }
+
+  String _renderLogs() {
+    final buf = StringBuffer();
+    if (_logs.isEmpty) {
+      buf.write(OpaWidgets.emptyState('No log entries.'));
+      return buf.toString();
+    }
+    buf.write('<div class="opa-log-list">');
+    for (final entry in _logs.reversed.take(100)) {
+      final level = '${entry['level'] ?? entry['type'] ?? 'info'}';
+      final ts = '${entry['timestamp'] ?? entry['time'] ?? entry['datetime'] ?? ''}';
+      final msg = entry['message'] ?? entry['msg'] ?? entry['context'] ?? jsonEncode(entry);
+      final cls = level.toString().toLowerCase().contains('error')
+          ? 'opa-log-line opa-log-error'
+          : level.toString().toLowerCase().contains('warn')
+              ? 'opa-log-line opa-log-warn'
+              : 'opa-log-line';
+      buf.write('<div class="$cls"><span class="opa-log-ts">${OpaDom.esc(ts)}</span> '
+          '<span class="opa-log-level">${OpaDom.esc(level.toString().toUpperCase())}</span> '
+          '${OpaDom.esc(msg.toString())}</div>');
+    }
+    buf.write('</div>');
+    return buf.toString();
+  }
+
+  String _renderDiagnostics() {
+    final buf = StringBuffer();
+    if (_diagError != null) {
+      buf.write(OpaWidgets.card('<p class="opa-error">${OpaDom.esc(_diagError!)}</p>'));
+    }
+    for (final e in _diag.entries) {
+      final data = e.value.first;
+      final rows = StringBuffer();
+      void walk(Map<String, dynamic> map, String prefix) {
+        for (final kv in map.entries) {
+          final v = kv.value;
+          if (v is Map) {
+            walk(v.cast<String, dynamic>(), '$prefix${kv.key}.');
+          } else if (v is num || v is bool || v is String) {
+            rows.write('<tr><td>${OpaDom.esc('$prefix${kv.key}')}</td><td>${OpaDom.esc('$v')}</td></tr>');
+          }
+        }
+      }
+
+      walk(data, '');
+      buf.write(OpaWidgets.card(
+          '<h3>${OpaDom.esc(e.key)}</h3><table class="opa-table">$rows</table>',
+          className: 'opa-diag-card'));
+    }
+    return buf.toString();
+  }
+
+  @override
+  void mount() {
+    root.addEventListener('click', ((web.Event e) {
+      final t = e.target as web.Element?;
+      final el = t?.closest('[data-action="subtab"], [data-action="ticket-status"], [data-action="ticket-detail"]');
+      if (el == null) return;
+      e.preventDefault();
+      final action = el.getAttribute('data-action');
+      if (action == 'subtab') {
+        _tab = el.getAttribute('data-tab') ?? 'tickets';
+        rerender();
+      } else if (action == 'ticket-status') {
+        _setStatus(el.getAttribute('data-id') ?? '',
+            el.getAttribute('data-status') ?? '');
+      } else if (action == 'ticket-detail') {
+        _showDetail(el.getAttribute('data-id') ?? '');
+      }
+    }).toJS);
+  }
+
+  void _showDetail(String id) {
+    Map<String, dynamic>? t;
+    for (final x in _tickets) {
+      if ('${x['id']}' == id) {
+        t = x;
+        break;
+      }
+    }
+    if (t == null) return;
+    final notes = t['admin_notes'] ?? '';
+    OpaModal.show(
+      title: 'Ticket #$id — ${t['subject'] ?? ''}',
+      contentHtml: '''
+        <p><strong>Status:</strong> ${OpaDom.esc('${t['status']}')} ·
+           <strong>Priority:</strong> ${OpaDom.esc('${t['priority']}')} ·
+           <strong>Category:</strong> ${OpaDom.esc('${t['category']}')}</p>
+        <p><strong>From:</strong> ${OpaDom.esc('${t['submitter_name'] ?? t['submitter_email'] ?? 'anonymous'}')}
+           ${t['node_domain'] != null ? ' · <strong>Node:</strong> ${OpaDom.esc('${t['node_domain']}')}' : ''}</p>
+        <p><strong>Submitted:</strong> ${OpaDom.esc('${t['created_at']}')}</p>
+        <h4>Description</h4><p>${OpaDom.esc('${t['body']}')}</p>
+        ${OpaFields.textarea('admin_notes', 'Admin notes', value: '$notes', rows: 5)}
+        <div class="opa-form-row">
+          ${OpaFields.select('assignee', 'Assignee', {'': '— unassigned —', 'bruce': 'bruce'}, value: '${t['assignee'] ?? ''}')}
+        </div>
+        <button type="button" class="opa-btn opa-btn-primary" id="opa-ticket-save">Save</button>''',
+      onReady: (host) {
+        host.querySelector('#opa-ticket-save')?.addEventListener('click', ((web.Event _) {
+          _saveDetail(id, host);
+        }).toJS);
+      },
+    );
+  }
+
+  Future<void> _saveDetail(String id, web.Element host) {
+    final notesEl = host.querySelector('textarea[name="admin_notes"]') as web.HTMLTextAreaElement?;
+    final assigneeEl = host.querySelector('select[name="assignee"]') as web.HTMLSelectElement?;
+    return api.put('/admin/support/tickets/$id', body: {
+      'admin_notes': notesEl?.value ?? '',
+      'assignee': assigneeEl?.value ?? '',
+    }).then((_) async {
+      OpaModal.close();
+      await _loadTickets();
+      rerender();
+    }).catchError((Object e) {
+      web.window.alert('Save failed: $e');
+    });
+  }
+
+  Future<void> _setStatus(String id, String status) async {
+    if (id.isEmpty) return;
+    try {
+      await api.put('/admin/support/tickets/$id', body: {'status': status});
+      await _loadTickets();
+      rerender();
+    } catch (e) {
+      web.window.alert('Update failed: $e');
+    }
+  }
+}
