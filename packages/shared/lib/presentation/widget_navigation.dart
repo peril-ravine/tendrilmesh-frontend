@@ -26,3 +26,30 @@ String? widgetTargetOf(Map<dynamic, dynamic> itemRaw) {
 void navigateToWidgetTarget(String target) {
   window.location.href = target;
 }
+
+/// Resolve a widget's declared canvas size from its item payload.
+///
+/// `config.width`/`config.height` accept numbers (pixels) or the strings
+/// `wide`/`full` for width. [spanClass] maps the width onto a grid span
+/// class for the 2D layouts: widgets up to ~620px stay in one column,
+/// ~620–1000px span two, and anything larger (or `full`) takes the row.
+({double? width, double? height, String spanClass}) widgetSizeOf(
+    Map<dynamic, dynamic> itemRaw) {
+  final cfg =
+      itemRaw['config'] is Map ? itemRaw['config'] as Map : const {};
+  double? num_(dynamic v) =>
+      v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
+
+  final wRaw = cfg['width'];
+  final w = num_(wRaw);
+  final h = num_(cfg['height']);
+
+  var span = '';
+  if (wRaw == 'wide' || (w != null && w > 620 && w <= 1000)) {
+    span = 'widget-span2';
+  }
+  if (wRaw == 'full' || (w != null && w > 1000)) {
+    span = 'widget-spanfull';
+  }
+  return (width: w, height: h, spanClass: span);
+}

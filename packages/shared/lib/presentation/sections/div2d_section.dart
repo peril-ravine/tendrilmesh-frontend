@@ -138,6 +138,13 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
           return;
         }
 
+        // Honor the app's declared canvas width — wide widgets span
+        // multiple grid columns instead of being crushed to 500px.
+        final spanClass = widgetSizeOf(itemRaw).spanClass;
+        if (spanClass.isNotEmpty) {
+          widgetRenderContainer.classList.add(spanClass);
+        }
+
         // Header bar: icon + title
         final headerBar = document.createElement('div') as HTMLDivElement;
         headerBar.className = 'trellis-widget-header div2d-widget-header';

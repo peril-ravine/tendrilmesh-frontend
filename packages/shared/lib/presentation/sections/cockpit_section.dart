@@ -131,6 +131,13 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
           return;
         }
 
+        // Honor the app's declared canvas width — wide widgets span
+        // multiple grid columns instead of being crushed to 500px.
+        final spanClass = widgetSizeOf(itemRaw).spanClass;
+        if (spanClass.isNotEmpty) {
+          widgetRenderContainer.classList.add(spanClass);
+        }
+
         // Header bar: icon + title on the left, maximize control on the right
         final headerBar = document.createElement('div') as HTMLDivElement;
         headerBar.className = 'trellis-widget-header cockpit-widget-header';

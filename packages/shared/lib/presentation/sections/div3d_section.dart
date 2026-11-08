@@ -143,6 +143,19 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               TrellisLogger.info(
                   'Found DOM node for element id: widget-render-$itemId');
 
+              // Honor the app's declared canvas size before measuring —
+              // the 3D physics uses originalWidth/originalHeight for
+              // spacing, repulsion, and projection scale.
+              final declaredSize = widgetSizeOf(itemRaw);
+              if (declaredSize.width != null) {
+                widgetRenderContainer.style.width =
+                    '${declaredSize.width}px';
+              }
+              if (declaredSize.height != null) {
+                widgetRenderContainer.style.height =
+                    '${declaredSize.height}px';
+              }
+
               double origWidth =
                   widgetRenderContainer.getBoundingClientRect().width;
               double origHeight = widgetRenderContainer
