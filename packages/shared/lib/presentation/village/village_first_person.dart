@@ -322,7 +322,9 @@ class VillageFirstPerson {
     _drawGround(ctx, w, h);
     _drawGroundDetails(ctx, w, h);
 
-    // Build + depth-sort faces (painter's algorithm, far → near).
+    // Build + depth-sort faces (painter's algorithm, far → near). Detail
+    // quads (doors/windows) join the same sorted list — drawing them in a
+    // separate pass let far buildings' doors paint over nearer walls.
     final faces = <_Face>[];
     final details = <_Face>[];
     for (final b in _boxes) {
@@ -331,34 +333,14 @@ class VillageFirstPerson {
     for (final t in _trees) {
       _coneFaces(t.$1, t.$2, t.$3, t.$4, t.$5, t.$6, faces);
     }
+    faces.addAll(details);
     for (final f in faces) {
-      f.depth = _faceDepth(f);
-    }
-    for (final f in details) {
       f.depth = _faceDepth(f);
     }
     faces.removeWhere((f) => f.depth < 0.2);
-    details.removeWhere((f) => f.depth < 0.2);
     faces.sort((a, b) => b.depth.compareTo(a.depth));
-    details.sort((a, b) => b.depth.compareTo(a.depth));
 
     for (final f in faces) {
-      final pts = <(double, double)>[];
-      var ok = true;
-      for (final v in f.verts) {
-        final p = _project(v, w, h);
-        if (p == null) {
-          ok = false;
-          break;
-        }
-        pts.add(p);
-      }
-      if (!ok) continue;
-      _poly(ctx, pts, f.color);
-    }
-
-    // Detail quads (doors/windows) drawn after walls so they overlay.
-    for (final f in details) {
       final pts = <(double, double)>[];
       var ok = true;
       for (final v in f.verts) {
