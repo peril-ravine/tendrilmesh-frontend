@@ -211,10 +211,32 @@ class OpaContentView extends OpaView {
     return buf.toString();
   }
 
+  /// Naive English singularization for modal titles — "Statuses" →
+  /// "Status", "Categories" → "Category", "Blogs" → "Blog".
+  static String _singular(String word) {
+    // Already-singular/uncountable titles that naive rules would mangle.
+    const exceptions = {'series': 'Series'};
+    final lower = word.toLowerCase();
+    if (exceptions.containsKey(lower)) return exceptions[lower]!;
+    if (word.endsWith('ies') && word.length > 3) {
+      return '${word.substring(0, word.length - 3)}y';
+    }
+    if (word.endsWith('ses') ||
+        word.endsWith('xes') ||
+        word.endsWith('ches') ||
+        word.endsWith('shes')) {
+      return word.substring(0, word.length - 2);
+    }
+    if (word.endsWith('s') && !word.endsWith('ss') && word.length > 1) {
+      return word.substring(0, word.length - 1);
+    }
+    return word;
+  }
+
   void _openEditor(Map<String, dynamic>? item) {
     final slug = item?['slug']?.toString();
     final title = item == null
-        ? 'New ${config.title.replaceAll(RegExp(r's$'), '')}'
+        ? 'New ${_singular(config.title)}'
         : 'Edit — ${_titleOf(item)}';
     final host = OpaModal.show(
       title: title,
