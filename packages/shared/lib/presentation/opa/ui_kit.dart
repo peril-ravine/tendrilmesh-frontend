@@ -18,10 +18,19 @@ class OpaDom {
       .replaceAll("'", '&#39;');
 
   /// Parse an HTML string into an Element.
+  ///
+  /// Returns the first *element* child — markup that starts with
+  /// whitespace would otherwise yield a text node, which JS-interop casts
+  /// don't reject and which breaks downstream `querySelectorAll` calls.
   static web.Element html(String markup) {
     final tpl = web.document.createElement('template') as web.HTMLTemplateElement;
     tpl.innerHTML = markup.toJS;
-    return tpl.content.firstChild as web.Element;
+    final nodes = tpl.content.childNodes;
+    for (var i = 0; i < nodes.length; i++) {
+      final node = nodes.item(i);
+      if (node is web.Element) return node;
+    }
+    throw StateError('OpaDom.html: markup contained no element');
   }
 
   /// Read named fields out of a form element (input/select/textarea by name).

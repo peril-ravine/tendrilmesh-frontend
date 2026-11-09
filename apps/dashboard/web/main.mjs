@@ -727,6 +727,7 @@ class CompiledApp {
       _5055: (x0,x1) => { x0.subtree = x1 },
       _5084: x0 => x0.isConnected,
       _5086: x0 => x0.parentNode,
+      _5088: x0 => x0.childNodes,
       _5089: x0 => x0.firstChild,
       _5096: (x0,x1) => { x0.textContent = x1 },
       _5100: () => globalThis.document,
