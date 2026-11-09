@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
 
+import 'dart:convert';
+
+import 'village_avatar_agent.dart';
 import 'village_prefs.dart';
 
 /// Village dashboard widget — membership standing, village stats, and the
@@ -21,10 +25,20 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       styleResolver.resolveStyles(config['styles'] as Map<String, dynamic>?);
   final styleClassName = styleResolver.generateClassName(resolvedStyles);
 
-  // Avatar prefs + dashboard wander-mode presence poster.
+  // Avatar prefs + dashboard wander-mode presence poster + journal.
   var prefs = VillagePrefs.load();
-  Timer? wanderTimer;
-  final wanderStart = DateTime.now().millisecondsSinceEpoch;
+  final agent = VillageAvatarAgent(service: service);
+
+  // Journal: narrative of what the wandering avatar did, persisted per
+  // village slug in localStorage.
+  String? journalSlug;
+  final List<Map<String, dynamic>> journal = [];
+  final Map<String, int> _meetCooldown = {};
+  final Set<String> _seenOrigins = {};
+  final Set<String> _seenGaps = {};
+  String? _currentZone;
+  Timer? journalTimer;
+  HTMLDivElement? _journalBox;
 
   final card = document.createElement('div') as HTMLDivElement;
   card.className = 'trellis-widget-card village-overview $styleClassName';
@@ -127,32 +141,125 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }).catchError((_) {});
   }
 
-  void startWander() {
-    wanderTimer?.cancel();
-    final sleep = VillagePrefs.sleepwalkEnabled();
-    if (!VillagePrefs.wanderEnabled() && !sleep) return;
-    // Deterministic loop around the plaza so every window agrees on the
-    // avatar's position; sleepwalkers drift slower.
-    const loop = [
-      (0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0), (-4.0, 4.0),
-      (-4.0, 0.0), (-4.0, -4.0), (0.0, -4.0), (4.0, -4.0),
-    ];
-    wanderTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
-      if (!card.isConnected) {
-        wanderTimer?.cancel();
-        return;
+  void startWander() => agent.sync();
+
+  // ------------------------------------------------------------------
+  // Avatar journal — narrative of the wandering avatar's exploits
+  // ------------------------------------------------------------------
+
+  /// Named places the avatar can "visit" (world coords, matching the
+  /// first-person scene's buildings).
+  const _zones = <(String, double, double, double)>[
+    ('the Bulletin Board', -6, -9, 3.6),
+    ('the Hall', 0, -11, 4.2),
+    ('the Commons', -10, 1, 3.8),
+    ('the Guild Hall', 10, 1, 3.8),
+    ('the village well', 0, -2, 1.6),
+  ];
+
+  String _journalKey() =>
+      'trellis.village.journal.${journalSlug ?? 'default'}';
+
+  void _journalLoad() {
+    journal.clear();
+    try {
+      final raw = window.localStorage.getItem(_journalKey());
+      if (raw != null) {
+        final list = jsonDecode(raw);
+        if (list is List) {
+          for (final e in list.whereType<Map>()) {
+            journal.add(e.cast<String, dynamic>());
+          }
+        }
       }
-      final t = (DateTime.now().millisecondsSinceEpoch - wanderStart) /
-          (sleep ? 14000 : 6000);
-      final seg = t.floor() % loop.length;
-      final f = t - t.floor();
-      final a = loop[seg], b = loop[(seg + 1) % loop.length];
-      await service.reportPresence({
-        'x': a.$1 + (b.$1 - a.$1) * f,
-        'z': a.$2 + (b.$2 - a.$2) * f,
-        'ry': 0,
-      });
+    } catch (_) {}
+  }
+
+  void _journalAdd(String text, {double? x, double? z}) {
+    journal.add({
+      'ts': DateTime.now().millisecondsSinceEpoch,
+      'text': text,
+      'x': x,
+      'z': z,
     });
+    if (journal.length > 60) journal.removeRange(0, journal.length - 60);
+    try {
+      window.localStorage.setItem(_journalKey(), jsonEncode(journal));
+    } catch (_) {}
+  }
+
+  void renderJournal() {
+    // Find or create the journal container appended after settings.
+    var box = _journalBox;
+    if (box == null || !box.isConnected) {
+      box = document.createElement('div') as HTMLDivElement
+        ..className = 'village-avatar-settings village-journal';
+      box.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Avatar journal');
+      _journalBox = box;
+      pane.append(box);
+    }
+    box.textContent = '';
+    box.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Avatar journal');
+
+    if (!agent.running) {
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent =
+            'Enable wander or sleepwalk mode and your avatar will keep a journal of its adventures.');
+      return;
+    }
+
+    // Current location + go-to link.
+    final loc = document.createElement('p') as HTMLParagraphElement
+      ..className = 'village-hint';
+    final zoneName = _currentZone ?? 'the open plaza';
+    loc.append(document.createTextNode('Now near $zoneName — '));
+    final go = document.createElement('a') as HTMLAnchorElement
+      ..className = 'village-journal-go'
+      ..href = '/village?at=${agent.x.toStringAsFixed(1)},${agent.z.toStringAsFixed(1)}'
+      ..textContent = 'go there →';
+    loc.append(go);
+    box.append(loc);
+
+    if (journal.isEmpty) {
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = 'No adventures yet — watch this space.');
+      return;
+    }
+    final list = document.createElement('div') as HTMLDivElement
+      ..className = 'village-journal-list';
+    for (final e in journal.reversed.take(10)) {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'village-journal-entry';
+      final ts = DateTime.fromMillisecondsSinceEpoch(
+              (e['ts'] as num?)?.toInt() ?? 0)
+          .toLocal();
+      final hh = ts.hour.toString().padLeft(2, '0');
+      final mm = ts.minute.toString().padLeft(2, '0');
+      row.append(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-journal-time'
+        ..textContent = '$hh:$mm');
+      final text = document.createElement('span') as HTMLSpanElement
+        ..textContent = (e['text'] ?? '').toString();
+      row.append(text);
+      final ex = (e['x'] as num?)?.toDouble();
+      final ez = (e['z'] as num?)?.toDouble();
+      if (ex != null && ez != null) {
+        final link = document.createElement('a') as HTMLAnchorElement
+          ..className = 'village-journal-go'
+          ..href =
+              '/village?at=${ex.toStringAsFixed(1)},${ez.toStringAsFixed(1)}'
+          ..textContent = 'go';
+        row.append(link);
+      }
+      list.append(row);
+    }
+    box.append(list);
   }
 
   void renderAvatarSettings() {
@@ -234,6 +341,73 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     pane.append(box);
   }
 
+  /// Probe presence + position every 10s and narrate what happened.
+  Future<void> _journalTick() async {
+    if (!agent.running || !card.isConnected) return;
+    final px = agent.x, pz = agent.z;
+
+    // Zone transitions.
+    String? zone;
+    for (final z in _zones) {
+      final d = math.sqrt((px - z.$2) * (px - z.$2) + (pz - z.$3) * (pz - z.$3));
+      if (d < z.$4) {
+        zone = z.$1;
+        break;
+      }
+    }
+    if (zone != _currentZone) {
+      if (zone != null) {
+        _journalAdd('wandered into $zone', x: px, z: pz);
+      } else if (_currentZone != null) {
+        _journalAdd('stepped back into the open', x: px, z: pz);
+      }
+      _currentZone = zone;
+    }
+
+    // Presence: meetings, origin discoveries, gap reports.
+    final data = await service.presence();
+    if (!card.isConnected) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final list = (data['presence'] as List? ?? const []).whereType<Map>();
+    for (final e in list) {
+      final m = e.cast<String, dynamic>();
+      final ex = (m['x'] as num?)?.toDouble() ?? 99;
+      final ez = (m['z'] as num?)?.toDouble() ?? 99;
+      final d = math.sqrt((px - ex) * (px - ex) + (pz - ez) * (pz - ez));
+      // Skip ourselves (same spot = our own echoed presence).
+      if (d < 0.6) continue;
+      final name = (m['name'] ?? 'Someone').toString();
+      final origin = m['origin']?.toString();
+      final label = origin == null ? name : '$name from $origin';
+
+      if (d < 2.6) {
+        final key = 'meet:${m['key']}';
+        final last = _meetCooldown[key] ?? 0;
+        if (now - last > 90000) {
+          _meetCooldown[key] = now;
+          _journalAdd('crossed paths with $label', x: ex, z: ez);
+        }
+      }
+      if (origin != null && _seenOrigins.add(origin)) {
+        _journalAdd('discovered a new village: $origin', x: ex, z: ez);
+      }
+    }
+
+    // Gap reports (admin-readable on the node).
+    final gapsData = await service.gaps();
+    if (gapsData != null && card.isConnected) {
+      final gaps = (gapsData['gaps'] as List? ?? const []).whereType<Map>();
+      for (final g in gaps) {
+        final msg = (g['msg'] ?? g['message'])?.toString() ?? '';
+        if (msg.isNotEmpty && _seenGaps.add(msg)) {
+          _journalAdd('world gap reported: $msg');
+        }
+      }
+    }
+
+    if (card.isConnected) renderJournal();
+  }
+
   void renderVillageConfig(Future<void> Function() reload) {
     // Node admins (and village elders/reeves) can rename + restyle.
     String? role;
@@ -290,6 +464,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final info = await service.info();
       if (!card.isConnected) return;
       final village = info['village'] as Map? ?? {};
+      journalSlug = village['slug']?.toString();
+      _journalLoad();
       pane.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-hint'
         ..textContent =
@@ -317,6 +493,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderVouches(load);
       renderAvatarSettings();
       renderVillageConfig(load);
+      renderJournal();
+      unawaited(_journalTick());
     } catch (e) {
       if (card.isConnected) {
         pane.textContent = 'Village unavailable.';
@@ -328,6 +506,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   refresh.onClick.listen((_) => load());
   load();
   startWander();
+  journalTimer ??= Timer.periodic(
+      const Duration(seconds: 10), (_) => unawaited(_journalTick()));
+  onWidgetRemoved(card, () {
+    agent.stop();
+    journalTimer?.cancel();
+  });
 
   // Poll fallback — village broadcasts aren't covered by liveUpdateWidget's
   // content-updates prefixes, so the shared poller keeps this card fresh.

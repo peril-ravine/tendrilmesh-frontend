@@ -2522,3 +2522,26 @@ select option {
 .village-avatar-settings .village-btn {
   margin-top: 6px;
 }
+.village-journal-list {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.village-journal-entry {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.85em;
+}
+.village-journal-time {
+  color: rgba(128,128,128,0.8);
+  font-size: 0.85em;
+  min-width: 38px;
+}
+.village-journal-go {
+  font-size: 0.8em;
+  white-space: nowrap;
+}

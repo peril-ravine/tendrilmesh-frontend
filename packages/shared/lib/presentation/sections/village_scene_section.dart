@@ -119,12 +119,25 @@ class _VillageScene {
       ..className = 'village-panel';
     body.appendChild(_panel);
 
+    // Optional ?at=x,z spawn override (journal "go there" deep links).
+    double? spawnX, spawnZ;
+    final at = Uri.base.queryParameters['at'];
+    if (at != null) {
+      final parts = at.split(',');
+      if (parts.length == 2) {
+        spawnX = double.tryParse(parts[0]);
+        spawnZ = double.tryParse(parts[1]);
+      }
+    }
+
     if (_view == 'firstPerson') {
       _scene.classList.add('village-fp-host');
       _fp = VillageFirstPerson(
         api: _SceneApi(this),
         villageSlug: _villageSlug,
         theme: VillageTheme.byName(content['theme']?.toString()),
+        spawnX: spawnX,
+        spawnZ: spawnZ,
         onOpenSpace: (space) {
           _activeSpace = space;
           paintBuildings();

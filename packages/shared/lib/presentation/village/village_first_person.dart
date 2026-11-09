@@ -25,12 +25,19 @@ class VillageFirstPerson {
     required this.onOpenSpace,
     this.villageSlug,
     this.theme = VillageTheme.meadow,
+    this.spawnX,
+    this.spawnZ,
   });
 
   /// API surface — the section passes its ApiClient-backed helpers.
   final VillageFpApi api;
   final String? villageSlug;
   final void Function(String space) onOpenSpace;
+
+  /// Optional spawn override (e.g. `/village?at=x,z` deep links from the
+  /// dashboard journal's "go there").
+  final double? spawnX;
+  final double? spawnZ;
 
   /// Visual theme — palettes, foliage, building colors, ambient props.
   /// Mutable: the section refreshes it when `/village/info` reports the
@@ -209,6 +216,8 @@ class VillageFirstPerson {
 
   /// Mount into [host] and start the render/presence loops.
   void mount(HTMLDivElement host) {
+    if (spawnX != null) _x = spawnX!;
+    if (spawnZ != null) _z = spawnZ!;
     host.classList.add('village-fp');
     host.tabIndex = 0;
 

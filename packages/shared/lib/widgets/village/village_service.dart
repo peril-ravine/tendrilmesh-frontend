@@ -73,6 +73,19 @@ class VillageService {
     }
   }
 
+  /// Village presence feed (local + federated peer avatars).
+  Future<Map<String, dynamic>> presence() =>
+      _apiClient.getJson('/village/presence');
+
+  /// World-gap reports — admin-only on the node; returns null otherwise.
+  Future<Map<String, dynamic>?> gaps() async {
+    try {
+      return await _apiClient.getJson('/village/gaps');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Post an avatar position to presence (used by dashboard wander mode).
   Future<bool> reportPresence(Map<String, dynamic> body) async {
     try {
