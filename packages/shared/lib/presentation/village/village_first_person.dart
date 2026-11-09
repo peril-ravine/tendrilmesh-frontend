@@ -45,10 +45,14 @@ class VillageFirstPerson {
   static const double _fov = 1.1;
 
   static final List<_Box> _boxes = [
-    _Box('bulletin_board', 'Bulletin Board', -6, -9, 3.2, 2.4, 2.6, 0xE8C86A),
-    _Box('hall', 'The Hall', 0, -11, 5.0, 3.6, 3.4, 0xC87A4A),
-    _Box('commons', 'The Commons', -10, 1, 3.0, 3.0, 2.2, 0x7AB86A),
-    _Box('guild_hall', 'Guild Hall', 10, 1, 3.4, 3.0, 2.8, 0x9A7AC8),
+    _Box('bulletin_board', 'Bulletin Board', -6, -9, 3.2, 2.4, 2.6, 0xE8C86A,
+        shape: 'hip'),
+    _Box('hall', 'The Hall', 0, -11, 5.0, 3.6, 3.4, 0xC87A4A,
+        roofScale: 1.35),
+    _Box('commons', 'The Commons', -10, 1, 3.0, 3.0, 2.2, 0x7AB86A,
+        shape: 'hip'),
+    _Box('guild_hall', 'Guild Hall', 10, 1, 3.4, 3.0, 2.8, 0x9A7AC8,
+        shape: 'spire'),
     _Box('well', 'The Well', 0, -2, 1.6, 1.6, 1.0, 0x8A8A96, detailed: false),
     _Box('well_post1', '', -0.55, -2, 0.14, 0.14, 1.15, 0x6B4A2A,
         detailed: false),
@@ -100,17 +104,41 @@ class VillageFirstPerson {
     'guild_hall',
   };
 
-  /// Foliage cones for each tree trunk (center x/z, base y, apex y, radius).
-  static const _trees = <(double, double, double, double, double, int)>[
-    (-14, -6, 1.4, 3.8, 1.5, 0x2E7D32),
-    (-13, 7, 1.4, 3.6, 1.4, 0x388E3C),
-    (-4, -14, 1.4, 3.9, 1.5, 0x2E7D32),
-    (5, -14, 1.4, 3.7, 1.4, 0x43A047),
-    (14, -8, 1.4, 3.8, 1.5, 0x2E7D32),
-    (15, 9, 1.4, 3.6, 1.4, 0x388E3C),
-    (-15, 11, 1.4, 3.9, 1.5, 0x2E7D32),
-    (8, 13, 1.4, 3.7, 1.4, 0x43A047),
+  /// Trees: position + fairy species. Silhouettes differ per kind —
+  /// pine (two-tier cones), spruce (three tiers), maple (wide dome),
+  /// oak (big rounded crown), fern (flat frond fan), spiral shrub
+  /// (stacked offset cones).
+  static const _trees = <(double, double, String)>[
+    (-14, -6, 'pine'),
+    (-13, 7, 'spruce'),
+    (-4, -14, 'maple'),
+    (5, -14, 'oak'),
+    (14, -8, 'fern'),
+    (15, 9, 'spiral'),
+    (-15, 11, 'pine'),
+    (8, 13, 'fern'),
   ];
+
+  /// Approximate canopy radius per species, for occlusion/probes.
+  static const _kindRadius = {
+    'pine': 1.5,
+    'spruce': 1.4,
+    'maple': 1.8,
+    'oak': 1.9,
+    'fern': 1.5,
+    'spiral': 1.0,
+  };
+
+  /// Meadow-theme leaf color per species (fairy theme overrides via
+  /// [VillageTheme.foliage]).
+  static const _kindLeaf = {
+    'pine': 0x2E7D32,
+    'spruce': 0x1B5E20,
+    'maple': 0x43A047,
+    'oak': 0x2E7D32,
+    'fern': 0x66BB3A,
+    'spiral': 0x26A69A,
+  };
 
   // Camera state.
   double _x = 0, _z = 10, _yaw = 0, _pitch = 0;
@@ -134,20 +162,14 @@ class VillageFirstPerson {
   // same villagers in the same places. Their routes are audited on mount —
   // any leg that clips geometry is reported as a world gap.
   final List<_Npc> _npcs = [
-    _Npc('Miller Tom', '#b55a4a', 1.1,
-        const [(4, 4), (4, -4), (-4, -4), (-4, 4)]),
-    _Npc('Baker Ann', '#4a7fb5', 1.3,
-        const [(-10, 9), (-10, 14), (-5, 14), (-5, 9)]),
-    _Npc('Smithy Bram', '#7a5ab5', 0.9,
-        const [(-15, -3), (-15, 3), (-12.5, 3), (-12.5, -3)]),
-    _Npc('Herbalist Wren', '#4ab58a', 1.0,
+    _Npc('Miller Tom', 1.1, const [(4, 4), (4, -4), (-4, -4), (-4, 4)]),
+    _Npc('Baker Ann', 1.3, const [(-10, 9), (-10, 14), (-5, 14), (-5, 9)]),
+    _Npc('Smithy Bram', 0.9, const [(-15, -3), (-15, 3), (-12.5, 3), (-12.5, -3)]),
+    _Npc('Herbalist Wren', 1.0,
         const [(-11.8, 4), (-8.4, 4), (-8.4, 6), (-11.8, 6)]),
-    _Npc('Fisher Eli', '#b59a4a', 0.8,
-        const [(2, -1), (2, -4), (-2, -4), (-2, -1)]),
-    _Npc('Weaver Sable', '#b54a8f', 1.2,
-        const [(8, 4), (12, 4), (12, 6), (8, 6)]),
-    _Npc('Elder Oak', '#5a6a7a', 0.7,
-        const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
+    _Npc('Fisher Eli', 0.8, const [(2, -1), (2, -4), (-2, -4), (-2, -1)]),
+    _Npc('Weaver Sable', 1.2, const [(8, 4), (12, 4), (12, 6), (8, 6)]),
+    _Npc('Elder Oak', 0.7, const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
   ];
 
   // World-gap reports — mount audit plus live NPC checks, deduplicated.
@@ -378,12 +400,9 @@ class VillageFirstPerson {
     for (var i = 0; i < _trees.length; i++) {
       final t = _trees[i];
       final leaf = theme.foliage.isEmpty
-          ? t.$6
+          ? (_kindLeaf[t.$3] ?? 0x2E7D32)
           : theme.foliage[i % theme.foliage.length];
-      _coneFaces(t.$1, t.$2, t.$3, t.$4, t.$5, leaf, faces);
-      // Second, narrower tier above for a pine silhouette.
-      _coneFaces(t.$1, t.$2, t.$4 - 0.4, t.$4 + 1.1, t.$5 * 0.62,
-          _shade(leaf, 1.15), faces);
+      _treeFaces(t.$3, t.$1, t.$2, leaf, faces);
     }
     // Well roof: a squat four-sided pyramid over the posts.
     _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
@@ -560,22 +579,19 @@ class VillageFirstPerson {
 
     if (!b.detailed) return;
 
-    // Gable roof: two sloped quads + triangular gables at each end.
-    final zm = (z0 + z1) / 2;
-    final yr = y1 + math.min(1.4, b.h * 0.45);
     final roof = _shade(base, 1.45);
-    out.add(_Face([
-      [x0, y1, z1], [x1, y1, z1], [x1, yr, zm], [x0, yr, zm]
-    ], _shade(roof, 1.0), tex: 'shingle')); // south slope
-    out.add(_Face([
-      [x1, y1, z0], [x0, y1, z0], [x0, yr, zm], [x1, yr, zm]
-    ], _shade(roof, 0.8), tex: 'shingle')); // north slope
-    out.add(_Face([
-      [x0, y1, z0], [x0, y1, z1], [x0, yr, zm]
-    ], _shade(roof, 0.65), tex: 'shingle')); // west gable
-    out.add(_Face([
-      [x1, y1, z1], [x1, y1, z0], [x1, yr, zm]
-    ], _shade(roof, 0.75), tex: 'shingle')); // east gable
+    if (b.shape == 'hip') {
+      // Pyramid roof — reads as a cottage/commons.
+      _coneFaces(b.x, b.z, y1, y1 + math.min(1.3, b.h * 0.5) * b.roofScale,
+          math.max(b.w, b.d) * 0.62, roof, out,
+          sides: 4, tex: 'shingle');
+    } else if (b.shape == 'spire') {
+      // Tall cone — guild hall tower silhouette.
+      _coneFaces(b.x, b.z, y1, y1 + math.min(2.4, b.h * 0.7) * b.roofScale,
+          math.min(b.w, b.d) * 0.55, roof, out, tex: 'shingle');
+    } else {
+      _gableRoof(b, x0, x1, z0, z1, y1, (z0 + z1) / 2, roof, out);
+    }
 
     // Door on the south wall + windows on east/west walls. Detail quads
     // sit a hair proud of the wall so they read as applied surfaces.
@@ -621,10 +637,63 @@ class VillageFirstPerson {
     }
   }
 
+  /// Gable roof: two sloped quads + triangular gables at each end.
+  void _gableRoof(_Box b, double x0, double x1, double z0, double z1,
+      double y1, double zm, int roof, List<_Face> out) {
+    final yr = y1 + math.min(1.4, b.h * 0.45) * b.roofScale;
+    out.add(_Face([
+      [x0, y1, z1], [x1, y1, z1], [x1, yr, zm], [x0, yr, zm]
+    ], _shade(roof, 1.0), tex: 'shingle')); // south slope
+    out.add(_Face([
+      [x1, y1, z0], [x0, y1, z0], [x0, yr, zm], [x1, yr, zm]
+    ], _shade(roof, 0.8), tex: 'shingle')); // north slope
+    out.add(_Face([
+      [x0, y1, z0], [x0, y1, z1], [x0, yr, zm]
+    ], _shade(roof, 0.65), tex: 'shingle')); // west gable
+    out.add(_Face([
+      [x1, y1, z1], [x1, y1, z0], [x1, yr, zm]
+    ], _shade(roof, 0.75), tex: 'shingle')); // east gable
+  }
+
+  /// Fairy tree species — distinct silhouettes per kind.
+  void _treeFaces(String kind, double cx, double cz, int leaf,
+      List<_Face> out) {
+    switch (kind) {
+      case 'spruce':
+        // Three tight tiers, darkest at the bottom.
+        _coneFaces(cx, cz, 1.4, 2.7, 1.35, _shade(leaf, 0.75), out);
+        _coneFaces(cx, cz, 2.2, 3.5, 1.0, _shade(leaf, 0.9), out);
+        _coneFaces(cx, cz, 2.9, 4.3, 0.65, leaf, out);
+      case 'maple':
+        // Broad flat dome — two overlapping canopies.
+        _coneFaces(cx, cz, 1.7, 2.9, 1.8, leaf, out, sides: 7);
+        _coneFaces(cx + 0.4, cz - 0.3, 2.3, 3.2, 1.1, _shade(leaf, 1.1),
+            out, sides: 7);
+      case 'oak':
+        // Big rounded crown with a side lobe.
+        _coneFaces(cx, cz, 2.0, 3.3, 1.9, leaf, out, sides: 7);
+        _coneFaces(cx - 0.5, cz + 0.4, 2.4, 3.4, 1.2, _shade(leaf, 1.1),
+            out, sides: 7);
+      case 'fern':
+        // Low flat frond fan.
+        _coneFaces(cx, cz, 0.4, 1.4, 1.5, _shade(leaf, 1.15), out,
+            sides: 7);
+      case 'spiral':
+        // Shrub stacked in a spiral — each tier offset around center.
+        _coneFaces(cx, cz, 1.4, 2.3, 0.85, leaf, out);
+        _coneFaces(cx + 0.35, cz, 2.1, 3.0, 0.7, _shade(leaf, 1.1), out);
+        _coneFaces(cx - 0.3, cz + 0.25, 2.8, 3.6, 0.55, _shade(leaf, 0.9),
+            out);
+      default: // 'pine'
+        _coneFaces(cx, cz, 1.4, 3.0, 1.4, leaf, out);
+        _coneFaces(cx, cz, 2.6, 4.0, 0.9, _shade(leaf, 1.15), out);
+    }
+  }
+
   /// Pine-tree foliage: an N-sided cone from base ring to apex.
   void _coneFaces(double cx, double cz, double y0, double y1, double r,
       int rgb, List<_Face> out,
-      {int sides = 6}) {
+      {int sides = 6, String? tex}) {
     final n = sides;
     final base = <List<double>>[];
     for (var i = 0; i < n; i++) {
@@ -634,7 +703,8 @@ class VillageFirstPerson {
     final apex = [cx, y1, cz];
     for (var i = 0; i < n; i++) {
       final j = (i + 1) % n;
-      out.add(_Face([apex, base[j], base[i]], _shade(rgb, 0.75 + 0.1 * (i % 2))));
+      out.add(_Face([apex, base[j], base[i]],
+          _shade(rgb, 0.75 + 0.1 * (i % 2)), tex: tex));
     }
   }
 
@@ -949,8 +1019,9 @@ class VillageFirstPerson {
     }
     for (var i = 0; i < _trees.length; i++) {
       final t = _trees[i];
-      if (_segDistToPoint(x1, z1, x2, z2, t.$1, t.$2) < t.$5 * 0.8 + r) {
-        return 'tree${i + 1} foliage';
+      if (_segDistToPoint(x1, z1, x2, z2, t.$1, t.$2) <
+          (_kindRadius[t.$3] ?? 1.4) * 0.8 + r) {
+        return 'tree${i + 1} (${t.$3}) foliage';
       }
     }
     return null;
@@ -972,7 +1043,8 @@ class VillageFirstPerson {
     }
     // Tree foliage approximated as circles around each trunk.
     for (final t in _trees) {
-      if (_segDistToPoint(_x, _z, tx, tz, t.$1, t.$2) < t.$5 * 0.8) {
+      if (_segDistToPoint(_x, _z, tx, tz, t.$1, t.$2) <
+          (_kindRadius[t.$3] ?? 1.4) * 0.8) {
         return true;
       }
     }
@@ -1049,8 +1121,12 @@ class VillageFirstPerson {
       final depth = dx * _fx + dy * _fy + dz * _fz;
       final r = (0.3 / depth) * (h / _fov);
       // Little villager: shadow, body, head.
-      final bodyColor =
-          entry.key == _myKey ? '#2f6f3f' : _avatarColor(entry.key);
+      final bodyColor = entry.key == _myKey
+          ? '#2f6f3f'
+          : (theme.avatarPalette.isEmpty
+              ? _avatarColor(entry.key)
+              : theme.avatarPalette[
+                  _hash(entry.key) % theme.avatarPalette.length]);
       _ellipse(ctx, s.$1, s.$2 + r * 0.4, r * 0.9, r * 0.35,
           'rgba(0,0,0,0.25)');
       _roundRect(ctx, s.$1 - r * 0.55, s.$2 - r * 0.1, r * 1.1, r * 1.6,
@@ -1148,7 +1224,8 @@ class VillageFirstPerson {
 
   /// Ambient villagers — same little-character style as presence avatars.
   void _drawNpcs(CanvasRenderingContext2D ctx, double w, double h) {
-    for (final n in _npcs) {
+    for (var i = 0; i < _npcs.length; i++) {
+      final n = _npcs[i];
       if (_occluded(n.x, n.z)) continue;
       final bobY = n.moving ? math.sin(n.bob) * 0.06 : 0.0;
       final s = _project([n.x, 1.0 + bobY, n.z], w, h);
@@ -1158,8 +1235,11 @@ class VillageFirstPerson {
       final r = (0.3 / depth) * (h / _fov);
       _ellipse(ctx, s.$1, s.$2 + r * 0.4, r * 0.9, r * 0.35,
           'rgba(0,0,0,0.25)');
+      final coat = theme.npcPalette.isEmpty
+          ? '#8a8a96'
+          : theme.npcPalette[i % theme.npcPalette.length];
       _roundRect(ctx, s.$1 - r * 0.55, s.$2 - r * 0.1 - bobY * (h / _fov) / depth,
-          r * 1.1, r * 1.6, r * 0.4, n.color);
+          r * 1.1, r * 1.6, r * 0.4, coat);
       _circle(ctx, s.$1, s.$2 - r * 1.15 - bobY * (h / _fov) / depth, r * 0.62,
           '#ffd166');
       _text(ctx, n.name, s.$1, s.$2 - r * 2.1);
@@ -1231,16 +1311,21 @@ class VillageFirstPerson {
   // Canvas helpers
   // ------------------------------------------------------------------
 
+  /// Deterministic hash for presence keys (palette indexing).
+  static int _hash(String key) {
+    var hash = 0;
+    for (final c in key.codeUnits) {
+      hash = (hash * 31 + c) & 0x7fffffff;
+    }
+    return hash;
+  }
+
   /// Deterministic avatar body color from the presence key.
   static String _avatarColor(String key) {
     const palette = [
       '#4a7fb5', '#b55a4a', '#7a5ab5', '#b59a4a', '#4ab58a', '#b54a8f',
     ];
-    var hash = 0;
-    for (final c in key.codeUnits) {
-      hash = (hash * 31 + c) & 0x7fffffff;
-    }
-    return palette[hash % palette.length];
+    return palette[_hash(key) % palette.length];
   }
 
   void _ellipse(CanvasRenderingContext2D ctx, double x, double y, double rx,
@@ -1329,6 +1414,8 @@ class VillageTheme {
     this.foliage = const [],
     this.buildings = const {},
     this.fairyProps = false,
+    this.npcPalette = const [],
+    this.avatarPalette = const [],
   });
 
   final String id;
@@ -1347,6 +1434,12 @@ class VillageTheme {
   /// Enables glowing mushrooms + fireflies.
   final bool fairyProps;
 
+  /// NPC coat colors, cycled by villager index. Empty keeps per-NPC hues.
+  final List<String> npcPalette;
+
+  /// Remote-avatar body colors, hashed by presence key.
+  final List<String> avatarPalette;
+
   /// The original meadow palette — the default for unthemed villages.
   static const meadow = VillageTheme(
     id: 'meadow',
@@ -1360,6 +1453,13 @@ class VillageTheme {
     grassCss: 'rgba(90,160,70,0.55)',
     patchCss: 'rgba(70,140,60,0.18)',
     flowerColors: ['#ffd166', '#ef7fb0', '#ffffff', '#c792ea'],
+    npcPalette: [
+      '#b55a4a', '#4a7fb5', '#7a5ab5', '#4ab58a', '#b59a4a', '#b54a8f',
+      '#5a6a7a',
+    ],
+    avatarPalette: [
+      '#4a7fb5', '#b55a4a', '#7a5ab5', '#b59a4a', '#4ab58a', '#b54a8f',
+    ],
   );
 
   /// Pastel fairy glade — lavender sky, mint foliage, blossom trees,
@@ -1385,6 +1485,13 @@ class VillageTheme {
       'well': 0x9AA0B4,
     },
     fairyProps: true,
+    npcPalette: [
+      '#e88ab0', '#a8d8b9', '#c9a8ff', '#f7c9a0', '#9ad0e8', '#f2b8a0',
+      '#b8e0f0',
+    ],
+    avatarPalette: [
+      '#f2a0c0', '#a8d8b9', '#c9a8ff', '#f7c9a0', '#9ad0e8', '#e8b4f0',
+    ],
   );
 
   static VillageTheme byName(String? name) =>
@@ -1400,7 +1507,11 @@ abstract class VillageFpApi {
 class _Box {
   const _Box(this.id, this.label, this.x, this.z, this.w, this.d, this.h,
       this.color,
-      {this.detailed = true, this.y0 = 0.0, this.solid = true});
+      {this.detailed = true,
+      this.y0 = 0.0,
+      this.solid = true,
+      this.shape = 'gable',
+      this.roofScale = 1.0});
   final String id;
   final String label;
   final double x, z, w, d, h;
@@ -1408,17 +1519,23 @@ class _Box {
   final bool detailed;
   final double y0;
   final bool solid;
+
+  /// Roof silhouette: 'gable' (two slopes + gable ends), 'hip' (pyramid),
+  /// or 'spire' (tall cone). Only used when [detailed].
+  final String shape;
+
+  /// Multiplies the gable roof height — grander halls, lower cottages.
+  final double roofScale;
 }
 
 class _Npc {
-  _Npc(this.name, this.color, this.speed, this.loop)
+  _Npc(this.name, this.speed, this.loop)
       : waits = List.generate(
             loop.length,
             (i) =>
                 1.5 + ((name.hashCode + i * 31).abs() % 30) / 10.0),
         phase = (name.hashCode.abs() % 97) * 0.37;
   final String name;
-  final String color;
   final double speed;
 
   /// Closed waypoint loop; legs connect node i → i+1 (last → first).
