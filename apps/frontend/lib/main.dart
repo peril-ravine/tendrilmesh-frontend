@@ -95,6 +95,8 @@ class TrellisFrontend {
       // (typical on a cheap LAMP host), poll the page-config endpoint so the
       // rendered site still picks up config changes. See LAMP-Deployment.md.
       _realtime = RealtimeService(apiClient: apiClient, wsClient: _wsClient);
+      // Sections (feed, etc.) consume live broadcasts through the locator.
+      locator.register<RealtimeService>(_realtime!);
       if (!_realtime!.isLive) {
         _realtime!.pollEndpoint(
           'page-config',

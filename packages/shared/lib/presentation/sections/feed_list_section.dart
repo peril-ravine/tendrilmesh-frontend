@@ -3,10 +3,13 @@ library trellis_shared.presentation.sections.feed_list;
 import 'dart:async';
 
 import 'package:web/web.dart';
+import '../../application/services/realtime_service.dart';
+import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+import '../../widgets/widget_lifecycle.dart';
 import 'comments_section.dart';
 
 /// Unified content feed — faithful port of PerilRavine's FeedIndex.vue.
@@ -88,31 +91,77 @@ Element renderFeedListSection(
 
   final items = <_FeedItem>[];
 
-  void paintGrid() {
-    grid.textContent = '';
-    final visible = activeFilter == null
-        ? items
-        : items.where((i) => i.type == activeFilter).toList();
+  // Reconcile state: rendered tiles are kept by 'type:slug' so live
+  // updates reposition/insert/remove individual tiles instead of
+  // repainting the whole grid (preserves open comment panels etc.).
+  final rendered = <String, Element>{};
+  final signatures = <String, String>{};
+  Element? emptyNote;
+
+  String itemKey(_FeedItem i) => '${i.type}:${i.slug}';
+  String itemSignature(_FeedItem i) =>
+      '${i.title}|${i.excerpt}|${i.date}|${i.image}|${i.url}|'
+      '${i.context}|${i.sortKey}';
+
+  Element buildTile(_FeedItem item) => item.type == 'statuses'
+      ? _statusTile(item)
+      : _tile(item, sources[item.type]!);
+
+  void syncGrid() {
+    emptyNote?.remove();
+    emptyNote = null;
+
+    // Newest first.
+    final visible = (activeFilter == null
+            ? List<_FeedItem>.of(items)
+            : items.where((i) => i.type == activeFilter).toList())
+      ..sort((a, b) => b.sortKey.compareTo(a.sortKey));
 
     if (items.isEmpty) {
-      grid.appendChild(document.createElement('p') as HTMLElement
+      for (final el in rendered.values) {
+        el.remove();
+      }
+      rendered.clear();
+      signatures.clear();
+      emptyNote = document.createElement('p') as HTMLElement
         ..className = 'feed-empty'
-        ..textContent = 'Loading feed...');
+        ..textContent = 'Loading feed...';
+      grid.appendChild(emptyNote!);
       return;
     }
     if (visible.isEmpty) {
-      grid.appendChild(document.createElement('p') as HTMLElement
+      // Filtered to nothing — detach tiles but keep them (and their
+      // state) so switching filters restores them instantly.
+      for (final el in rendered.values) {
+        el.remove();
+      }
+      emptyNote = document.createElement('p') as HTMLElement
         ..className = 'feed-empty'
-        ..textContent = 'No content found.');
+        ..textContent = 'No content found.';
+      grid.appendChild(emptyNote!);
       return;
     }
 
-    // Newest first.
-    visible.sort((a, b) => b.sortKey.compareTo(a.sortKey));
+    // Drop tiles whose item was deleted.
+    final keys = visible.map(itemKey).toSet();
+    for (final k in rendered.keys.where((k) => !keys.contains(k)).toList()) {
+      rendered.remove(k)!.remove();
+      signatures.remove(k);
+    }
+
     for (final item in visible) {
-      grid.appendChild(item.type == 'statuses'
-          ? _statusTile(item)
-          : _tile(item, sources[item.type]!));
+      final k = itemKey(item);
+      final sig = itemSignature(item);
+      var el = rendered[k];
+      if (el == null || signatures[k] != sig) {
+        el?.remove();
+        el = buildTile(item)..classList.add('live-update');
+        rendered[k] = el;
+        signatures[k] = sig;
+      }
+      // appendChild re-parents, so iterating in sorted order both
+      // inserts new tiles and slides existing ones into place.
+      grid.appendChild(el);
     }
   }
 
@@ -126,7 +175,7 @@ Element renderFeedListSection(
       btn.onClick.listen((_) {
         activeFilter = key;
         paintFilters();
-        paintGrid();
+        syncGrid();
       });
       filters.appendChild(btn);
     }
@@ -137,23 +186,54 @@ Element renderFeedListSection(
     }
   }
 
-  var pending = sources.length;
-  for (final source in sources.entries) {
-    client.getJson('/content/${source.key}').then((data) {
-      final list = data['items'] ?? data['data'] ?? data['list'];
-      if (list is! List) return;
-      for (final raw in list) {
-        if (raw is! Map) continue;
-        final item = _FeedItem.fromJson(
-            raw.cast<String, dynamic>(), source.key, source.value);
-        if (item != null) items.add(item);
+  /// Refetch every feed collection and reconcile the grid — used for the
+  /// initial load, live-update broadcasts, and the no-socket poll fallback.
+  Future<void> refreshFeed() async {
+    final next = <_FeedItem>[];
+    await Future.wait(sources.entries.map((source) async {
+      try {
+        final data = await client.getJson('/content/${source.key}');
+        final list = data['items'] ?? data['data'] ?? data['list'];
+        if (list is! List) return;
+        for (final raw in list) {
+          if (raw is! Map) continue;
+          final item = _FeedItem.fromJson(
+              raw.cast<String, dynamic>(), source.key, source.value);
+          if (item != null) next.add(item);
+        }
+      } catch (e) {
+        TrellisLogger.error('feed fetch failed: ${source.key}', e);
       }
-    }).catchError((Object e) {
-      TrellisLogger.error('feed fetch failed: ${source.key}', e);
-    }).whenComplete(() {
-      pending--;
-      if (pending <= 0) paintGrid();
-    });
+    }));
+    items
+      ..clear()
+      ..addAll(next);
+    syncGrid();
+  }
+
+  unawaited(refreshFeed());
+
+  // Live updates: matching content.updated broadcasts refetch the feed
+  // and the reconciler slides new/edited tiles into sorted position.
+  // Poll fallback keeps it fresh when no Reverb socket is live.
+  liveUpdateWidget(container as HTMLElement, 'feed-live',
+      livePrefixes: {'/api/content/', ...sources.keys},
+      tick: refreshFeed);
+  try {
+    final realtime = locator.get<RealtimeService>();
+    if (!realtime.isLive) {
+      late final Timer pollTimer;
+      pollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (!container.isConnected) {
+          pollTimer.cancel();
+          return;
+        }
+        unawaited(refreshFeed());
+      });
+      onWidgetRemoved(container, pollTimer.cancel);
+    }
+  } catch (_) {
+    // No RealtimeService registered (isolated tests) — initial load only.
   }
 
   // LiveStats telemetry box — port of LiveStats.vue.
@@ -161,7 +241,7 @@ Element renderFeedListSection(
   container.appendChild(stats);
 
   paintFilters();
-  paintGrid();
+  syncGrid();
   return container;
 }
 
