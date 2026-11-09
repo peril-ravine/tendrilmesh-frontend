@@ -251,9 +251,62 @@ class _FeedItem {
       image: image.isEmpty ? null : image,
       url: slug.isEmpty ? null : '${meta.path}/$slug',
       context: context,
-      sortKey: DateTime.tryParse(date)?.millisecondsSinceEpoch ?? 0,
+      sortKey: _dateSortKey(date),
     );
   }
+}
+
+/// Parse the human date formats content actually uses ("Nov 2026",
+/// "Mar 15 2024", "15 Mar 2024", "2024", ISO) into a sortable timestamp.
+/// Unparseable/missing dates sort last (0).
+int _dateSortKey(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return 0;
+
+  final direct = DateTime.tryParse(s);
+  if (direct != null) return direct.millisecondsSinceEpoch;
+
+  const months = {
+    'jan': 1, 'january': 1, 'feb': 2, 'february': 2, 'mar': 3, 'march': 3,
+    'apr': 4, 'april': 4, 'may': 5, 'jun': 6, 'june': 6, 'jul': 7,
+    'july': 7, 'aug': 8, 'august': 8, 'sep': 9, 'sept': 9, 'september': 9,
+    'oct': 10, 'october': 10, 'nov': 11, 'november': 11, 'dec': 12,
+    'december': 12,
+  };
+
+  // "Nov 2026" / "November 2024"
+  var m = RegExp(r'^([A-Za-z]+)\s+(\d{4})$').firstMatch(s);
+  if (m != null) {
+    final mo = months[m.group(1)!.toLowerCase()];
+    if (mo != null) {
+      return DateTime(int.parse(m.group(2)!), mo).millisecondsSinceEpoch;
+    }
+  }
+  // "Mar 15 2024" / "March 15, 2024"
+  m = RegExp(r'^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$').firstMatch(s);
+  if (m != null) {
+    final mo = months[m.group(1)!.toLowerCase()];
+    if (mo != null) {
+      return DateTime(int.parse(m.group(3)!), mo, int.parse(m.group(2)!))
+          .millisecondsSinceEpoch;
+    }
+  }
+  // "15 Mar 2024"
+  m = RegExp(r'^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$').firstMatch(s);
+  if (m != null) {
+    final mo = months[m.group(2)!.toLowerCase()];
+    if (mo != null) {
+      return DateTime(int.parse(m.group(3)!), mo, int.parse(m.group(1)!))
+          .millisecondsSinceEpoch;
+    }
+  }
+  // "2024" / "2024-03" / "2024/03"
+  m = RegExp(r'^(\d{4})(?:[/\-.](\d{1,2}))?$').firstMatch(s);
+  if (m != null) {
+    return DateTime(int.parse(m.group(1)!), int.parse(m.group(2) ?? '1'))
+        .millisecondsSinceEpoch;
+  }
+  return 0;
 }
 
 /// One feed tile — mirrors the Vue card: media area with type badge,
