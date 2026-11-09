@@ -39,3 +39,5 @@ export 'comments_admin/comments_admin_render.dart';
 export 'support_admin/support_admin_service.dart';
 export 'support_admin/support_admin_render.dart';
 export 'opa_view/opa_view_render.dart';
+export 'widget_lifecycle.dart';
+export 'widget_smoke/widget_smoke_service.dart';

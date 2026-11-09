@@ -91,6 +91,9 @@ HTMLDivElement initializeWebsiteRequestsRenderer(Map<String, dynamic> config) {
   tabButtons.first.className = 'tab-button active';
   loadInto();
 
+  autoRefreshWidget(card, 'website_requests', const Duration(seconds: 60),
+      () async => loadInto());
+
   return card;
 }
 

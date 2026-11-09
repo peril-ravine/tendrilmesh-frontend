@@ -1201,6 +1201,49 @@ body.layout-mobile .div2d-dropdown-drawer {
   filter: none;
 }
 
+/* Armored molded card look — cockpit only. Rounded shell, layered
+   shadows for molded depth, phosphor-tinted header band, and clipped
+   content corners. Internal panes keep their own scroll. */
+.cockpit-viewport .trellis-widget-card {
+  border: 1px solid rgba(74, 246, 38, 0.35);
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(165deg, #23262d 0%, #17191e 55%, #121317 100%);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.65),
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -10px 22px rgba(0, 0, 0, 0.4);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cockpit-viewport .trellis-widget-card:hover {
+  border-color: rgba(74, 246, 38, 0.55);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.65),
+    0 14px 36px rgba(0, 0, 0, 0.6),
+    0 0 18px rgba(74, 246, 38, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -10px 22px rgba(0, 0, 0, 0.4);
+}
+
+.cockpit-viewport .trellis-widget-header {
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(180deg, rgba(74, 246, 38, 0.14), rgba(74, 246, 38, 0.04));
+  border-bottom: 1px solid rgba(74, 246, 38, 0.22);
+  letter-spacing: 0.04em;
+}
+
+.cockpit-viewport .trellis-widget-content {
+  border-radius: 0 0 18px 18px;
+}
+
+/* OPA-view widget cards have no trellis-widget-header — round the
+   viewport shell to match the molded card. */
+.cockpit-viewport .opa-view-card .opa-view-widget {
+  border-radius: 0 0 18px 18px;
+}
+
 .cockpit-widget-header {
   display: flex;
   align-items: center;

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:js_interop';
-import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 import '../../presentation/sections/opa_section.dart' show opaViewFactories;
@@ -11,9 +10,9 @@ import '../../presentation/opa/opa_view.dart';
 /// `view` selects the tab id from [opaViewFactories] (blogs, projects,
 /// events, media, merch, statuses, series, comments, support, ...). The
 /// view owns its data loading and rendering; the card only provides the
-/// sized, scrollable frame the grid layouts expect. [OpaView.destroy] is
-/// called when the card leaves the DOM (layout switch / re-render) so
-/// view timers and channel listeners don't leak.
+/// sized, scrollable frame the grid layouts expect. The view reloads on
+/// the shared [WidgetPoller] and [OpaView.destroy] runs when the card
+/// leaves the DOM (layout switch / re-render).
 HTMLDivElement initializeOpaViewRenderer(Map<String, dynamic> config,
     [String? view]) {
   final viewId = view ?? '${config['view'] ?? ''}';
@@ -62,26 +61,21 @@ HTMLDivElement initializeOpaViewRenderer(Map<String, dynamic> config,
 
   instance.rerender = paint;
 
-  unawaited(instance.load().then((_) {
+  Future<void> reload() async {
+    try {
+      await instance.load();
+    } catch (_) {
+      // Views capture their own load errors; paint regardless.
+    }
     if (card.isConnected) paint();
-  }).catchError((_) {
-    if (card.isConnected) paint();
-  }));
+  }
 
-  // Destroy the view when the card is detached — layout switches and
-  // dashboard re-renders remove widget-render-* elements wholesale.
-  final observer = web.MutationObserver(
-    ((JSArray<web.MutationRecord> _, web.MutationObserver obs) {
-      if (!card.isConnected) {
-        obs.disconnect();
-        instance.destroy();
-      }
-    }).toJS,
-  );
-  final init = web.MutationObserverInit()
-    ..childList = true
-    ..subtree = true;
-  observer.observe(document.body as Node, init);
+  unawaited(reload());
+
+  // Live updates + cleanup on unmount.
+  autoRefreshWidget(card, 'opa-view-$viewId', const Duration(seconds: 60),
+      reload);
+  onWidgetRemoved(card, instance.destroy);
 
   return card;
 }

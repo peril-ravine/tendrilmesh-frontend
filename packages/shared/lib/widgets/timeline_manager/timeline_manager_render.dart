@@ -172,6 +172,9 @@ HTMLDivElement initializeTimelineManagerRenderer(Map<String, dynamic> config) {
   service.addListener(render);
   render();
 
+  autoRefreshWidget(card, 'timeline_manager', const Duration(seconds: 30),
+      service.refresh);
+
   return card;
 }
 

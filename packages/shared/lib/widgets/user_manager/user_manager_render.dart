@@ -231,6 +231,9 @@ HTMLDivElement initializeUserManagerRenderer(Map<String, dynamic> config) {
   buttonContainer.appendChild(addButton);
   card.appendChild(buttonContainer);
 
+  autoRefreshWidget(card, 'user_manager', const Duration(seconds: 60),
+      () async => reload());
+
   return card;
 }
 

@@ -22,6 +22,12 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
   card.style.display = 'flex';
   card.style.flexDirection = 'column';
 
+  final header = document.createElement('div') as HTMLDivElement
+    ..className = 'trellis-widget-header';
+  header.append(document.createElement('span') as HTMLSpanElement
+    ..innerText = '🌐 DIGITAL COMMONS');
+  card.appendChild(header);
+
   // --- Tab bar ---
   final tabBar = document.createElement('div') as HTMLDivElement
     ..className = 'tab-container';
@@ -250,6 +256,7 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
   };
 
   final tabButtons = <HTMLButtonElement>[];
+  String activeTab = 'Browse';
   tabs.forEach((label, renderFn) {
     final btn = document.createElement('button') as HTMLButtonElement
       ..className = 'tab-button'
@@ -261,6 +268,7 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
             b.className = 'tab-button';
           }
           btn.className = 'tab-button active';
+          activeTab = label;
           renderFn();
         }).toJS);
     tabButtons.add(btn);
@@ -270,6 +278,14 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
   // Default tab
   tabButtons.first.className = 'tab-button active';
   renderBrowse();
+
+  // Poll only data tabs — re-rendering Search/Upload would wipe user input.
+  autoRefreshWidget(card, 'digital_commons', const Duration(seconds: 45),
+      () async {
+    if (activeTab == 'Browse' || activeTab == 'Trending') {
+      tabs[activeTab]?.call();
+    }
+  });
 
   return card;
 }

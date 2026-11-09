@@ -216,6 +216,9 @@ HTMLDivElement initializeWebsiteTrafficAnalyticsRenderer(
 
   renderOverview();
 
+  autoRefreshWidget(card, 'website_traffic_analytics',
+      const Duration(seconds: 60), () async => activeRenderer());
+
   return card;
 }
 

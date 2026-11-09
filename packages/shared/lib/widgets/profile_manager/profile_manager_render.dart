@@ -26,10 +26,21 @@ HTMLDivElement initializeProfileManagerRenderer(Map<String, dynamic> config) {
   card.className = 'trellis-widget-card profile-manager $styleClassName';
   card.style.width = w;
   card.style.height = h;
+  card.style.display = 'flex';
+  card.style.flexDirection = 'column';
+
+  final header = document.createElement('div') as HTMLDivElement
+    ..className = 'trellis-widget-header';
+  header.append(document.createElement('span') as HTMLSpanElement
+    ..innerText = '👤 PROFILE');
+  card.appendChild(header);
 
   // Content container
   final contentContainer = document.createElement('div') as HTMLDivElement;
   contentContainer.className = 'trellis-widget-content';
+  contentContainer.style.flex = '1';
+  contentContainer.style.minHeight = '0';
+  contentContainer.style.overflowY = 'auto';
   contentContainer.style.padding = resolvedStyles['padding'] ?? '12px';
   card.appendChild(contentContainer);
 

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:js_interop';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
@@ -350,15 +349,10 @@ HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
   tabButtons.first.className = 'tab-button active';
   renderNodes();
 
-  // Periodic refresh of the active tab (admin live status). Self-cancels when
-  // the widget is detached from the DOM (LAMP-friendly: plain REST polling).
-  Timer.periodic(const Duration(seconds: 15), (timer) {
-    if (!document.body!.contains(card)) {
-      timer.cancel();
-      return;
-    }
-    tabs[activeTab]?.call();
-  });
+  // Periodic refresh of the active tab via the shared poller — skips
+  // hidden tabs and unregisters automatically when the card unmounts.
+  autoRefreshWidget(card, 'node_monitor', const Duration(seconds: 15),
+      () async => tabs[activeTab]?.call());
 
   return card;
 }

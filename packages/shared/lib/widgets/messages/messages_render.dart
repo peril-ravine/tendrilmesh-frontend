@@ -86,6 +86,9 @@ HTMLDivElement initializeMessagesRenderer(Map<String, dynamic> config) {
 
   _render(service, body, activeTab);
 
+  autoRefreshWidget(card, 'messages', const Duration(seconds: 30),
+      service.refresh);
+
   return card;
 }
 

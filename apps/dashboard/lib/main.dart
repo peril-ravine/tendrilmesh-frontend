@@ -152,6 +152,17 @@ class TrellisDashboard {
       TrellisLogger.info(
           'Hidden dashboard widgets: ${widgetVisibility.hidden.length}');
 
+      // Central live-update scheduler — widgets register refresh
+      // callbacks; ticks skip while the tab is hidden.
+      final widgetPoller = WidgetPoller();
+      locator.register<WidgetPoller>(widgetPoller);
+      TrellisLogger.info('WidgetPoller registered');
+
+      // Widget↔server channel smoke battery — surfaced in the
+      // diagnostics widget.
+      locator.register<WidgetSmokeService>(WidgetSmokeService());
+      TrellisLogger.info('WidgetSmokeService registered');
+
       // Render initial page
       TrellisLogger.initStep('Rendering dashboard');
       _renderDashboard();

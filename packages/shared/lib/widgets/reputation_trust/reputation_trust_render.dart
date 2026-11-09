@@ -22,6 +22,12 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
   card.style.display = 'flex';
   card.style.flexDirection = 'column';
 
+  final header = document.createElement('div') as HTMLDivElement
+    ..className = 'trellis-widget-header';
+  header.append(document.createElement('span') as HTMLSpanElement
+    ..innerText = '🤝 REPUTATION & TRUST');
+  card.appendChild(header);
+
   final tabBar = document.createElement('div') as HTMLDivElement
     ..className = 'tab-container';
   card.appendChild(tabBar);
@@ -396,6 +402,7 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
   };
 
   final tabButtons = <HTMLButtonElement>[];
+  String activeTab = 'My Reputation';
   tabs.forEach((label, renderFn) {
     final btn = document.createElement('button') as HTMLButtonElement
       ..className = 'tab-button'
@@ -407,6 +414,7 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
             b.className = 'tab-button';
           }
           btn.className = 'tab-button active';
+          activeTab = label;
           renderFn();
         }).toJS);
     tabButtons.add(btn);
@@ -415,6 +423,9 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
 
   tabButtons.first.className = 'tab-button active';
   renderReputation();
+
+  autoRefreshWidget(card, 'reputation_trust', const Duration(seconds: 45),
+      () async => tabs[activeTab]?.call());
 
   return card;
 }
