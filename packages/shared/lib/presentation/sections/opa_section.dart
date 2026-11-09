@@ -50,7 +50,10 @@ const Map<String, String> opaTabProbes = {
   'fanbase': '/admin/fans?per_page=1',
   'comments': '/admin/comments?per_page=1',
   'support': '/support/tickets?per_page=1',
-  'developer': '/admin/support/tickets?per_page=1',
+  // Served by both trellis-control and the node kernel — the developer
+  // view degrades per-section inside (ticket endpoints fall back to
+  // node-local /support/tickets).
+  'developer': '/admin/nodes/metrics/summary',
   'site': '/admin/site-config',
 };
 

@@ -10,8 +10,9 @@ import '../../opa/opa_view.dart';
 import '../../opa/ui_kit.dart';
 
 /// Developer tab — admin/superAdmin diagnostics hub: support-ticket
-/// triage across all nodes, server logs, and runtime summaries.
-/// Only visible where /api/admin/support/* exists (trellis-control).
+/// triage, server logs, and runtime summaries. Visible on both
+/// trellis-control and node kernels; ticket endpoints prefer the
+/// control aggregate and fall back to node-local /support/tickets.
 class OpaDeveloperView extends OpaView {
   String _tab = 'tickets';
   List<Map<String, dynamic>> _tickets = [];
@@ -30,7 +31,14 @@ class OpaDeveloperView extends OpaView {
 
   Future<void> _loadTickets() async {
     try {
-      final data = await api.getJson('/admin/support/tickets?per_page=100');
+      // Prefer the control-plane aggregate; fall back to the node-local
+      // tickets endpoint (same pattern as SupportAdminService).
+      Map<String, dynamic> data;
+      try {
+        data = await api.getJson('/admin/support/tickets?per_page=100');
+      } catch (_) {
+        data = await api.getJson('/support/tickets?per_page=100');
+      }
       final raw = data['data'];
       _tickets = raw is List
           ? raw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
@@ -66,6 +74,8 @@ class OpaDeveloperView extends OpaView {
       'nodes': '/admin/nodes/metrics/summary',
       'analytics': '/admin/analytics/summary?days=7',
       'site': '/admin/site-config',
+      // Node kernel only — 404s on control, skipped there.
+      'node': '/admin/diagnostics',
     };
     await Future.wait(endpoints.entries.map((e) async {
       try {
@@ -264,9 +274,12 @@ class OpaDeveloperView extends OpaView {
   Future<void> _saveDetail(String id, web.Element host) {
     final notesEl = host.querySelector('textarea[name="admin_notes"]') as web.HTMLTextAreaElement?;
     final assigneeEl = host.querySelector('select[name="assignee"]') as web.HTMLSelectElement?;
-    return api.put('/admin/support/tickets/$id', body: {
+    final body = {
       'admin_notes': notesEl?.value ?? '',
       'assignee': assigneeEl?.value ?? '',
+    };
+    return api.put('/admin/support/tickets/$id', body: body).catchError((Object e) {
+      return api.put('/support/tickets/$id', body: body);
     }).then((_) async {
       OpaModal.close();
       await _loadTickets();
@@ -279,7 +292,9 @@ class OpaDeveloperView extends OpaView {
   Future<void> _setStatus(String id, String status) async {
     if (id.isEmpty) return;
     try {
-      await api.put('/admin/support/tickets/$id', body: {'status': status});
+      await api.put('/admin/support/tickets/$id', body: {'status': status})
+          .catchError((Object e) =>
+              api.put('/support/tickets/$id', body: {'status': status}));
       await _loadTickets();
       rerender();
     } catch (e) {
