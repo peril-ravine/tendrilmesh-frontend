@@ -50,6 +50,11 @@ class VillageFirstPerson {
 
   // Camera state.
   double _x = 0, _z = 10, _yaw = 0, _pitch = 0;
+
+  // Camera basis (rebuilt each frame; world→view rotation).
+  double _fx = 0, _fy = 0, _fz = -1;
+  double _rx = 1, _rz = 0;
+  double _ux = 0, _uy = 1, _uz = 0;
   final Set<String> _keys = {};
   bool _dragging = false;
   double _dragX = 0, _dragY = 0;
@@ -195,20 +200,28 @@ class VillageFirstPerson {
     final h = _canvas.height.toDouble();
     if (w <= 0 || h <= 0) return;
 
-    // Sky + ground (screen-space; ground is a flat plane at y=0, so the
-    // horizon sits at the pitch-tilted middle — approximate with a fixed
-    // split that shifts slightly with pitch for depth cueing).
-    final horizon = h * (0.5 - _pitch * 0.15).clamp(0.2, 0.8);
+    // Camera basis vectors (stored on the instance for the projection
+    // helpers): forward (with pitch), right, up = right × forward.
+    final cosP = math.cos(_pitch), sinP = math.sin(_pitch);
+    final sinY = math.sin(_yaw), cosY = math.cos(_yaw);
+    _fx = sinY * cosP;
+    _fy = sinP;
+    _fz = -cosY * cosP;
+    _rx = cosY;
+    _rz = sinY;
+    _ux = -_rz * _fy;
+    _uy = _rz * _fx - _rx * _fz;
+    _uz = _rx * _fy;
+
+    // Sky + ground. The true horizon for a level ground plane sits at
+    // h/2 + (h/fov)·tan(pitch); the ground fill extends below it.
+    final horizon =
+        (h / 2 + (h / _fov) * math.tan(_pitch)).clamp(h * 0.15, h * 0.9);
     _rect(ctx, 0, 0, w, horizon, '#87b5d9');
     _rect(ctx, 0, horizon, w, h - horizon, '#4c8f43');
 
-    // Camera basis vectors.
-    final cosP = math.cos(_pitch), sinP = math.sin(_pitch);
-    final sinY = math.sin(_yaw), cosY = math.cos(_yaw);
-    // forward (with pitch), right, up = right × forward.
-    final fx = sinY * cosP, fy = sinP, fz = -cosY * cosP;
-    final rx = cosY, rz = sinY;
-    final ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+    // Perspective ground grid + dirt paths — grounds the buildings.
+    _drawGround(ctx, w, h);
 
     // Build + depth-sort faces (painter's algorithm, far → near).
     final faces = <_Face>[];
@@ -225,7 +238,7 @@ class VillageFirstPerson {
       final pts = <(double, double)>[];
       var ok = true;
       for (final v in f.verts) {
-        final p = _project(v, fx, fy, fz, rx, rz, ux, uy, uz, w, h);
+        final p = _project(v, w, h);
         if (p == null) {
           ok = false;
           break;
@@ -236,7 +249,7 @@ class VillageFirstPerson {
       _poly(ctx, pts, f.color);
     }
 
-    _drawAvatars(ctx, w, h, fx, fy, fz, rx, rz, ux, uy, uz);
+    _drawAvatars(ctx, w, h);
     _updateHint();
   }
 
@@ -244,23 +257,80 @@ class VillageFirstPerson {
     var sum = 0.0;
     for (final v in f.verts) {
       final dx = v[0] - _x, dy = v[1] - _eyeHeight, dz = v[2] - _z;
-      sum += dx * math.sin(_yaw) * math.cos(_pitch) +
-          dy * math.sin(_pitch) +
-          dz * -math.cos(_yaw) * math.cos(_pitch);
+      sum += dx * _fx + dy * _fy + dz * _fz;
     }
     return sum / f.verts.length;
   }
 
   /// Project a world point to screen coords; null when behind the camera.
-  (double, double)? _project(List<double> v, double fx, double fy, double fz, double rx,
-      double rz, double ux, double uy, double uz, double w, double h) {
+  (double, double)? _project(List<double> v, double w, double h) {
     final dx = v[0] - _x, dy = v[1] - _eyeHeight, dz = v[2] - _z;
-    final depth = dx * fx + dy * fy + dz * fz;
+    final depth = dx * _fx + dy * _fy + dz * _fz;
     if (depth < 0.15) return null;
-    final cx = dx * rx + dz * rz;
-    final cy = dx * ux + dy * uy + dz * uz;
+    final cx = dx * _rx + dz * _rz;
+    final cy = dx * _ux + dy * _uy + dz * _uz;
     final scale = (h / _fov) / depth;
     return (w / 2 + cx * scale, h / 2 - cy * scale);
+  }
+
+  /// Draw the ground plane details: a perspective grid plus two dirt
+  /// paths crossing at the plaza. Segments are clipped at the near plane.
+  void _drawGround(CanvasRenderingContext2D ctx, double w, double h) {
+    // Grid every 4 units within the world bounds.
+    for (var g = -20.0; g <= 20.0; g += 4) {
+      _groundSeg(ctx, g, -20, g, 20, 'rgba(20,60,25,0.35)', w, h, 1);
+      _groundSeg(ctx, -20, g, 20, g, 'rgba(20,60,25,0.35)', w, h, 1);
+    }
+    // Dirt paths along both axes through the plaza.
+    _groundSeg(ctx, -20, 0, 20, 0, 'rgba(160,130,80,0.5)', w, h, 7);
+    _groundSeg(ctx, 0, -20, 0, 20, 'rgba(160,130,80,0.5)', w, h, 7);
+  }
+
+  /// Project a ground-plane (y=0) segment with near-plane clipping.
+  void _groundSeg(CanvasRenderingContext2D ctx, double ax, double az,
+      double bx, double bz, String color, double w, double h, double width) {
+    // View-space coords for each endpoint.
+    (double, double, double) view(double x, double z) {
+      final dx = x - _x, dy = -_eyeHeight, dz = z - _z;
+      return (
+        dx * _rx + dz * _rz, // cx
+        dx * _ux + dy * _uy + dz * _uz, // cy
+        dx * _fx + dy * _fy + dz * _fz, // depth
+      );
+    }
+
+    var a = view(ax, az);
+    var b = view(bx, bz);
+    if (a.$3 < 0.15 && b.$3 < 0.15) return;
+    if (a.$3 < 0.15 || b.$3 < 0.15) {
+      // Clip the segment at the near plane — the crossing point is the
+      // same regardless of which endpoint is behind.
+      final t = (0.15 - a.$3) / (b.$3 - a.$3);
+      final clip = (
+        a.$1 + (b.$1 - a.$1) * t,
+        a.$2 + (b.$2 - a.$2) * t,
+        0.15,
+      );
+      if (a.$3 < 0.15) {
+        a = clip;
+      } else {
+        b = clip;
+      }
+    }
+
+    (double, double) project((double, double, double) v) {
+      final scale = (h / _fov) / v.$3;
+      return (w / 2 + v.$1 * scale, h / 2 - v.$2 * scale);
+    }
+
+    final pa = project(a);
+    final pb = project(b);
+    ctx.beginPath();
+    ctx.moveTo(pa.$1, pa.$2);
+    ctx.lineTo(pb.$1, pb.$2);
+    ctx.strokeStyle = color.toJS;
+    ctx.lineWidth = width;
+    ctx.stroke();
   }
 
   void _boxFaces(_Box b, List<_Face> out) {
@@ -285,27 +355,15 @@ class VillageFirstPerson {
     ], _shade(b.color, 1.2))); // roof
   }
 
-  void _drawAvatars(
-      CanvasRenderingContext2D ctx,
-      double w,
-      double h,
-      double fx,
-      double fy,
-      double fz,
-      double rx,
-      double rz,
-      double ux,
-      double uy,
-      double uz) {
+  void _drawAvatars(CanvasRenderingContext2D ctx, double w, double h) {
     for (final entry in _avatars.entries) {
       final p = entry.value;
       final px = (p['x'] as num?)?.toDouble() ?? 0;
       final pz = (p['z'] as num?)?.toDouble() ?? 0;
-      final s = _project(
-          [px, 1.0, pz], fx, fy, fz, rx, rz, ux, uy, uz, w, h);
+      final s = _project([px, 1.0, pz], w, h);
       if (s == null) continue;
       final dx = px - _x, dy = 1.0 - _eyeHeight, dz = pz - _z;
-      final depth = dx * fx + dy * fy + dz * fz;
+      final depth = dx * _fx + dy * _fy + dz * _fz;
       final r = (0.3 / depth) * (h / _fov);
       _circle(ctx, s.$1, s.$2, r.clamp(2.0, 18.0),
           entry.key == _myKey ? '#7ee081' : '#ffd166');
