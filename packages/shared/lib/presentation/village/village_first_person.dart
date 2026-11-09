@@ -46,6 +46,12 @@ class VillageFirstPerson {
     _Box('commons', 'The Commons', -10, 1, 3.0, 3.0, 2.2, 0x7AB86A),
     _Box('guild_hall', 'Guild Hall', 10, 1, 3.4, 3.0, 2.8, 0x9A7AC8),
     _Box('well', 'The Well', 0, -2, 1.6, 1.6, 1.0, 0x8A8A96, detailed: false),
+    _Box('well_post1', '', -0.55, -2, 0.14, 0.14, 1.15, 0x6B4A2A,
+        detailed: false),
+    _Box('well_post2', '', 0.55, -2, 0.14, 0.14, 1.15, 0x6B4A2A,
+        detailed: false),
+    _Box('chimney_cap', '', 1.6, -11.7, 0.8, 0.8, 0.18, 0x7A4A2A,
+        detailed: false, y0: 4.55),
     // Plaza fence: posts + rails on all four sides, gaps at the paths.
     _Box('fence_n1', '', -5, -7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
     _Box('fence_n2', '', 5, -7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
@@ -339,6 +345,7 @@ class VillageFirstPerson {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, horizon);
     _drawClouds(ctx, w, h, t, horizon);
+    _drawBirds(ctx, w, h, t, horizon);
     // Sun glow + disc, fixed near the horizon.
     _circle(ctx, w * 0.78, horizon * 0.45, (h * 0.09).clamp(20.0, 90.0),
         'rgba(255,240,170,0.35)');
@@ -366,7 +373,12 @@ class VillageFirstPerson {
     }
     for (final t in _trees) {
       _coneFaces(t.$1, t.$2, t.$3, t.$4, t.$5, t.$6, faces);
+      // Second, narrower tier above for a pine silhouette.
+      _coneFaces(t.$1, t.$2, t.$4 - 0.4, t.$4 + 1.1, t.$5 * 0.62,
+          _shade(t.$6, 1.15), faces);
     }
+    // Well roof: a squat four-sided pyramid over the posts.
+    _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
     faces.addAll(details);
     for (final f in faces) {
       f.depth = _faceDepth(f);
@@ -393,6 +405,7 @@ class VillageFirstPerson {
     _drawSmoke(ctx, w, h, t);
     _drawNpcs(ctx, w, h);
     _drawAvatars(ctx, w, h);
+    _drawVignette(ctx, w, h);
     _updateHint();
   }
 
@@ -587,13 +600,22 @@ class VillageFirstPerson {
         [wx, winY + winS / 2, z1 - b.d * 0.2],
         [wx, winY + winS / 2, z0 + b.d * 0.2],
       ], 0xBFE3F5, tex: 'window'));
+      // Flower box tucked under the sill.
+      final boxY = winY - winS / 2 - 0.28;
+      details.add(_Face([
+        [wx, boxY, z0 + b.d * 0.15],
+        [wx, boxY, z1 - b.d * 0.15],
+        [wx, boxY + 0.26, z1 - b.d * 0.15],
+        [wx, boxY + 0.26, z0 + b.d * 0.15],
+      ], 0xE88AB0, tex: 'flowers'));
     }
   }
 
   /// Pine-tree foliage: an N-sided cone from base ring to apex.
   void _coneFaces(double cx, double cz, double y0, double y1, double r,
-      int rgb, List<_Face> out) {
-    const n = 6;
+      int rgb, List<_Face> out,
+      {int sides = 6}) {
+    final n = sides;
     final base = <List<double>>[];
     for (var i = 0; i < n; i++) {
       final a = i * 2 * math.pi / n;
@@ -707,6 +729,16 @@ class VillageFirstPerson {
         ctx.strokeStyle = _cssA(rgb, 0.5, 0.7).toJS;
         ctx.lineWidth = 1.5;
         ctx.strokeRect(minX + 2, minY + 2, bw - 4, bh - 4);
+      case 'flowers':
+        // Stem strokes suggesting blooms along the box.
+        for (var x = minX + bw * 0.15; x < maxX; x += bw * 0.22) {
+          ctx.beginPath();
+          ctx.moveTo(x, maxY);
+          ctx.lineTo(x, minY + bh * 0.3);
+          ctx.strokeStyle = _cssA(0x4A7A3A, 1.0, 0.7).toJS;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
     }
     ctx.restore();
   }
@@ -763,6 +795,12 @@ class VillageFirstPerson {
       final dx = gx - _x, dz = gz - _z;
       final depth = math.sqrt(dx * dx + dz * dz);
       final s = ((h / _fov) / depth.clamp(0.5, 60) * 0.16).clamp(1.0, 5.0);
+      if (hx % 6 == 0) {
+        // Occasional wider grass patch for ground texture variation.
+        _ellipse(ctx, p.$1, p.$2, s * 3.2, s * 1.4,
+            'rgba(70,140,60,0.18)');
+        continue;
+      }
       final isFlower = hx % 5 == 0;
       _ellipse(
           ctx,
@@ -1012,6 +1050,37 @@ class VillageFirstPerson {
           entry.key == _myKey ? '#7ee081' : '#ffd166');
       _text(ctx, (p['name'] ?? '?').toString(), s.$1, s.$2 - r * 2.1);
     }
+  }
+
+  /// Small birds crossing the sky — two-stroke 'w' flapping silhouette.
+  void _drawBirds(CanvasRenderingContext2D ctx, double w, double h, double t,
+      double horizon) {
+    for (var i = 0; i < 3; i++) {
+      final span = w + 120;
+      final bx = ((i * 0.37 + t * (0.008 + i * 0.003)) % 1.0) * span - 60;
+      final by = horizon * (0.12 + i * 0.09) +
+          math.sin(t * 0.7 + i * 2.1) * 6;
+      final flap = math.sin(t * 7 + i * 1.7) * 0.35 + 0.65;
+      final r = (h * 0.012).clamp(4.0, 9.0);
+      ctx.beginPath();
+      ctx.moveTo(bx - r, by);
+      ctx.quadraticCurveTo(bx - r * 0.4, by - r * flap, bx, by);
+      ctx.quadraticCurveTo(bx + r * 0.4, by - r * flap, bx + r, by);
+      ctx.strokeStyle = 'rgba(40,50,60,0.55)'.toJS;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+  }
+
+  /// Soft dark edges to focus the scene.
+  void _drawVignette(CanvasRenderingContext2D ctx, double w, double h) {
+    final g = ctx.createRadialGradient(
+        w / 2, h / 2, math.min(w, h) * 0.42, w / 2, h / 2,
+        math.max(w, h) * 0.75);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(10,20,10,0.28)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
   }
 
   /// Ambient villagers — same little-character style as presence avatars.
