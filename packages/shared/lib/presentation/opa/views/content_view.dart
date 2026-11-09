@@ -225,12 +225,17 @@ class OpaContentView extends OpaView {
         // Live image preview
         h.addEventListener('input', ((web.Event e) {
           final t = e.target as web.Element?;
-          if (t is web.HTMLInputElement && t.name.isNotEmpty) {
-            final preview = h.querySelector('.opa-image-preview');
-            final v = t.value;
-            if (preview != null && (v.startsWith('/') || v.startsWith('http'))) {
-              (preview as web.HTMLImageElement).src = t.value;
-              preview.style.display = '';
+          // tagName check — `is web.HTMLInputElement` is unreliable under
+          // dart2wasm (matches every DOM object).
+          if (t != null && t.tagName == 'INPUT') {
+            final input = t as web.HTMLInputElement;
+            if (input.name.isNotEmpty) {
+              final preview = h.querySelector('.opa-image-preview');
+              final v = input.value;
+              if (preview != null && (v.startsWith('/') || v.startsWith('http'))) {
+                (preview as web.HTMLImageElement).src = input.value;
+                preview.style.display = '';
+              }
             }
           }
         }).toJS);

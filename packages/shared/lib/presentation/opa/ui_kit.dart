@@ -28,7 +28,12 @@ class OpaDom {
     final nodes = tpl.content.childNodes;
     for (var i = 0; i < nodes.length; i++) {
       final node = nodes.item(i);
-      if (node is web.Element) return node;
+      // nodeType check — `is web.Element` does not reliably discriminate
+      // DOM node kinds under dart2wasm, so a leading text node could slip
+      // through and break downstream querySelectorAll calls.
+      if (node != null && node.nodeType == web.Node.ELEMENT_NODE) {
+        return node as web.Element;
+      }
     }
     throw StateError('OpaDom.html: markup contained no element');
   }
@@ -42,13 +47,17 @@ class OpaDom {
       if (el == null) continue;
       final name = el.getAttribute('name');
       if (name == null || name.isEmpty) continue;
-      if (el is web.HTMLInputElement) {
+      final tag = el.tagName.toUpperCase();
+      // tagName discrimination — `is web.X` does not reliably check DOM
+      // types under dart2wasm (every DOM object passes every check).
+      if (tag == 'INPUT') {
+        final input = el as web.HTMLInputElement;
         fields[name] =
-            el.type == 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
-      } else if (el is web.HTMLSelectElement) {
-        fields[name] = el.value;
-      } else if (el is web.HTMLTextAreaElement) {
-        fields[name] = el.value;
+            input.type == 'checkbox' ? (input.checked ? 'true' : 'false') : input.value;
+      } else if (tag == 'SELECT') {
+        fields[name] = (el as web.HTMLSelectElement).value;
+      } else if (tag == 'TEXTAREA') {
+        fields[name] = (el as web.HTMLTextAreaElement).value;
       } else {
         fields[name] = '';
       }
