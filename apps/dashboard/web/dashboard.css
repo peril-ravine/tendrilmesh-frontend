@@ -2217,3 +2217,59 @@ body.layout-mobile .cockpit-dropdown-drawer {
   font-size: 0.8rem;
   border-bottom: 1px solid rgba(74, 246, 38, 0.15);
 }
+
+/* --- Village overview widget --- */
+.village-stat {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 72px;
+  padding: 8px 12px;
+  border: 1px solid rgba(74, 246, 38, 0.25);
+  border-radius: 6px;
+  margin: 0 8px 8px 0;
+}
+.village-stat strong { font-size: 1.1rem; color: var(--primary, #4af626); }
+.village-stat span { font-size: 0.7rem; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.05em; }
+.village-stats { display: flex; flex-wrap: wrap; margin-bottom: 12px; }
+.village-chip {
+  font-size: 0.75rem;
+  padding: 3px 8px;
+  border: 1px solid rgba(74, 246, 38, 0.2);
+  border-radius: 999px;
+  margin: 0 6px 6px 0;
+  opacity: 0.85;
+}
+.village-standing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.village-role { font-weight: 600; text-transform: capitalize; }
+.village-hint { opacity: 0.7; font-size: 0.85em; }
+.village-btn {
+  border: 1px solid rgba(74, 246, 38, 0.4);
+  background: var(--primary, #4af626);
+  color: #0c1a08;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+.village-btn:disabled { opacity: 0.5; cursor: default; }
+.village-subhead { margin: 8px 0 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.8; }
+.village-card {
+  border: 1px solid rgba(74, 246, 38, 0.15);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+}
+.village-vouch-row { justify-content: space-between; }
+.village-vouch-row .village-btn { padding: 3px 10px; font-size: 0.75rem; }

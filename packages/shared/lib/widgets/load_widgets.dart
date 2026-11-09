@@ -133,6 +133,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeOpaViewRenderer(config, 'support');
     }
+  },
+  'village_overview': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeVillageRenderer(config);
+    }
   }
 };
 
