@@ -287,7 +287,8 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
     orchestratorChannel.postMessage(Map<Object, Object?>.from({
       'action': 'sync-categories',
       'categories': flatCategoryPayload,
-      'widgets': activeWidgetsList
+      'widgets': activeWidgetsList,
+      'scoped': scope != null,
     }).jsify());
 
     // FIX: Loop through dashAppData to send the complete, unmutated application map blocks to the 3D stage

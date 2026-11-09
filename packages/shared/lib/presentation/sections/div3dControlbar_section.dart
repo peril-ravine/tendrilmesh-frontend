@@ -80,6 +80,22 @@ Element renderDiv3DControlBarSection(
         // above — no DOM lookup needed (section ids differ per layout pair).
         {
 
+          // Scoped pages (e.g. /dashboard/administration) only mount a
+          // subset of widgets — offer a way back to the full dashboard.
+          if (data['scoped'] == true) {
+            final backBtn =
+                document.createElement('button') as HTMLButtonElement;
+            backBtn.className = 'div3d-btn group-btn';
+            backBtn.textContent = '← All widgets';
+            backBtn.title = 'Back to the full dashboard';
+            backBtn.addEventListener(
+                'click',
+                ((Event e) {
+                  window.location.href = '/dashboard';
+                }).toJS);
+            container.appendChild(backBtn);
+          }
+
           // Add label for categories
           final catLabel = document.createElement('span');
           catLabel.textContent = "Categories: ";

@@ -81,6 +81,22 @@ Element renderDiv2DControlBarSection(
         // Use the local actions container (section ids differ per layout pair)
         final actionsContainer = container;
 
+        // Scoped pages (e.g. /dashboard/administration) only mount a
+        // subset of widgets — offer a way back to the full dashboard.
+        if (data['scoped'] == true) {
+          final backBtn =
+              document.createElement('button') as HTMLButtonElement;
+          backBtn.className = 'div2d-btn group-btn';
+          backBtn.textContent = '← All widgets';
+          backBtn.title = 'Back to the full dashboard';
+          backBtn.addEventListener(
+              'click',
+              ((Event e) {
+                window.location.href = '/dashboard';
+              }).toJS);
+          actionsContainer.appendChild(backBtn);
+        }
+
         // Categories
         final catLabel = document.createElement('span');
         catLabel.textContent = "Categories: ";
