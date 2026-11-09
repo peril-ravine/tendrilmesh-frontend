@@ -1241,7 +1241,14 @@ class VillageFirstPerson {
       ctx.stroke();
       _circle(ctx, s.$1, s.$2 - r * (1.15 + 1.6 * (bh - 1)), r * 0.62,
           entry.key == _myKey ? '#7ee081' : '#ffd166');
-      _text(ctx, (p['name'] ?? '?').toString(), s.$1, s.$2 - r * 2.1);
+      final origin = p['origin']?.toString();
+      _text(
+          ctx,
+          origin == null || origin.isEmpty
+              ? (p['name'] ?? '?').toString()
+              : '${p['name']} · $origin',
+          s.$1,
+          s.$2 - r * 2.1);
     }
   }
 

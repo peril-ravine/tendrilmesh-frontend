@@ -276,7 +276,9 @@ class _VillageScene {
         ..className = 'village-avatar-dot';
       final name = document.createElement('span') as HTMLSpanElement
         ..className = 'village-avatar-name'
-        ..textContent = (p['name'] ?? '?').toString();
+        ..textContent = p['origin'] != null
+            ? '${p['name'] ?? '?'} · ${p['origin']}'
+            : (p['name'] ?? '?').toString();
       el.append(dot);
       el.append(name);
       _scene.appendChild(el);
