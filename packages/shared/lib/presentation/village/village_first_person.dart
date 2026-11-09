@@ -46,6 +46,18 @@ class VillageFirstPerson {
     _Box('commons', 'The Commons', -10, 1, 3.0, 3.0, 2.2, 0x7AB86A),
     _Box('guild_hall', 'Guild Hall', 10, 1, 3.4, 3.0, 2.8, 0x9A7AC8),
     _Box('well', 'The Well', 0, -2, 1.6, 1.6, 1.0, 0x8A8A96, detailed: false),
+    // Plaza fence: posts + rails on all four sides, gaps at the paths.
+    _Box('fence_n1', '', -5, -7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
+    _Box('fence_n2', '', 5, -7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
+    _Box('fence_s1', '', -5, 7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
+    _Box('fence_s2', '', 5, 7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
+    _Box('fence_w1', '', -7, -5, 0.14, 6, 0.85, 0x8B6F4A, detailed: false),
+    _Box('fence_w2', '', -7, 5, 0.14, 6, 0.85, 0x8B6F4A, detailed: false),
+    _Box('fence_e1', '', 7, -5, 0.14, 6, 0.85, 0x8B6F4A, detailed: false),
+    _Box('fence_e2', '', 7, 5, 0.14, 6, 0.85, 0x8B6F4A, detailed: false),
+    // Hall chimney poking through the north roof slope.
+    _Box('chimney', '', 1.6, -11.7, 0.55, 0.55, 1.5, 0xA0522D,
+        detailed: false, y0: 3.1),
     // Tree trunks (foliage cones are added separately).
     _Box('tree1', '', -14, -6, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
     _Box('tree2', '', -13, 7, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
@@ -86,6 +98,8 @@ class VillageFirstPerson {
   double _ux = 0, _uy = 1, _uz = 0;
   final Set<String> _keys = {};
   bool _dragging = false;
+  bool _moving = false;
+  double _bob = 0;
   double _dragX = 0, _dragY = 0;
 
   // Presence.
@@ -206,11 +220,16 @@ class VillageFirstPerson {
     if (_keys.contains('q')) _yaw += _turnSpeed * dt;
 
     final len = math.sqrt(mx * mx + mz * mz);
-    if (len > 0) {
+    _moving = len > 0;
+    if (_moving) {
       _x = (_x + (mx / len) * _moveSpeed * dt).clamp(-_worldBound, _worldBound);
       _z = (_z + (mz / len) * _moveSpeed * dt).clamp(-_worldBound, _worldBound);
+      _bob += dt * 9;
     }
   }
+
+  /// Eye height with a subtle head-bob while walking.
+  double get _eye => _eyeHeight + (_moving ? math.sin(_bob) * 0.05 : 0);
 
   // ------------------------------------------------------------------
   // Render
@@ -253,6 +272,7 @@ class VillageFirstPerson {
     sky.addColorStop(1, '#bfe3f5');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, horizon);
+    _drawClouds(ctx, w, h, t, horizon);
     // Sun glow + disc, fixed near the horizon.
     _circle(ctx, w * 0.78, horizon * 0.45, (h * 0.09).clamp(20.0, 90.0),
         'rgba(255,240,170,0.35)');
@@ -268,6 +288,7 @@ class VillageFirstPerson {
 
     // Perspective ground grid + dirt paths — grounds the buildings.
     _drawGround(ctx, w, h);
+    _drawGroundDetails(ctx, w, h);
 
     // Build + depth-sort faces (painter's algorithm, far → near).
     final faces = <_Face>[];
@@ -327,7 +348,7 @@ class VillageFirstPerson {
   double _faceDepth(_Face f) {
     var sum = 0.0;
     for (final v in f.verts) {
-      final dx = v[0] - _x, dy = v[1] - _eyeHeight, dz = v[2] - _z;
+      final dx = v[0] - _x, dy = v[1] - _eye, dz = v[2] - _z;
       sum += dx * _fx + dy * _fy + dz * _fz;
     }
     return sum / f.verts.length;
@@ -335,7 +356,7 @@ class VillageFirstPerson {
 
   /// Project a world point to screen coords; null when behind the camera.
   (double, double)? _project(List<double> v, double w, double h) {
-    final dx = v[0] - _x, dy = v[1] - _eyeHeight, dz = v[2] - _z;
+    final dx = v[0] - _x, dy = v[1] - _eye, dz = v[2] - _z;
     final depth = dx * _fx + dy * _fy + dz * _fz;
     if (depth < 0.15) return null;
     final cx = dx * _rx + dz * _rz;
@@ -364,7 +385,7 @@ class VillageFirstPerson {
       double width) {
     // View-space coords for each endpoint.
     (double, double, double) view(double x, double z) {
-      final dx = x - _x, dy = -_eyeHeight, dz = z - _z;
+      final dx = x - _x, dy = -_eye, dz = z - _z;
       return (
         dx * _rx + dz * _rz, // cx
         dx * _ux + dy * _uy + dz * _uz, // cy
@@ -414,8 +435,8 @@ class VillageFirstPerson {
   void _boxFaces(_Box b, List<_Face> out, List<_Face> details) {
     final x0 = b.x - b.w / 2, x1 = b.x + b.w / 2;
     final z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
-    const y0 = 0.0;
-    final y1 = b.h;
+    final y0 = b.y0;
+    final y1 = b.y0 + b.h;
     out.add(_Face([
       [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]
     ], _shade(b.color, 0.8))); // north
@@ -483,6 +504,71 @@ class VillageFirstPerson {
     for (var i = 0; i < n; i++) {
       final j = (i + 1) % n;
       out.add(_Face([apex, base[j], base[i]], _shade(rgb, 0.75 + 0.1 * (i % 2))));
+    }
+  }
+
+  /// Drifting cartoon clouds: clusters of soft ellipses in the sky band.
+  void _drawClouds(CanvasRenderingContext2D ctx, double w, double h, double t,
+      double horizon) {
+    const clouds = [
+      (0.15, 0.16, 0.055, 14.0),
+      (0.55, 0.10, 0.042, 10.0),
+      (0.85, 0.22, 0.062, 17.0),
+    ];
+    for (var i = 0; i < clouds.length; i++) {
+      final c = clouds[i];
+      // Wrap horizontally; each cloud drifts at its own speed.
+      final span = w + 260;
+      final cx = ((c.$1 * span + t * c.$4 * 8) % span) - 130;
+      final cy = horizon * c.$2 + math.sin(t * 0.1 + i) * 4;
+      final r = c.$3 * h;
+      for (var j = 0; j < 4; j++) {
+        final ox = (j - 1.5) * r * 1.5;
+        final oy = (j.isEven ? -0.25 : 0.1) * r;
+        final rr = r * (1.0 - (j - 1.5).abs() * 0.18);
+        _ellipse(ctx, cx + ox, cy + oy, rr * 1.6, rr * 0.55,
+            'rgba(255,255,255,0.75)');
+      }
+    }
+  }
+
+  /// Grass tufts and wildflowers scattered on the ground plane.
+  /// Deterministic per-index hash keeps the layout stable between frames.
+  void _drawGroundDetails(CanvasRenderingContext2D ctx, double w, double h) {
+    const flowerColors = ['#ffd166', '#ef7fb0', '#ffffff', '#c792ea'];
+    for (var i = 0; i < 70; i++) {
+      // Cheap deterministic hash → position in [-15, 15].
+      var hx = i * 2654435761 & 0x7fffffff;
+      var hz = (i * 40503 + 12345) & 0x7fffffff;
+      final gx = (hx % 3000) / 100 - 15;
+      final gz = (hz % 3000) / 100 - 15;
+      hx = (hx * 1103515245 + 12345) & 0x7fffffff;
+      // Keep clear of the dirt paths and building footprints.
+      if (gx.abs() < 1.4 || gz.abs() < 1.4) continue;
+      var blocked = false;
+      for (final b in _boxes) {
+        if ((gx - b.x).abs() < b.w / 2 + 0.4 &&
+            (gz - b.z).abs() < b.d / 2 + 0.4) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      final p = _project([gx, 0.05, gz], w, h);
+      if (p == null) continue;
+      final dx = gx - _x, dz = gz - _z;
+      final depth = math.sqrt(dx * dx + dz * dz);
+      final s = ((h / _fov) / depth.clamp(0.5, 60) * 0.16).clamp(1.0, 5.0);
+      final isFlower = hx % 5 == 0;
+      _ellipse(
+          ctx,
+          p.$1,
+          p.$2,
+          s,
+          s * 0.45,
+          isFlower
+              ? flowerColors[hx % flowerColors.length]
+              : 'rgba(90,160,70,0.55)');
     }
   }
 
@@ -655,12 +741,13 @@ abstract class VillageFpApi {
 class _Box {
   const _Box(this.id, this.label, this.x, this.z, this.w, this.d, this.h,
       this.color,
-      {this.detailed = true});
+      {this.detailed = true, this.y0 = 0.0});
   final String id;
   final String label;
   final double x, z, w, d, h;
   final int color;
   final bool detailed;
+  final double y0;
 }
 
 class _Face {
