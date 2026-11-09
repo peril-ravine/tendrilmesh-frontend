@@ -665,14 +665,15 @@ class VillageFirstPerson {
         _coneFaces(cx, cz, 2.2, 3.5, 1.0, _shade(leaf, 0.9), out);
         _coneFaces(cx, cz, 2.9, 4.3, 0.65, leaf, out);
       case 'maple':
-        // Broad flat dome — two overlapping canopies.
-        _coneFaces(cx, cz, 1.7, 2.9, 1.8, leaf, out, sides: 7);
-        _coneFaces(cx + 0.4, cz - 0.3, 2.3, 3.2, 1.1, _shade(leaf, 1.1),
+        // Broad flat dome — two overlapping canopies, base sunk into
+        // the trunk top so nothing floats.
+        _coneFaces(cx, cz, 1.2, 2.9, 1.8, leaf, out, sides: 7);
+        _coneFaces(cx + 0.4, cz - 0.3, 1.9, 3.2, 1.1, _shade(leaf, 1.1),
             out, sides: 7);
       case 'oak':
-        // Big rounded crown with a side lobe.
-        _coneFaces(cx, cz, 2.0, 3.3, 1.9, leaf, out, sides: 7);
-        _coneFaces(cx - 0.5, cz + 0.4, 2.4, 3.4, 1.2, _shade(leaf, 1.1),
+        // Big rounded crown with a side lobe, likewise grounded.
+        _coneFaces(cx, cz, 1.3, 3.3, 1.9, leaf, out, sides: 7);
+        _coneFaces(cx - 0.5, cz + 0.4, 2.0, 3.4, 1.2, _shade(leaf, 1.1),
             out, sides: 7);
       case 'fern':
         // Low flat frond fan.
