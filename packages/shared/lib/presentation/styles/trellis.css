@@ -2545,3 +2545,6 @@ select option {
   font-size: 0.8em;
   white-space: nowrap;
 }
+
+.village-map-canvas { width: 100%; height: 480px; display: block; border-radius: 8px; }
+.village-tavern-panel { position: absolute; left: 12px; bottom: 44px; z-index: 5; }

@@ -13,6 +13,7 @@ import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import '../../widgets/widget_lifecycle.dart';
 import '../village/village_first_person.dart';
+import '../village/village_tavern.dart';
 
 /// The Village scene — a cartoon top-down village where visitors see each
 /// other and visit the village's spaces (bulletin board, hall, commons,
@@ -130,7 +131,17 @@ class _VillageScene {
       }
     }
 
-    if (_view == 'firstPerson') {
+    if (_view == 'tavern') {
+      _scene.classList.add('village-fp-host');
+      final tavern = VillageTavern(
+        api: _SceneApi(this),
+        villageSlug: _villageSlug,
+        theme: VillageTheme.byName(content['theme']?.toString()),
+      );
+      tavern.mount(_scene);
+      onWidgetRemoved(_container, () => tavern.dispose());
+      unawaited(refreshInfo());
+    } else if (_view == 'firstPerson') {
       _scene.classList.add('village-fp-host');
       _fp = VillageFirstPerson(
         api: _SceneApi(this),
@@ -307,9 +318,33 @@ class _VillageScene {
 
   void renderPanel() {
     _panel.textContent = '';
+    if (_view == 'tavern') {
+      _renderTavernPanel();
+      return;
+    }
     _renderMembershipBar();
     _renderSpaceTabs();
     _renderSpaceBody();
+  }
+
+  /// Tavern view panel — village identity + petition/visit actions are
+  /// handled inside the 3D scene overlay; here we show membership state.
+  void _renderTavernPanel() {
+    final bar = document.createElement('div') as HTMLDivElement
+      ..className = 'village-membership';
+    final member = _me?['member'] as Map?;
+    if (member == null) {
+      bar.appendChild(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-hint'
+        ..textContent =
+            'Sign in and petition the tavern keeper to join this village.');
+    } else {
+      bar.appendChild(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-role'
+        ..textContent =
+            '${member['role']} · ${(member['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} rep');
+    }
+    _panel.appendChild(bar);
   }
 
   void _renderMembershipBar() {

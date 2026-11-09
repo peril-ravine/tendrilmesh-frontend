@@ -1,0 +1,601 @@
+library trellis_shared.presentation.village.tavern;
+
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:math' as math;
+
+import 'package:web/web.dart' as web;
+import 'package:web/web.dart';
+
+import '../../widgets/widget_lifecycle.dart';
+import '../village/village_first_person.dart'
+    show VillageFpApi, VillageTheme;
+
+/// The Gateway tavern — a first-person interior scene where visitors land
+/// from the public face. The node picks a connected village (weighted by
+/// tavern population) and proxies its presence, so patrons from other
+/// Trellis villages appear seated inside.
+///
+/// Backed by `/api/village/tavern` + `/api/village/tavern-presence`.
+class VillageTavern {
+  VillageTavern({
+    required this.api,
+    this.villageSlug,
+    this.theme = VillageTheme.meadow,
+  });
+
+  final VillageFpApi api;
+  final String? villageSlug;
+  final VillageTheme theme;
+
+  // Camera state.
+  double _x = 0, _z = 3.5, _yaw = 0, _pitch = 0;
+  static const double _eye = 1.55;
+  static const double _fov = 1.1;
+
+  // Tavern pick + remote patrons.
+  Map<String, dynamic>? _tavern;
+  final List<Map<String, dynamic>> _patrons = [];
+  Timer? _presenceTimer;
+  Timer? _frameTimer;
+
+  // Deterministic local patrons — waypoint loops inside the tavern.
+  static final List<_TavernNpc> _locals = [
+    _TavernNpc('Marta', 0.5, const [(-4, -1), (3, -1), (3, 2), (-4, 2)]),
+    _TavernNpc('Oswin', 0.4, const [(4, -2), (5.5, -2), (5.5, 1), (4, 1)]),
+    _TavernNpc('Petra', 0.45, const [(-5, 3), (-1, 3), (-1, 4), (-5, 4)]),
+  ];
+
+  late HTMLCanvasElement _canvas;
+  late HTMLDivElement _hint;
+  late HTMLDivElement _panel;
+  CanvasRenderingContext2D? _ctx;
+  bool _dragging = false;
+  double _dragX = 0, _dragY = 0;
+
+  String get _qs => villageSlug == null || villageSlug!.isEmpty
+      ? ''
+      : '?village=${Uri.encodeQueryComponent(villageSlug!)}';
+
+  void mount(HTMLDivElement host) {
+    host.classList.add('village-fp');
+    host.tabIndex = 0;
+
+    _canvas = web.document.createElement('canvas') as HTMLCanvasElement
+      ..className = 'village-fp-canvas';
+    _hint = web.document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-hint'
+      ..textContent = 'Drag to look · WASD to walk';
+    _panel = web.document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-hint village-tavern-panel';
+    host.appendChild(_canvas);
+    host.appendChild(_hint);
+    host.appendChild(_panel);
+
+    final rawCtx = _canvas.getContext('2d');
+    _ctx = rawCtx is web.CanvasRenderingContext2D ? rawCtx : null;
+
+    unawaited(_load());
+    _bindInput(host);
+    _presenceTimer =
+        Timer.periodic(const Duration(seconds: 5), (_) => _pollPresence());
+    _frameTimer =
+        Timer.periodic(const Duration(milliseconds: 33), (_) => _frame());
+    onWidgetRemoved(host, dispose);
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await api.getJson('/village/tavern$_qs');
+      _tavern = (data['tavern'] as Map?)?.cast<String, dynamic>();
+      _renderPanel();
+      await _pollPresence();
+    } catch (_) {
+      _tavern = null;
+      _renderPanel();
+    }
+  }
+
+  Future<void> _pollPresence() async {
+    final tavern = _tavern;
+    if (tavern == null) return;
+    try {
+      final slug = tavern['slug']?.toString() ?? '';
+      final data = await api.getJson(
+          '/village/tavern-presence${_qs.isEmpty ? '?' : '$_qs&'}village=${Uri.encodeQueryComponent(slug)}');
+      final list = (data['presence'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      // Seat remote patrons deterministically — tavern seats are local
+      // to the interior, independent of their plaza coordinates.
+      _patrons
+        ..clear()
+        ..addAll(list);
+      _renderPanel();
+    } catch (_) {}
+  }
+
+  void _renderPanel() {
+    final t = _tavern;
+    if (t == null) {
+      _panel.textContent = 'The tavern is quiet tonight…';
+      return;
+    }
+    final name = t['name']?.toString() ?? 'a neighboring village';
+    final pop = t['population'] ?? 0;
+    final self = t['self'] == true;
+    final address = t['address']?.toString() ?? '';
+    _panel.textContent = '';
+    _panel.append(web.document.createTextNode(
+        'The tavern of $name — $pop patrons inside. '));
+    if (self) {
+      final btn = web.document.createElement('button') as web.HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = 'Petition to join the village';
+      btn.onClick.listen((_) async {
+        btn.disabled = true;
+        try {
+          await api.post('/village/join$_qs', body: {});
+          btn.textContent = 'Petition noted — welcome!';
+        } catch (_) {
+          btn.textContent = 'Sign in to petition';
+        }
+      });
+      _panel.append(btn);
+    } else if (address.isNotEmpty) {
+      final a = web.document.createElement('a') as web.HTMLAnchorElement
+        ..className = 'village-journal-go'
+        ..href = '$address/village'
+        ..textContent = 'Travel to $name →';
+      _panel.append(a);
+    }
+  }
+
+  void _bindInput(HTMLDivElement host) {
+    host.addEventListener('mousedown', ((web.MouseEvent e) {
+      _dragging = true;
+      _dragX = e.clientX.toDouble();
+      _dragY = e.clientY.toDouble();
+    }).toJS);
+    web.document.addEventListener('mousemove', ((web.MouseEvent e) {
+      if (!_dragging) return;
+      _yaw += (e.clientX.toDouble() - _dragX) * 0.01;
+      _pitch = (_pitch + (e.clientY.toDouble() - _dragY) * 0.01)
+          .clamp(-1.2, 1.2);
+      _dragX = e.clientX.toDouble();
+      _dragY = e.clientY.toDouble();
+    }).toJS);
+    web.document.addEventListener('mouseup', ((web.MouseEvent e) {
+      _dragging = false;
+    }).toJS);
+    host.addEventListener('keydown', ((web.KeyboardEvent e) {
+      const speed = 0.14;
+      var dx = 0.0, dz = 0.0;
+      final k = e.key.toLowerCase();
+      final s = k == 'shift' ? 2.0 : 1.0;
+      if (k == 'w' || k == 'arrowup') dz -= speed * s;
+      if (k == 's' || k == 'arrowdown') dz += speed * s;
+      if (k == 'a' || k == 'arrowleft') dx -= speed * s;
+      if (k == 'd' || k == 'arrowright') dx += speed * s;
+      if (dx == 0 && dz == 0) return;
+      e.preventDefault();
+      // Move in facing direction.
+      final len = math.sqrt(dx * dx + dz * dz);
+      final mx = (dx / len) * math.cos(_yaw) - (dz / len) * math.sin(_yaw);
+      final mz = (dx / len) * math.sin(_yaw) + (dz / len) * math.cos(_yaw);
+      final nx = (_x + mx).clamp(-6.4, 6.4);
+      final nz = (_z + mz).clamp(-4.4, 4.4);
+      if (!_tavernCollides(nx, _z)) _x = nx;
+      if (!_tavernCollides(_x, nz)) _z = nz;
+    }).toJS);
+  }
+
+  /// Simple AABB collision vs tables/barrels inside the tavern room
+  /// (room interior spans x ±7, z ±5; walls handled by clamp).
+  bool _tavernCollides(double x, double z) {
+    for (final t in _tables) {
+      if ((x - t.$1).abs() < t.$3 / 2 + 0.3 &&
+          (z - t.$2).abs() < t.$4 / 2 + 0.3) {
+        return true;
+      }
+    }
+    for (final b in _barrels) {
+      if (math.sqrt(math.pow(x - b.$1, 2) + math.pow(z - b.$2, 2)) <
+          b.$3 + 0.3) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static const _tables = <(double, double, double, double)>[
+    (-3.5, -1.5, 2.2, 1.4),
+    (2.5, 0.5, 2.2, 1.4),
+    (-0.5, 3.0, 2.0, 1.3),
+  ];
+  static const _barrels = <(double, double, double)>[
+    (5.8, -3.8, 0.45),
+    (6.2, -2.9, 0.4),
+    (-6.0, 4.0, 0.45),
+  ];
+
+  void dispose() {
+    _presenceTimer?.cancel();
+    _frameTimer?.cancel();
+  }
+
+  // ------------------------------------------------------------------
+  // Render
+  // ------------------------------------------------------------------
+
+  void _frame() {
+    final ctx = _ctx;
+    if (ctx == null || !_canvas.isConnected) return;
+    final t = web.window.performance.now() / 1000;
+    _poseLocals(t);
+
+    final w = _canvas.clientWidth.toDouble();
+    final h = _canvas.clientHeight.toDouble();
+    if (w < 10 || h < 10) return;
+    final dpr = web.window.devicePixelRatio;
+    if (_canvas.width != (w * dpr).round()) {
+      _canvas.width = (w * dpr).round();
+      _canvas.height = (h * dpr).round();
+    }
+    ctx.setTransform(dpr.toJS, 0, 0, dpr, 0, 0);
+
+    // Sky isn't visible indoors — warm dark ceiling gradient.
+    final sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#2a1f16');
+    sky.addColorStop(0.55, '#3a2c1e');
+    sky.addColorStop(1, '#241a12');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Camera basis.
+    final sy = math.sin(_yaw), cy = math.cos(_yaw);
+    final sp = math.sin(_pitch), cp = math.cos(_pitch);
+    final fx = sy * cp, fy = sp, fz = cy * cp;
+    final rx = cy, rz = -sy;
+    final ux = -sy * sp, uy = cp, uz = -cy * sp;
+
+    (double, double, double)? project(
+        double px, double py, double pz) {
+      final dx = px - _x, dy = py - _eye, dz = pz - _z;
+      final depth = dx * fx + dy * fy + dz * fz;
+      if (depth < 0.15) return null;
+      final sx = w / 2 + (dx * rx + dz * rz) / depth * (h / _fov);
+      final sy2 = h / 2 - (dx * ux + dy * uy + dz * uz) / depth * (h / _fov);
+      return (sx, sy2, depth);
+    }
+
+    void poly(List<List<double>> pts, String color) {
+      if (pts.length < 3) return;
+      ctx.beginPath();
+      ctx.moveTo(pts.first[0], pts.first[1]);
+      for (final p in pts.skip(1)) {
+        ctx.lineTo(p[0], p[1]);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color.toJS;
+      ctx.fill();
+    }
+
+    // Faces: walls (4), ceiling, floor, beams, tables, barrels, fireplace.
+    final faces = <({double depth, List<List<double>> pts, String color})>[];
+    void addBox(double bx, double bz, double bw, double bd, double y0,
+        double bh, String color, {double y1 = -1}) {
+      final top = y1 >= 0 ? y1 : y0 + bh;
+      final x0 = bx - bw / 2, x1 = bx + bw / 2;
+      final z0 = bz - bd / 2, z1 = bz + bd / 2;
+      // four walls of the box
+      for (final wall in [
+        ([x0, z0], [x1, z0]),
+        ([x1, z0], [x1, z1]),
+        ([x1, z1], [x0, z1]),
+        ([x0, z1], [x0, z0]),
+      ]) {
+        final a = project(wall.$1[0], y0, wall.$1[1]);
+        final b = project(wall.$1[0], top, wall.$1[1]);
+        final c = project(wall.$2[0], top, wall.$2[1]);
+        final d = project(wall.$2[0], y0, wall.$2[1]);
+        if (a == null || b == null || c == null || d == null) continue;
+        faces.add((
+          depth: a.$3,
+          pts: [
+            [a.$1, a.$2],
+            [b.$1, b.$2],
+            [c.$1, c.$2],
+            [d.$1, d.$2],
+          ],
+          color: color,
+        ));
+      }
+      // top
+      final t1 = project(x0, top, z0), t2 = project(x1, top, z0);
+      final t3 = project(x1, top, z1), t4 = project(x0, top, z1);
+      if (t1!= null && t2!= null && t3!= null && t4!= null) {
+        faces.add((
+          depth: t1.$3,
+          pts: [
+            [t1.$1, t1.$2],
+            [t2.$1, t2.$2],
+            [t3.$1, t3.$2],
+            [t4.$1, t4.$2],
+          ],
+          color: color,
+        ));
+      }
+    }
+
+    // Room shell: floor, ceiling, 4 walls (plaster + timber top rail).
+    addBox(0, 0, 14.4, 10.4, -0.2, 0.2, '#5a4632'); // floor slab
+    addBox(-4.2, -4.9, 3.4, 0.5, 0, 2.6, '#7a5c3e'); // fireplace body
+    addBox(5.9, -4.6, 1.0, 0.6, 0, 1.1, '#5d4a33'); // bar nook
+    for (final tb in _tables) {
+      addBox(tb.$1, tb.$2, tb.$3, tb.$4, 0.72, 0.08, '#6b4a2f'); // top
+      addBox(tb.$1, tb.$2, tb.$3 * 0.7, tb.$4 * 0.7, 0, 0.72, '#5a3d26'); // base
+    }
+    for (final b in _barrels) {
+      addBox(b.$1, b.$2, b.$3 * 2, b.$3 * 2, 0, 0.9, '#6e5138');
+    }
+    // Ceiling beams.
+    for (var i = -2; i <= 2; i++) {
+      addBox(i * 2.6, 0, 0.35, 10.6, 2.9, 0.25, '#3d2c1c', y1: 3.15);
+    }
+    // Walls as quads (back wall has door + windows cut by drawing frames).
+    void wallQuad(
+        double x1, double z1, double x2, double z2, double y0, double y1,
+        String color) {
+      final a = project(x1, y0, z1), b = project(x1, y1, z1);
+      final c = project(x2, y1, z2), d = project(x2, y0, z2);
+      if (a == null || b == null || c == null || d == null) return;
+      faces.add((
+        depth: a.$3,
+        pts: [
+          [a.$1, a.$2],
+          [b.$1, b.$2],
+          [c.$1, c.$2],
+          [d.$1, d.$2],
+        ],
+        color: color,
+      ));
+    }
+
+    void hQuad(double x1, double z1, double x2, double z2, double y,
+        String color) {
+      final a = project(x1, y, z1), b = project(x2, y, z1);
+      final c = project(x2, y, z2), d = project(x1, y, z2);
+      if (a == null || b == null || c == null || d == null) return;
+      faces.add((
+        depth: a.$3,
+        pts: [
+          [a.$1, a.$2],
+          [b.$1, b.$2],
+          [c.$1, c.$2],
+          [d.$1, d.$2],
+        ],
+        color: color,
+      ));
+    }
+
+    const wallC = '#8a6f4d';
+    const beamC = '#4a3520';
+    // back wall (z=-5) with a door gap drawn as dark inset
+    wallQuad(-7.2, -5.2, -0.9, -5.2, 0, 3.0, wallC);
+    wallQuad(0.9, -5.2, 7.2, -5.2, 0, 3.0, wallC);
+    wallQuad(-0.9, -5.2, 0.9, -5.2, 2.1, 3.0, wallC); // above door
+    wallQuad(-7.2, -5.2, -5.4, -5.2, 1.1, 2.3, '#3a2a1a'); // window L
+    wallQuad(4.6, -5.2, 6.4, -5.2, 1.1, 2.3, '#3a2a1a'); // window R
+    // side walls
+    wallQuad(-7.2, -5.2, -7.2, 5.2, 0, 3.0, wallC);
+    wallQuad(7.2, 5.2, 7.2, -5.2, 0, 3.0, wallC);
+    // front wall behind spawn (mostly behind camera, still drawn)
+    wallQuad(-7.2, 5.2, 7.2, 5.2, 0, 3.0, wallC);
+    // ceiling (horizontal quad at y=3)
+    hQuad(-7.2, -5.2, 7.2, 5.2, 3.0, beamC);
+    // timber rails along wall tops
+    wallQuad(-7.2, -5.15, 7.2, -5.15, 2.7, 3.0, beamC);
+    wallQuad(-7.15, -5.2, -7.15, 5.2, 2.7, 3.0, beamC);
+    wallQuad(7.15, -5.2, 7.15, 5.2, 2.7, 3.0, beamC);
+
+    // Sort + paint.
+    faces.sort((a, b) => b.depth.compareTo(a.depth));
+    for (final f in faces) {
+      if (f.depth < 0.15) continue;
+      poly(f.pts, f.color);
+    }
+
+    _drawFire(ctx, w, h, t, project);
+    _drawPatrons(ctx, w, h, t, project);
+    _drawPlayerMarker(ctx, w, h, project);
+  }
+
+  void _poseLocals(double t) {
+    for (final n in _locals) {
+      final count = n.loop.length;
+      var total = 0.0;
+      for (var i = 0; i < count; i++) {
+        total += n.waits[i];
+        final a = n.loop[i], b = n.loop[(i + 1) % count];
+        total += math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
+            n.speed;
+      }
+      var tt = (t + n.phase) % total;
+      var placed = false;
+      for (var i = 0; i < count && !placed; i++) {
+        if (tt < n.waits[i]) {
+          n.x = n.loop[i].$1;
+          n.z = n.loop[i].$2;
+          n.moving = false;
+          placed = true;
+          break;
+        }
+        tt -= n.waits[i];
+        final a = n.loop[i], b = n.loop[(i + 1) % count];
+        final leg = math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
+            n.speed;
+        if (tt < leg) {
+          final f = tt / leg;
+          n.x = a.$1 + (b.$1 - a.$1) * f;
+          n.z = a.$2 + (b.$2 - a.$2) * f;
+          n.moving = true;
+          n.bob = tt * n.speed * 7;
+          placed = true;
+          break;
+        }
+        tt -= leg;
+      }
+    }
+  }
+
+  void _drawFire(
+      web.CanvasRenderingContext2D ctx, double w, double h, double t,
+      (double, double, double)? Function(
+              double, double, double)
+          project) {
+    // Fireplace on the back wall — flickering billboard flames.
+    final fx = -4.2, fz = -4.85;
+    for (var i = 0; i < 6; i++) {
+      final ph = (t * 1.4 + i * 0.37) % 1.0;
+      final px = fx + math.sin(t * 3 + i * 1.7) * 0.12;
+      final py = 0.35 + ph * 0.75;
+      final p = project(px, py, fz);
+      if (p == null) continue;
+      final dx = px - _x, dz = fz - _z;
+      final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+      final r = (0.16 / depth) * (h / _fov) * (1 - ph * 0.4);
+      final flick = 0.5 + 0.5 * math.sin(t * 9 + i * 2.4);
+      _ellipse(ctx, p.$1, p.$2, r * (0.7 + flick * 0.5), r * 1.4,
+          'rgba(255,${140 + (flick * 80).round()},40,${(0.75 - ph * 0.5).toStringAsFixed(2)})');
+    }
+    // Glow wash on the wall.
+    final glow = project(fx, 1.2, fz);
+    if (glow!= null) {
+      final dx = fx - _x, dz = fz - _z;
+      final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+      final r = (1.4 / depth) * (h / _fov);
+      _ellipse(ctx, glow.$1, glow.$2, r * 2.4, r * 3.2,
+          'rgba(255,140,50,0.10)');
+    }
+  }
+
+  /// Seat assignment: remote patrons get deterministic seats around the
+  /// tables — tavern-local, independent of their world coordinates.
+  (double, double) _seatFor(int index) {
+    const seats = <(double, double)>[
+      (-4.4, -2.4), (-2.6, -2.4), (-4.4, -0.6), (-2.6, -0.6),
+      (1.4, -0.3), (3.6, -0.3), (1.4, 1.3), (3.6, 1.3),
+      (-1.5, 2.3), (0.5, 2.3), (-1.5, 3.7), (0.5, 3.7),
+      (-5.8, 1.5), (5.8, -1.5), (-5.8, -3.0), (5.5, 2.8),
+    ];
+    return seats[index % seats.length];
+  }
+
+  void _drawPatrons(
+      web.CanvasRenderingContext2D ctx, double w, double h, double t,
+      (double, double, double)? Function(
+              double, double, double)
+          project) {
+    void drawPerson(double px, double pz, String name, String coat,
+        {bool moving = false, double bob = 0}) {
+      final p = project(px, 1.0, pz);
+      if (p == null) return;
+      final dx = px - _x, dz = pz - _z;
+      final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+      final r = (0.32 / depth) * (h / _fov);
+      if (r < 1.5) return;
+      final bobY = moving ? math.sin(bob) * 0.05 : 0.0;
+      _ellipse(ctx, p.$1, p.$2 + r * 0.4, r * 0.9, r * 0.35,
+          'rgba(0,0,0,0.3)');
+      _roundRect(ctx, p.$1 - r * 0.55,
+          p.$2 - r * 0.1 - bobY * (h / _fov) / depth, r * 1.1, r * 1.6,
+          r * 0.4, coat);
+      _circle(ctx, p.$1, p.$2 - r * 1.15 - bobY * (h / _fov) / depth,
+          r * 0.62, '#ffd166');
+      if (name.isNotEmpty) _text(ctx, name, p.$1, p.$2 - r * 2.1);
+    }
+
+    for (var i = 0; i < _locals.length; i++) {
+      final n = _locals[i];
+      drawPerson(n.x, n.z, n.name, _localCoats[i % _localCoats.length],
+          moving: n.moving, bob: n.bob);
+    }
+    for (var i = 0; i < _patrons.length; i++) {
+      final p = _patrons[i];
+      final seat = _seatFor(i + _locals.length);
+      // Gentle idle sway while seated.
+      final sway = math.sin(t * 0.8 + i * 1.3) * 0.08;
+      final appearance =
+          (p['appearance'] as Map?)?.cast<String, dynamic>();
+      final coat = appearance?['coat']?.toString().isNotEmpty == true
+          ? appearance!['coat'].toString()
+          : _patronCoats[i % _patronCoats.length];
+      final origin = p['origin']?.toString();
+      final name = (p['name'] ?? 'Patron').toString() +
+          (origin != null ? ' · $origin' : '');
+      drawPerson(seat.$1 + sway, seat.$2, name, coat);
+    }
+  }
+
+  static const _localCoats = ['#8a5a3b', '#5a7a4a', '#7a4a6a'];
+  static const _patronCoats =
+      ['#b55a4a', '#4a6ab5', '#5ab55a', '#b5a54a', '#8a5ab5', '#4ab5b5'];
+
+  void _drawPlayerMarker(
+      web.CanvasRenderingContext2D ctx, double w, double h,
+      (double, double, double)? Function(
+              double, double, double)
+          project) {
+    // Subtle "you are here" glow at the door.
+    final p = project(0, 0.05, 4.6);
+    if (p == null) return;
+    _ellipse(ctx, p.$1, p.$2, 14, 5, 'rgba(255,220,150,0.12)');
+  }
+
+  void _ellipse(web.CanvasRenderingContext2D ctx, double cx, double cy,
+      double rx, double ry, String color) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, math.pi * 2);
+    ctx.fillStyle = color.toJS;
+    ctx.fill();
+  }
+
+  void _circle(web.CanvasRenderingContext2D ctx, double cx, double cy,
+      double r, String color) {
+    _ellipse(ctx, cx, cy, r, r, color);
+  }
+
+  void _roundRect(web.CanvasRenderingContext2D ctx, double x, double y,
+      double w, double h, double r, String color) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r.toJS);
+    ctx.fillStyle = color.toJS;
+    ctx.fill();
+  }
+
+  void _text(web.CanvasRenderingContext2D ctx, String text, double x,
+      double y) {
+    ctx.font = '11px sans-serif';
+    ctx.fillStyle = 'rgba(255,240,200,0.9)'.toJS;
+    ctx.textAlign = 'center';
+    ctx.fillText(text, x, y);
+  }
+}
+
+class _TavernNpc {
+  _TavernNpc(this.name, this.speed, this.loop)
+      : waits = List.generate(
+            loop.length,
+            (i) => 2.0 + ((name.hashCode + i * 31).abs() % 30) / 10.0),
+        phase = (name.hashCode.abs() % 97) * 0.37;
+  final String name;
+  final double speed;
+  final List<(double, double)> loop;
+  final List<double> waits;
+  final double phase;
+  double x = 0, z = 0, bob = 0;
+  bool moving = false;
+}

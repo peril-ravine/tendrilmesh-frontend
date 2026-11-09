@@ -192,6 +192,21 @@ class TrellisFrontend {
     final currentPath = window.location.pathname;
     TrellisLogger.pageNavigation('previous', currentPath);
 
+    // Gateway/Domicile swap: the tavern gateway (`/`) is the public face;
+    // signed-in villagers get their domicile instead. `/domicile` is
+    // members-only — anonymous visitors are sent back to the tavern.
+    final hasSession = _apiClient.token != null;
+    final hasDomicile =
+        _siteConfig.findPageByRoute('/domicile') != null;
+    if (hasDomicile && currentPath == '/' && hasSession) {
+      window.location.href = '/domicile';
+      return;
+    }
+    if (hasDomicile && currentPath == '/domicile' && !hasSession) {
+      window.location.href = '/';
+      return;
+    }
+
     // "Build a Website" wizard is a built-in route, not a configured page.
     // `/sitebuilder` is the route the public nav links to; `/build` and
     // `/get-started` are aliases. The interactive wizard supersedes the old
