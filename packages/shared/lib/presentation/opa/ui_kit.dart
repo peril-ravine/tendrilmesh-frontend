@@ -307,11 +307,16 @@ class OpaFields {
       </div>''';
 }
 
-/// "Nov 2026" — the human month-year stamp used by status-style posts.
-String opaMonthYearLabel(DateTime d) {
+/// "Nov 9, 2026, 1:49 AM" — the human date-time stamp used by
+/// status-style posts.
+String opaDateTimeLabel(DateTime d) {
   const months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
-  return '${months[d.month - 1]} ${d.year}';
+  final hour = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final minute = d.minute.toString().padLeft(2, '0');
+  final period = d.hour < 12 ? 'AM' : 'PM';
+  return '${months[d.month - 1]} ${d.day}, ${d.year}, '
+      '$hour:$minute $period';
 }

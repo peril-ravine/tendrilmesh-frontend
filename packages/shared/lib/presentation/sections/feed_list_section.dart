@@ -275,8 +275,14 @@ int? _modifiedKey(Map<String, dynamic> item) {
 /// "Mar 15 2024", "15 Mar 2024", "2024", ISO) into a sortable timestamp.
 /// Unparseable/missing dates sort last (0).
 int _dateSortKey(String raw) {
-  final s = raw.trim();
+  var s = raw.trim();
   if (s.isEmpty) return 0;
+
+  // "Nov 9, 2026, 1:49 AM" → drop the trailing time; the date part
+  // matches the patterns below.
+  final timed = RegExp(r'^(.*?),\s*\d{1,2}:\d{2}\s*(?:[AaPp][Mm])?$')
+      .firstMatch(s);
+  if (timed != null) s = timed.group(1)!.trim();
 
   final direct = DateTime.tryParse(s);
   if (direct != null) return direct.millisecondsSinceEpoch;

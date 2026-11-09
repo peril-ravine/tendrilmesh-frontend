@@ -285,7 +285,7 @@ class OpaOverviewView extends OpaView {
       await api.post('/content/$_statusCollection', body: {
         'slug': slug,
         'body': body,
-        'date': opaMonthYearLabel(DateTime.now()),
+        'date': opaDateTimeLabel(DateTime.now()),
         'status': 'published',
       });
       _statusSuccess = 'Posted!';
