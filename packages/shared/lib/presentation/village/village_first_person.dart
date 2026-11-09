@@ -175,6 +175,17 @@ class VillageFirstPerson {
     _Npc('Elder Oak', 0.7, const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
   ];
 
+  // Ground squirrels darting around the trees — same deterministic
+  // waypoint posing as NPCs, just faster with briefer pauses.
+  final List<_Npc> _squirrels = [
+    _Npc('squirrel', 2.4, const [(-15.2, -4.8), (-12.8, -4.8), (-12.8, -7.2), (-15.2, -7.2)],
+        waitScale: 0.15, phaseOffset: 3.1),
+    _Npc('squirrel', 2.6, const [(3.8, -15.2), (6.2, -15.2), (6.2, -12.8), (3.8, -12.8)],
+        waitScale: 0.12, phaseOffset: 11.7),
+    _Npc('squirrel', 2.2, const [(16.2, 7.8), (13.8, 7.8), (13.8, 10.2), (16.2, 10.2)],
+        waitScale: 0.18, phaseOffset: 21.3),
+  ];
+
   // World-gap reports — mount audit plus live NPC checks, deduplicated.
   // New reports are batched to `POST /village/gaps` so the node can store
   // them locally and forward to Trellis-Control for collation.
@@ -414,6 +425,7 @@ class VillageFirstPerson {
           ? (_kindLeaf[t.$3] ?? 0x2E7D32)
           : theme.foliage[i % theme.foliage.length];
       _treeFaces(t.$3, t.$1, t.$2, leaf, faces);
+      _branchFaces(t.$1, t.$2, faces);
     }
     // Well roof: a squat four-sided pyramid over the posts.
     _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
@@ -443,6 +455,8 @@ class VillageFirstPerson {
     _drawSmoke(ctx, w, h, t);
     _drawNpcs(ctx, w, h);
     _drawAvatars(ctx, w, h);
+    _drawSquirrels(ctx, w, h);
+    _drawPerchedBirds(ctx, w, h, t);
     if (theme.fairyProps) _drawFairyProps(ctx, w, h, t);
     _drawVignette(ctx, w, h);
     _updateHint();
@@ -702,6 +716,37 @@ class VillageFirstPerson {
     }
   }
 
+  /// Thin branch quads reaching from the trunk into the canopy — gives
+  /// the trees readable structure instead of floating foliage.
+  void _branchFaces(double cx, double cz, List<_Face> out) {
+    const wood = 0x6B4A2A;
+    // (angle, attach height, reach) — deterministic per tree index is
+    // unnecessary; all trees share the same branch layout.
+    const specs = [
+      (0.6, 1.35, 0.9),
+      (2.5, 1.6, 1.1),
+      (4.4, 1.45, 0.8),
+    ];
+    for (final s in specs) {
+      final a = s.$1, y = s.$2, len = s.$3;
+      final dx = math.cos(a) * len, dz = math.sin(a) * len;
+      final px = -math.sin(a) * 0.07, pz = math.cos(a) * 0.07;
+      final yTip = y + 0.5;
+      out.add(_Face([
+        [cx + px, y, cz + pz],
+        [cx - px, y, cz - pz],
+        [cx + dx - px * 0.4, yTip, cz + dz - pz * 0.4],
+        [cx + dx + px * 0.4, yTip, cz + dz + pz * 0.4],
+      ], _shade(wood, 0.85)));
+      // Twig stub at the tip.
+      out.add(_Face([
+        [cx + dx - px * 0.4, yTip, cz + dz - pz * 0.4],
+        [cx + dx + px * 0.4, yTip, cz + dz + pz * 0.4],
+        [cx + dx * 1.15, yTip + 0.25, cz + dz * 1.15],
+      ], _shade(wood, 0.7)));
+    }
+  }
+
   /// Pine-tree foliage: an N-sided cone from base ring to apex.
   void _coneFaces(double cx, double cz, double y0, double y1, double r,
       int rgb, List<_Face> out,
@@ -909,7 +954,7 @@ class VillageFirstPerson {
   /// waypoint loop at [speed], pause at each node for a deterministic
   /// interval, repeat. Identical on every client — no integration drift.
   void _poseNpcs(double t) {
-    for (final n in _npcs) {
+    for (final n in [..._npcs, ..._squirrels]) {
       final count = n.loop.length;
       var total = 0.0;
       for (var i = 0; i < count; i++) {
@@ -1220,6 +1265,94 @@ class VillageFirstPerson {
     }
   }
 
+  /// Birds that land on village fixtures — signpost tops and the well
+  /// roof — then take off again. Each runs a deterministic cycle so all
+  /// windows agree: fly across, descend, perch, ascend, fly back.
+  static const _perchSpots = <(double, double, double)>[
+    (1.9, 1.45, -6.9), // sign_n top
+    (-1.9, 1.45, 6.9), // sign_s top
+    (0.0, 2.5, -2.0), // well roof
+  ];
+
+  void _drawPerchedBirds(CanvasRenderingContext2D ctx, double w, double h,
+      double t) {
+    for (var i = 0; i < _perchSpots.length; i++) {
+      final spot = _perchSpots[i];
+      final period = 34.0 + i * 9.0;
+      final f = ((t + i * 13.7) % period) / period;
+
+      // Window fractions: fly out, descend, perch, ascend, fly back.
+      const flyOut = 0.42, descend = 0.52, perchEnd = 0.78, ascend = 0.88;
+
+      // Perch screen position (world → screen).
+      final ps = _project([spot.$1, spot.$2, spot.$3], w, h);
+      if (ps == null) continue;
+      final pdx = spot.$1 - _x, pdz = spot.$3 - _z;
+      final pdepth = math.sqrt(pdx * pdx + pdz * pdz).clamp(0.5, 60);
+      final pr = (0.16 / pdepth) * (h / _fov);
+      if (pr < 1.2) continue;
+
+      double bx, by;
+      var perched = false;
+      var flap = 0.0;
+      if (f < flyOut) {
+        // Flying out across the sky, left → right.
+        final u = f / flyOut;
+        bx = -60 + u * (w + 120);
+        by = (h * 0.14) + i * h * 0.05 + math.sin(t * 3 + i) * 5;
+        flap = math.sin(t * 8 + i * 2) * 0.4 + 0.6;
+      } else if (f < descend) {
+        // Glide down toward the perch.
+        final u = (f - flyOut) / (descend - flyOut);
+        bx = w + 60 - u * (w + 60 - ps.$1);
+        by = h * 0.16 + i * h * 0.05 -
+            u * (h * 0.16 + i * h * 0.05 - ps.$2);
+        flap = 0.5;
+      } else if (f < perchEnd) {
+        // Perched — folded silhouette, occasional hop.
+        bx = ps.$1;
+        by = ps.$2 + math.sin(t * 2.2 + i * 3) * 0.8;
+        perched = true;
+      } else if (f < ascend) {
+        // Climb back to the sky.
+        final u = (f - perchEnd) / (ascend - perchEnd);
+        bx = ps.$1 + u * (w * 0.3 - ps.$1) * -1;
+        by = ps.$2 - u * (ps.$2 - h * 0.15);
+        flap = 0.6;
+      } else {
+        // Flying back right → left.
+        final u = (f - ascend) / (1 - ascend);
+        bx = w * 0.3 + u * (w + 120 - w * 0.3) * -1 + (w + 60);
+        bx = w + 60 - u * (w + 120);
+        by = h * 0.15 + i * h * 0.05 + math.sin(t * 3 + i) * 5;
+        flap = math.sin(t * 8 + i * 2) * 0.4 + 0.6;
+      }
+
+      if (perched) {
+        // Folded bird: plump body + head + tail flick.
+        final flick = math.sin(t * 1.7 + i * 5) > 0.92 ? 3.0 : 0.0;
+        _ellipse(ctx, bx, by, pr * 1.4, pr * 1.1, 'rgba(50,45,55,0.85)');
+        _circle(ctx, bx + pr * 1.1, by - pr * 0.7, pr * 0.7,
+            'rgba(50,45,55,0.85)');
+        ctx.beginPath();
+        ctx.moveTo(bx - pr * 1.2, by);
+        ctx.lineTo(bx - pr * 2.2, by - pr * 0.4 - flick);
+        ctx.strokeStyle = 'rgba(50,45,55,0.85)'.toJS;
+        ctx.lineWidth = pr * 0.5;
+        ctx.stroke();
+      } else {
+        final r = (h * 0.012).clamp(4.0, 9.0);
+        ctx.beginPath();
+        ctx.moveTo(bx - r, by);
+        ctx.quadraticCurveTo(bx - r * 0.4, by - r * flap, bx, by);
+        ctx.quadraticCurveTo(bx + r * 0.4, by - r * flap, bx + r, by);
+        ctx.strokeStyle = 'rgba(40,50,60,0.55)'.toJS;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    }
+  }
+
   /// Fairy-village ambience: glowing mushrooms dotting the lanes and
   /// fireflies drifting on sine paths. Billboards like avatars, with the
   /// same occlusion test.
@@ -1306,6 +1439,38 @@ class VillageFirstPerson {
       _circle(ctx, s.$1, s.$2 - r * 1.15 - bobY * (h / _fov) / depth, r * 0.62,
           '#ffd166');
       _text(ctx, n.name, s.$1, s.$2 - r * 2.1);
+    }
+  }
+
+  /// Squirrels — tiny ground critters with a curled tail, scampering
+  /// between the trees. Same billboard projection as NPCs, no name tag.
+  void _drawSquirrels(CanvasRenderingContext2D ctx, double w, double h) {
+    for (final n in _squirrels) {
+      if (_occluded(n.x, n.z)) continue;
+      final bobY = n.moving ? math.sin(n.bob) * 0.05 : 0.0;
+      final s = _project([n.x, 0.35 + bobY, n.z], w, h);
+      if (s == null) continue;
+      final dx = n.x - _x, dz = n.z - _z;
+      final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+      final r = (0.14 / depth) * (h / _fov);
+      if (r < 1.5) continue;
+      // Shadow.
+      _ellipse(ctx, s.$1, s.$2 + r * 0.5, r * 1.1, r * 0.4,
+          'rgba(0,0,0,0.22)');
+      // Curled tail (big arc behind the body).
+      ctx.beginPath();
+      ctx.arc(s.$1 - r * 0.7, s.$2 - r * 0.2, r * 0.75, -0.6, 2.4);
+      ctx.strokeStyle = '#a0522d'.toJS;
+      ctx.lineWidth = r * 0.55;
+      ctx.stroke();
+      // Body.
+      _ellipse(ctx, s.$1, s.$2 - r * 0.35, r * 0.85, r * 0.6, '#b5651d');
+      // Head.
+      _circle(ctx, s.$1 + r * 0.75, s.$2 - r * 0.75, r * 0.45, '#c97b3d');
+      // Ear twitch while paused.
+      if (!n.moving) {
+        _circle(ctx, s.$1 + r * 0.85, s.$2 - r * 1.15, r * 0.18, '#8a4a1d');
+      }
     }
   }
 
@@ -1595,12 +1760,14 @@ class _Box {
 }
 
 class _Npc {
-  _Npc(this.name, this.speed, this.loop)
+  _Npc(this.name, this.speed, this.loop,
+      {this.waitScale = 1.0, this.phaseOffset})
       : waits = List.generate(
             loop.length,
             (i) =>
-                1.5 + ((name.hashCode + i * 31).abs() % 30) / 10.0),
-        phase = (name.hashCode.abs() % 97) * 0.37;
+                waitScale *
+                (1.5 + ((name.hashCode + i * 31).abs() % 30) / 10.0)),
+        phase = phaseOffset ?? (name.hashCode.abs() % 97) * 0.37;
   final String name;
   final double speed;
 
@@ -1609,6 +1776,12 @@ class _Npc {
 
   /// Pause at each node, derived from the name for determinism.
   final List<double> waits;
+
+  /// Multiplies node pauses — squirrels dart, villagers stroll.
+  final double waitScale;
+
+  /// Explicit cycle offset (squirrels), else name-derived.
+  final double? phaseOffset;
 
   /// Offset into the patrol cycle so villagers don't move in lockstep.
   final double phase;
