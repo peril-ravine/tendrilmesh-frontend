@@ -191,6 +191,11 @@ class _VillageScene {
     final v = info['village'] as Map? ?? {};
     _subtitle.textContent =
         '${v['name'] ?? 'The Village'} · ${info['member_count'] ?? 0} villagers';
+    // Server-configured theme (node admin setting) overrides site content.
+    final themeName = info['theme']?.toString();
+    if (_fp != null && themeName != null) {
+      _fp!.theme = VillageTheme.byName(themeName);
+    }
     await refreshMe();
     if (_container.isConnected) renderPanel();
   }

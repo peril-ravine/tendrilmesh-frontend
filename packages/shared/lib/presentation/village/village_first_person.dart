@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:web/web.dart';
 
+import '../../widgets/village/village_prefs.dart';
 import '../../widgets/widget_lifecycle.dart';
 
 /// First-person cartoon village renderer.
@@ -32,7 +33,9 @@ class VillageFirstPerson {
   final void Function(String space) onOpenSpace;
 
   /// Visual theme — palettes, foliage, building colors, ambient props.
-  final VillageTheme theme;
+  /// Mutable: the section refreshes it when `/village/info` reports the
+  /// node's configured theme.
+  VillageTheme theme;
 
   // ------------------------------------------------------------------
   // World: axis-aligned boxes (center x/z, footprint w×d, height h).
@@ -173,9 +176,13 @@ class VillageFirstPerson {
   ];
 
   // World-gap reports — mount audit plus live NPC checks, deduplicated.
+  // New reports are batched to `POST /village/gaps` so the node can store
+  // them locally and forward to Trellis-Control for collation.
   late HTMLDivElement _gaps;
   final Set<String> _gapSet = {};
+  final Set<String> _unreported = {};
   Timer? _gapTimer;
+  Timer? _gapFlushTimer;
 
   // DOM + loop.
   late HTMLCanvasElement _canvas;
@@ -207,6 +214,8 @@ class VillageFirstPerson {
     _auditWorld();
     _gapTimer =
         Timer.periodic(const Duration(milliseconds: 400), (_) => _npcGapTick());
+    _gapFlushTimer = Timer.periodic(
+        const Duration(seconds: 20), (_) => _flushGaps());
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is CanvasRenderingContext2D ? rawCtx : null;
 
@@ -223,6 +232,8 @@ class VillageFirstPerson {
     _frameTimer?.cancel();
     _presenceTimer?.cancel();
     _gapTimer?.cancel();
+    _gapFlushTimer?.cancel();
+    _flushGaps();
   }
 
   // ------------------------------------------------------------------
@@ -972,7 +983,23 @@ class VillageFirstPerson {
   }
 
   void _reportGap(String msg) {
-    if (_gapSet.add(msg)) _renderGaps();
+    if (_gapSet.add(msg)) {
+      _unreported.add(msg);
+      _renderGaps();
+    }
+  }
+
+  /// Batch pending gap reports to the node (which forwards to Control).
+  Future<void> _flushGaps() async {
+    if (_unreported.isEmpty) return;
+    final batch = _unreported.toList();
+    _unreported.clear();
+    try {
+      await api.post('/village/gaps$_qs', body: {'reports': batch});
+    } catch (_) {
+      // Keep them queued for the next flush on failure.
+      _unreported.addAll(batch);
+    }
   }
 
   void _renderGaps() {
@@ -1121,18 +1148,53 @@ class VillageFirstPerson {
       final dx = px - _x, dy = 1.0 - _eyeHeight, dz = pz - _z;
       final depth = dx * _fx + dy * _fy + dz * _fz;
       final r = (0.3 / depth) * (h / _fov);
-      // Little villager: shadow, body, head.
-      final bodyColor = entry.key == _myKey
-          ? '#2f6f3f'
-          : (theme.avatarPalette.isEmpty
-              ? _avatarColor(entry.key)
-              : theme.avatarPalette[
-                  _hash(entry.key) % theme.avatarPalette.length]);
+      // Avatar prefs from presence: custom coat colour + body proportions.
+      final appearance = (p['appearance'] as Map?)?.cast<String, dynamic>();
+      final bodyColor = appearance?['coat']?.toString().isNotEmpty == true
+          ? appearance!['coat'].toString()
+          : entry.key == _myKey
+              ? '#2f6f3f'
+              : (theme.avatarPalette.isEmpty
+                  ? _avatarColor(entry.key)
+                  : theme.avatarPalette[
+                      _hash(entry.key) % theme.avatarPalette.length]);
+      // Body type: width/height multipliers on the torso.
+      final (bw, bh) = switch (appearance?['body']?.toString()) {
+        'stocky' => (1.25, 0.85),
+        'tall' => (0.9, 1.2),
+        'lanky' => (0.8, 1.35),
+        _ => (1.0, 1.0),
+      };
       _ellipse(ctx, s.$1, s.$2 + r * 0.4, r * 0.9, r * 0.35,
           'rgba(0,0,0,0.25)');
-      _roundRect(ctx, s.$1 - r * 0.55, s.$2 - r * 0.1, r * 1.1, r * 1.6,
-          r * 0.4, bodyColor);
-      _circle(ctx, s.$1, s.$2 - r * 1.15, r * 0.62,
+      // Legs.
+      ctx.strokeStyle = '#4a3b2a'.toJS;
+      ctx.lineWidth = r * 0.28;
+      ctx.beginPath();
+      ctx.moveTo(s.$1 - r * 0.3 * bw, s.$2 + r * 0.1);
+      ctx.lineTo(s.$1 - r * 0.35 * bw, s.$2 + r * 1.1);
+      ctx.moveTo(s.$1 + r * 0.3 * bw, s.$2 + r * 0.1);
+      ctx.lineTo(s.$1 + r * 0.35 * bw, s.$2 + r * 1.1);
+      ctx.stroke();
+      // Torso.
+      _roundRect(
+          ctx,
+          s.$1 - r * 0.55 * bw,
+          s.$2 - r * 0.1 - r * 1.6 * bh,
+          r * 1.1 * bw,
+          r * 1.6 * bh,
+          r * 0.4,
+          bodyColor);
+      // Arms.
+      ctx.strokeStyle = bodyColor.toJS;
+      ctx.lineWidth = r * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(s.$1 - r * 0.5 * bw, s.$2 - r * 0.1 - r * 1.3 * bh);
+      ctx.lineTo(s.$1 - r * 0.85 * bw, s.$2 - r * 0.1 - r * 0.5 * bh);
+      ctx.moveTo(s.$1 + r * 0.5 * bw, s.$2 - r * 0.1 - r * 1.3 * bh);
+      ctx.lineTo(s.$1 + r * 0.85 * bw, s.$2 - r * 0.1 - r * 0.5 * bh);
+      ctx.stroke();
+      _circle(ctx, s.$1, s.$2 - r * (1.15 + 1.6 * (bh - 1)), r * 0.62,
           entry.key == _myKey ? '#7ee081' : '#ffd166');
       _text(ctx, (p['name'] ?? '?').toString(), s.$1, s.$2 - r * 2.1);
     }
@@ -1300,10 +1362,13 @@ class VillageFirstPerson {
 
   Future<void> _sendPresence() async {
     try {
+      final prefs = VillagePrefs.load();
       await api.post('/village/presence$_qs', body: {
         'x': _x,
         'z': _z,
         'ry': _yaw,
+        'appearance': prefs['appearance'],
+        'behaviour': prefs['behaviour'],
       });
     } catch (_) {}
   }

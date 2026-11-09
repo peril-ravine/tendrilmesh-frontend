@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
+
+import 'village_prefs.dart';
 
 /// Village dashboard widget — membership standing, village stats, and the
 /// caller's pending vouches with resolve actions.
@@ -16,6 +20,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   final resolvedStyles =
       styleResolver.resolveStyles(config['styles'] as Map<String, dynamic>?);
   final styleClassName = styleResolver.generateClassName(resolvedStyles);
+
+  // Avatar prefs + dashboard wander-mode presence poster.
+  var prefs = VillagePrefs.load();
+  Timer? wanderTimer;
+  final wanderStart = DateTime.now().millisecondsSinceEpoch;
 
   final card = document.createElement('div') as HTMLDivElement;
   card.className = 'trellis-widget-card village-overview $styleClassName';
@@ -118,6 +127,163 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }).catchError((_) {});
   }
 
+  void startWander() {
+    wanderTimer?.cancel();
+    final sleep = VillagePrefs.sleepwalkEnabled();
+    if (!VillagePrefs.wanderEnabled() && !sleep) return;
+    // Deterministic loop around the plaza so every window agrees on the
+    // avatar's position; sleepwalkers drift slower.
+    const loop = [
+      (0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0), (-4.0, 4.0),
+      (-4.0, 0.0), (-4.0, -4.0), (0.0, -4.0), (4.0, -4.0),
+    ];
+    wanderTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      if (!card.isConnected) {
+        wanderTimer?.cancel();
+        return;
+      }
+      final t = (DateTime.now().millisecondsSinceEpoch - wanderStart) /
+          (sleep ? 14000 : 6000);
+      final seg = t.floor() % loop.length;
+      final f = t - t.floor();
+      final a = loop[seg], b = loop[(seg + 1) % loop.length];
+      await service.reportPresence({
+        'x': a.$1 + (b.$1 - a.$1) * f,
+        'z': a.$2 + (b.$2 - a.$2) * f,
+        'ry': 0,
+      });
+    });
+  }
+
+  void renderAvatarSettings() {
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'village-avatar-settings';
+    box.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Your avatar');
+
+    final appearance = prefs['appearance'] as Map? ?? {};
+    final behaviour = prefs['behaviour'] as Map? ?? {};
+
+    // Coat colour swatches.
+    final coatRow = document.createElement('div') as HTMLDivElement
+      ..className = 'village-coats';
+    for (final color in VillagePrefs.coatColors) {
+      final swatch = document.createElement('button') as HTMLButtonElement
+        ..className =
+            'village-swatch${appearance['coat'] == color ? ' active' : ''}'
+        ..type = 'button'
+        ..style.backgroundColor = color;
+      swatch.title = color;
+      swatch.onClick.listen((_) async {
+        prefs = VillagePrefs.withAppearance(
+            prefs, color, appearance['body']?.toString() ?? 'average');
+        await service.savePrefs(prefs);
+        renderAvatarSettings();
+      });
+      coatRow.append(swatch);
+    }
+    box.append(coatRow);
+
+    // Body type select.
+    final bodyRow = document.createElement('div') as HTMLDivElement
+      ..className = 'village-body-row';
+    bodyRow.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'village-hint'
+      ..textContent = 'Build:');
+    final select = document.createElement('select') as HTMLSelectElement
+      ..className = 'village-input';
+    for (final b in VillagePrefs.bodyTypes) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = b
+        ..textContent = b;
+      if (appearance['body'] == b) opt.selected = true;
+      select.append(opt);
+    }
+    select.onChange.listen((_) async {
+      prefs = VillagePrefs.withAppearance(
+          prefs, appearance['coat']?.toString() ?? VillagePrefs.coatColors.first,
+          select.value);
+      await service.savePrefs(prefs);
+      startWander();
+    });
+    bodyRow.append(select);
+    box.append(bodyRow);
+
+    // Behaviour toggles.
+    for (final toggle in [
+      ('wander', 'Wander while on dashboard'),
+      ('sleepwalk', 'Sleepwalk mode'),
+    ]) {
+      final label = document.createElement('label') as HTMLLabelElement
+        ..className = 'village-toggle';
+      final cb = document.createElement('input') as HTMLInputElement
+        ..type = 'checkbox'
+        ..checked = behaviour[toggle.$1] == true;
+      cb.onChange.listen((_) async {
+        prefs = VillagePrefs.withBehaviour(prefs, toggle.$1, cb.checked);
+        await service.savePrefs(prefs);
+        startWander();
+      });
+      label.append(cb);
+      label.append(document.createElement('span') as HTMLSpanElement
+        ..textContent = ' ${toggle.$2}');
+      box.append(label);
+    }
+
+    pane.append(box);
+  }
+
+  void renderVillageConfig(Future<void> Function() reload) {
+    // Node admins (and village elders/reeves) can rename + restyle.
+    String? role;
+    try {
+      role = locator.get<AuthService>().userRole?.name;
+    } catch (_) {}
+    service.me().then((res) {
+      final vRole = res['member']?['role']?.toString() ?? '';
+      final isAdmin = vRole == 'reeve' ||
+          vRole == 'elder' ||
+          role == 'admin' ||
+          role == 'superAdmin' ||
+          role == 'superadmin';
+      if (!isAdmin || !card.isConnected) return;
+      final box = document.createElement('div') as HTMLDivElement
+        ..className = 'village-avatar-settings';
+      box.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Village settings');
+      final nameInput = document.createElement('input') as HTMLInputElement
+        ..className = 'village-input'
+        ..placeholder = 'Village name';
+      final themeSelect = document.createElement('select') as HTMLSelectElement
+        ..className = 'village-input';
+      for (final t in ['meadow', 'fairy']) {
+        final opt = document.createElement('option') as HTMLOptionElement
+          ..value = t
+          ..textContent = t;
+        themeSelect.append(opt);
+      }
+      final save = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = 'Save';
+      save.onClick.listen((_) async {
+        save.disabled = true;
+        if (await service.saveConfig(
+            name: nameInput.value.trim().isEmpty ? null : nameInput.value.trim(),
+            theme: themeSelect.value)) {
+          await reload();
+        }
+        save.disabled = false;
+      });
+      box.append(nameInput);
+      box.append(themeSelect);
+      box.append(save);
+      pane.append(box);
+    }).catchError((_) {});
+  }
+
   Future<void> load() async {
     pane.textContent = '';
     try {
@@ -128,6 +294,13 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..className = 'village-hint'
         ..textContent =
             '${village['name'] ?? 'The Village'} — ${info['member_count'] ?? 0} villagers');
+
+      // Enter-village link.
+      final enter = document.createElement('a') as HTMLAnchorElement
+        ..className = 'village-btn'
+        ..href = '/village'
+        ..textContent = 'Enter the village →';
+      pane.append(enter);
 
       final roles = info['roles'] as Map? ?? {};
       final chips = document.createElement('div') as HTMLDivElement
@@ -142,6 +315,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
       renderStanding(load);
       renderVouches(load);
+      renderAvatarSettings();
+      renderVillageConfig(load);
     } catch (e) {
       if (card.isConnected) {
         pane.textContent = 'Village unavailable.';
@@ -152,6 +327,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   refresh.onClick.listen((_) => load());
   load();
+  startWander();
 
   // Poll fallback — village broadcasts aren't covered by liveUpdateWidget's
   // content-updates prefixes, so the shared poller keeps this card fresh.

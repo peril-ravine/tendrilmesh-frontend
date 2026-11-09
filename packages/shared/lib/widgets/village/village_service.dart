@@ -48,4 +48,49 @@ class VillageService {
       return false;
     }
   }
+
+  /// Save avatar appearance/behaviour prefs server-side.
+  Future<bool> savePrefs(Map<String, dynamic> prefs) async {
+    try {
+      await _apiClient.post('/village/prefs', body: prefs);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Node-admin village configuration: `{name?, theme?}`.
+  Future<bool> saveConfig({String? name, String? theme}) async {
+    try {
+      await _apiClient.post('/village/config',
+          body: {
+            if (name != null) 'name': name,
+            if (theme != null) 'theme': theme,
+          });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Post an avatar position to presence (used by dashboard wander mode).
+  Future<bool> reportPresence(Map<String, dynamic> body) async {
+    try {
+      await _apiClient.post('/village/presence', body: body);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Forward world-gap reports collected by the renderer.
+  Future<bool> reportGaps(List<String> reports) async {
+    if (reports.isEmpty) return true;
+    try {
+      await _apiClient.post('/village/gaps', body: {'reports': reports});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }
