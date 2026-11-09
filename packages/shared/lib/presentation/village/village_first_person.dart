@@ -367,6 +367,7 @@ class VillageFirstPerson {
       }
       if (!ok) continue;
       _poly(ctx, pts, f.color);
+      _drawTex(ctx, pts, f.tex, f.color);
     }
 
     _drawSmoke(ctx, w, h, t);
@@ -406,6 +407,29 @@ class VillageFirstPerson {
     // Dirt paths along both axes through the plaza.
     _groundSeg(ctx, -20, 0, 20, 0, 0xA08250, 0.45, w, h, 7);
     _groundSeg(ctx, 0, -20, 0, 20, 0xA08250, 0.45, w, h, 7);
+    _drawSteppingStones(ctx, w, h);
+  }
+
+  /// Flat stones spaced along both dirt paths — sells the walkway.
+  void _drawSteppingStones(CanvasRenderingContext2D ctx, double w, double h) {
+    for (var d = -16.5; d <= 16.5; d += 3.3) {
+      // Alternate stones either side of each path centerline.
+      _stone(ctx, d, d % 6.6 < 3.3 ? 0.9 : -0.9, w, h);
+      _stone(ctx, d % 6.6 < 3.3 ? 0.9 : -0.9, d, w, h);
+    }
+  }
+
+  void _stone(CanvasRenderingContext2D ctx, double x, double z, double w,
+      double h) {
+    final p = _project([x, 0.04, z], w, h);
+    if (p == null) return;
+    final dx = x - _x, dz = z - _z;
+    final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+    final fade = (1.0 - depth / 70.0).clamp(0.0, 1.0);
+    if (fade <= 0.05) return;
+    final r = ((h / _fov) / depth * 0.32).clamp(1.5, 7.0);
+    _ellipse(ctx, p.$1, p.$2, r * 1.3, r * 0.5,
+        'rgba(216,200,164,${(0.75 * fade).toStringAsFixed(2)})');
   }
 
   /// Project a ground-plane (y=0) segment with near-plane clipping.
@@ -467,18 +491,29 @@ class VillageFirstPerson {
     final z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
     final y0 = b.y0;
     final y1 = b.y0 + b.h;
+    // Texture per structure: brick chimney, stone well, wood fences and
+    // trunks, plaster+timber on inhabited buildings.
+    final String? wallTex = switch (b.id) {
+      'chimney' => 'brick',
+      'well' => 'stone',
+      _ when b.id.startsWith('fence') => 'wood',
+      _ when b.id.startsWith('tree') => 'wood',
+      _ when b.id.endsWith('_b') => 'sign',
+      _ when b.detailed => 'plaster',
+      _ => null,
+    };
     out.add(_Face([
       [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]
-    ], _shade(b.color, 0.8))); // north
+    ], _shade(b.color, 0.8), tex: wallTex)); // north
     out.add(_Face([
       [x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]
-    ], _shade(b.color, 0.62))); // east
+    ], _shade(b.color, 0.62), tex: wallTex)); // east
     out.add(_Face([
       [x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]
-    ], _shade(b.color, 0.7))); // south
+    ], _shade(b.color, 0.7), tex: wallTex)); // south
     out.add(_Face([
       [x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]
-    ], _shade(b.color, 0.5))); // west
+    ], _shade(b.color, 0.5), tex: wallTex)); // west
 
     if (!b.detailed) return;
 
@@ -488,16 +523,16 @@ class VillageFirstPerson {
     final roof = _shade(b.color, 1.45);
     out.add(_Face([
       [x0, y1, z1], [x1, y1, z1], [x1, yr, zm], [x0, yr, zm]
-    ], _shade(roof, 1.0))); // south slope
+    ], _shade(roof, 1.0), tex: 'shingle')); // south slope
     out.add(_Face([
       [x1, y1, z0], [x0, y1, z0], [x0, yr, zm], [x1, yr, zm]
-    ], _shade(roof, 0.8))); // north slope
+    ], _shade(roof, 0.8), tex: 'shingle')); // north slope
     out.add(_Face([
       [x0, y1, z0], [x0, y1, z1], [x0, yr, zm]
-    ], _shade(roof, 0.65))); // west gable
+    ], _shade(roof, 0.65), tex: 'shingle')); // west gable
     out.add(_Face([
       [x1, y1, z1], [x1, y1, z0], [x1, yr, zm]
-    ], _shade(roof, 0.75))); // east gable
+    ], _shade(roof, 0.75), tex: 'shingle')); // east gable
 
     // Door on the south wall + windows on east/west walls. Detail quads
     // sit a hair proud of the wall so they read as applied surfaces.
@@ -508,7 +543,21 @@ class VillageFirstPerson {
       [b.x + doorW / 2, 0, z1 + eps],
       [b.x + doorW / 2, math.min(1.7, y1 * 0.7), z1 + eps],
       [b.x - doorW / 2, math.min(1.7, y1 * 0.7), z1 + eps],
-    ], 0x4A2E1A));
+    ], 0x4A2E1A, tex: 'plank'));
+    // Stone step at the door threshold.
+    final stepW = doorW + 0.35;
+    out.add(_Face([
+      [b.x - stepW / 2, 0.12, z1 + 0.02],
+      [b.x + stepW / 2, 0.12, z1 + 0.02],
+      [b.x + stepW / 2, 0.12, z1 + 0.34],
+      [b.x - stepW / 2, 0.12, z1 + 0.34],
+    ], 0xB8AC8C, tex: 'stone'));
+    out.add(_Face([
+      [b.x - stepW / 2, 0, z1 + 0.34],
+      [b.x + stepW / 2, 0, z1 + 0.34],
+      [b.x + stepW / 2, 0.12, z1 + 0.34],
+      [b.x - stepW / 2, 0.12, z1 + 0.34],
+    ], _shade(0xB8AC8C, 0.75)));
     final winY = y1 * 0.55;
     final winS = math.min(0.7, b.h * 0.25);
     for (final wx in [x0 - eps, x1 + eps]) {
@@ -517,7 +566,7 @@ class VillageFirstPerson {
         [wx, winY - winS / 2, z1 - b.d * 0.2],
         [wx, winY + winS / 2, z1 - b.d * 0.2],
         [wx, winY + winS / 2, z0 + b.d * 0.2],
-      ], 0xBFE3F5));
+      ], 0xBFE3F5, tex: 'window'));
     }
   }
 
@@ -535,6 +584,111 @@ class VillageFirstPerson {
       final j = (i + 1) % n;
       out.add(_Face([apex, base[j], base[i]], _shade(rgb, 0.75 + 0.1 * (i % 2))));
     }
+  }
+
+  /// Procedural texture pass: clip to the projected polygon and draw
+  /// pattern lines in screen space. Cheap "textures" for the software
+  /// renderer — shingles, plaster half-timbering, brick, stone, wood
+  /// grain, door planks, window mullions, sign borders.
+  void _drawTex(CanvasRenderingContext2D ctx, List<(double, double)> pts,
+      String? tex, int rgb) {
+    if (tex == null || pts.length < 3) return;
+    var minX = pts.first.$1, maxX = minX, minY = pts.first.$2, maxY = minY;
+    for (final p in pts) {
+      if (p.$1 < minX) minX = p.$1;
+      if (p.$1 > maxX) maxX = p.$1;
+      if (p.$2 < minY) minY = p.$2;
+      if (p.$2 > maxY) maxY = p.$2;
+    }
+    final bw = maxX - minX, bh = maxY - minY;
+    if (bw < 3 || bh < 3) return;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pts.first.$1, pts.first.$2);
+    for (var i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].$1, pts[i].$2);
+    }
+    ctx.closePath();
+    ctx.clip();
+
+    void hline(double y, double alpha, [double width = 1]) {
+      ctx.beginPath();
+      ctx.moveTo(minX - 1, y);
+      ctx.lineTo(maxX + 1, y);
+      ctx.strokeStyle = _cssA(rgb, 0.55, alpha).toJS;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+
+    void vline(double x, double alpha, [double width = 1]) {
+      ctx.beginPath();
+      ctx.moveTo(x, minY - 1);
+      ctx.lineTo(x, maxY + 1);
+      ctx.strokeStyle = _cssA(rgb, 0.55, alpha).toJS;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+
+    switch (tex) {
+      case 'shingle':
+        // Horizontal shingle courses, denser on taller faces.
+        final step = (bh / 5).clamp(5.0, 11.0);
+        for (var y = minY + step; y < maxY; y += step) {
+          hline(y, 0.5);
+        }
+      case 'plaster':
+        // Half-timbered hint: top/bottom rails + corner posts.
+        hline(minY + bh * 0.12, 0.4);
+        hline(minY + bh * 0.88, 0.4);
+        vline(minX + bw * 0.08, 0.4);
+        vline(maxX - bw * 0.08, 0.4);
+      case 'brick':
+        final step = (bh / 6).clamp(4.0, 8.0);
+        for (var y = minY + step; y < maxY; y += step) {
+          hline(y, 0.55);
+        }
+        for (var x = minX + bw * 0.25; x < maxX; x += bw * 0.25) {
+          vline(x, 0.3);
+        }
+      case 'stone':
+        final step = (bh / 4).clamp(6.0, 12.0);
+        for (var y = minY + step; y < maxY; y += step) {
+          hline(y, 0.5);
+        }
+        for (var x = minX + bw * 0.33; x < maxX; x += bw * 0.33) {
+          vline(x, 0.4);
+        }
+      case 'wood':
+        // Vertical grain.
+        for (var x = minX + bw * 0.2; x < maxX; x += bw * 0.25) {
+          vline(x, 0.35);
+        }
+      case 'plank':
+        // Door planks + top/bottom rails.
+        for (var x = minX + bw / 5; x < maxX; x += bw / 5) {
+          vline(x, 0.55);
+        }
+        hline(minY + bh * 0.15, 0.4);
+        hline(maxY - bh * 0.15, 0.4);
+      case 'window':
+        // Frame cross mullions.
+        final cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, minY);
+        ctx.lineTo(cx, maxY);
+        ctx.moveTo(minX, cy);
+        ctx.lineTo(maxX, cy);
+        ctx.strokeStyle = 'rgba(70,95,110,0.85)'.toJS;
+        ctx.lineWidth = (bh * 0.06).clamp(1.0, 3.0);
+        ctx.stroke();
+      case 'sign':
+        // Painted board border.
+        ctx.strokeStyle = _cssA(rgb, 0.5, 0.7).toJS;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(minX + 2, minY + 2, bw - 4, bh - 4);
+    }
+    ctx.restore();
   }
 
   /// Drifting cartoon clouds: clusters of soft ellipses in the sky band.
@@ -909,6 +1063,13 @@ class VillageFirstPerson {
     return 'rgb($r,$g,$b)';
   }
 
+  static String _cssA(int rgb, double f, double alpha) {
+    final r = (((rgb >> 16) & 0xff) * f).round().clamp(0, 255);
+    final g = (((rgb >> 8) & 0xff) * f).round().clamp(0, 255);
+    final b = ((rgb & 0xff) * f).round().clamp(0, 255);
+    return 'rgba($r,$g,$b,${alpha.toStringAsFixed(2)})';
+  }
+
   static int _shade(int rgb, double f) {
     int ch(int v) => ((v * f).round()).clamp(0, 255);
     return (ch((rgb >> 16) & 0xff) << 16) |
@@ -951,8 +1112,9 @@ class _Npc {
 }
 
 class _Face {
-  _Face(this.verts, this.color);
+  _Face(this.verts, this.color, {this.tex});
   final List<List<double>> verts;
   final int color;
+  final String? tex;
   double depth = 0;
 }
