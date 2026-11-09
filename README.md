@@ -71,3 +71,12 @@ Production builds compile to WebAssembly via `dart compile wasm` (driven by
 `build.sh`), emitting `main.wasm` + `main.mjs` + `main.support.js` into
 `trellis-control/public/wasm/{frontend,dashboard}/`. The `build.yaml` dart2js
 config is used only for `build_runner serve` during local development.
+
+## Standing documentation
+
+The platform-wide code guide — paradigms, repo map, conventions, site
+generation, P2P mesh, dashboard architecture — lives at:
+
+`/home/bruce/Documents/Trellis/04 PROJECTS/01 TRELLIS/docs/Manuals/Trellis-Code-Guide.md`
+
+Consult it before structural changes; update it when the architecture moves.
