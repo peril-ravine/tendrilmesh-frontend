@@ -73,6 +73,10 @@ class VillageService {
     }
   }
 
+  /// Village atlas: self + peer villages with geo grid positions.
+  Future<Map<String, dynamic>> atlas() =>
+      _apiClient.getJson('/village/atlas');
+
   /// Village presence feed (local + federated peer avatars).
   Future<Map<String, dynamic>> presence() =>
       _apiClient.getJson('/village/presence');

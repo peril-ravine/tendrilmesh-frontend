@@ -37,6 +37,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   final Set<String> _seenOrigins = {};
   final Set<String> _seenGaps = {};
   String? _currentZone;
+  String? _currentTile;
+  String? _atlasSelfName;
+  List<Map<String, dynamic>> _atlasVillages = const [];
   Timer? journalTimer;
   HTMLDivElement? _journalBox;
 
@@ -220,7 +223,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     loc.append(document.createTextNode('Now near $zoneName — '));
     final go = document.createElement('a') as HTMLAnchorElement
       ..className = 'village-journal-go'
-      ..href = '/village?at=${agent.x.toStringAsFixed(1)},${agent.z.toStringAsFixed(1)}'
+      ..href = '/village?at=${agent.absX.toStringAsFixed(1)},${agent.absZ.toStringAsFixed(1)}'
       ..textContent = 'go there →';
     loc.append(go);
     box.append(loc);
@@ -345,6 +348,28 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   Future<void> _journalTick() async {
     if (!agent.running || !card.isConnected) return;
     final px = agent.x, pz = agent.z;
+    final ax = agent.absX, az = agent.absZ;
+
+    // Atlas tile crossing: which village tile is the avatar standing in?
+    String? tileName;
+    for (final v in _atlasVillages) {
+      final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+      final ox = ((geo['x'] as num?)?.toInt() ?? 0) *
+          VillageAvatarAgent.tilePitch;
+      final oz = ((geo['y'] as num?)?.toInt() ?? 0) *
+          VillageAvatarAgent.tilePitch;
+      if ((ax - ox).abs() <= 22 && (az - oz).abs() <= 22) {
+        tileName = v['name']?.toString() ?? 'a village';
+        break;
+      }
+    }
+    if (tileName != null && tileName != _currentTile) {
+      _journalAdd(tileName == _atlasSelfName
+          ? 'returned to $tileName'
+          : 'crossed into $tileName',
+          x: ax, z: az);
+      _currentTile = tileName;
+    }
 
     // Zone transitions.
     String? zone;
@@ -357,9 +382,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
     if (zone != _currentZone) {
       if (zone != null) {
-        _journalAdd('wandered into $zone', x: px, z: pz);
+        _journalAdd('wandered into $zone', x: ax, z: az);
       } else if (_currentZone != null) {
-        _journalAdd('stepped back into the open', x: px, z: pz);
+        _journalAdd('stepped back into the open', x: ax, z: az);
       }
       _currentZone = zone;
     }
@@ -373,7 +398,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final m = e.cast<String, dynamic>();
       final ex = (m['x'] as num?)?.toDouble() ?? 99;
       final ez = (m['z'] as num?)?.toDouble() ?? 99;
-      final d = math.sqrt((px - ex) * (px - ex) + (pz - ez) * (pz - ez));
+      final d = math.sqrt((ax - ex) * (ax - ex) + (az - ez) * (az - ez));
       // Skip ourselves (same spot = our own echoed presence).
       if (d < 0.6) continue;
       final name = (m['name'] ?? 'Someone').toString();
@@ -488,6 +513,31 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         chips.append(chip);
       }
       pane.append(chips);
+
+      // Village atlas: position the agent's tile on the shared grid and
+      // give it the peer list for commute excursions.
+      try {
+        final atlas = await service.atlas();
+        if (!card.isConnected) return;
+        final villages = (atlas['villages'] as List? ?? const [])
+            .whereType<Map>()
+            .map((v) => v.cast<String, dynamic>())
+            .toList();
+        _atlasVillages = villages;
+        agent.villages = villages;
+        for (final v in villages) {
+          if (v['self'] == true) {
+            _atlasSelfName = v['name']?.toString();
+            final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+            agent.offX = ((geo['x'] as num?)?.toInt() ?? 0) *
+                VillageAvatarAgent.tilePitch;
+            agent.offZ = ((geo['y'] as num?)?.toInt() ?? 0) *
+                VillageAvatarAgent.tilePitch;
+            _currentTile = _atlasSelfName;
+            break;
+          }
+        }
+      } catch (_) {}
 
       renderStanding(load);
       renderVouches(load);

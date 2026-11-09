@@ -48,7 +48,10 @@ class VillageFirstPerson {
   // World: axis-aligned boxes (center x/z, footprint w×d, height h).
   // ------------------------------------------------------------------
 
-  static const double _worldBound = 16;
+  /// Atlas: each village occupies a tile of [_tilePitch] world units;
+  /// content spans ±20 so a 4-unit verge separates neighboring villages.
+  static const double _tilePitch = 44.0;
+  static const double _tileHalf = 22.0;
   static const double _eyeHeight = 1.7;
   static const double _moveSpeed = 4.0; // units/sec
   static const double _turnSpeed = 2.4; // rad/sec
@@ -150,7 +153,13 @@ class VillageFirstPerson {
     'spiral': 0x26A69A,
   };
 
-  // Camera state.
+  // Village atlas tiles (self + mesh peers), loaded async on mount.
+  final List<_Tile> _tiles = [_Tile(0, 0, 'The Village', true)];
+  double _offX = 0, _offZ = 0; // self tile's world offset
+  List<_Face>? _template;
+  final Map<String, List<_Face>> _tileFaces = {};
+
+  // Camera state (absolute atlas coordinates).
   double _x = 0, _z = 10, _yaw = 0, _pitch = 0;
 
   // Camera basis (rebuilt each frame; world→view rotation).
@@ -239,6 +248,7 @@ class VillageFirstPerson {
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is CanvasRenderingContext2D ? rawCtx : null;
 
+    unawaited(_loadAtlas(host));
     _bindInput(host);
     _presenceTimer =
         Timer.periodic(const Duration(seconds: 5), (_) => _presenceTick());
@@ -292,15 +302,103 @@ class VillageFirstPerson {
   void _enterNearest() {
     String best = '';
     var bestD = 5.0;
+    final lx = _x - _offX, lz = _z - _offZ;
     for (final b in _boxes) {
       if (!_enterable.contains(b.id)) continue;
-      final d = math.sqrt(math.pow(b.x - _x, 2) + math.pow(b.z - _z, 2));
+      final d = math.sqrt(math.pow(b.x - lx, 2) + math.pow(b.z - lz, 2));
       if (d < bestD) {
         bestD = d;
         best = b.id;
       }
     }
     if (best.isNotEmpty) onOpenSpace(best);
+  }
+
+  /// Fetch the village atlas and adopt self/peer tile positions.
+  Future<void> _loadAtlas(HTMLDivElement host) async {
+    try {
+      final data = await api.getJson('/village/atlas');
+      final list = data['villages'] as List? ?? const [];
+      final tiles = <_Tile>[];
+      for (final v in list) {
+        if (v is! Map) continue;
+        final m = v.cast<String, dynamic>();
+        final geo = (m['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+        tiles.add(_Tile(
+          (geo['x'] as num?)?.toInt() ?? 0,
+          (geo['y'] as num?)?.toInt() ?? 0,
+          m['name']?.toString() ?? 'Village',
+          m['self'] == true,
+          slug: m['slug']?.toString(),
+        ));
+      }
+      if (tiles.isEmpty || !host.isConnected) return;
+      _tiles
+        ..clear()
+        ..addAll(tiles);
+      final self = _tiles.firstWhere((t) => t.self,
+          orElse: () => _tiles.first);
+      _offX = self.ox;
+      _offZ = self.oz;
+      _tileFaces.clear();
+      if (spawnX == null && spawnZ == null) {
+        _x = _offX;
+        _z = _offZ + 10;
+      }
+    } catch (_) {}
+  }
+
+  /// Local-layout faces (walls, roofs, details, trees, well roof), built
+  /// once and translated per tile.
+  List<_Face> _ensureTemplate() {
+    final cached = _template;
+    if (cached != null) return cached;
+    final faces = <_Face>[];
+    final details = <_Face>[];
+    for (final b in _boxes) {
+      _boxFaces(b, faces, details);
+    }
+    for (var i = 0; i < _trees.length; i++) {
+      final t = _trees[i];
+      final leaf = theme.foliage.isEmpty
+          ? (_kindLeaf[t.$3] ?? 0x2E7D32)
+          : theme.foliage[i % theme.foliage.length];
+      _treeFaces(t.$3, t.$1, t.$2, leaf, faces);
+      _branchFaces(t.$1, t.$2, faces);
+    }
+    _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
+    faces.addAll(details);
+    return _template = faces;
+  }
+
+  /// Template faces translated into [tile]'s world position (cached).
+  List<_Face> _facesFor(_Tile tile) {
+    return _tileFaces.putIfAbsent('${tile.gx},${tile.gy}', () {
+      final out = <_Face>[];
+      for (final f in _ensureTemplate()) {
+        out.add(_Face(
+          f.verts
+              .map((v) => [v[0] + tile.ox, v[1], v[2] + tile.oz])
+              .toList(),
+          f.color,
+          tex: f.tex,
+        ));
+      }
+      return out;
+    });
+  }
+
+  /// Atlas bounds (minX, maxX, minZ, maxZ) across known tiles.
+  (double, double, double, double) get _atlasBounds {
+    var minX = double.infinity, maxX = double.negativeInfinity;
+    var minZ = double.infinity, maxZ = double.negativeInfinity;
+    for (final t in _tiles) {
+      minX = math.min(minX, t.ox - _tileHalf);
+      maxX = math.max(maxX, t.ox + _tileHalf);
+      minZ = math.min(minZ, t.oz - _tileHalf);
+      maxZ = math.max(maxZ, t.oz + _tileHalf);
+    }
+    return (minX, maxX, minZ, maxZ);
   }
 
   void _move(double dt) {
@@ -334,9 +432,10 @@ class VillageFirstPerson {
       final dx = (mx / len) * _moveSpeed * dt;
       final dz = (mz / len) * _moveSpeed * dt;
       // Axis-separated collision: slide along walls instead of sticking.
-      final nx = (_x + dx).clamp(-_worldBound, _worldBound);
+      final b = _atlasBounds;
+      final nx = (_x + dx).clamp(b.$1 + 0.4, b.$2 - 0.4);
       if (!_collides(nx, _z)) _x = nx;
-      final nz = (_z + dz).clamp(-_worldBound, _worldBound);
+      final nz = (_z + dz).clamp(b.$3 + 0.4, b.$4 - 0.4);
       if (!_collides(_x, nz)) _z = nz;
       _bob += dt * 9;
     }
@@ -347,10 +446,13 @@ class VillageFirstPerson {
   /// roofs and sign boards pass over the player.
   bool _collides(double x, double z) {
     const r = 0.35;
-    for (final b in _boxes) {
-      if (!b.solid || b.y0 > 1.2) continue;
-      if ((x - b.x).abs() < b.w / 2 + r && (z - b.z).abs() < b.d / 2 + r) {
-        return true;
+    for (final t in _tiles) {
+      for (final b in _boxes) {
+        if (!b.solid || b.y0 > 1.2) continue;
+        if ((x - (b.x + t.ox)).abs() < b.w / 2 + r &&
+            (z - (b.z + t.oz)).abs() < b.d / 2 + r) {
+          return true;
+        }
       }
     }
     return false;
@@ -423,22 +525,13 @@ class VillageFirstPerson {
     // Build + depth-sort faces (painter's algorithm, far → near). Detail
     // quads (doors/windows) join the same sorted list — drawing them in a
     // separate pass let far buildings' doors paint over nearer walls.
+    // Every atlas tile renders the shared village layout, translated to
+    // its grid position — walking off one map enters the next village.
     final faces = <_Face>[];
-    final details = <_Face>[];
-    for (final b in _boxes) {
-      _boxFaces(b, faces, details);
+    for (final tile in _tiles) {
+      if ((tile.ox - _x).abs() > 140 || (tile.oz - _z).abs() > 140) continue;
+      faces.addAll(_facesFor(tile));
     }
-    for (var i = 0; i < _trees.length; i++) {
-      final t = _trees[i];
-      final leaf = theme.foliage.isEmpty
-          ? (_kindLeaf[t.$3] ?? 0x2E7D32)
-          : theme.foliage[i % theme.foliage.length];
-      _treeFaces(t.$3, t.$1, t.$2, leaf, faces);
-      _branchFaces(t.$1, t.$2, faces);
-    }
-    // Well roof: a squat four-sided pyramid over the posts.
-    _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
-    faces.addAll(details);
     for (final f in faces) {
       f.depth = _faceDepth(f);
     }
@@ -494,23 +587,28 @@ class VillageFirstPerson {
   /// Draw the ground plane details: a perspective grid plus two dirt
   /// paths crossing at the plaza. Segments are clipped at the near plane.
   void _drawGround(CanvasRenderingContext2D ctx, double w, double h) {
-    // Grid every 4 units within the world bounds; alpha fades with depth.
-    for (var g = -20.0; g <= 20.0; g += 4) {
-      _groundSeg(ctx, g, -20, g, 20, theme.gridRgb, 0.30, w, h, 1);
-      _groundSeg(ctx, -20, g, 20, g, theme.gridRgb, 0.30, w, h, 1);
+    final b = _atlasBounds;
+    // Grid every 4 units across the whole atlas; alpha fades with depth.
+    for (var g = b.$1; g <= b.$2; g += 4) {
+      _groundSeg(ctx, g, b.$3, g, b.$4, theme.gridRgb, 0.30, w, h, 1);
+      _groundSeg(ctx, b.$1, g, b.$2, g, theme.gridRgb, 0.30, w, h, 1);
     }
-    // Dirt paths along both axes through the plaza.
-    _groundSeg(ctx, -20, 0, 20, 0, theme.pathRgb, 0.45, w, h, 7);
-    _groundSeg(ctx, 0, -20, 0, 20, theme.pathRgb, 0.45, w, h, 7);
+    // Dirt paths along both axes through each village's plaza.
+    for (final t in _tiles) {
+      _groundSeg(ctx, t.ox - 20, t.oz, t.ox + 20, t.oz, theme.pathRgb, 0.45, w, h, 7);
+      _groundSeg(ctx, t.ox, t.oz - 20, t.ox, t.oz + 20, theme.pathRgb, 0.45, w, h, 7);
+    }
     _drawSteppingStones(ctx, w, h);
   }
 
   /// Flat stones spaced along both dirt paths — sells the walkway.
   void _drawSteppingStones(CanvasRenderingContext2D ctx, double w, double h) {
-    for (var d = -16.5; d <= 16.5; d += 3.3) {
-      // Alternate stones either side of each path centerline.
-      _stone(ctx, d, d % 6.6 < 3.3 ? 0.9 : -0.9, w, h);
-      _stone(ctx, d % 6.6 < 3.3 ? 0.9 : -0.9, d, w, h);
+    for (final t in _tiles) {
+      for (var d = -16.5; d <= 16.5; d += 3.3) {
+        // Alternate stones either side of each path centerline.
+        _stone(ctx, t.ox + d, t.oz + (d % 6.6 < 3.3 ? 0.9 : -0.9), w, h);
+        _stone(ctx, t.ox + (d % 6.6 < 3.3 ? 0.9 : -0.9), t.oz + d, w, h);
+      }
     }
   }
 
@@ -918,19 +1016,21 @@ class VillageFirstPerson {
   /// Deterministic per-index hash keeps the layout stable between frames.
   void _drawGroundDetails(CanvasRenderingContext2D ctx, double w, double h) {
     final flowerColors = theme.flowerColors;
-    for (var i = 0; i < 70; i++) {
-      // Cheap deterministic hash → position in [-15, 15].
+    for (final tile in _tiles) {
+      for (var i = 0; i < 70; i++) {
+      // Cheap deterministic hash → position in [-15, 15] local to tile.
       var hx = i * 2654435761 & 0x7fffffff;
       var hz = (i * 40503 + 12345) & 0x7fffffff;
-      final gx = (hx % 3000) / 100 - 15;
-      final gz = (hz % 3000) / 100 - 15;
+      final lx = (hx % 3000) / 100 - 15;
+      final lz = (hz % 3000) / 100 - 15;
+      final gx = lx + tile.ox, gz = lz + tile.oz;
       hx = (hx * 1103515245 + 12345) & 0x7fffffff;
       // Keep clear of the dirt paths and building footprints.
-      if (gx.abs() < 1.4 || gz.abs() < 1.4) continue;
+      if (lx.abs() < 1.4 || lz.abs() < 1.4) continue;
       var blocked = false;
       for (final b in _boxes) {
-        if ((gx - b.x).abs() < b.w / 2 + 0.4 &&
-            (gz - b.z).abs() < b.d / 2 + 0.4) {
+        if ((lx - b.x).abs() < b.w / 2 + 0.4 &&
+            (lz - b.z).abs() < b.d / 2 + 0.4) {
           blocked = true;
           break;
         }
@@ -956,6 +1056,7 @@ class VillageFirstPerson {
           isFlower
               ? flowerColors[hx % flowerColors.length]
               : theme.grassCss);
+      }
     }
   }
 
@@ -1017,11 +1118,12 @@ class VillageFirstPerson {
     for (final n in _npcs) {
       for (var i = 0; i < n.loop.length; i++) {
         final a = n.loop[i], b = n.loop[(i + 1) % n.loop.length];
-        final hit = _segWorldHit(a.$1, a.$2, b.$1, b.$2);
+        final hit = _segWorldHit(
+            a.$1 + _offX, a.$2 + _offZ, b.$1 + _offX, b.$2 + _offZ);
         if (hit != null) {
           _reportGap('${n.name} patrol clips $hit');
         }
-        if (_collides(a.$1, a.$2)) {
+        if (_collides(a.$1 + _offX, a.$2 + _offZ)) {
           _reportGap('${n.name} waypoint inside an obstacle');
         }
       }
@@ -1029,7 +1131,7 @@ class VillageFirstPerson {
     for (final b in _boxes) {
       if (!_enterable.contains(b.id)) continue;
       // Doors face south (+z); probe the approach just in front.
-      if (_collides(b.x, b.z + b.d / 2 + 1.0)) {
+      if (_collides(b.x + _offX, b.z + _offZ + b.d / 2 + 1.0)) {
         _reportGap('no clear approach to ${b.label}');
       }
     }
@@ -1066,12 +1168,14 @@ class VillageFirstPerson {
   /// solid geometry or is overlapping another villager.
   void _npcGapTick() {
     for (final n in _npcs) {
-      for (final b in _boxes) {
-        if (!b.solid || b.y0 > 1.2) continue;
-        if ((n.x - b.x).abs() < b.w / 2 &&
-            (n.z - b.z).abs() < b.d / 2) {
-          _reportGap('${n.name} inside ${b.id.isEmpty ? 'fence' : b.id}');
-          break;
+      for (final t in _tiles) {
+        for (final b in _boxes) {
+          if (!b.solid || b.y0 > 1.2) continue;
+          if ((n.x + _offX - (b.x + t.ox)).abs() < b.w / 2 &&
+              (n.z + _offZ - (b.z + t.oz)).abs() < b.d / 2) {
+            _reportGap('${n.name} inside ${b.id.isEmpty ? 'fence' : b.id}');
+            break;
+          }
         }
       }
     }
@@ -1090,20 +1194,22 @@ class VillageFirstPerson {
   /// null. Mirrors [_collides]' height rule.
   String? _segWorldHit(double x1, double z1, double x2, double z2) {
     const r = 0.35;
-    for (final b in _boxes) {
-      if (!b.solid || b.y0 > 1.2) continue;
-      if (_segHitsRect(
-          x1, z1, x2, z2,
-          b.x - b.w / 2 - r, b.z - b.d / 2 - r,
-          b.x + b.w / 2 + r, b.z + b.d / 2 + r)) {
-        return b.id;
+    for (final tile in _tiles) {
+      for (final b in _boxes) {
+        if (!b.solid || b.y0 > 1.2) continue;
+        if (_segHitsRect(
+            x1, z1, x2, z2,
+            b.x + tile.ox - b.w / 2 - r, b.z + tile.oz - b.d / 2 - r,
+            b.x + tile.ox + b.w / 2 + r, b.z + tile.oz + b.d / 2 + r)) {
+          return b.id;
+        }
       }
-    }
-    for (var i = 0; i < _trees.length; i++) {
-      final t = _trees[i];
-      if (_segDistToPoint(x1, z1, x2, z2, t.$1, t.$2) <
-          (_kindRadius[t.$3] ?? 1.4) * 0.8 + r) {
-        return 'tree${i + 1} (${t.$3}) foliage';
+      for (var i = 0; i < _trees.length; i++) {
+        final t = _trees[i];
+        if (_segDistToPoint(x1, z1, x2, z2, t.$1 + tile.ox, t.$2 + tile.oz) <
+            (_kindRadius[t.$3] ?? 1.4) * 0.8 + r) {
+          return 'tree${i + 1} (${t.$3}) foliage';
+        }
       }
     }
     return null;
@@ -1112,22 +1218,26 @@ class VillageFirstPerson {
   /// True when the camera→[tx]/[tz] sight line passes through a solid
   /// obstacle at body height — used to hide avatars/NPCs behind buildings.
   bool _occluded(double tx, double tz) {
-    for (final b in _boxes) {
-      if (!b.solid) continue;
-      // Only geometry overlapping a standing avatar's height (0–2u) occludes.
-      if (b.y0 > 2.0 || b.y0 + b.h < 0.1) continue;
-      if (_segHitsRect(
-          _x, _z, tx, tz,
-          b.x - b.w / 2 - 0.05, b.z - b.d / 2 - 0.05,
-          b.x + b.w / 2 + 0.05, b.z + b.d / 2 + 0.05)) {
-        return true;
+    for (final tile in _tiles) {
+      for (final b in _boxes) {
+        if (!b.solid) continue;
+        // Only geometry overlapping a standing avatar's height (0–2u) occludes.
+        if (b.y0 > 2.0 || b.y0 + b.h < 0.1) continue;
+        if (_segHitsRect(
+            _x, _z, tx, tz,
+            b.x + tile.ox - b.w / 2 - 0.05,
+            b.z + tile.oz - b.d / 2 - 0.05,
+            b.x + tile.ox + b.w / 2 + 0.05,
+            b.z + tile.oz + b.d / 2 + 0.05)) {
+          return true;
+        }
       }
-    }
-    // Tree foliage approximated as circles around each trunk.
-    for (final t in _trees) {
-      if (_segDistToPoint(_x, _z, tx, tz, t.$1, t.$2) <
-          (_kindRadius[t.$3] ?? 1.4) * 0.8) {
-        return true;
+      // Tree foliage approximated as circles around each trunk.
+      for (final t in _trees) {
+        if (_segDistToPoint(_x, _z, tx, tz, t.$1 + tile.ox, t.$2 + tile.oz) <
+            (_kindRadius[t.$3] ?? 1.4) * 0.8) {
+          return true;
+        }
       }
     }
     return false;
@@ -1178,9 +1288,9 @@ class VillageFirstPerson {
     const chimneyTop = 4.6;
     for (var i = 0; i < 8; i++) {
       final phase = (t * 0.22 + i / 8) % 1.0;
-      final sx = 1.6 + phase * 1.4 + math.sin(phase * 6 + i) * 0.15;
+      final sx = 1.6 + phase * 1.4 + math.sin(phase * 6 + i) * 0.15 + _offX;
       final sy = chimneyTop + phase * 3.2;
-      final sz = -11.7 + phase * 0.5;
+      final sz = -11.7 + phase * 0.5 + _offZ;
       final p = _project([sx, sy, sz], w, h);
       if (p == null) continue;
       final dx = sx - _x, dz = sz - _z;
@@ -1293,7 +1403,8 @@ class VillageFirstPerson {
   void _drawPerchedBirds(CanvasRenderingContext2D ctx, double w, double h,
       double t) {
     for (var i = 0; i < _perchSpots.length; i++) {
-      final spot = _perchSpots[i];
+      final raw = _perchSpots[i];
+      final spot = (raw.$1 + _offX, raw.$2, raw.$3 + _offZ);
       final period = 34.0 + i * 9.0;
       final f = ((t + i * 13.7) % period) / period;
 
@@ -1389,10 +1500,11 @@ class VillageFirstPerson {
       double t) {
     // Mushrooms: stem + dome cap + soft glow, billboarded at ground point.
     for (final m in _mushrooms) {
-      if (_occluded(m.$1, m.$2)) continue;
-      final s = _project([m.$1, 0.35 * m.$3, m.$2], w, h);
+      final mx = m.$1 + _offX, mz = m.$2 + _offZ;
+      if (_occluded(mx, mz)) continue;
+      final s = _project([mx, 0.35 * m.$3, mz], w, h);
       if (s == null) continue;
-      final dx = m.$1 - _x, dz = m.$2 - _z;
+      final dx = mx - _x, dz = mz - _z;
       final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
       final r = (0.22 * m.$3 / depth) * (h / _fov);
       if (r < 1.5) continue;
@@ -1414,8 +1526,9 @@ class VillageFirstPerson {
       final fx = -12 + ((i * 5.3) % 24) + math.sin(t * 0.4 + i * 1.9) * 1.6;
       final fz = -12 + ((i * 7.1 + 3) % 24) + math.cos(t * 0.33 + i * 2.3) * 1.6;
       final fy = 0.7 + math.sin(t * 0.8 + i) * 0.45;
-      if (_occluded(fx, fz)) continue;
-      final s = _project([fx, fy, fz], w, h);
+      final wx = fx + _offX, wz = fz + _offZ;
+      if (_occluded(wx, wz)) continue;
+      final s = _project([wx, fy, wz], w, h);
       if (s == null) continue;
       final pulse = 0.35 + 0.3 * math.sin(t * 2.4 + i * 1.3);
       _ellipse(ctx, s.$1, s.$2, 7, 7, 'rgba(255,240,150,0.15)');
@@ -1438,11 +1551,12 @@ class VillageFirstPerson {
   void _drawNpcs(CanvasRenderingContext2D ctx, double w, double h) {
     for (var i = 0; i < _npcs.length; i++) {
       final n = _npcs[i];
-      if (_occluded(n.x, n.z)) continue;
+      final wx = n.x + _offX, wz = n.z + _offZ;
+      if (_occluded(wx, wz)) continue;
       final bobY = n.moving ? math.sin(n.bob) * 0.06 : 0.0;
-      final s = _project([n.x, 1.0 + bobY, n.z], w, h);
+      final s = _project([wx, 1.0 + bobY, wz], w, h);
       if (s == null) continue;
-      final dx = n.x - _x, dy = 1.0 - _eye, dz = n.z - _z;
+      final dx = wx - _x, dy = 1.0 - _eye, dz = wz - _z;
       final depth = dx * _fx + dy * _fy + dz * _fz;
       final r = (0.3 / depth) * (h / _fov);
       _ellipse(ctx, s.$1, s.$2 + r * 0.4, r * 0.9, r * 0.35,
@@ -1462,11 +1576,12 @@ class VillageFirstPerson {
   /// between the trees. Same billboard projection as NPCs, no name tag.
   void _drawSquirrels(CanvasRenderingContext2D ctx, double w, double h) {
     for (final n in _squirrels) {
-      if (_occluded(n.x, n.z)) continue;
+      final wx = n.x + _offX, wz = n.z + _offZ;
+      if (_occluded(wx, wz)) continue;
       final bobY = n.moving ? math.sin(n.bob) * 0.05 : 0.0;
-      final s = _project([n.x, 0.35 + bobY, n.z], w, h);
+      final s = _project([wx, 0.35 + bobY, wz], w, h);
       if (s == null) continue;
-      final dx = n.x - _x, dz = n.z - _z;
+      final dx = wx - _x, dz = wz - _z;
       final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
       final r = (0.14 / depth) * (h / _fov);
       if (r < 1.5) continue;
@@ -1749,6 +1864,17 @@ class VillageTheme {
 abstract class VillageFpApi {
   Future<Map<String, dynamic>> getJson(String path);
   Future<void> post(String path, {Map<String, dynamic>? body});
+}
+
+/// One village's slot on the shared atlas grid.
+class _Tile {
+  const _Tile(this.gx, this.gy, this.name, this.self, {this.slug});
+  final int gx, gy;
+  final String name;
+  final bool self;
+  final String? slug;
+  double get ox => gx * VillageFirstPerson._tilePitch;
+  double get oz => gy * VillageFirstPerson._tilePitch;
 }
 
 class _Box {
