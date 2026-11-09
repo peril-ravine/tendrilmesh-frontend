@@ -140,8 +140,10 @@ class VillageFirstPerson {
         const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
   ];
 
-  // World-gap reports collected by the mount-time audit.
+  // World-gap reports — mount audit plus live NPC checks, deduplicated.
   late HTMLDivElement _gaps;
+  final Set<String> _gapSet = {};
+  Timer? _gapTimer;
 
   // DOM + loop.
   late HTMLCanvasElement _canvas;
@@ -171,6 +173,8 @@ class VillageFirstPerson {
     host.appendChild(_hint);
     host.appendChild(_gaps);
     _auditWorld();
+    _gapTimer =
+        Timer.periodic(const Duration(milliseconds: 400), (_) => _npcGapTick());
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is CanvasRenderingContext2D ? rawCtx : null;
 
@@ -186,6 +190,7 @@ class VillageFirstPerson {
   void dispose() {
     _frameTimer?.cancel();
     _presenceTimer?.cancel();
+    _gapTimer?.cancel();
   }
 
   // ------------------------------------------------------------------
@@ -823,19 +828,18 @@ class VillageFirstPerson {
   /// any leg crossing a solid footprint, waypoint inside an obstacle, or
   /// building door without a clear approach is reported in the gaps panel.
   void _auditWorld() {
-    final reports = <String>[];
     if (_collides(_x, _z)) {
-      reports.add('player spawn inside an obstacle');
+      _reportGap('player spawn inside an obstacle');
     }
     for (final n in _npcs) {
       for (var i = 0; i < n.loop.length; i++) {
         final a = n.loop[i], b = n.loop[(i + 1) % n.loop.length];
         final hit = _segWorldHit(a.$1, a.$2, b.$1, b.$2);
         if (hit != null) {
-          reports.add('${n.name} patrol clips $hit');
+          _reportGap('${n.name} patrol clips $hit');
         }
         if (_collides(a.$1, a.$2)) {
-          reports.add('${n.name} waypoint inside an obstacle');
+          _reportGap('${n.name} waypoint inside an obstacle');
         }
       }
     }
@@ -843,11 +847,44 @@ class VillageFirstPerson {
       if (!_enterable.contains(b.id)) continue;
       // Doors face south (+z); probe the approach just in front.
       if (_collides(b.x, b.z + b.d / 2 + 1.0)) {
-        reports.add('no clear approach to ${b.label}');
+        _reportGap('no clear approach to ${b.label}');
       }
     }
-    _gaps.textContent =
-        reports.isEmpty ? '' : 'World gaps:\n${reports.join('\n')}';
+    _renderGaps();
+  }
+
+  void _reportGap(String msg) {
+    if (_gapSet.add(msg)) _renderGaps();
+  }
+
+  void _renderGaps() {
+    _gaps.textContent = _gapSet.isEmpty
+        ? ''
+        : 'World gaps (${_gapSet.length}):\n${_gapSet.join('\n')}';
+  }
+
+  /// Live probe: every ~400ms check whether any NPC has ended up inside
+  /// solid geometry or is overlapping another villager.
+  void _npcGapTick() {
+    for (final n in _npcs) {
+      for (final b in _boxes) {
+        if (!b.solid || b.y0 > 1.2) continue;
+        if ((n.x - b.x).abs() < b.w / 2 &&
+            (n.z - b.z).abs() < b.d / 2) {
+          _reportGap('${n.name} inside ${b.id.isEmpty ? 'fence' : b.id}');
+          break;
+        }
+      }
+    }
+    for (var i = 0; i < _npcs.length; i++) {
+      for (var j = i + 1; j < _npcs.length; j++) {
+        final a = _npcs[i], b = _npcs[j];
+        final d = math.sqrt(math.pow(a.x - b.x, 2) + math.pow(a.z - b.z, 2));
+        if (d < 0.45) {
+          _reportGap('${a.name} overlaps ${b.name}');
+        }
+      }
+    }
   }
 
   /// First solid box a segment passes through (player-radius margin), or
@@ -861,6 +898,12 @@ class VillageFirstPerson {
           b.x - b.w / 2 - r, b.z - b.d / 2 - r,
           b.x + b.w / 2 + r, b.z + b.d / 2 + r)) {
         return b.id;
+      }
+    }
+    for (var i = 0; i < _trees.length; i++) {
+      final t = _trees[i];
+      if (_segDistToPoint(x1, z1, x2, z2, t.$1, t.$2) < t.$5 * 0.8 + r) {
+        return 'tree${i + 1} foliage';
       }
     }
     return null;
