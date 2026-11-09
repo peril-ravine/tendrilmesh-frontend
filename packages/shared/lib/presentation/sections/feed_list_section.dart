@@ -314,9 +314,12 @@ class _FeedItem {
           firstLine.length <= 100 ? firstLine : firstLine.substring(0, 100);
     }
     if (displayTitle.isEmpty) return null;
-    final image = pick(['imageUrl', 'image_url', 'featured_image', 'thumbnail'])
-        .isNotEmpty
-        ? pick(['imageUrl', 'image_url', 'featured_image', 'thumbnail'])
+    final imageKeys = [
+      'image', 'imageUrl', 'image_url', 'featured_image', 'thumbnail',
+      'cover', 'artwork',
+    ];
+    final image = pick(imageKeys).isNotEmpty
+        ? pick(imageKeys)
         : (m['image']?.toString() ?? '');
 
     // Meta-row context (left side) — mirrors the Vue meta logic loosely:
