@@ -251,9 +251,24 @@ class _FeedItem {
       image: image.isEmpty ? null : image,
       url: slug.isEmpty ? null : '${meta.path}/$slug',
       context: context,
-      sortKey: _dateSortKey(date),
+      // Most-recently-modified wins: the server stamps updated_at on every
+      // write; fall back to parsing the display date for older payloads.
+      sortKey: _modifiedKey(item) ?? _dateSortKey(date),
     );
   }
+}
+
+/// Timestamp of last modification when the API exposes it (content_items
+/// columns surface as top-level `updated_at`). Returns null when absent.
+int? _modifiedKey(Map<String, dynamic> item) {
+  for (final k in ['updated_at', 'modified_at', 'edited_at']) {
+    final v = item[k];
+    if (v is String && v.isNotEmpty) {
+      final t = DateTime.tryParse(v.replaceFirst(' ', 'T'));
+      if (t != null) return t.millisecondsSinceEpoch;
+    }
+  }
+  return null;
 }
 
 /// Parse the human date formats content actually uses ("Nov 2026",
