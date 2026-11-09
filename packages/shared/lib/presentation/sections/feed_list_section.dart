@@ -1,5 +1,7 @@
 library trellis_shared.presentation.sections.feed_list;
 
+import 'dart:async';
+
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
@@ -329,7 +331,7 @@ Element _liveStats(ApiClient client) {
   for (final label in [
     'TOTAL_LOGGED_HITS',
     'UNIQUE_RESOLVED_NODES',
-    'ACTIVE_WEBSOCKETS',
+    'ACTIVE_CONNECTIONS',
   ]) {
     final row = document.createElement('div') as HTMLElement
       ..className = 'live-stats-row';
@@ -342,19 +344,35 @@ Element _liveStats(ApiClient client) {
     box.appendChild(row);
   }
 
-  client.getJson('/stats').then((data) {
-    void set(String label, Object? v) {
-      rows[label]?.textContent = '${v ?? 0}';
-    }
+  Future<void> fetch() async {
+    try {
+      final data = await client.getJson('/stats');
+      void set(String label, Object? v) {
+        rows[label]?.textContent = '${v ?? 0}';
+      }
 
-    set('TOTAL_LOGGED_HITS', data['total_hits']);
-    set('UNIQUE_RESOLVED_NODES', data['unique_nodes']);
-    set('ACTIVE_WEBSOCKETS', data['active_connections']);
-  }).catchError((Object e) {
-    TrellisLogger.error('live stats fetch failed', e);
-    for (final v in rows.values) {
-      v.textContent = 'OFFLINE';
+      set('TOTAL_LOGGED_HITS', data['total_hits']);
+      set('UNIQUE_RESOLVED_NODES', data['unique_nodes']);
+      set('ACTIVE_CONNECTIONS', data['active_connections']);
+    } catch (e) {
+      TrellisLogger.error('live stats fetch failed', e);
+      for (final v in rows.values) {
+        v.textContent = 'OFFLINE';
+      }
     }
+  }
+
+  unawaited(fetch());
+
+  // Self-cleaning refresh: the section has no destroy lifecycle, so the
+  // timer cancels itself once the box leaves the DOM (page re-render).
+  late final Timer timer;
+  timer = Timer.periodic(const Duration(seconds: 15), (_) {
+    if (!box.isConnected) {
+      timer.cancel();
+      return;
+    }
+    unawaited(fetch());
   });
 
   return box;
