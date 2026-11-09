@@ -119,18 +119,29 @@ class VillageFirstPerson {
   final Map<String, Map<String, dynamic>> _avatars = {};
   String? _myKey;
 
-  // Ambient villager NPCs — wander the lanes to exercise collision and
-  // expose rendering gaps. Deterministic seed keeps spawns stable.
-  final _rng = math.Random(7);
+  // Ambient villager NPCs on deterministic waypoint loops. Position is a
+  // pure function of wall-clock time, so every browser window renders the
+  // same villagers in the same places. Their routes are audited on mount —
+  // any leg that clips geometry is reported as a world gap.
   final List<_Npc> _npcs = [
-    _Npc('Miller Tom', '#b55a4a', -4, 4),
-    _Npc('Baker Ann', '#4a7fb5', 4, -4),
-    _Npc('Smithy Bram', '#7a5ab5', -8, -4),
-    _Npc('Herbalist Wren', '#4ab58a', 8, 5),
-    _Npc('Fisher Eli', '#b59a4a', 0, -6),
-    _Npc('Weaver Sable', '#b54a8f', -3, 8),
-    _Npc('Elder Oak', '#5a6a7a', 6, 8),
+    _Npc('Miller Tom', '#b55a4a', 1.1,
+        const [(4, 4), (4, -4), (-4, -4), (-4, 4)]),
+    _Npc('Baker Ann', '#4a7fb5', 1.3,
+        const [(-10, 9), (-10, 14), (-5, 14), (-5, 9)]),
+    _Npc('Smithy Bram', '#7a5ab5', 0.9,
+        const [(-15, -3), (-15, 3), (-12.5, 3), (-12.5, -3)]),
+    _Npc('Herbalist Wren', '#4ab58a', 1.0,
+        const [(-11.8, 4), (-8.4, 4), (-8.4, 6), (-11.8, 6)]),
+    _Npc('Fisher Eli', '#b59a4a', 0.8,
+        const [(2, -1), (2, -4), (-2, -4), (-2, -1)]),
+    _Npc('Weaver Sable', '#b54a8f', 1.2,
+        const [(8, 4), (12, 4), (12, 6), (8, 6)]),
+    _Npc('Elder Oak', '#5a6a7a', 0.7,
+        const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
   ];
+
+  // World-gap reports collected by the mount-time audit.
+  late HTMLDivElement _gaps;
 
   // DOM + loop.
   late HTMLCanvasElement _canvas;
@@ -154,8 +165,12 @@ class VillageFirstPerson {
     _hint = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint'
       ..textContent = 'Drag to look · WASD to walk · arrows turn · E enters';
+    _gaps = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-gaps';
     host.appendChild(_canvas);
     host.appendChild(_hint);
+    host.appendChild(_gaps);
+    _auditWorld();
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is CanvasRenderingContext2D ? rawCtx : null;
 
@@ -288,7 +303,7 @@ class VillageFirstPerson {
     _lastT = t;
     _resize();
     _move(dt);
-    _updateNpcs(dt);
+    _poseNpcs(t);
 
     final w = _canvas.width.toDouble();
     final h = _canvas.height.toDouble();
@@ -756,57 +771,99 @@ class VillageFirstPerson {
     }
   }
 
-  /// Wander AI: pick a reachable target, stroll toward it, pause, repeat.
-  /// Uses the same collision grid as the player so NPCs respect fences,
-  /// buildings, and trees.
-  void _updateNpcs(double dt) {
+  /// Pose each NPC as a pure function of wall-clock time: walk the
+  /// waypoint loop at [speed], pause at each node for a deterministic
+  /// interval, repeat. Identical on every client — no integration drift.
+  void _poseNpcs(double t) {
     for (final n in _npcs) {
-      if (n.wait > 0) {
-        n.wait -= dt;
+      final count = n.loop.length;
+      var total = 0.0;
+      for (var i = 0; i < count; i++) {
+        total += n.waits[i];
+        final a = n.loop[i], b = n.loop[(i + 1) % count];
+        total += math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
+            n.speed;
+      }
+      var tt = (t + n.phase) % total;
+      var placed = false;
+      for (var i = 0; i < count && !placed; i++) {
+        if (tt < n.waits[i]) {
+          n.x = n.loop[i].$1;
+          n.z = n.loop[i].$2;
+          n.moving = false;
+          n.bob = 0;
+          placed = true;
+          break;
+        }
+        tt -= n.waits[i];
+        final a = n.loop[i], b = n.loop[(i + 1) % count];
+        final leg = math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
+            n.speed;
+        if (tt < leg) {
+          final f = tt / leg;
+          n.x = a.$1 + (b.$1 - a.$1) * f;
+          n.z = a.$2 + (b.$2 - a.$2) * f;
+          n.moving = true;
+          n.bob = tt * n.speed * 7;
+          placed = true;
+          break;
+        }
+        tt -= leg;
+      }
+      if (!placed) {
+        n.x = n.loop.first.$1;
+        n.z = n.loop.first.$2;
         n.moving = false;
-        continue;
-      }
-      final dx = n.tx - n.x, dz = n.tz - n.z;
-      final d = math.sqrt(dx * dx + dz * dz);
-      if (d < 0.4) {
-        n.wait = 1.0 + _rng.nextDouble() * 4.0;
-        _pickNpcTarget(n);
-        n.moving = false;
-        continue;
-      }
-      final vx = (dx / d) * n.speed * dt;
-      final vz = (dz / d) * n.speed * dt;
-      final nx = n.x + vx, nz = n.z + vz;
-      var moved = false;
-      if (!_collides(nx, n.z)) {
-        n.x = nx;
-        moved = true;
-      }
-      if (!_collides(n.x, nz)) {
-        n.z = nz;
-        moved = true;
-      }
-      n.moving = moved;
-      n.bob += dt * 7;
-      if (!moved) {
-        // Wedged against something — give up on this target.
-        n.wait = 0.4;
-        _pickNpcTarget(n);
+        n.bob = 0;
       }
     }
   }
 
-  void _pickNpcTarget(_Npc n) {
-    for (var tries = 0; tries < 12; tries++) {
-      final px = _rng.nextDouble() * 30 - 15;
-      final pz = _rng.nextDouble() * 30 - 15;
-      if (_collides(px, pz)) continue;
-      n.tx = px;
-      n.tz = pz;
-      return;
+  /// Mount-time world audit: the NPC patrol routes double as probes —
+  /// any leg crossing a solid footprint, waypoint inside an obstacle, or
+  /// building door without a clear approach is reported in the gaps panel.
+  void _auditWorld() {
+    final reports = <String>[];
+    if (_collides(_x, _z)) {
+      reports.add('player spawn inside an obstacle');
     }
-    n.tx = 0;
-    n.tz = 0;
+    for (final n in _npcs) {
+      for (var i = 0; i < n.loop.length; i++) {
+        final a = n.loop[i], b = n.loop[(i + 1) % n.loop.length];
+        final hit = _segWorldHit(a.$1, a.$2, b.$1, b.$2);
+        if (hit != null) {
+          reports.add('${n.name} patrol clips $hit');
+        }
+        if (_collides(a.$1, a.$2)) {
+          reports.add('${n.name} waypoint inside an obstacle');
+        }
+      }
+    }
+    for (final b in _boxes) {
+      if (!_enterable.contains(b.id)) continue;
+      // Doors face south (+z); probe the approach just in front.
+      if (_collides(b.x, b.z + b.d / 2 + 1.0)) {
+        reports.add('no clear approach to ${b.label}');
+      }
+    }
+    _gaps.textContent =
+        reports.isEmpty ? '' : 'World gaps:\n${reports.join('\n')}';
+  }
+
+  /// First solid box a segment passes through (player-radius margin), or
+  /// null. Mirrors [_collides]' height rule.
+  String? _segWorldHit(double x1, double z1, double x2, double z2) {
+    const r = 0.35;
+    for (final b in _boxes) {
+      if (!b.solid || b.y0 > 1.2) continue;
+      if (_segHitsRect(
+          x1, z1, x2, z2,
+          b.x - b.w / 2 - r, b.z - b.d / 2 - r,
+          b.x + b.w / 2 + r, b.z + b.d / 2 + r)) {
+        return b.id;
+      }
+    }
+    return null;
   }
 
   /// True when the camera→[tx]/[tz] sight line passes through a solid
@@ -1098,16 +1155,27 @@ class _Box {
 }
 
 class _Npc {
-  _Npc(this.name, this.color, this.x, this.z)
-      : tx = x,
-        tz = z,
-        speed = 0.9 + math.Random(name.hashCode).nextDouble() * 0.9;
+  _Npc(this.name, this.color, this.speed, this.loop)
+      : waits = List.generate(
+            loop.length,
+            (i) =>
+                1.5 + ((name.hashCode + i * 31).abs() % 30) / 10.0),
+        phase = (name.hashCode.abs() % 97) * 0.37;
   final String name;
   final String color;
-  double x, z, tx, tz;
   final double speed;
-  double wait = 0;
-  double bob = 0;
+
+  /// Closed waypoint loop; legs connect node i → i+1 (last → first).
+  final List<(double, double)> loop;
+
+  /// Pause at each node, derived from the name for determinism.
+  final List<double> waits;
+
+  /// Offset into the patrol cycle so villagers don't move in lockstep.
+  final double phase;
+
+  // Per-frame pose, written by _poseNpcs.
+  double x = 0, z = 0, bob = 0;
   bool moving = false;
 }
 

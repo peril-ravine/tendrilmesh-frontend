@@ -2455,6 +2455,23 @@ select option {
   pointer-events: none;
   white-space: nowrap;
 }
+.village-fp-gaps {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: rgba(40,10,10,0.6);
+  color: #ffb3b3;
+  font-size: 0.72em;
+  line-height: 1.5;
+  padding: 6px 10px;
+  border-radius: 8px;
+  max-width: 270px;
+  pointer-events: none;
+  white-space: pre-line;
+}
+.village-fp-gaps:empty {
+  display: none;
+}
 .village-fp-host {
   min-height: 420px;
   background: #87b5d9;
