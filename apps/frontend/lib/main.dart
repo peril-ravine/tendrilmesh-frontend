@@ -141,7 +141,39 @@ class TrellisFrontend {
   }
 
   /// Render the current page
+  /// Path of the last rendered page — used to detect same-page re-renders
+  /// (live updates) vs. real navigation.
+  String? _lastRenderedPath;
+
+  /// Render wrapper: preserves scroll position when the same page is
+  /// re-rendered in place (content.updated broadcasts rebuild the whole
+  /// tree — without this every mutation jumps the viewport to the top).
   void _renderCurrentPage() {
+    final container = document.getElementById('app');
+    if (container == null) {
+      TrellisLogger.error('App container not found');
+      return;
+    }
+    final currentPath = window.location.pathname;
+    final preserveScroll = _lastRenderedPath == currentPath;
+    final savedScrollY = window.scrollY;
+    _lastRenderedPath = currentPath;
+
+    _renderCurrentPageInner();
+
+    if (preserveScroll && savedScrollY > 0) {
+      document.scrollingElement?.scrollTop = savedScrollY;
+      // Sections fill in asynchronously (images, fetched content) — the
+      // document may still be growing, so re-assert once it settles.
+      Timer(const Duration(milliseconds: 500), () {
+        if (_lastRenderedPath == currentPath) {
+          document.scrollingElement?.scrollTop = savedScrollY;
+        }
+      });
+    }
+  }
+
+  void _renderCurrentPageInner() {
     final container = document.getElementById('app');
     if (container == null) {
       TrellisLogger.error('App container not found');

@@ -98,6 +98,10 @@ Element renderFeedListSection(
   final signatures = <String, String>{};
   Element? emptyNote;
 
+  // Roll-in animation is for live updates only — the first paint must
+  // not animate every tile (that's the flash on page load / re-render).
+  var hasLoaded = false;
+
   String itemKey(_FeedItem i) => '${i.type}:${i.slug}';
   String itemSignature(_FeedItem i) =>
       '${i.title}|${i.excerpt}|${i.date}|${i.image}|${i.url}|'
@@ -155,7 +159,8 @@ Element renderFeedListSection(
       var el = rendered[k];
       if (el == null || signatures[k] != sig) {
         el?.remove();
-        el = buildTile(item)..classList.add('live-update');
+        el = buildTile(item);
+        if (hasLoaded) el.classList.add('live-update');
         rendered[k] = el;
         signatures[k] = sig;
       }
@@ -163,6 +168,7 @@ Element renderFeedListSection(
       // inserts new tiles and slides existing ones into place.
       grid.appendChild(el);
     }
+    hasLoaded = true;
   }
 
   void paintFilters() {

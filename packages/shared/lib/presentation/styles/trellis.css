@@ -1278,8 +1278,7 @@ body::after {
 }
 
 @keyframes live-update-roll-in {
-  0% { opacity: 0; transform: translateY(-28px); }
-  60% { opacity: 1; }
+  0% { opacity: 0; transform: translateY(-10px); }
   100% { opacity: 1; transform: translateY(0); }
 }
 
@@ -1288,7 +1287,7 @@ body::after {
 }
 
 .live-update {
-  animation: live-update-roll-in 2s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: live-update-roll-in 0.55s ease-out;
   border-radius: 0.5rem;
 }
 
