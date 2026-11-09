@@ -31,6 +31,7 @@ class OpaContentConfig {
   final List<OpaFieldDef> fields;
   final String? detailPath; // e.g. '/blog' → tiles link to /blog/{slug}
   final String? extraEndpoint; // optional second data source (e.g. orders)
+  final bool autoDate; // stamp `date` ("Nov 2026") on create, hide from form
 
   const OpaContentConfig({
     required this.id,
@@ -41,6 +42,7 @@ class OpaContentConfig {
     this.fields = const [],
     this.detailPath,
     this.extraEndpoint,
+    this.autoDate = false,
   });
 }
 
@@ -283,6 +285,9 @@ class OpaContentView extends OpaView {
       fields.forEach((k, v) => _setPath(payload, k, v));
       if (slug == null) {
         payload.remove('slug');
+        if (config.autoDate) {
+          payload['date'] ??= opaMonthYearLabel(DateTime.now());
+        }
         await api.post('/content/${config.collection}', body: payload);
       } else {
         await api.put('/content/${config.collection}/${Uri.encodeComponent(slug)}',
@@ -367,3 +372,4 @@ class OpaContentView extends OpaView {
     }).toJS);
   }
 }
+

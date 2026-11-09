@@ -306,3 +306,12 @@ class OpaFields {
         </div>
       </div>''';
 }
+
+/// "Nov 2026" — the human month-year stamp used by status-style posts.
+String opaMonthYearLabel(DateTime d) {
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return '${months[d.month - 1]} ${d.year}';
+}

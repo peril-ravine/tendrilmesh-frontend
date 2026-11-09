@@ -156,8 +156,8 @@ final Map<String, OpaView Function()> opaViewFactories = {
         icon: '✨',
         collection: 'statuses',
         subtitle: 'Micro-posts and status updates',
+        autoDate: true,
         fields: [
-          OpaFieldDef('date', 'Date'),
           OpaFieldDef('body', 'Content', type: 'textarea', required: true),
           OpaFieldDef('image', 'Image', type: 'image'),
           OpaFieldDef('link', 'Link'),

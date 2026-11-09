@@ -285,7 +285,7 @@ class OpaOverviewView extends OpaView {
       await api.post('/content/$_statusCollection', body: {
         'slug': slug,
         'body': body,
-        'date': _todayLabel(),
+        'date': opaMonthYearLabel(DateTime.now()),
         'status': 'published',
       });
       _statusSuccess = 'Posted!';
@@ -308,12 +308,4 @@ class OpaOverviewView extends OpaView {
     _capSub = null;
   }
 
-  String _todayLabel() {
-    final now = DateTime.now();
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return '${months[now.month - 1]} ${now.year}';
-  }
 }
