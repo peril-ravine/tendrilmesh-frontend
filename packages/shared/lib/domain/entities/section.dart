@@ -119,6 +119,7 @@ enum SectionType {
   seriesDetail,
   seriesList,
   bioPage,
+  villageScene,
   // System
   featureMatrix,
   statsCounter,
