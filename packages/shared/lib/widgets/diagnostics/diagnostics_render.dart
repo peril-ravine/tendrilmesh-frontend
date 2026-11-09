@@ -160,7 +160,8 @@ HTMLDivElement initializeDiagnosticsRenderer(Map<String, dynamic> config) {
 
   refresh.onClick.listen((_) => run());
   run();
-  autoRefreshWidget(card, 'diagnostics', const Duration(seconds: 60), run);
+  autoRefreshWidget(card, 'diagnostics', const Duration(seconds: 60), run,
+      livePrefixes: const {});
 
   return card;
 }

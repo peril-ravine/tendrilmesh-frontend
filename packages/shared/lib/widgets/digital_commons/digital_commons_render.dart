@@ -285,7 +285,7 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
     if (activeTab == 'Browse' || activeTab == 'Trending') {
       tabs[activeTab]?.call();
     }
-  });
+  }, livePrefixes: const {'/api/digital-commons'});
 
   return card;
 }

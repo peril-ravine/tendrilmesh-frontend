@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
-import '../../presentation/sections/opa_section.dart' show opaViewFactories;
+import '../../presentation/sections/opa_section.dart'
+    show opaViewFactories, opaViewLivePrefixes;
 import '../../presentation/opa/opa_view.dart';
 
 /// Dashboard widget that embeds a full OPA view inside a widget card.
@@ -74,7 +75,8 @@ HTMLDivElement initializeOpaViewRenderer(Map<String, dynamic> config,
 
   // Live updates + cleanup on unmount.
   autoRefreshWidget(card, 'opa-view-$viewId', const Duration(seconds: 60),
-      reload);
+      reload,
+      livePrefixes: opaViewLivePrefixes[viewId]);
   onWidgetRemoved(card, instance.destroy);
 
   return card;

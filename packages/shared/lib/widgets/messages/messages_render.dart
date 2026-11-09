@@ -87,7 +87,20 @@ HTMLDivElement initializeMessagesRenderer(Map<String, dynamic> config) {
   _render(service, body, activeTab);
 
   autoRefreshWidget(card, 'messages', const Duration(seconds: 30),
-      service.refresh);
+      service.refresh,
+      livePrefixes: const {
+        '/api/admin/messages',
+        '/api/admin/newsletter-subscribers',
+        '/api/admin/fans',
+        '/api/admin/fan-groups',
+        '/api/admin/comments',
+        '/api/support/tickets',
+        'messages',
+        'newsletter',
+        'fans',
+        'comments',
+        'support',
+      });
 
   return card;
 }

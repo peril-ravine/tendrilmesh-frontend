@@ -173,7 +173,12 @@ HTMLDivElement initializeTimelineManagerRenderer(Map<String, dynamic> config) {
   render();
 
   autoRefreshWidget(card, 'timeline_manager', const Duration(seconds: 30),
-      service.refresh);
+      service.refresh,
+      livePrefixes: const {
+        '/api/admin/timeline-entries',
+        '/api/content/timeline',
+        'timeline',
+      });
 
   return card;
 }

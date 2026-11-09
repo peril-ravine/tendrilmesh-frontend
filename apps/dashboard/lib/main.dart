@@ -71,6 +71,7 @@ class TrellisDashboard {
         // Subscribe to your channels
         _wsClient!.subscribe('site-updates.$domain');
         _wsClient!.subscribe('page-changes.$domain');
+        _wsClient!.subscribe('content-updates.$domain');
 
         // Listen for WebSocket updates
         _wsClient!.configUpdates.listen(_handleConfigUpdate);

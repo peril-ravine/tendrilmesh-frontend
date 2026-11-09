@@ -352,7 +352,8 @@ HTMLDivElement initializeNodeMonitorRenderer(Map<String, dynamic> config) {
   // Periodic refresh of the active tab via the shared poller — skips
   // hidden tabs and unregisters automatically when the card unmounts.
   autoRefreshWidget(card, 'node_monitor', const Duration(seconds: 15),
-      () async => tabs[activeTab]?.call());
+      () async => tabs[activeTab]?.call(),
+      livePrefixes: const {'/api/admin/nodes'});
 
   return card;
 }

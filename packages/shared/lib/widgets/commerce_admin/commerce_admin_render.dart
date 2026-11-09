@@ -114,7 +114,16 @@ HTMLDivElement initializeCommerceAdminRenderer(Map<String, dynamic> config) {
   render();
 
   autoRefreshWidget(card, 'commerce_admin', const Duration(seconds: 30),
-      service.refresh);
+      service.refresh,
+      livePrefixes: const {
+        '/api/admin/merch-sales',
+        '/api/admin/donations',
+        '/api/admin/payment-settings',
+        '/api/content/merch',
+        '/api/commerce',
+        '/api/donations',
+        'merch',
+      });
 
   return card;
 }

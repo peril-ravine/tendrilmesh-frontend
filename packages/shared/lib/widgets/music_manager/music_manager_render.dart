@@ -105,7 +105,17 @@ HTMLDivElement initializeMusicManagerRenderer(Map<String, dynamic> config) {
   render();
 
   autoRefreshWidget(card, 'music_manager', const Duration(seconds: 30),
-      service.refresh);
+      service.refresh,
+      livePrefixes: const {
+        '/api/admin/song-tracks',
+        '/api/admin/milestones',
+        '/api/admin/song-projects',
+        '/api/content/songs',
+        'songs',
+        'song-tracks',
+        'milestones',
+        'song-projects',
+      });
 
   return card;
 }

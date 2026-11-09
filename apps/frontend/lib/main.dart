@@ -1,5 +1,6 @@
 library trellis_frontend;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
@@ -79,6 +80,7 @@ class TrellisFrontend {
         // Subscribe to your channels
         _wsClient!.subscribe('site-updates.$domain');
         _wsClient!.subscribe('page-changes.$domain');
+        _wsClient!.subscribe('content-updates.$domain');
 
         // Listen for WebSocket updates
         _wsClient!.configUpdates.listen(_handleConfigUpdate);
@@ -505,6 +507,26 @@ class TrellisFrontend {
         event['event'] == 'page-changed') {
       TrellisLogger.info('Processing page change event');
       _renderCurrentPage();
+    } else if (event['type'] == 'content.updated' ||
+        event['event'] == 'content.updated') {
+      // Any content mutation — refetch the merged page-config so public
+      // pages reflect it immediately (deduped by _lastConfigJson).
+      _contentRefreshDebounce?.cancel();
+      _contentRefreshDebounce = Timer(const Duration(milliseconds: 500),
+          () => unawaited(_refreshPageConfig()));
+    }
+  }
+
+  Timer? _contentRefreshDebounce;
+
+  /// Refetch `/page-config` after a content broadcast and run it through
+  /// the same apply path as the polling fallback.
+  Future<void> _refreshPageConfig() async {
+    try {
+      final raw = await _apiClient.get('/page-config');
+      _handlePolledConfig({'event': 'page-config', 'data': raw});
+    } catch (e) {
+      TrellisLogger.debug('Content-update refresh failed: $e');
     }
   }
 

@@ -162,7 +162,15 @@ HTMLDivElement initializeVenuesRenderer(Map<String, dynamic> config) {
   render();
 
   autoRefreshWidget(card, 'venues', const Duration(seconds: 30),
-      service.refresh);
+      service.refresh,
+      livePrefixes: const {
+        '/api/admin/venues',
+        '/api/content/venues',
+        '/api/content/events',
+        '/api/events',
+        'venues',
+        'events',
+      });
 
   return card;
 }

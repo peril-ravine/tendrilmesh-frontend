@@ -5,10 +5,13 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart';
 
+import '../../application/services/realtime_service.dart';
 import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
+import '../../widgets/widget_lifecycle.dart'
+    show liveEventMatches, onWidgetRemoved;
 import '../opa/capabilities.dart';
 import '../opa/opa_view.dart';
 import '../opa/views/comments_view.dart';
@@ -171,6 +174,26 @@ final Map<String, OpaView Function()> opaViewFactories = {
   'site': OpaSiteView.new,
 };
 
+/// API path prefixes (or bare collection names) whose server mutations
+/// should live-refresh each view — shared by the tab stage and the
+/// dashboard widget wrapper via [liveUpdateWidget]. An empty set
+/// refreshes on any `content.updated` broadcast.
+const Map<String, Set<String>> opaViewLivePrefixes = {
+  'overview': {},
+  'projects': {'/api/content/projects', 'projects'},
+  'blogs': {'/api/content/blog', 'blog'},
+  'series': {'/api/admin/series', '/api/content/series', 'series'},
+  'events': {'/api/content/events', 'events'},
+  'media': {'/api/content/gallery', 'gallery'},
+  'merch': {'/api/content/merch', 'merch', '/api/admin/merch-sales'},
+  'statuses': {'/api/content/statuses', 'statuses'},
+  'fanbase': {'/api/admin/fans', '/api/admin/fan-groups', 'fans', 'fan-groups'},
+  'comments': {'/api/admin/comments', 'comments'},
+  'support': {'/api/support/tickets', '/api/admin/support', 'support'},
+  'developer': {},
+  'site': {'/api/admin/site-config'},
+};
+
 /// Render the OPA tabbed stage — the paired section for `opaControlBar`.
 ///
 /// Behaves like the PerilRavine dashboard's ViewRouter: the active tab is
@@ -312,6 +335,46 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   _markActiveNav(activeTab);
   activate(activeTab);
   unawaited(_probeCapabilities());
+
+  // Live updates: when the server broadcasts a mutation matching the
+  // active tab, reload that view in place. No-op without a live socket —
+  // views keep their own refresh actions as the fallback.
+  try {
+    final realtime = locator.get<RealtimeService>();
+    if (realtime.isLive) {
+      final domain = window.location.hostname;
+      for (final channel
+          in ['content-updates.$domain', 'site-updates.$domain']) {
+        realtime.subscribe(channel);
+      }
+      Timer? debounce;
+      final sub = realtime.events.listen((event) {
+        final name = (event['event'] ?? event['type'])?.toString() ?? '';
+        final isMutation = name == 'content.updated';
+        final isConfig =
+            name == 'config-updated' || name == 'page-changed';
+        if (!isMutation && !isConfig) return;
+        if (isMutation &&
+            !liveEventMatches(event, opaViewLivePrefixes[activeTab])) {
+          return;
+        }
+        final view = currentView;
+        if (view == null || !loaded.contains(activeTab)) return;
+        debounce?.cancel();
+        debounce = Timer(const Duration(milliseconds: 500), () {
+          unawaited(view.load().then((_) {
+            if (view == currentView && stage.isConnected) paint(view);
+          }));
+        });
+      });
+      onWidgetRemoved(stage, () {
+        unawaited(sub.cancel());
+        debounce?.cancel();
+      });
+    }
+  } catch (_) {
+    // RealtimeService not registered — live updates simply stay off.
+  }
 
   return stage;
 }

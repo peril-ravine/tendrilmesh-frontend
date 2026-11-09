@@ -425,7 +425,8 @@ HTMLDivElement initializeReputationTrustRenderer(Map<String, dynamic> config) {
   renderReputation();
 
   autoRefreshWidget(card, 'reputation_trust', const Duration(seconds: 45),
-      () async => tabs[activeTab]?.call());
+      () async => tabs[activeTab]?.call(),
+      livePrefixes: const {'/api/reputation', '/api/trust'});
 
   return card;
 }

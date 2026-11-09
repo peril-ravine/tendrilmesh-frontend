@@ -92,7 +92,12 @@ HTMLDivElement initializeWebsiteRequestsRenderer(Map<String, dynamic> config) {
   loadInto();
 
   autoRefreshWidget(card, 'website_requests', const Duration(seconds: 60),
-      () async => loadInto());
+      () async => loadInto(),
+      livePrefixes: const {
+        '/api/admin/website-requests',
+        '/api/wizard',
+        'website-requests',
+      });
 
   return card;
 }
