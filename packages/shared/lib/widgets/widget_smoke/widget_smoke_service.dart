@@ -52,6 +52,7 @@ class WidgetSmokeService {
         '/rendering-config', 'session'),
     WidgetSmokeProbe('stats', 'Site stats', '/stats', 'session'),
     WidgetSmokeProbe('users', 'User management', '/users', 'session'),
+    WidgetSmokeProbe('user_assets', 'Media library', '/assets/user', 'session'),
 
     // ── Content collections ─────────────────────────────────────
     WidgetSmokeProbe('blogs', 'Blog', '/content/blog', 'content'),

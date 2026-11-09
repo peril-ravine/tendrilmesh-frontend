@@ -290,10 +290,19 @@ class OpaFields {
       '''<div class="opa-field">
         <label class="opa-field-label">${OpaDom.esc(label)}</label>
         <div class="opa-image-picker">
-          <input type="text" name="$name" class="opa-input" value="${OpaDom.esc(value)}"
-                 placeholder="/assets/... or https://...">
-          <img class="opa-image-preview" src="${OpaDom.esc(value)}" alt=""
-               style="display:${value.isEmpty ? 'none' : 'block'}">
+          <div class="opa-image-picker-row">
+            <img class="opa-image-preview" src="${OpaDom.esc(value)}" alt=""
+                 style="display:${value.isEmpty ? 'none' : 'block'}">
+            <input type="text" name="$name" class="opa-input" value="${OpaDom.esc(value)}"
+                   placeholder="https://… — or pick/upload below">
+          </div>
+          <div class="opa-image-picker-actions">
+            <button type="button" class="opa-btn opa-btn-ghost opa-btn-sm"
+                    data-action="pick-image" data-field="$name">🖼 Library / Upload</button>
+            <button type="button" class="opa-btn opa-btn-ghost opa-btn-sm"
+                    data-action="clear-image" data-field="$name">Clear</button>
+          </div>
+          <div class="opa-image-url-hint">Web URLs only (https://…, /path) — use the picker for uploads.</div>
         </div>
       </div>''';
 }

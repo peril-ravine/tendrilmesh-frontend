@@ -6,6 +6,7 @@ import 'package:web/web.dart' as web;
 
 import '../../../infrastructure/logger.dart';
 import '../../opa/opa_view.dart';
+import '../../opa/image_picker.dart';
 import '../../opa/ui_kit.dart';
 
 /// Field descriptor for the generic content CRUD form.
@@ -222,6 +223,7 @@ class OpaContentView extends OpaView {
       onReady: (h) {
         OpaModal.wire(h);
         OpaRichEditor.mount(h);
+        OpaImagePicker.wire(h);
         // Live image preview
         h.addEventListener('input', ((web.Event e) {
           final t = e.target as web.Element?;
