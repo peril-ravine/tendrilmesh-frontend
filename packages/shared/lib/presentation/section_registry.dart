@@ -143,6 +143,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderBioPageSection
   },
+  'villageScene': {
+    'category': 'Frontend',
+    'renderer': renderVillageSceneSection
+  },
 };
 
 /// Section registry for creating UI components

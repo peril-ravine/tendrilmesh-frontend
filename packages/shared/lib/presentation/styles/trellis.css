@@ -2286,3 +2286,142 @@ select option {
   font-size: 11px;
   word-break: break-word;
 }
+
+/* --- The Village scene --- */
+.village-scene { font-family: inherit; }
+.village-header { margin-bottom: 12px; }
+.village-title { margin: 0 0 4px; }
+.village-subtitle { margin: 0; opacity: 0.75; font-size: 0.9em; }
+.village-body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .village-body { grid-template-columns: 1fr; }
+}
+.village-ground {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  overflow: hidden;
+  outline: none;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(255,255,255,0.06), transparent 40%),
+    linear-gradient(160deg, #3f7d3a 0%, #4c8f43 55%, #3a6e35 100%);
+  box-shadow: inset 0 0 60px rgba(0,0,0,0.25);
+  cursor: crosshair;
+}
+.village-building {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 96px;
+  padding: 10px 14px;
+  border: 2px solid rgba(0,0,0,0.35);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f4e3b2, #d9b96c);
+  color: #3d2f14;
+  font-weight: 600;
+  font-size: 0.85em;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0,0,0,0.25);
+}
+.village-building:hover { filter: brightness(1.06); }
+.village-building.active {
+  background: linear-gradient(180deg, #ffe9a8, #e8c876);
+  outline: 2px solid var(--color-accent, #39ff14);
+}
+.village-avatar {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.village-avatar-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffd166;
+  border: 2px solid #5c3d00;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+}
+.village-avatar.me .village-avatar-dot {
+  background: #7ee081;
+  border-color: #1d4d22;
+}
+.village-avatar-name {
+  margin-top: 2px;
+  font-size: 0.7em;
+  background: rgba(0,0,0,0.55);
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.village-panel {
+  border: 1px solid var(--color-border, #2a2a32);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--color-surface, rgba(255,255,255,0.03));
+}
+.village-membership { margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.village-role { font-weight: 600; text-transform: capitalize; }
+.village-hint { opacity: 0.7; font-size: 0.85em; }
+.village-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.village-tab {
+  border: 1px solid var(--color-border, #2a2a32);
+  background: none;
+  color: inherit;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.8em;
+}
+.village-tab.active {
+  background: var(--color-accent, #39ff14);
+  color: #0c1a08;
+  border-color: transparent;
+  font-weight: 600;
+}
+.village-compose { display: grid; gap: 8px; margin-bottom: 12px; }
+.village-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border, #2a2a32);
+  border-radius: 8px;
+  background: var(--color-surface, rgba(255,255,255,0.04));
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.village-btn {
+  border: 1px solid var(--color-border, #2a2a32);
+  background: var(--color-accent, #39ff14);
+  color: #0c1a08;
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  justify-self: start;
+}
+.village-btn:disabled { opacity: 0.5; cursor: default; }
+.village-vouch { padding: 3px 10px; font-size: 0.75em; }
+.village-status { margin: 0; color: #f87171; font-size: 0.85em; min-height: 1em; }
+.village-list { display: grid; gap: 10px; }
+.village-empty { opacity: 0.6; font-style: italic; }
+.village-card {
+  border: 1px solid var(--color-border, #2a2a32);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+}
+.village-card-meta { font-size: 0.75em; opacity: 0.65; }
+.village-card-body { margin: 0; font-size: 0.9em; white-space: pre-wrap; }
+.village-member { grid-template-columns: 1fr auto; align-items: center; }
+.village-subhead { margin: 8px 0 0; font-size: 0.9em; }
+.village-vouch-row { grid-template-columns: 1fr auto auto; align-items: center; font-size: 0.85em; }
