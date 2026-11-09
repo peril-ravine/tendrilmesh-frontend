@@ -12,7 +12,7 @@ import '../opa/opa_view.dart';
 ///
 /// Unlike the widget-oriented control bars (div3d / div2d / cockpit), the
 /// OPA control bar is a navigation bar: the layout switcher plus one button
-/// per [opaNavItems] destination. Buttons broadcast `navigate` messages on
+/// per [opaNavItems] destination (purpose-filtered via site config). Buttons broadcast `navigate` messages on
 /// the `trellis:canvas_orchestration` channel which the paired `opa`
 /// section consumes to switch tabs. A notification area mirrors the other
 /// control bars so Reverb events still surface.
@@ -36,7 +36,7 @@ Element renderOpaControlBarSection(
   nav.className = 'opa-nav';
   nav.id = 'opa-nav';
 
-  for (final item in opaNavItems) {
+  for (final item in opaNavItems()) {
     final btn = document.createElement('button') as HTMLButtonElement;
     btn.className = 'opa-nav-btn';
     btn.type = 'button';

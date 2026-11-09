@@ -5,6 +5,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import '../../application/services/config_service.dart';
 import '../../application/services/service_locator.dart';
 import '../../infrastructure/api_client.dart';
 
@@ -61,8 +62,10 @@ class OpaNavItem {
 
 /// OPA navigation — mirrors PerilRavine's dashboard nav ordering, extended
 /// with Merchandise per the Trellis port.
-const List<OpaNavItem> opaNavItems = [
+const List<OpaNavItem> opaAllNavItems = [
   OpaNavItem('overview', 'Overview', '📊'),
+  OpaNavItem('village', 'Village', '🏡'),
+  OpaNavItem('network', 'Network', '🕸️'),
   OpaNavItem('projects', 'Projects', '🚀'),
   OpaNavItem('blogs', 'Blogs', '📝'),
   OpaNavItem('series', 'Series', '🗂️'),
@@ -75,3 +78,33 @@ const List<OpaNavItem> opaNavItems = [
   OpaNavItem('developer', 'Developer', '🛠️'),
   OpaNavItem('site', 'Site', '🌐'),
 ];
+
+/// Navigation shown for this site. `site.dashboard.opa.views` in the site
+/// config orders/filters tabs to match the site's purpose (e.g. Control
+/// leads with Network, The Village with Village); absent config shows the
+/// full registry.
+List<OpaNavItem> opaNavItems() {
+  try {
+    final dash = locator.get<ConfigService>().cachedConfig.dashboard;
+    final opa = dash['opa'] as Map?;
+    final views = opa?['views'] as List?;
+    if (views != null && views.isNotEmpty) {
+      final byId = {for (final i in opaAllNavItems) i.id: i};
+      return [
+        for (final id in views)
+          if (byId[id.toString()] case final item?) item,
+      ];
+    }
+  } catch (_) {}
+  return opaAllNavItems;
+}
+
+/// Default OPA tab — `site.dashboard.opa.default`, else 'overview'.
+String opaDefaultTab() {
+  try {
+    final dash = locator.get<ConfigService>().cachedConfig.dashboard;
+    final d = (dash['opa'] as Map?)?['default']?.toString();
+    if (d != null && d.isNotEmpty) return d;
+  } catch (_) {}
+  return 'overview';
+}

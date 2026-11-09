@@ -166,7 +166,7 @@ class OpaOverviewView extends OpaView {
     }
 
     return [
-      for (final item in opaNavItems)
+      for (final item in opaNavItems())
         if (item.id != 'overview' && caps.isAvailable(item.id))
           {'label': item.label, 'icon': item.icon, 'target': item.id},
     ];

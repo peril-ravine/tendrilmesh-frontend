@@ -22,6 +22,8 @@ import '../opa/views/overview_view.dart';
 import '../opa/views/series_view.dart';
 import '../opa/views/site_view.dart';
 import '../opa/views/support_view.dart';
+import '../opa/views/village_view.dart';
+import '../opa/views/network_view.dart';
 
 /// Field set shared by the plain content tabs (title/slug/date/body/image).
 List<OpaFieldDef> _stdFields(String titleField) => [
@@ -53,6 +55,8 @@ const Map<String, String> opaTabProbes = {
   // Served by both trellis-control and the node kernel — the developer
   // view degrades per-section inside (ticket endpoints fall back to
   // node-local /support/tickets).
+  'village': '/village/info',
+  'network': '/admin/nodes?per_page=1',
   'developer': '/admin/nodes/metrics/summary',
   'site': '/admin/site-config',
 };
@@ -61,6 +65,8 @@ const Map<String, String> opaTabProbes = {
 /// Content tabs reuse [OpaContentView] with per-collection field configs.
 final Map<String, OpaView Function()> opaViewFactories = {
   'overview': OpaOverviewView.new,
+  'village': OpaVillageView.new,
+  'network': OpaNetworkView.new,
   'projects': () => OpaContentView(OpaContentConfig(
         id: 'projects',
         title: 'Projects',
@@ -183,6 +189,8 @@ final Map<String, OpaView Function()> opaViewFactories = {
 /// refreshes on any `content.updated` broadcast.
 const Map<String, Set<String>> opaViewLivePrefixes = {
   'overview': {},
+  'village': {'/village'},
+  'network': {'/admin/nodes', '/village/gaps'},
   'projects': {'/api/content/projects', 'projects'},
   'blogs': {'/api/content/blog', 'blog'},
   'series': {'/api/admin/series', '/api/content/series', 'series'},
@@ -216,7 +224,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   final orchestratorChannel =
       BroadcastChannel('trellis:canvas_orchestration');
 
-  String activeTab = _tabFromHash(window.location.hash) ?? 'overview';
+  String activeTab = _tabFromHash(window.location.hash) ?? opaDefaultTab();
   OpaView? currentView;
   final mounted = <String, OpaView>{};
 
