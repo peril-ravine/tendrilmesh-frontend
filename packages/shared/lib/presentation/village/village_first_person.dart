@@ -1,0 +1,451 @@
+library trellis_shared.presentation.village.first_person;
+
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:math' as math;
+
+import 'package:web/web.dart';
+
+import '../../widgets/widget_lifecycle.dart';
+
+/// First-person cartoon village renderer.
+///
+/// A dependency-free software 3D view: painter's-algorithm boxes for the
+/// village buildings, a ground plane, billboarded avatar markers from
+/// `/api/village/presence`, and WASD + drag-look controls. Mounted by the
+/// `villageScene` section when `content.view == 'firstPerson'`; the DOM
+/// top-down scene remains the default.
+///
+/// MVP rasterizer per docs/planning/VillageGuiPlan.md — a WebGL/Three.js
+/// pass can replace it later without changing the presence/API contract.
+class VillageFirstPerson {
+  VillageFirstPerson({
+    required this.api,
+    required this.onOpenSpace,
+    this.villageSlug,
+  });
+
+  /// API surface — the section passes its ApiClient-backed helpers.
+  final VillageFpApi api;
+  final String? villageSlug;
+  final void Function(String space) onOpenSpace;
+
+  // ------------------------------------------------------------------
+  // World: axis-aligned boxes (center x/z, footprint w×d, height h).
+  // ------------------------------------------------------------------
+
+  static const double _worldBound = 16;
+  static const double _eyeHeight = 1.7;
+  static const double _moveSpeed = 4.0; // units/sec
+  static const double _turnSpeed = 2.4; // rad/sec
+  static const double _fov = 1.1;
+
+  static final List<_Box> _boxes = [
+    _Box('bulletin_board', 'Bulletin Board', -6, -9, 3.2, 2.4, 2.6, 0xE8C86A),
+    _Box('hall', 'The Hall', 0, -11, 5.0, 3.6, 3.4, 0xC87A4A),
+    _Box('commons', 'The Commons', -10, 1, 3.0, 3.0, 2.2, 0x7AB86A),
+    _Box('guild_hall', 'Guild Hall', 10, 1, 3.4, 3.0, 2.8, 0x9A7AC8),
+    _Box('well', 'The Well', 0, -2, 1.6, 1.6, 1.0, 0x8A8A96),
+  ];
+
+  // Camera state.
+  double _x = 0, _z = 10, _yaw = 0, _pitch = 0;
+  final Set<String> _keys = {};
+  bool _dragging = false;
+  double _dragX = 0, _dragY = 0;
+
+  // Presence.
+  final Map<String, Map<String, dynamic>> _avatars = {};
+  String? _myKey;
+
+  // DOM + loop.
+  late HTMLCanvasElement _canvas;
+  late HTMLDivElement _hint;
+  CanvasRenderingContext2D? _ctx;
+  Timer? _frameTimer;
+  Timer? _presenceTimer;
+  double _lastT = 0;
+
+  String get _qs => villageSlug == null || villageSlug!.isEmpty
+      ? ''
+      : '?village=${Uri.encodeQueryComponent(villageSlug!)}';
+
+  /// Mount into [host] and start the render/presence loops.
+  void mount(HTMLDivElement host) {
+    host.classList.add('village-fp');
+    host.tabIndex = 0;
+
+    _canvas = document.createElement('canvas') as HTMLCanvasElement
+      ..className = 'village-fp-canvas';
+    _hint = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-hint'
+      ..textContent = 'Drag to look · WASD to walk · arrows turn · E enters';
+    host.appendChild(_canvas);
+    host.appendChild(_hint);
+    final rawCtx = _canvas.getContext('2d');
+    _ctx = rawCtx is CanvasRenderingContext2D ? rawCtx : null;
+
+    _bindInput(host);
+    _presenceTimer =
+        Timer.periodic(const Duration(seconds: 5), (_) => _presenceTick());
+    _frameTimer =
+        Timer.periodic(const Duration(milliseconds: 33), (_) => _frame());
+    unawaited(_presenceTick());
+    onWidgetRemoved(host, dispose);
+  }
+
+  void dispose() {
+    _frameTimer?.cancel();
+    _presenceTimer?.cancel();
+  }
+
+  // ------------------------------------------------------------------
+  // Input
+  // ------------------------------------------------------------------
+
+  void _bindInput(HTMLDivElement host) {
+    host.addEventListener(
+        'keydown',
+        ((KeyboardEvent e) {
+          final k = e.key.toLowerCase();
+          _keys.add(k);
+          if (k == 'e') _enterNearest();
+        }).toJS);
+    host.addEventListener(
+        'keyup', ((KeyboardEvent e) => _keys.remove(e.key.toLowerCase())).toJS);
+    _canvas.addEventListener(
+        'mousedown',
+        ((MouseEvent e) {
+          _dragging = true;
+          _dragX = e.clientX.toDouble();
+          _dragY = e.clientY.toDouble();
+        }).toJS);
+    document.addEventListener('mousemove', ((MouseEvent e) {
+      if (!_dragging) return;
+      _yaw += (e.clientX.toDouble() - _dragX) * 0.01;
+      _pitch =
+          (_pitch + (e.clientY.toDouble() - _dragY) * 0.01).clamp(-1.2, 1.2);
+      _dragX = e.clientX.toDouble();
+      _dragY = e.clientY.toDouble();
+    }).toJS);
+    document.addEventListener(
+        'mouseup', ((MouseEvent e) => _dragging = false).toJS);
+  }
+
+  void _enterNearest() {
+    String best = '';
+    var bestD = 5.0;
+    for (final b in _boxes) {
+      if (b.id == 'well') continue;
+      final d = math.sqrt(math.pow(b.x - _x, 2) + math.pow(b.z - _z, 2));
+      if (d < bestD) {
+        bestD = d;
+        best = b.id;
+      }
+    }
+    if (best.isNotEmpty) onOpenSpace(best);
+  }
+
+  void _move(double dt) {
+    final sinY = math.sin(_yaw), cosY = math.cos(_yaw);
+    // Camera forward on the ground plane (yaw only): (sinY, 0, -cosY).
+    // Right vector: (cosY, 0, sinY).
+    var mx = 0.0, mz = 0.0;
+    if (_keys.contains('w') || _keys.contains('arrowup')) {
+      mx += sinY;
+      mz += -cosY;
+    }
+    if (_keys.contains('s') || _keys.contains('arrowdown')) {
+      mx -= sinY;
+      mz += cosY;
+    }
+    if (_keys.contains('a')) {
+      mx += -cosY;
+      mz += -sinY;
+    }
+    if (_keys.contains('d')) {
+      mx += cosY;
+      mz += -sinY;
+    }
+    if (_keys.contains('arrowleft')) _yaw += _turnSpeed * dt;
+    if (_keys.contains('arrowright')) _yaw -= _turnSpeed * dt;
+    if (_keys.contains('q')) _yaw += _turnSpeed * dt;
+
+    final len = math.sqrt(mx * mx + mz * mz);
+    if (len > 0) {
+      _x = (_x + (mx / len) * _moveSpeed * dt).clamp(-_worldBound, _worldBound);
+      _z = (_z + (mz / len) * _moveSpeed * dt).clamp(-_worldBound, _worldBound);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Render
+  // ------------------------------------------------------------------
+
+  void _frame() {
+    final ctx = _ctx;
+    if (ctx == null) return;
+    final t = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final dt = _lastT == 0 ? 0.033 : (t - _lastT).clamp(0.0, 0.1);
+    _lastT = t;
+    _resize();
+    _move(dt);
+
+    final w = _canvas.width.toDouble();
+    final h = _canvas.height.toDouble();
+    if (w <= 0 || h <= 0) return;
+
+    // Sky + ground (screen-space; ground is a flat plane at y=0, so the
+    // horizon sits at the pitch-tilted middle — approximate with a fixed
+    // split that shifts slightly with pitch for depth cueing).
+    final horizon = h * (0.5 - _pitch * 0.15).clamp(0.2, 0.8);
+    _rect(ctx, 0, 0, w, horizon, '#87b5d9');
+    _rect(ctx, 0, horizon, w, h - horizon, '#4c8f43');
+
+    // Camera basis vectors.
+    final cosP = math.cos(_pitch), sinP = math.sin(_pitch);
+    final sinY = math.sin(_yaw), cosY = math.cos(_yaw);
+    // forward (with pitch), right, up = right × forward.
+    final fx = sinY * cosP, fy = sinP, fz = -cosY * cosP;
+    final rx = cosY, rz = sinY;
+    final ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+
+    // Build + depth-sort faces (painter's algorithm, far → near).
+    final faces = <_Face>[];
+    for (final b in _boxes) {
+      _boxFaces(b, faces);
+    }
+    for (final f in faces) {
+      f.depth = _faceDepth(f);
+    }
+    faces.removeWhere((f) => f.depth < 0.2);
+    faces.sort((a, b) => b.depth.compareTo(a.depth));
+
+    for (final f in faces) {
+      final pts = <(double, double)>[];
+      var ok = true;
+      for (final v in f.verts) {
+        final p = _project(v, fx, fy, fz, rx, rz, ux, uy, uz, w, h);
+        if (p == null) {
+          ok = false;
+          break;
+        }
+        pts.add(p);
+      }
+      if (!ok) continue;
+      _poly(ctx, pts, f.color);
+    }
+
+    _drawAvatars(ctx, w, h, fx, fy, fz, rx, rz, ux, uy, uz);
+    _updateHint();
+  }
+
+  double _faceDepth(_Face f) {
+    var sum = 0.0;
+    for (final v in f.verts) {
+      final dx = v[0] - _x, dy = v[1] - _eyeHeight, dz = v[2] - _z;
+      sum += dx * math.sin(_yaw) * math.cos(_pitch) +
+          dy * math.sin(_pitch) +
+          dz * -math.cos(_yaw) * math.cos(_pitch);
+    }
+    return sum / f.verts.length;
+  }
+
+  /// Project a world point to screen coords; null when behind the camera.
+  (double, double)? _project(List<double> v, double fx, double fy, double fz, double rx,
+      double rz, double ux, double uy, double uz, double w, double h) {
+    final dx = v[0] - _x, dy = v[1] - _eyeHeight, dz = v[2] - _z;
+    final depth = dx * fx + dy * fy + dz * fz;
+    if (depth < 0.15) return null;
+    final cx = dx * rx + dz * rz;
+    final cy = dx * ux + dy * uy + dz * uz;
+    final scale = (h / _fov) / depth;
+    return (w / 2 + cx * scale, h / 2 - cy * scale);
+  }
+
+  void _boxFaces(_Box b, List<_Face> out) {
+    final x0 = b.x - b.w / 2, x1 = b.x + b.w / 2;
+    final z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
+    const y0 = 0.0;
+    final y1 = b.h;
+    out.add(_Face([
+      [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]
+    ], _shade(b.color, 0.8))); // north
+    out.add(_Face([
+      [x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]
+    ], _shade(b.color, 0.62))); // east
+    out.add(_Face([
+      [x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]
+    ], _shade(b.color, 0.7))); // south
+    out.add(_Face([
+      [x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]
+    ], _shade(b.color, 0.5))); // west
+    out.add(_Face([
+      [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]
+    ], _shade(b.color, 1.2))); // roof
+  }
+
+  void _drawAvatars(
+      CanvasRenderingContext2D ctx,
+      double w,
+      double h,
+      double fx,
+      double fy,
+      double fz,
+      double rx,
+      double rz,
+      double ux,
+      double uy,
+      double uz) {
+    for (final entry in _avatars.entries) {
+      final p = entry.value;
+      final px = (p['x'] as num?)?.toDouble() ?? 0;
+      final pz = (p['z'] as num?)?.toDouble() ?? 0;
+      final s = _project(
+          [px, 1.0, pz], fx, fy, fz, rx, rz, ux, uy, uz, w, h);
+      if (s == null) continue;
+      final dx = px - _x, dy = 1.0 - _eyeHeight, dz = pz - _z;
+      final depth = dx * fx + dy * fy + dz * fz;
+      final r = (0.3 / depth) * (h / _fov);
+      _circle(ctx, s.$1, s.$2, r.clamp(2.0, 18.0),
+          entry.key == _myKey ? '#7ee081' : '#ffd166');
+      _text(ctx, (p['name'] ?? '?').toString(), s.$1, s.$2 - r - 4);
+    }
+  }
+
+  void _updateHint() {
+    String best = '';
+    var bestD = 6.0;
+    for (final b in _boxes) {
+      if (b.id == 'well') continue;
+      final d = math.sqrt(math.pow(b.x - _x, 2) + math.pow(b.z - _z, 2));
+      if (d < bestD) {
+        bestD = d;
+        best = b.label;
+      }
+    }
+    _hint.textContent = best.isEmpty
+        ? 'Drag to look · WASD to walk · arrows turn · E enters'
+        : 'Near: $best — press E to enter';
+  }
+
+  void _resize() {
+    final w = _canvas.clientWidth.toDouble();
+    final h = _canvas.clientHeight.toDouble();
+    if (w <= 0 || h <= 0) return;
+    final dpr = window.devicePixelRatio.toDouble();
+    final pw = (w * dpr).round(), ph = (h * dpr).round();
+    if (_canvas.width != pw || _canvas.height != ph) {
+      _canvas.width = pw;
+      _canvas.height = ph;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Presence
+  // ------------------------------------------------------------------
+
+  Future<void> _presenceTick() async {
+    await _refreshPresence();
+    await _sendPresence();
+  }
+
+  Future<void> _refreshPresence() async {
+    try {
+      final data = await api.getJson('/village/presence$_qs');
+      final list = data['presence'] as List? ?? const [];
+      _avatars.clear();
+      for (final p in list) {
+        if (p is Map) {
+          final m = p.cast<String, dynamic>();
+          _avatars[m['key']?.toString() ?? ''] = m;
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _sendPresence() async {
+    try {
+      await api.post('/village/presence$_qs', body: {
+        'x': _x,
+        'z': _z,
+        'ry': _yaw,
+      });
+    } catch (_) {}
+  }
+
+  // ------------------------------------------------------------------
+  // Canvas helpers
+  // ------------------------------------------------------------------
+
+  void _rect(CanvasRenderingContext2D ctx, double x, double y, double w,
+      double h, String color) {
+    ctx.fillStyle = color.toJS;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  void _poly(CanvasRenderingContext2D ctx, List<(double, double)> pts, int rgb) {
+    if (pts.length < 3) return;
+    ctx.beginPath();
+    ctx.moveTo(pts.first.$1, pts.first.$2);
+    for (var i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].$1, pts[i].$2);
+    }
+    ctx.closePath();
+    ctx.fillStyle = _css(rgb).toJS;
+    ctx.fill();
+  }
+
+  void _circle(
+      CanvasRenderingContext2D ctx, double x, double y, double r, String color) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, math.pi * 2);
+    ctx.fillStyle = color.toJS;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'.toJS;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  void _text(CanvasRenderingContext2D ctx, String text, double x, double y) {
+    ctx.font = '11px sans-serif';
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'.toJS;
+    ctx.fillText(text, x + 1, y + 1);
+    ctx.fillStyle = '#ffffff'.toJS;
+    ctx.fillText(text, x, y);
+  }
+
+  static String _css(int rgb) {
+    final r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
+    return 'rgb($r,$g,$b)';
+  }
+
+  static int _shade(int rgb, double f) {
+    int ch(int v) => ((v * f).round()).clamp(0, 255);
+    return (ch((rgb >> 16) & 0xff) << 16) |
+        (ch((rgb >> 8) & 0xff) << 8) |
+        ch(rgb & 0xff);
+  }
+}
+
+/// API surface used by [VillageFirstPerson].
+abstract class VillageFpApi {
+  Future<Map<String, dynamic>> getJson(String path);
+  Future<void> post(String path, {Map<String, dynamic>? body});
+}
+
+class _Box {
+  const _Box(this.id, this.label, this.x, this.z, this.w, this.d, this.h,
+      this.color);
+  final String id;
+  final String label;
+  final double x, z, w, d, h;
+  final int color;
+}
+
+class _Face {
+  _Face(this.verts, this.color);
+  final List<List<double>> verts;
+  final int color;
+  double depth = 0;
+}

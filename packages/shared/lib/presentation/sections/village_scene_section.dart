@@ -12,6 +12,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import '../../widgets/widget_lifecycle.dart';
+import '../village/village_first_person.dart';
 
 /// The Village scene — a cartoon top-down village where visitors see each
 /// other and visit the village's spaces (bulletin board, hall, commons,
@@ -56,6 +57,8 @@ class _VillageScene {
   late final ApiClient _client;
   late final String _host;
   String? _villageSlug;
+  String _view = 'topDown';
+  VillageFirstPerson? _fp;
 
   late final HTMLDivElement _container;
   late final HTMLParagraphElement _subtitle;
@@ -76,6 +79,7 @@ class _VillageScene {
         ? (section.content as Map).cast<String, dynamic>()
         : <String, dynamic>{};
     _villageSlug = content['village']?.toString();
+    _view = content['view']?.toString() ?? 'topDown';
 
     final apiMeta =
         document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
@@ -115,15 +119,32 @@ class _VillageScene {
       ..className = 'village-panel';
     body.appendChild(_panel);
 
-    _scene.addEventListener('keydown', ((KeyboardEvent e) => _onKey(e)).toJS);
-
-    _connectRealtime();
-    _startTimers();
-
-    paintBuildings();
-    paintAvatars();
-    unawaited(refreshInfo().then((_) => refreshPresence()));
-    unawaited(sendPresence());
+    if (_view == 'firstPerson') {
+      _scene.classList.add('village-fp-host');
+      _fp = VillageFirstPerson(
+        api: _SceneApi(this),
+        villageSlug: _villageSlug,
+        onOpenSpace: (space) {
+          _activeSpace = space;
+          paintBuildings();
+          renderPanel();
+        },
+      );
+      _fp!.mount(_scene);
+      onWidgetRemoved(_container, () => _fp?.dispose());
+      // Header + panel still need village info/membership; presence is
+      // owned by the first-person renderer itself.
+      unawaited(refreshInfo());
+    } else {
+      _scene.addEventListener(
+          'keydown', ((KeyboardEvent e) => _onKey(e)).toJS);
+      _connectRealtime();
+      _startTimers();
+      paintBuildings();
+      paintAvatars();
+      unawaited(refreshInfo().then((_) => refreshPresence()));
+      unawaited(sendPresence());
+    }
     renderPanel();
 
     return _container;
@@ -627,6 +648,25 @@ class _VillageScene {
       _heartbeat?.cancel();
       _refreshTimer?.cancel();
       unawaited(_realtimeSub?.cancel() ?? Future.value());
+      _fp?.dispose();
     });
+  }
+}
+
+/// Adapts [_VillageScene]'s API helpers to the [VillageFpApi] surface used
+/// by the first-person renderer.
+class _SceneApi implements VillageFpApi {
+  _SceneApi(this._scene);
+
+  final _VillageScene _scene;
+
+  @override
+  Future<Map<String, dynamic>> getJson(String path) async {
+    return await _scene.getJson(path) ?? <String, dynamic>{};
+  }
+
+  @override
+  Future<void> post(String path, {Map<String, dynamic>? body}) async {
+    await _scene.postJson(path, body ?? const {});
   }
 }

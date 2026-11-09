@@ -2425,3 +2425,37 @@ select option {
 .village-member { grid-template-columns: 1fr auto; align-items: center; }
 .village-subhead { margin: 8px 0 0; font-size: 0.9em; }
 .village-vouch-row { grid-template-columns: 1fr auto auto; align-items: center; font-size: 0.85em; }
+
+/* --- Village first-person renderer --- */
+.village-fp {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  outline: none;
+  min-height: 420px;
+}
+.village-fp-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+.village-fp-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.55);
+  color: #fff;
+  font-size: 0.78em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.village-fp-host {
+  min-height: 420px;
+  background: #87b5d9;
+}
