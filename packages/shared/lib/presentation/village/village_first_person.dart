@@ -23,12 +23,16 @@ class VillageFirstPerson {
     required this.api,
     required this.onOpenSpace,
     this.villageSlug,
+    this.theme = VillageTheme.meadow,
   });
 
   /// API surface — the section passes its ApiClient-backed helpers.
   final VillageFpApi api;
   final String? villageSlug;
   final void Function(String space) onOpenSpace;
+
+  /// Visual theme — palettes, foliage, building colors, ambient props.
+  final VillageTheme theme;
 
   // ------------------------------------------------------------------
   // World: axis-aligned boxes (center x/z, footprint w×d, height h).
@@ -340,8 +344,8 @@ class VillageFirstPerson {
 
     // Sky gradient + sun.
     final sky = ctx.createLinearGradient(0, 0, 0, horizon);
-    sky.addColorStop(0, '#4a90d9');
-    sky.addColorStop(1, '#bfe3f5');
+    sky.addColorStop(0, theme.skyTop);
+    sky.addColorStop(1, theme.skyBottom);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, horizon);
     _drawClouds(ctx, w, h, t, horizon);
@@ -354,8 +358,8 @@ class VillageFirstPerson {
 
     // Ground fill + haze toward the horizon.
     final ground = ctx.createLinearGradient(0, horizon, 0, h);
-    ground.addColorStop(0, '#6aa84f');
-    ground.addColorStop(1, '#3f7d3a');
+    ground.addColorStop(0, theme.groundTop);
+    ground.addColorStop(1, theme.groundBottom);
     ctx.fillStyle = ground;
     ctx.fillRect(0, horizon, w, h - horizon);
 
@@ -371,11 +375,15 @@ class VillageFirstPerson {
     for (final b in _boxes) {
       _boxFaces(b, faces, details);
     }
-    for (final t in _trees) {
-      _coneFaces(t.$1, t.$2, t.$3, t.$4, t.$5, t.$6, faces);
+    for (var i = 0; i < _trees.length; i++) {
+      final t = _trees[i];
+      final leaf = theme.foliage.isEmpty
+          ? t.$6
+          : theme.foliage[i % theme.foliage.length];
+      _coneFaces(t.$1, t.$2, t.$3, t.$4, t.$5, leaf, faces);
       // Second, narrower tier above for a pine silhouette.
       _coneFaces(t.$1, t.$2, t.$4 - 0.4, t.$4 + 1.1, t.$5 * 0.62,
-          _shade(t.$6, 1.15), faces);
+          _shade(leaf, 1.15), faces);
     }
     // Well roof: a squat four-sided pyramid over the posts.
     _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
@@ -405,6 +413,7 @@ class VillageFirstPerson {
     _drawSmoke(ctx, w, h, t);
     _drawNpcs(ctx, w, h);
     _drawAvatars(ctx, w, h);
+    if (theme.fairyProps) _drawFairyProps(ctx, w, h, t);
     _drawVignette(ctx, w, h);
     _updateHint();
   }
@@ -434,12 +443,12 @@ class VillageFirstPerson {
   void _drawGround(CanvasRenderingContext2D ctx, double w, double h) {
     // Grid every 4 units within the world bounds; alpha fades with depth.
     for (var g = -20.0; g <= 20.0; g += 4) {
-      _groundSeg(ctx, g, -20, g, 20, 0x143C19, 0.30, w, h, 1);
-      _groundSeg(ctx, -20, g, 20, g, 0x143C19, 0.30, w, h, 1);
+      _groundSeg(ctx, g, -20, g, 20, theme.gridRgb, 0.30, w, h, 1);
+      _groundSeg(ctx, -20, g, 20, g, theme.gridRgb, 0.30, w, h, 1);
     }
     // Dirt paths along both axes through the plaza.
-    _groundSeg(ctx, -20, 0, 20, 0, 0xA08250, 0.45, w, h, 7);
-    _groundSeg(ctx, 0, -20, 0, 20, 0xA08250, 0.45, w, h, 7);
+    _groundSeg(ctx, -20, 0, 20, 0, theme.pathRgb, 0.45, w, h, 7);
+    _groundSeg(ctx, 0, -20, 0, 20, theme.pathRgb, 0.45, w, h, 7);
     _drawSteppingStones(ctx, w, h);
   }
 
@@ -462,7 +471,7 @@ class VillageFirstPerson {
     if (fade <= 0.05) return;
     final r = ((h / _fov) / depth * 0.32).clamp(1.5, 7.0);
     _ellipse(ctx, p.$1, p.$2, r * 1.3, r * 0.5,
-        'rgba(216,200,164,${(0.75 * fade).toStringAsFixed(2)})');
+        _cssA(theme.stoneRgb, 1.0, 0.75 * fade));
   }
 
   /// Project a ground-plane (y=0) segment with near-plane clipping.
@@ -524,6 +533,7 @@ class VillageFirstPerson {
     final z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
     final y0 = b.y0;
     final y1 = b.y0 + b.h;
+    final base = theme.buildings[b.id] ?? b.color;
     // Texture per structure: brick chimney, stone well, wood fences and
     // trunks, plaster+timber on inhabited buildings.
     final String? wallTex = switch (b.id) {
@@ -537,23 +547,23 @@ class VillageFirstPerson {
     };
     out.add(_Face([
       [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]
-    ], _shade(b.color, 0.8), tex: wallTex)); // north
+    ], _shade(base, 0.8), tex: wallTex)); // north
     out.add(_Face([
       [x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]
-    ], _shade(b.color, 0.62), tex: wallTex)); // east
+    ], _shade(base, 0.62), tex: wallTex)); // east
     out.add(_Face([
       [x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]
-    ], _shade(b.color, 0.7), tex: wallTex)); // south
+    ], _shade(base, 0.7), tex: wallTex)); // south
     out.add(_Face([
       [x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]
-    ], _shade(b.color, 0.5), tex: wallTex)); // west
+    ], _shade(base, 0.5), tex: wallTex)); // west
 
     if (!b.detailed) return;
 
     // Gable roof: two sloped quads + triangular gables at each end.
     final zm = (z0 + z1) / 2;
     final yr = y1 + math.min(1.4, b.h * 0.45);
-    final roof = _shade(b.color, 1.45);
+    final roof = _shade(base, 1.45);
     out.add(_Face([
       [x0, y1, z1], [x1, y1, z1], [x1, yr, zm], [x0, yr, zm]
     ], _shade(roof, 1.0), tex: 'shingle')); // south slope
@@ -771,7 +781,7 @@ class VillageFirstPerson {
   /// Grass tufts and wildflowers scattered on the ground plane.
   /// Deterministic per-index hash keeps the layout stable between frames.
   void _drawGroundDetails(CanvasRenderingContext2D ctx, double w, double h) {
-    const flowerColors = ['#ffd166', '#ef7fb0', '#ffffff', '#c792ea'];
+    final flowerColors = theme.flowerColors;
     for (var i = 0; i < 70; i++) {
       // Cheap deterministic hash → position in [-15, 15].
       var hx = i * 2654435761 & 0x7fffffff;
@@ -797,8 +807,7 @@ class VillageFirstPerson {
       final s = ((h / _fov) / depth.clamp(0.5, 60) * 0.16).clamp(1.0, 5.0);
       if (hx % 6 == 0) {
         // Occasional wider grass patch for ground texture variation.
-        _ellipse(ctx, p.$1, p.$2, s * 3.2, s * 1.4,
-            'rgba(70,140,60,0.18)');
+        _ellipse(ctx, p.$1, p.$2, s * 3.2, s * 1.4, theme.patchCss);
         continue;
       }
       final isFlower = hx % 5 == 0;
@@ -810,7 +819,7 @@ class VillageFirstPerson {
           s * 0.45,
           isFlower
               ? flowerColors[hx % flowerColors.length]
-              : 'rgba(90,160,70,0.55)');
+              : theme.grassCss);
     }
   }
 
@@ -1072,6 +1081,60 @@ class VillageFirstPerson {
     }
   }
 
+  /// Fairy-village ambience: glowing mushrooms dotting the lanes and
+  /// fireflies drifting on sine paths. Billboards like avatars, with the
+  /// same occlusion test.
+  static const _mushrooms = <(double, double, double, int)>[
+    (-3, 6, 0.55, 0xE85A5A),
+    (5, -6, 0.5, 0xF2B84A),
+    (-9, -3, 0.6, 0xC86AE8),
+    (7, 9, 0.5, 0xE85A5A),
+    (-12, 8, 0.55, 0xF2B84A),
+    (3, -12, 0.6, 0xE85A5A),
+    (12, -4, 0.5, 0xC86AE8),
+    (-6, -12.5, 0.55, 0xF2B84A),
+    (9, 12, 0.6, 0xE85A5A),
+    (-14, -9, 0.5, 0xC86AE8),
+  ];
+
+  void _drawFairyProps(CanvasRenderingContext2D ctx, double w, double h,
+      double t) {
+    // Mushrooms: stem + dome cap + soft glow, billboarded at ground point.
+    for (final m in _mushrooms) {
+      if (_occluded(m.$1, m.$2)) continue;
+      final s = _project([m.$1, 0.35 * m.$3, m.$2], w, h);
+      if (s == null) continue;
+      final dx = m.$1 - _x, dz = m.$2 - _z;
+      final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+      final r = (0.22 * m.$3 / depth) * (h / _fov);
+      if (r < 1.5) continue;
+      // Glow halo.
+      _ellipse(ctx, s.$1, s.$2 - r * 0.4, r * 2.4, r * 1.6,
+          'rgba(255,225,140,0.18)');
+      // Stem.
+      _roundRect(ctx, s.$1 - r * 0.22, s.$2 - r * 0.5, r * 0.44, r * 0.9,
+          r * 0.2, '#f5e6c8');
+      // Cap dome.
+      _ellipse(ctx, s.$1, s.$2 - r * 0.55, r * 0.95, r * 0.62,
+          _css(m.$4));
+      // Cap dots.
+      _circle(ctx, s.$1 - r * 0.35, s.$2 - r * 0.75, r * 0.14, '#fff3d8');
+      _circle(ctx, s.$1 + r * 0.3, s.$2 - r * 0.85, r * 0.12, '#fff3d8');
+    }
+    // Fireflies: pulsing dots wandering slow lissajous paths.
+    for (var i = 0; i < 14; i++) {
+      final fx = -12 + ((i * 5.3) % 24) + math.sin(t * 0.4 + i * 1.9) * 1.6;
+      final fz = -12 + ((i * 7.1 + 3) % 24) + math.cos(t * 0.33 + i * 2.3) * 1.6;
+      final fy = 0.7 + math.sin(t * 0.8 + i) * 0.45;
+      if (_occluded(fx, fz)) continue;
+      final s = _project([fx, fy, fz], w, h);
+      if (s == null) continue;
+      final pulse = 0.35 + 0.3 * math.sin(t * 2.4 + i * 1.3);
+      _ellipse(ctx, s.$1, s.$2, 7, 7, 'rgba(255,240,150,0.15)');
+      _circle(ctx, s.$1, s.$2, 1.8 + pulse * 1.2, 'rgba(255,246,190,$pulse)');
+    }
+  }
+
   /// Soft dark edges to focus the scene.
   void _drawVignette(CanvasRenderingContext2D ctx, double w, double h) {
     final g = ctx.createRadialGradient(
@@ -1245,6 +1308,87 @@ class VillageFirstPerson {
         (ch((rgb >> 8) & 0xff) << 8) |
         ch(rgb & 0xff);
   }
+}
+
+/// Visual theme for the first-person village — palettes, foliage, building
+/// color overrides, and ambient props. Selected per-site via the
+/// `villageScene` section's `content.theme`.
+class VillageTheme {
+  const VillageTheme({
+    required this.id,
+    required this.skyTop,
+    required this.skyBottom,
+    required this.groundTop,
+    required this.groundBottom,
+    required this.gridRgb,
+    required this.pathRgb,
+    required this.stoneRgb,
+    required this.grassCss,
+    required this.patchCss,
+    required this.flowerColors,
+    this.foliage = const [],
+    this.buildings = const {},
+    this.fairyProps = false,
+  });
+
+  final String id;
+  final String skyTop, skyBottom;
+  final String groundTop, groundBottom;
+  final int gridRgb, pathRgb, stoneRgb;
+  final String grassCss, patchCss;
+  final List<String> flowerColors;
+
+  /// Cycled foliage colors; empty keeps the per-tree palette.
+  final List<int> foliage;
+
+  /// Per-building color overrides keyed by box id.
+  final Map<String, int> buildings;
+
+  /// Enables glowing mushrooms + fireflies.
+  final bool fairyProps;
+
+  /// The original meadow palette — the default for unthemed villages.
+  static const meadow = VillageTheme(
+    id: 'meadow',
+    skyTop: '#4a90d9',
+    skyBottom: '#bfe3f5',
+    groundTop: '#6aa84f',
+    groundBottom: '#3f7d3a',
+    gridRgb: 0x143C19,
+    pathRgb: 0xA08250,
+    stoneRgb: 0xD8C8A4,
+    grassCss: 'rgba(90,160,70,0.55)',
+    patchCss: 'rgba(70,140,60,0.18)',
+    flowerColors: ['#ffd166', '#ef7fb0', '#ffffff', '#c792ea'],
+  );
+
+  /// Pastel fairy glade — lavender sky, mint foliage, blossom trees,
+  /// glowing mushrooms and fireflies.
+  static const fairy = VillageTheme(
+    id: 'fairy',
+    skyTop: '#9d8fd4',
+    skyBottom: '#ffd9ec',
+    groundTop: '#9adbb5',
+    groundBottom: '#57b489',
+    gridRgb: 0x2A5A44,
+    pathRgb: 0xC9A8D8,
+    stoneRgb: 0xE6D2F0,
+    grassCss: 'rgba(110,190,140,0.55)',
+    patchCss: 'rgba(140,220,170,0.2)',
+    flowerColors: ['#ff9ec7', '#fff3a8', '#c9a8ff', '#ffffff', '#ffb27a'],
+    foliage: [0x3FAE7A, 0x57C785, 0xE88AB0, 0x6FCF97, 0xF2A0C0],
+    buildings: {
+      'bulletin_board': 0xF2B8CE,
+      'hall': 0xC3B2E8,
+      'commons': 0xA8DDBB,
+      'guild_hall': 0xF0C9E8,
+      'well': 0x9AA0B4,
+    },
+    fairyProps: true,
+  );
+
+  static VillageTheme byName(String? name) =>
+      name == 'fairy' ? fairy : meadow;
 }
 
 /// API surface used by [VillageFirstPerson].

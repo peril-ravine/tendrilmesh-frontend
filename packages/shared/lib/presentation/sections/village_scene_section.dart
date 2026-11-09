@@ -124,6 +124,7 @@ class _VillageScene {
       _fp = VillageFirstPerson(
         api: _SceneApi(this),
         villageSlug: _villageSlug,
+        theme: VillageTheme.byName(content['theme']?.toString()),
         onOpenSpace: (space) {
           _activeSpace = space;
           paintBuildings();
