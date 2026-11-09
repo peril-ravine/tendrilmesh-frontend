@@ -189,6 +189,29 @@ class VillageFirstPerson {
     _Npc('Fisher Eli', 0.8, const [(2, -1), (2, -4), (-2, -4), (-2, -1)]),
     _Npc('Weaver Sable', 1.2, const [(8, 4), (12, 4), (12, 6), (8, 6)]),
     _Npc('Elder Oak', 0.7, const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
+    // Explorers run systematic coverage routes — rectangular spirals and
+    // path probes — so unreachable space and pathing breaks surface as
+    // world-gap reports attributed to them.
+    _Npc('Pathfinder June', 1.0,
+        const [(0, -17), (0, 17), (-17, 0), (17, 0), (0, -17)]),
+    _Npc('Surveyor Kit', 0.8, const [
+      (-17, 14), (-17, -14), (17, -14), (17, 14),
+      (-13, 14), (-13, -10), (13, -10), (13, 14),
+      (-9, 14), (-9, -6), (9, -6), (9, 14),
+      (-5, 14), (-5, -2), (5, -2), (5, 14),
+      (-1, 14), (-1, 2), (1, 2), (1, 14),
+    ]),
+  ];
+
+  // Ground-foraging birds — hop between seed points on the grass,
+  // pause to peck, then flutter on. Deterministic like the NPCs.
+  final List<_Npc> _forageBirds = [
+    _Npc('bird', 1.4, const [(-12, 10), (-8, 10), (-8, 13), (-12, 13)],
+        waitScale: 2.2, phaseOffset: 5.0),
+    _Npc('bird', 1.2, const [(10, -12), (14, -12), (14, -9), (10, -9)],
+        waitScale: 2.6, phaseOffset: 17.0),
+    _Npc('bird', 1.5, const [(-14, -11), (-11, -11), (-11, -8), (-14, -8)],
+        waitScale: 2.0, phaseOffset: 29.0),
   ];
 
   // Ground squirrels darting around the trees — same deterministic
@@ -208,6 +231,7 @@ class VillageFirstPerson {
   late HTMLDivElement _gaps;
   final Set<String> _gapSet = {};
   final Set<String> _unreported = {};
+  final Map<String, int> _finderCounts = {};
   Timer? _gapTimer;
   Timer? _gapFlushTimer;
 
@@ -558,6 +582,7 @@ class VillageFirstPerson {
     _drawNpcs(ctx, w, h);
     _drawAvatars(ctx, w, h);
     _drawSquirrels(ctx, w, h);
+    _drawForageBirds(ctx, w, h);
     _drawPerchedBirds(ctx, w, h, t);
     if (theme.fairyProps) _drawFairyProps(ctx, w, h, t);
     _drawVignette(ctx, w, h);
@@ -1064,7 +1089,7 @@ class VillageFirstPerson {
   /// waypoint loop at [speed], pause at each node for a deterministic
   /// interval, repeat. Identical on every client — no integration drift.
   void _poseNpcs(double t) {
-    for (final n in [..._npcs, ..._squirrels]) {
+    for (final n in [..._npcs, ..._squirrels, ..._forageBirds]) {
       final count = n.loop.length;
       var total = 0.0;
       for (var i = 0; i < count; i++) {
@@ -1121,10 +1146,10 @@ class VillageFirstPerson {
         final hit = _segWorldHit(
             a.$1 + _offX, a.$2 + _offZ, b.$1 + _offX, b.$2 + _offZ);
         if (hit != null) {
-          _reportGap('${n.name} patrol clips $hit');
+          _reportGap('${n.name} patrol clips $hit', finder: n.name);
         }
         if (_collides(a.$1 + _offX, a.$2 + _offZ)) {
-          _reportGap('${n.name} waypoint inside an obstacle');
+          _reportGap('${n.name} waypoint inside an obstacle', finder: n.name);
         }
       }
     }
@@ -1138,7 +1163,8 @@ class VillageFirstPerson {
     _renderGaps();
   }
 
-  void _reportGap(String msg) {
+  void _reportGap(String msg, {String? finder}) {
+    if (finder != null) _finderCounts[finder] = (_finderCounts[finder] ?? 0) + 1;
     if (_gapSet.add(msg)) {
       _unreported.add(msg);
       _renderGaps();
@@ -1159,9 +1185,17 @@ class VillageFirstPerson {
   }
 
   void _renderGaps() {
-    _gaps.textContent = _gapSet.isEmpty
+    if (_gapSet.isEmpty) {
+      _gaps.textContent = '';
+      return;
+    }
+    final top = _finderCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final finderLine = top.isEmpty
         ? ''
-        : 'World gaps (${_gapSet.length}):\n${_gapSet.join('\n')}';
+        : '\nTop finders: ${top.take(3).map((e) => '${e.key} (${e.value})').join(', ')}';
+    _gaps.textContent =
+        'World gaps (${_gapSet.length}):$finderLine\n${_gapSet.join('\n')}';
   }
 
   /// Live probe: every ~400ms check whether any NPC has ended up inside
@@ -1173,7 +1207,7 @@ class VillageFirstPerson {
           if (!b.solid || b.y0 > 1.2) continue;
           if ((n.x + _offX - (b.x + t.ox)).abs() < b.w / 2 &&
               (n.z + _offZ - (b.z + t.oz)).abs() < b.d / 2) {
-            _reportGap('${n.name} inside ${b.id.isEmpty ? 'fence' : b.id}');
+            _reportGap('${n.name} inside ${b.id.isEmpty ? 'fence' : b.id}', finder: n.name);
             break;
           }
         }
@@ -1184,7 +1218,7 @@ class VillageFirstPerson {
         final a = _npcs[i], b = _npcs[j];
         final d = math.sqrt(math.pow(a.x - b.x, 2) + math.pow(a.z - b.z, 2));
         if (d < 0.45) {
-          _reportGap('${a.name} overlaps ${b.name}');
+          _reportGap('${a.name} overlaps ${b.name}', finder: a.name);
         }
       }
     }
@@ -1387,6 +1421,43 @@ class VillageFirstPerson {
       ctx.quadraticCurveTo(bx + r * 0.4, by - r * flap, bx + r, by);
       ctx.strokeStyle = 'rgba(40,50,60,0.55)'.toJS;
       ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+  }
+
+  /// Ground-foraging birds: hop between seed points on the grass and
+  /// peck when paused. Drawn as small ground billboards — body, head,
+  /// beak — with a peck dip while stationary.
+  void _drawForageBirds(CanvasRenderingContext2D ctx, double w, double h) {
+    for (final n in _forageBirds) {
+      final wx = n.x + _offX, wz = n.z + _offZ;
+      if (_occluded(wx, wz)) continue;
+      // Peck dip: head lowers while paused.
+      final peck = n.moving ? 0.0 : (math.sin(_lastT * 6 + n.phase) > 0.4 ? 1.0 : 0.0);
+      final bobY = n.moving ? math.sin(n.bob) * 0.05 : 0.0;
+      final s = _project([wx, 0.14 + bobY, wz], w, h);
+      if (s == null) continue;
+      final dx = wx - _x, dz = wz - _z;
+      final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+      final r = (0.11 / depth) * (h / _fov);
+      if (r < 1.0) continue;
+      final bodyY = s.$2 - r * 0.4;
+      _ellipse(ctx, s.$1, bodyY, r * 1.5, r * 0.9, 'rgba(90,80,95,0.9)');
+      // Head + beak; dips forward when pecking.
+      final headX = s.$1 + r * 1.2, headY = bodyY - r * (0.9 - peck * 0.5);
+      _circle(ctx, headX, headY, r * 0.55, 'rgba(90,80,95,0.9)');
+      ctx.beginPath();
+      ctx.moveTo(headX + r * 0.4, headY);
+      ctx.lineTo(headX + r * 1.1, headY + r * 0.25 + peck * r * 0.8);
+      ctx.strokeStyle = 'rgba(230,180,80,0.9)'.toJS;
+      ctx.lineWidth = math.max(0.8, r * 0.18);
+      ctx.stroke();
+      // Tail flick.
+      ctx.beginPath();
+      ctx.moveTo(s.$1 - r * 1.3, bodyY);
+      ctx.lineTo(s.$1 - r * 2.1, bodyY - r * 0.3);
+      ctx.strokeStyle = 'rgba(90,80,95,0.9)'.toJS;
+      ctx.lineWidth = math.max(0.8, r * 0.22);
       ctx.stroke();
     }
   }
