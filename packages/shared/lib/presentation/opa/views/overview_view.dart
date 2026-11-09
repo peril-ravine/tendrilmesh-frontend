@@ -202,18 +202,8 @@ class OpaOverviewView extends OpaView {
       buf.write('</div>');
     }
 
-    // Widget representatives — small live visuals declared per dashboard
-    // app in the site config (`overview` blocks). Apps without one, or
-    // whose rep endpoint isn't served here, simply don't appear.
-    if (_reps.isNotEmpty) {
-      buf.write('<div class="opa-rep-grid">');
-      for (final rep in _reps) {
-        buf.write(rep.renderCard());
-      }
-      buf.write('</div>');
-    }
-
     // Status composer — opt-in per site (`statusComposer: true`).
+    // Sits directly below the stats grid.
     if (_statusComposer) {
       buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Post a status</h3>
@@ -228,6 +218,17 @@ class OpaOverviewView extends OpaView {
           </button>
         </div>
       </form>'''));
+    }
+
+    // Widget representatives — small live visuals declared per dashboard
+    // app in the site config (`overview` blocks). Apps without one, or
+    // whose rep endpoint isn't served here, simply don't appear.
+    if (_reps.isNotEmpty) {
+      buf.write('<div class="opa-rep-grid">');
+      for (final rep in _reps) {
+        buf.write(rep.renderCard());
+      }
+      buf.write('</div>');
     }
 
     // Collection breakdown — only for sites that declare collections.
