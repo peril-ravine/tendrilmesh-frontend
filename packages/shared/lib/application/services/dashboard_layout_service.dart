@@ -52,7 +52,7 @@ enum DashboardLayout {
 class DashboardLayoutService {
   static const String storageKey = 'trellis.dashboard.layout';
   static const String preferenceKey = 'dashboard_layout';
-  static const DashboardLayout defaultLayout = DashboardLayout.cockpit;
+  static const DashboardLayout defaultLayout = DashboardLayout.opa;
 
   DashboardLayout _layout = defaultLayout;
   final StreamController<DashboardLayout> _changes =
