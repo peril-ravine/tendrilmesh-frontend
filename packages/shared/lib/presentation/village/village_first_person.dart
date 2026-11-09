@@ -58,6 +58,19 @@ class VillageFirstPerson {
     // Hall chimney poking through the north roof slope.
     _Box('chimney', '', 1.6, -11.7, 0.55, 0.55, 1.5, 0xA0522D,
         detailed: false, y0: 3.1),
+    // Signposts beside each plaza gate: wooden post + painted board.
+    _Box('sign_n', '', 1.9, -6.9, 0.12, 0.12, 1.3, 0x6B4A2A, detailed: false),
+    _Box('sign_n_b', '', 1.9, -6.9, 1.1, 0.08, 0.32, 0xC87A4A,
+        detailed: false, y0: 1.02, solid: false),
+    _Box('sign_s', '', -1.9, 6.9, 0.12, 0.12, 1.3, 0x6B4A2A, detailed: false),
+    _Box('sign_s_b', '', -1.9, 6.9, 1.1, 0.08, 0.32, 0x7AB86A,
+        detailed: false, y0: 1.02, solid: false),
+    _Box('sign_w', '', -6.9, -1.9, 0.12, 0.12, 1.3, 0x6B4A2A, detailed: false),
+    _Box('sign_w_b', '', -6.9, -1.9, 0.08, 1.1, 0.32, 0x9A7AC8,
+        detailed: false, y0: 1.02, solid: false),
+    _Box('sign_e', '', 6.9, 1.9, 0.12, 0.12, 1.3, 0x6B4A2A, detailed: false),
+    _Box('sign_e_b', '', 6.9, 1.9, 0.08, 1.1, 0.32, 0xE8C86A,
+        detailed: false, y0: 1.02, solid: false),
     // Tree trunks (foliage cones are added separately).
     _Box('tree1', '', -14, -6, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
     _Box('tree2', '', -13, 7, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
@@ -222,10 +235,29 @@ class VillageFirstPerson {
     final len = math.sqrt(mx * mx + mz * mz);
     _moving = len > 0;
     if (_moving) {
-      _x = (_x + (mx / len) * _moveSpeed * dt).clamp(-_worldBound, _worldBound);
-      _z = (_z + (mz / len) * _moveSpeed * dt).clamp(-_worldBound, _worldBound);
+      final dx = (mx / len) * _moveSpeed * dt;
+      final dz = (mz / len) * _moveSpeed * dt;
+      // Axis-separated collision: slide along walls instead of sticking.
+      final nx = (_x + dx).clamp(-_worldBound, _worldBound);
+      if (!_collides(nx, _z)) _x = nx;
+      final nz = (_z + dz).clamp(-_worldBound, _worldBound);
+      if (!_collides(_x, nz)) _z = nz;
       _bob += dt * 9;
     }
+  }
+
+  /// True when [x]/[z] sits inside a solid obstacle's footprint (plus a
+  /// small player radius). Only geometry reaching body height blocks —
+  /// roofs and sign boards pass over the player.
+  bool _collides(double x, double z) {
+    const r = 0.35;
+    for (final b in _boxes) {
+      if (!b.solid || b.y0 > 1.2) continue;
+      if ((x - b.x).abs() < b.w / 2 + r && (z - b.z).abs() < b.d / 2 + r) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Eye height with a subtle head-bob while walking.
@@ -341,6 +373,7 @@ class VillageFirstPerson {
       _poly(ctx, pts, f.color);
     }
 
+    _drawSmoke(ctx, w, h, t);
     _drawAvatars(ctx, w, h);
     _updateHint();
   }
@@ -519,8 +552,8 @@ class VillageFirstPerson {
       final c = clouds[i];
       // Wrap horizontally; each cloud drifts at its own speed.
       final span = w + 260;
-      final cx = ((c.$1 * span + t * c.$4 * 8) % span) - 130;
-      final cy = horizon * c.$2 + math.sin(t * 0.1 + i) * 4;
+      final cx = ((c.$1 * span + t * c.$4 * 2.4) % span) - 130;
+      final cy = horizon * c.$2 + math.sin(t * 0.05 + i) * 3;
       final r = c.$3 * h;
       for (var j = 0; j < 4; j++) {
         final ox = (j - 1.5) * r * 1.5;
@@ -569,6 +602,25 @@ class VillageFirstPerson {
           isFlower
               ? flowerColors[hx % flowerColors.length]
               : 'rgba(90,160,70,0.55)');
+    }
+  }
+
+  /// Chimney smoke: a looping column of soft grey puffs rising and
+  /// drifting downwind from the hall chimney top.
+  void _drawSmoke(CanvasRenderingContext2D ctx, double w, double h, double t) {
+    const chimneyTop = 4.6;
+    for (var i = 0; i < 8; i++) {
+      final phase = (t * 0.22 + i / 8) % 1.0;
+      final sx = 1.6 + phase * 1.4 + math.sin(phase * 6 + i) * 0.15;
+      final sy = chimneyTop + phase * 3.2;
+      final sz = -11.7 + phase * 0.5;
+      final p = _project([sx, sy, sz], w, h);
+      if (p == null) continue;
+      final dx = sx - _x, dz = sz - _z;
+      final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+      final r = ((h / _fov) / depth * (0.18 + phase * 0.4)).clamp(2.0, 14.0);
+      _ellipse(ctx, p.$1, p.$2, r, r * 0.8,
+          'rgba(200,200,205,${((1 - phase) * 0.4).toStringAsFixed(2)})');
     }
   }
 
@@ -741,13 +793,14 @@ abstract class VillageFpApi {
 class _Box {
   const _Box(this.id, this.label, this.x, this.z, this.w, this.d, this.h,
       this.color,
-      {this.detailed = true, this.y0 = 0.0});
+      {this.detailed = true, this.y0 = 0.0, this.solid = true});
   final String id;
   final String label;
   final double x, z, w, d, h;
   final int color;
   final bool detailed;
   final double y0;
+  final bool solid;
 }
 
 class _Face {
