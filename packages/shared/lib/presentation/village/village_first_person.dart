@@ -119,6 +119,19 @@ class VillageFirstPerson {
   final Map<String, Map<String, dynamic>> _avatars = {};
   String? _myKey;
 
+  // Ambient villager NPCs — wander the lanes to exercise collision and
+  // expose rendering gaps. Deterministic seed keeps spawns stable.
+  final _rng = math.Random(7);
+  final List<_Npc> _npcs = [
+    _Npc('Miller Tom', '#b55a4a', -4, 4),
+    _Npc('Baker Ann', '#4a7fb5', 4, -4),
+    _Npc('Smithy Bram', '#7a5ab5', -8, -4),
+    _Npc('Herbalist Wren', '#4ab58a', 8, 5),
+    _Npc('Fisher Eli', '#b59a4a', 0, -6),
+    _Npc('Weaver Sable', '#b54a8f', -3, 8),
+    _Npc('Elder Oak', '#5a6a7a', 6, 8),
+  ];
+
   // DOM + loop.
   late HTMLCanvasElement _canvas;
   late HTMLDivElement _hint;
@@ -275,6 +288,7 @@ class VillageFirstPerson {
     _lastT = t;
     _resize();
     _move(dt);
+    _updateNpcs(dt);
 
     final w = _canvas.width.toDouble();
     final h = _canvas.height.toDouble();
@@ -356,6 +370,7 @@ class VillageFirstPerson {
     }
 
     _drawSmoke(ctx, w, h, t);
+    _drawNpcs(ctx, w, h);
     _drawAvatars(ctx, w, h);
     _updateHint();
   }
@@ -587,6 +602,121 @@ class VillageFirstPerson {
     }
   }
 
+  /// Wander AI: pick a reachable target, stroll toward it, pause, repeat.
+  /// Uses the same collision grid as the player so NPCs respect fences,
+  /// buildings, and trees.
+  void _updateNpcs(double dt) {
+    for (final n in _npcs) {
+      if (n.wait > 0) {
+        n.wait -= dt;
+        n.moving = false;
+        continue;
+      }
+      final dx = n.tx - n.x, dz = n.tz - n.z;
+      final d = math.sqrt(dx * dx + dz * dz);
+      if (d < 0.4) {
+        n.wait = 1.0 + _rng.nextDouble() * 4.0;
+        _pickNpcTarget(n);
+        n.moving = false;
+        continue;
+      }
+      final vx = (dx / d) * n.speed * dt;
+      final vz = (dz / d) * n.speed * dt;
+      final nx = n.x + vx, nz = n.z + vz;
+      var moved = false;
+      if (!_collides(nx, n.z)) {
+        n.x = nx;
+        moved = true;
+      }
+      if (!_collides(n.x, nz)) {
+        n.z = nz;
+        moved = true;
+      }
+      n.moving = moved;
+      n.bob += dt * 7;
+      if (!moved) {
+        // Wedged against something — give up on this target.
+        n.wait = 0.4;
+        _pickNpcTarget(n);
+      }
+    }
+  }
+
+  void _pickNpcTarget(_Npc n) {
+    for (var tries = 0; tries < 12; tries++) {
+      final px = _rng.nextDouble() * 30 - 15;
+      final pz = _rng.nextDouble() * 30 - 15;
+      if (_collides(px, pz)) continue;
+      n.tx = px;
+      n.tz = pz;
+      return;
+    }
+    n.tx = 0;
+    n.tz = 0;
+  }
+
+  /// True when the camera→[tx]/[tz] sight line passes through a solid
+  /// obstacle at body height — used to hide avatars/NPCs behind buildings.
+  bool _occluded(double tx, double tz) {
+    for (final b in _boxes) {
+      if (!b.solid) continue;
+      // Only geometry overlapping a standing avatar's height (0–2u) occludes.
+      if (b.y0 > 2.0 || b.y0 + b.h < 0.1) continue;
+      if (_segHitsRect(
+          _x, _z, tx, tz,
+          b.x - b.w / 2 - 0.05, b.z - b.d / 2 - 0.05,
+          b.x + b.w / 2 + 0.05, b.z + b.d / 2 + 0.05)) {
+        return true;
+      }
+    }
+    // Tree foliage approximated as circles around each trunk.
+    for (final t in _trees) {
+      if (_segDistToPoint(_x, _z, tx, tz, t.$1, t.$2) < t.$5 * 0.8) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 2D segment vs axis-aligned rect (slab test).
+  static bool _segHitsRect(double x1, double z1, double x2, double z2,
+      double rx0, double rz0, double rx1, double rz1) {
+    final dx = x2 - x1, dz = z2 - z1;
+    var t0 = 0.0, t1 = 1.0;
+    for (final axis in [
+      (x1, dx, rx0, rx1),
+      (z1, dz, rz0, rz1),
+    ]) {
+      if (axis.$2.abs() < 1e-9) {
+        if (axis.$1 < axis.$3 || axis.$1 > axis.$4) return false;
+      } else {
+        var ta = (axis.$3 - axis.$1) / axis.$2;
+        var tb = (axis.$4 - axis.$1) / axis.$2;
+        if (ta > tb) {
+          final tmp = ta;
+          ta = tb;
+          tb = tmp;
+        }
+        t0 = math.max(t0, ta);
+        t1 = math.min(t1, tb);
+        if (t0 > t1) return false;
+      }
+    }
+    return true;
+  }
+
+  /// Distance from point (px,pz) to segment (x1,z1)-(x2,z2).
+  static double _segDistToPoint(
+      double x1, double z1, double x2, double z2, double px, double pz) {
+    final dx = x2 - x1, dz = z2 - z1;
+    final len2 = dx * dx + dz * dz;
+    if (len2 < 1e-9) return math.sqrt(math.pow(px - x1, 2) + math.pow(pz - z1, 2));
+    var t = ((px - x1) * dx + (pz - z1) * dz) / len2;
+    t = t.clamp(0.0, 1.0);
+    final cx = x1 + dx * t, cz = z1 + dz * t;
+    return math.sqrt(math.pow(px - cx, 2) + math.pow(pz - cz, 2));
+  }
+
   /// Chimney smoke: a looping column of soft grey puffs rising and
   /// drifting downwind from the hall chimney top.
   void _drawSmoke(CanvasRenderingContext2D ctx, double w, double h, double t) {
@@ -611,6 +741,7 @@ class VillageFirstPerson {
       final p = entry.value;
       final px = (p['x'] as num?)?.toDouble() ?? 0;
       final pz = (p['z'] as num?)?.toDouble() ?? 0;
+      if (_occluded(px, pz)) continue;
       final s = _project([px, 1.0, pz], w, h);
       if (s == null) continue;
       final dx = px - _x, dy = 1.0 - _eyeHeight, dz = pz - _z;
@@ -626,6 +757,26 @@ class VillageFirstPerson {
       _circle(ctx, s.$1, s.$2 - r * 1.15, r * 0.62,
           entry.key == _myKey ? '#7ee081' : '#ffd166');
       _text(ctx, (p['name'] ?? '?').toString(), s.$1, s.$2 - r * 2.1);
+    }
+  }
+
+  /// Ambient villagers — same little-character style as presence avatars.
+  void _drawNpcs(CanvasRenderingContext2D ctx, double w, double h) {
+    for (final n in _npcs) {
+      if (_occluded(n.x, n.z)) continue;
+      final bobY = n.moving ? math.sin(n.bob) * 0.06 : 0.0;
+      final s = _project([n.x, 1.0 + bobY, n.z], w, h);
+      if (s == null) continue;
+      final dx = n.x - _x, dy = 1.0 - _eye, dz = n.z - _z;
+      final depth = dx * _fx + dy * _fy + dz * _fz;
+      final r = (0.3 / depth) * (h / _fov);
+      _ellipse(ctx, s.$1, s.$2 + r * 0.4, r * 0.9, r * 0.35,
+          'rgba(0,0,0,0.25)');
+      _roundRect(ctx, s.$1 - r * 0.55, s.$2 - r * 0.1 - bobY * (h / _fov) / depth,
+          r * 1.1, r * 1.6, r * 0.4, n.color);
+      _circle(ctx, s.$1, s.$2 - r * 1.15 - bobY * (h / _fov) / depth, r * 0.62,
+          '#ffd166');
+      _text(ctx, n.name, s.$1, s.$2 - r * 2.1);
     }
   }
 
@@ -783,6 +934,20 @@ class _Box {
   final bool detailed;
   final double y0;
   final bool solid;
+}
+
+class _Npc {
+  _Npc(this.name, this.color, this.x, this.z)
+      : tx = x,
+        tz = z,
+        speed = 0.9 + math.Random(name.hashCode).nextDouble() * 0.9;
+  final String name;
+  final String color;
+  double x, z, tx, tz;
+  final double speed;
+  double wait = 0;
+  double bob = 0;
+  bool moving = false;
 }
 
 class _Face {
