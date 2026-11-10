@@ -352,11 +352,22 @@ class _VillageMap {
       minZ = math.min(minZ, c.$2 - hexR);
       maxZ = math.max(maxZ, c.$2 + hexR);
     }
-    // Cover-fit: scale until the atlas fills the whole div — with few
-    // villages the hexes enlarge right up to the edges (overflow crops
-    // evenly on both sides rather than letterboxing).
+    // The surveyed world may extend well past the villages — include
+    // every terrain cell so the default view really is the whole map.
+    for (var gx = _bMinX; gx <= _bMaxX; gx++) {
+      for (var gz = _bMinY; gz <= _bMaxY; gz++) {
+        final wx = math.sqrt(3) * hexR * (gx + gz / 2);
+        final wz = 1.5 * hexR * gz;
+        minX = math.min(minX, wx - hexR);
+        maxX = math.max(maxX, wx + hexR);
+        minZ = math.min(minZ, wz - hexR);
+        maxZ = math.max(maxZ, wz + hexR);
+      }
+    }
+    // Contain-fit: the whole surveyed world stays visible by default —
+    // users zoom in for detail rather than out to find edges.
     final spanX = maxX - minX + 8, spanZ = maxZ - minZ + 8;
-    _fit = math.max((w - 8) / spanX, (h - 8) / spanZ);
+    _fit = math.min((w - 8) / spanX, (h - 8) / spanZ);
     _midX = (minX + maxX) / 2;
     _midZ = (minZ + maxZ) / 2;
     _viewW = w;
@@ -638,14 +649,18 @@ class _VillageMap {
         ctx.fillRect(cx - r, cy - r + (2 * r * i) / 3, 2 * r, r / 3);
       }
 
-      // Dirt path cross.
+      // Dirt path cross — rotated per village with the same seed the
+      // 3D renderer uses, so the map's streets match the world.
+      final pathTh = (wildHash(gx, gz, 53) % 6283) / 1000.0;
+      final pux = math.cos(pathTh), puz = math.sin(pathTh);
+      final pvx = -puz, pvz = pux;
       ctx.strokeStyle = tilePal.$2.toJS;
       ctx.lineWidth = math.max(1.5, u * 3);
       ctx.beginPath();
-      ctx.moveTo(lx(-20), lz(0));
-      ctx.lineTo(lx(20), lz(0));
-      ctx.moveTo(lx(0), lz(-20));
-      ctx.lineTo(lx(0), lz(20));
+      ctx.moveTo(lx(-pux * 22), lz(-puz * 22));
+      ctx.lineTo(lx(pux * 22), lz(puz * 22));
+      ctx.moveTo(lx(-pvx * 22), lz(-pvz * 22));
+      ctx.lineTo(lx(pvx * 22), lz(pvz * 22));
       ctx.stroke();
 
       // Plaza fence at ±7 with gate gaps.
@@ -662,8 +677,13 @@ class _VillageMap {
       fenceSeg(-7, -7, -7, -2); fenceSeg(-7, 2, -7, 7);
       fenceSeg(7, -7, 7, -2); fenceSeg(7, 2, 7, 7);
 
-      // Buildings.
+      // Buildings — Hall needs a second resident, Guild Hall needs a
+      // guild (published listings stand in until guild entities land).
+      final mcHide = (v['member_count'] as num?)?.toInt() ?? 0;
+      final guilds = (v['guild_count'] as num?)?.toInt() ?? 0;
       for (final b in _buildings) {
+        if (b.$6 == 'Hall' && mcHide < 2) continue;
+        if (b.$6 == 'Guild' && guilds <= 0) continue;
         final bx = lx(b.$1 - b.$3 / 2), bz = lz(b.$2 - b.$4 / 2);
         final bw = b.$3 * u, bh = b.$4 * u;
         ctx.fillStyle = hexOf(b.$5).toJS;

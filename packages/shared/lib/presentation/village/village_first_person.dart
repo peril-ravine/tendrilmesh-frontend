@@ -414,7 +414,7 @@ class VillageFirstPerson {
     }
 
     for (final b in _boxes) {
-      if (!_enterable.contains(b.id)) continue;
+      if (!_enterable.contains(b.id) || _coreHidden(t, b.id)) continue;
       consider(b.id, b.label,
           b.id == 'bulletin_board' ? null : _coreSpec(b.id, b.label));
     }
@@ -485,6 +485,7 @@ class VillageFirstPerson {
           slug: m['slug']?.toString(),
           theme: m['theme']?.toString() ?? 'meadow',
           members: (m['member_count'] as num?)?.toInt() ?? 0,
+          guilds: (m['guild_count'] as num?)?.toInt() ?? 0,
         ));
       }
       if (tiles.isEmpty || !host.isConnected) return;
@@ -518,14 +519,23 @@ class VillageFirstPerson {
     } catch (_) {}
   }
 
+  /// Core-template box ids hidden for [t]: the Hall needs a second
+  /// resident to justify itself, the Guild Hall needs a guild.
+  static bool _coreHidden(_Tile t, String id) =>
+      ((id == 'hall' || id == 'chimney' || id == 'chimney_cap') &&
+          t.members < 2) ||
+      (id == 'guild_hall' && t.guilds <= 0);
+
   /// Local-layout faces (walls, roofs, details, trees, well roof) for
-  /// [th]'s palette, built once per theme.
-  List<_Face> _ensureTemplate(VillageTheme th) {
-    final cached = _templates[th.id];
+  /// [th]'s palette and [tile]'s gating state, built once per variant.
+  List<_Face> _ensureTemplate(VillageTheme th, _Tile tile) {
+    final key = '${th.id}:${tile.members >= 2 ? 1 : 0}:${tile.guilds > 0 ? 1 : 0}';
+    final cached = _templates[key];
     if (cached != null) return cached;
     final faces = <_Face>[];
     final details = <_Face>[];
     for (final b in _boxes) {
+      if (_coreHidden(tile, b.id)) continue;
       _boxFaces(b, faces, details, th);
     }
     for (var i = 0; i < _trees.length; i++) {
@@ -545,9 +555,10 @@ class VillageFirstPerson {
 
   /// Template faces translated into [tile]'s world position (cached).
   List<_Face> _facesFor(_Tile tile) {
-    return _tileFaces.putIfAbsent('${tile.gx},${tile.gy}:${tile.members}', () {
+    return _tileFaces.putIfAbsent(
+        '${tile.gx},${tile.gy}:${tile.members}:${tile.guilds}', () {
       final out = <_Face>[];
-      for (final f in _ensureTemplate(tile.style)) {
+      for (final f in _ensureTemplate(tile.style, tile)) {
         out.add(_Face(
           f.verts
               .map((v) => [v[0] + tile.ox, v[1], v[2] + tile.oz])
@@ -868,9 +879,41 @@ class VillageFirstPerson {
     ], rgb));
   }
 
-  /// Domicile cottages grown per village member — deterministic slots
-  /// seeded by tile coords, ringed around the plaza outside the fence.
-  /// Villages visibly grow as members join.
+  /// Per-village street-grid direction — seeded so each settlement's
+  /// cross roads are oriented differently.
+  double _pathAngle(_Tile t) => (wildHash(t.gx, t.gy, 53) % 6283) / 1000.0;
+
+  /// Deterministic street-frontage slots: candidate house positions
+  /// along both dirt roads (at [_pathAngle]), offset perpendicular so
+  /// buildings face the lane instead of dotting the fields at random.
+  /// Ordered shuffled — callers take the first slots that fit.
+  List<(double, double)> _streetSlots(_Tile t, math.Random rnd) {
+    final th = _pathAngle(t);
+    final ux = math.cos(th), uz = math.sin(th);
+    final vx = -uz, vz = ux;
+    final out = <(double, double)>[];
+    for (var axis = 0; axis < 2; axis++) {
+      final dx = axis == 0 ? ux : vx;
+      final dz = axis == 0 ? uz : vz;
+      final sx = axis == 0 ? vx : ux;
+      final sz = axis == 0 ? vz : uz;
+      final stations = <double>[-19, -15, -11, -8, 8, 11, 15, 19]
+        ..shuffle(rnd);
+      for (final st in stations) {
+        final side = (rnd.nextDouble() < 0.5 ? -1.0 : 1.0) *
+            (4.0 + rnd.nextDouble() * 1.4);
+        final x = st * dx + side * sx;
+        final z = st * dz + side * sz;
+        if (x.abs() <= 19.5 && z.abs() <= 19.5) out.add((x, z));
+      }
+    }
+    out.shuffle(rnd);
+    return out;
+  }
+
+  /// Domicile cottages grown per village member — deterministic
+  /// street-frontage slots so cottages line the lanes. Villages
+  /// visibly grow as members join.
   final Map<String, List<_Box>> _domCache = {};
 
   List<_Box> _domicilesFor(_Tile t) {
@@ -881,12 +924,8 @@ class VillageFirstPerson {
       const palette = [
         0xC8A06A, 0xB8895A, 0xA8B088, 0xC8B090, 0x9A8AB8, 0xB08A6A,
       ];
-      var tries = 0;
-      while (out.length < math.min(t.members, 10) && tries++ < 300) {
-        final ang = rnd.nextDouble() * 2 * math.pi;
-        final rad = 12.5 + rnd.nextDouble() * 5.5;
-        final x = rad * math.cos(ang), z = rad * math.sin(ang);
-        if (x.abs() > 19 || z.abs() > 19) continue;
+      for (final (x, z) in _streetSlots(t, rnd)) {
+        if (out.length >= math.min(t.members, 10)) break;
         var bad = false;
         for (final b in _boxes) {
           if (b.solid &&
@@ -1032,14 +1071,12 @@ class VillageFirstPerson {
       final out = <_Box>[];
       final doms = _domicilesFor(t);
       final rnd = math.Random(wildHash(t.gx, t.gy, 41));
+      final slots = _streetSlots(t, rnd);
       for (final tier in _civicTiers) {
         if (t.members < tier.$1) continue;
         var placed = false;
-        for (var tries = 0; tries < 80 && !placed; tries++) {
-          final ang = rnd.nextDouble() * 2 * math.pi;
-          final rad = 13.0 + rnd.nextDouble() * 6.0;
-          final x = rad * math.cos(ang), z = rad * math.sin(ang);
-          if (x.abs() > 19.5 || z.abs() > 19.5) continue;
+        for (final (x, z) in slots) {
+          if (placed) break;
           var bad = false;
           bool near(double bx, double bz, double bw, double bd,
               double pad) {
@@ -1139,9 +1176,9 @@ class VillageFirstPerson {
       mx += cosY;
       mz += -sinY;
     }
-    if (_keys.contains('arrowleft')) _yaw += _turnSpeed * dt;
-    if (_keys.contains('arrowright')) _yaw -= _turnSpeed * dt;
-    if (_keys.contains('q')) _yaw += _turnSpeed * dt;
+    if (_keys.contains('arrowleft')) _yaw -= _turnSpeed * dt;
+    if (_keys.contains('arrowright')) _yaw += _turnSpeed * dt;
+    if (_keys.contains('q')) _yaw -= _turnSpeed * dt;
 
     final len = math.sqrt(mx * mx + mz * mz);
     _moving = len > 0;
@@ -1209,7 +1246,7 @@ class VillageFirstPerson {
       }
       for (var bi = 0; bi < _boxes.length; bi++) {
         final b = _boxes[bi];
-        if (!_enterable.contains(b.id)) continue;
+        if (!_enterable.contains(b.id) || _coreHidden(t, b.id)) continue;
         final wx = b.x + t.ox, wz = b.z + t.oz;
         final doorX = wx, doorZ = wz + b.d / 2 + 1.3;
         final inX = wx, inZ = wz;
@@ -1374,6 +1411,7 @@ class VillageFirstPerson {
           continue;
         }
         final b = _boxes[bi];
+        if (_coreHidden(t, b.id)) continue;
         if (!b.solid || b.y0 > 1.2) continue;
         if ((x - (b.x + t.ox)).abs() < b.w / 2 + r &&
             (z - (b.z + t.oz)).abs() < b.d / 2 + r) {
@@ -1406,6 +1444,7 @@ class VillageFirstPerson {
     const r = 0.35;
     for (final t in _tiles) {
       for (final b in _boxes) {
+        if (_coreHidden(t, b.id)) continue;
         if (!b.solid || b.y0 > 1.2) continue;
         if ((x - (b.x + t.ox)).abs() < b.w / 2 + r &&
             (z - (b.z + t.oz)).abs() < b.d / 2 + r) {
@@ -1589,10 +1628,15 @@ class VillageFirstPerson {
     // edge so they visually continue into the surrounding countryside.
     for (final t in _tiles) {
       final prgb = t.style.pathRgb;
-      _groundSeg(ctx, t.ox - 21.5, t.oz, t.ox + 21.5, t.oz, prgb, 0.45,
-          w, h, 7);
-      _groundSeg(ctx, t.ox, t.oz - 21.5, t.ox, t.oz + 21.5, prgb, 0.45,
-          w, h, 7);
+      // Street grid rotated per village — each settlement orients its
+      // cross roads differently. Length 30 reaches the tile edges.
+      final th = _pathAngle(t);
+      final ux = math.cos(th), uz = math.sin(th);
+      final vx = -uz, vz = ux;
+      _groundSeg(ctx, t.ox - ux * 30, t.oz - uz * 30,
+          t.ox + ux * 30, t.oz + uz * 30, prgb, 0.45, w, h, 7);
+      _groundSeg(ctx, t.ox - vx * 30, t.oz - vz * 30,
+          t.ox + vx * 30, t.oz + vz * 30, prgb, 0.45, w, h, 7);
       // Rural tracks on neighboring wild tiles share the same dirt.
       for (final wld in _wild) {
         for (final p in wld.paths) {
@@ -1629,14 +1673,19 @@ class VillageFirstPerson {
   }
 
   /// Flat stones spaced along both dirt paths — sells the walkway.
+  /// Follows the per-village street-grid angle.
   void _drawSteppingStones(CanvasRenderingContext2D ctx, double w, double h) {
     for (final t in _tiles) {
+      final th = _pathAngle(t);
+      final ux = math.cos(th), uz = math.sin(th);
+      final vx = -uz, vz = ux;
       for (var d = -16.5; d <= 16.5; d += 3.3) {
+        final side = d % 6.6 < 3.3 ? 0.9 : -0.9;
         // Alternate stones either side of each path centerline.
-        _stone(ctx, t.ox + d, t.oz + (d % 6.6 < 3.3 ? 0.9 : -0.9), w, h,
-            t.style);
-        _stone(ctx, t.ox + (d % 6.6 < 3.3 ? 0.9 : -0.9), t.oz + d, w, h,
-            t.style);
+        _stone(ctx, t.ox + d * ux - side * uz, t.oz + d * uz + side * ux,
+            w, h, t.style);
+        _stone(ctx, t.ox + d * vx + side * ux, t.oz + d * vz + side * uz,
+            w, h, t.style);
       }
     }
   }
@@ -2060,6 +2109,7 @@ class VillageFirstPerson {
       if (lx.abs() < 1.4 || lz.abs() < 1.4) continue;
       var blocked = false;
       for (final b in _boxes) {
+        if (_coreHidden(tile, b.id)) continue;
         if ((lx - b.x).abs() < b.w / 2 + 0.4 &&
             (lz - b.z).abs() < b.d / 2 + 0.4) {
           blocked = true;
@@ -2106,7 +2156,10 @@ class VillageFirstPerson {
   /// foliage. Coordinates are tile-local.
   bool _walkableLocal(double x, double z) {
     const r = 0.32;
+    final home = _tiles.firstWhere((t) => t.self,
+        orElse: () => _tiles.isEmpty ? _Tile(0, 0, '', true) : _tiles.first);
     for (final b in _boxes) {
+      if (_coreHidden(home, b.id)) continue;
       if (!b.solid || b.y0 > 1.2) continue;
       if ((x - b.x).abs() < b.w / 2 + r && (z - b.z).abs() < b.d / 2 + r) {
         return false;
@@ -2118,8 +2171,6 @@ class VillageFirstPerson {
       if (dx * dx + dz * dz < rr * rr) return false;
     }
     // Grown domiciles on the home tile also block patrols.
-    final home = _tiles.firstWhere((t) => t.self,
-        orElse: () => _tiles.isEmpty ? _Tile(0, 0, '', true) : _tiles.first);
     for (final d in [..._domicilesFor(home), ..._civicFor(home)]) {
       if ((x - d.x).abs() < d.w / 2 + r && (z - d.z).abs() < d.d / 2 + r) {
         return false;
@@ -3885,7 +3936,7 @@ abstract class VillageFpApi {
 /// One village's slot on the shared atlas grid.
 class _Tile {
   const _Tile(this.gx, this.gy, this.name, this.self,
-      {this.slug, this.theme = 'meadow', this.members = 0});
+      {this.slug, this.theme = 'meadow', this.members = 0, this.guilds = 0});
   final int gx, gy;
   final String name;
   final bool self;
@@ -3897,6 +3948,10 @@ class _Tile {
   /// Member count from the atlas — drives how many domiciles the
   /// village has grown.
   final int members;
+
+  /// Published guild listings — the Guild Hall only stands once the
+  /// village actually has a guild presence.
+  final int guilds;
 
   /// Resolved palette for this tile's theme — neighbor villages render
   /// in their own colors, not the home theme's.

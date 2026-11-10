@@ -44,6 +44,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   List<Map<String, dynamic>> _atlasVillages = const [];
   int _memberCount = 0;
   Timer? journalTimer;
+  Timer? _mapTimer;
+  HTMLDivElement? _knownLabel;
+  final Map<String, String> _drafts = {};
   HTMLDivElement? _journalBox;
 
   final card = document.createElement('div') as HTMLDivElement;
@@ -488,6 +491,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       ..type = 'text'
       ..maxLength = 24
       ..placeholder = 'auto'
+      ..setAttribute('data-draft', 'avatar-name')
       ..value = prefs['name']?.toString() ?? '';
     nameInput.onChange.listen((_) async {
       prefs = VillagePrefs.withName(prefs, nameInput.value);
@@ -589,10 +593,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       ..style.marginTop = '6px'
       ..style.borderRadius = '6px'
       ..style.background = '#141d16';
-    box.append(document.createElement('div') as HTMLDivElement
+    _knownLabel = document.createElement('div') as HTMLDivElement
       ..className = 'village-known'
       ..textContent =
-          'Known lands: ${VillagePrefs.exploredCount()} ${VillagePrefs.exploredCount() == 1 ? 'place' : 'places'}');
+          'Known lands: ${VillagePrefs.exploredCount()} ${VillagePrefs.exploredCount() == 1 ? 'place' : 'places'}';
+    box.append(_knownLabel!);
     box.append(knownMap);
     knownMapCanvas = knownMap;
     _drawKnownMap(knownMap);
@@ -666,10 +671,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     final titleInput = document.createElement('input') as HTMLInputElement
       ..className = 'village-input'
       ..placeholder = 'Title'
+      ..setAttribute('data-draft', 'board-title')
       ..required = true;
     final bodyInput = document.createElement('textarea') as HTMLTextAreaElement
       ..className = 'village-input'
       ..placeholder = 'Share with the village…'
+      ..setAttribute('data-draft', 'board-body')
       ..rows = 2;
     final submit = document.createElement('button') as HTMLButtonElement
       ..className = 'village-btn'
@@ -1017,7 +1024,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..textContent = 'Village settings');
       final nameInput = document.createElement('input') as HTMLInputElement
         ..className = 'village-input'
-        ..placeholder = 'Village name';
+        ..placeholder = 'Village name'
+        ..setAttribute('data-draft', 'village-name');
       final themeSelect = document.createElement('select') as HTMLSelectElement
         ..className = 'village-input';
       for (final t in ['meadow', 'fairy']) {
@@ -1046,7 +1054,49 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }).catchError((_) {});
   }
 
+  Iterable<HTMLElement> _draftFields() sync* {
+    final list = pane.querySelectorAll('[data-draft]');
+    for (var i = 0; i < list.length; i++) {
+      final el = list.item(i);
+      if (el is HTMLElement) yield el;
+    }
+  }
+
+  String? _fieldValue(HTMLElement el) {
+    if (el is HTMLInputElement) return el.value;
+    if (el is HTMLTextAreaElement) return el.value;
+    if (el is HTMLSelectElement) return el.value;
+    return null;
+  }
+
+  void _setFieldValue(HTMLElement el, String v) {
+    if (el is HTMLInputElement) {
+      el.value = v;
+    } else if (el is HTMLTextAreaElement) {
+      el.value = v;
+    } else if (el is HTMLSelectElement) {
+      el.value = v;
+    }
+  }
+
+  void _snapshotDrafts() {
+    for (final el in _draftFields()) {
+      final key = el.getAttribute('data-draft');
+      final v = _fieldValue(el);
+      if (key != null && key.isNotEmpty && v != null) _drafts[key] = v;
+    }
+  }
+
+  void _restoreDrafts() {
+    for (final el in _draftFields()) {
+      final key = el.getAttribute('data-draft');
+      final draft = key == null ? null : _drafts[key];
+      if (draft != null) _setFieldValue(el, draft);
+    }
+  }
+
   Future<void> load() async {
+    _snapshotDrafts();
     pane.textContent = '';
     try {
       final info = await service.info();
@@ -1125,6 +1175,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderManagement();
       renderVillageConfig(load);
       renderJournal();
+      _restoreDrafts();
       unawaited(_journalTick());
     } catch (e) {
       if (card.isConnected) {
@@ -1139,9 +1190,19 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   startWander();
   journalTimer ??= Timer.periodic(
       const Duration(seconds: 10), (_) => unawaited(_journalTick()));
+  _mapTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
+    final km = knownMapCanvas;
+    if (km != null && km.isConnected) {
+      _drawKnownMap(km);
+      final n = VillagePrefs.exploredCount();
+      _knownLabel?.textContent =
+          'Known lands: $n ${n == 1 ? 'place' : 'places'}';
+    }
+  });
   onWidgetRemoved(card, () {
     agent.stop();
     journalTimer?.cancel();
+    _mapTimer?.cancel();
   });
 
   // Poll fallback — village broadcasts aren't covered by liveUpdateWidget's
