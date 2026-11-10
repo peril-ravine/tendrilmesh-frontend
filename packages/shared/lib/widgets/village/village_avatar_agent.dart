@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import '../../presentation/village/village_biomes.dart';
 import 'village_prefs.dart';
 import 'village_service.dart';
 
@@ -64,6 +65,18 @@ class VillageAvatarAgent {
   /// Peer villages from the atlas: [{name, slug, geo:{x,y}}].
   List<Map<String, dynamic>> villages = const [];
 
+  /// Geo-map bounds (atlas cell coords) — wanderers range the whole
+  /// map, sleepwalkers stay inside their explored cells.
+  int worldMinX = -10, worldMaxX = 10;
+  int worldMinY = -10, worldMaxY = 10;
+
+  void setWorldBounds(int minX, int maxX, int minY, int maxY) {
+    worldMinX = minX;
+    worldMaxX = maxX;
+    worldMinY = minY;
+    worldMaxY = maxY;
+  }
+
   /// Home village theme id — posted with presence so viewers render
   /// the right species (fairy vs gnome).
   String theme = 'meadow';
@@ -84,6 +97,7 @@ class VillageAvatarAgent {
   List<(double, double)>? _route;
   int _routeIdx = 0;
   int _nextCommuteAt = 0;
+  String? _lastCell;
 
   /// Trapped watchdog: ticks since the route last advanced. If the
   /// avatar stops making waypoint progress (e.g. a bad route), it
@@ -96,6 +110,11 @@ class VillageAvatarAgent {
     final wanted = VillagePrefs.wanderEnabled() || sleep;
     if (wanted && !_running) {
       _running = true;
+      // First excursion ~3 minutes in, then on the planner's cadence.
+      if (_nextCommuteAt == 0) {
+        _nextCommuteAt =
+            DateTime.now().millisecondsSinceEpoch + 180000;
+      }
       _tick();
       _timer = Timer.periodic(const Duration(seconds: 5), (_) => _tick());
     } else if (!wanted && _running) {
@@ -137,6 +156,7 @@ class VillageAvatarAgent {
       _stalledTicks = 0;
     }
 
+    _recordExploredCell();
     await service.reportPresence({
       'x': absX,
       'z': absZ,
@@ -144,6 +164,86 @@ class VillageAvatarAgent {
       'name': VillagePrefs.avatarName(theme),
       'theme': theme,
     });
+    unawaited(service.reportPosition({
+      'name': VillagePrefs.avatarName(theme),
+      'x': absX,
+      'z': absZ,
+      'tile': _geoKey(),
+      'origin': _homeName(),
+      'source': 'dashboard-wander',
+    }));
+  }
+
+  /// Atlas cell ('gx,gy') the avatar is currently standing in.
+  String _geoKey() {
+    final gx = ((absX + 22) / tilePitch).floor();
+    final gz = ((absZ + 22) / tilePitch).floor();
+    return '$gx,$gz';
+  }
+
+  String _homeName() {
+    for (final v in villages) {
+      if (v['self'] == true) return v['name']?.toString() ?? '';
+    }
+    return '';
+  }
+
+  Set<String> get _occupiedGeo => {
+        for (final v in villages)
+          '${(v['geo'] as Map?)?['x']},${(v['geo'] as Map?)?['y']}',
+      };
+
+  /// Known-maps: remember every atlas cell this avatar enters so its
+  /// explored map grows as it wanders the geo map.
+  void _recordExploredCell() {
+    final parts = _geoKey().split(',');
+    final gx = int.tryParse(parts[0]) ?? 0;
+    final gz = int.tryParse(parts[1]) ?? 0;
+    if (gx < worldMinX || gx > worldMaxX || gz < worldMinY || gz > worldMaxY) {
+      return;
+    }
+    final gkey = '$gx,$gz';
+    if (gkey == _lastCell) return;
+    _lastCell = gkey;
+
+    String key;
+    String label;
+    var villageName = '';
+    for (final v in villages) {
+      final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+      if ('${geo['x']},${geo['y']}' == gkey) {
+        villageName = v['name']?.toString() ?? '';
+        break;
+      }
+    }
+    if (villageName.isNotEmpty) {
+      key = 'v:$gkey';
+      label = villageName;
+    } else {
+      final bio = wildBiomeAt(gx, gz, _occupiedGeo);
+      if (bio == null) return;
+      key = 'w:$gkey';
+      label = wildLabel(bio);
+    }
+    VillagePrefs.recordExplored(key, label);
+  }
+
+  /// Geo cells this avatar has explored ('gx,gy' pairs from prefs).
+  List<(int, int)> _exploredCells() {
+    final raw = VillagePrefs.load()['explored'];
+    if (raw is! Map) return const [];
+    final out = <(int, int)>[];
+    for (final k in raw.keys) {
+      final s = '$k';
+      final parts = s.split(':');
+      if (parts.length != 2) continue;
+      final xy = parts[1].split(',');
+      if (xy.length != 2) continue;
+      final gx = int.tryParse(xy[0]);
+      final gz = int.tryParse(xy[1]);
+      if (gx != null && gz != null) out.add((gx, gz));
+    }
+    return out;
   }
 
   /// Stroll toward the current waypoint; sleepwalkers amble slower.
@@ -168,33 +268,61 @@ class VillageAvatarAgent {
     z += dz / d * step;
   }
 
-  /// Route: home plaza → north gate → across the boundary → neighbor's
-  /// plaza loop → back the same way. Coordinates are local to the home
-  /// tile; the neighbor's offset is expressed relative to it.
-  /// Grand tour: home gate → each peer village's plaza + building
-  /// visits → home again. Runs every ~7 minutes while wandering.
+  /// Local-coords waypoint near the centre of geo cell (gx, gz), with a
+  /// small deterministic jitter so visits don't all land on the same
+  /// spot. Jitter stays well inside the ±22 cell half-width.
+  (double, double) _cellWaypoint(int gx, int gz, math.Random rng) {
+    final jx = (rng.nextDouble() - 0.5) * 16;
+    final jz = (rng.nextDouble() - 0.5) * 16;
+    return (gx * tilePitch - offX + jx, gz * tilePitch - offZ + jz);
+  }
+
+  /// Excursion planner. Wanderers range the whole geo map, preferring
+  /// cells they haven't explored yet; sleepwalkers only revisit places
+  /// already in their known map.
   void _planCommute() {
-    final peers = villages.where((v) => v['self'] != true).toList();
-    if (peers.isEmpty) {
-      _nextCommuteAt = DateTime.now().millisecondsSinceEpoch + 300000;
-      return;
-    }
+    final sleep = VillagePrefs.sleepwalkEnabled();
+    final rng = math.Random(DateTime.now().millisecondsSinceEpoch);
     final wps = <(double, double)>[(0, -14)];
-    for (final v in peers) {
-      final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
-      final gx = ((geo['x'] as num?)?.toInt() ?? 0) * tilePitch - offX;
-      final gz = ((geo['y'] as num?)?.toInt() ?? 0) * tilePitch - offZ;
-      // Cross the boundary, then tour the neighbor's home route
-      // (plaza ring + building visits) translated to its tile.
-      wps.add((gx * 0.5, gz * 0.5 - (gz.abs() > gx.abs() ? 8 : 0)));
-      for (final p in homeRoute) {
-        wps.add((gx + p.$1, gz + p.$2));
+
+    if (sleep) {
+      final known = _exploredCells();
+      if (known.isEmpty) {
+        _nextCommuteAt = DateTime.now().millisecondsSinceEpoch + 600000;
+        return;
       }
+      known.shuffle(rng);
+      for (final c in known.take(2)) {
+        wps.add(_cellWaypoint(c.$1, c.$2, rng));
+      }
+      _nextCommuteAt = DateTime.now().millisecondsSinceEpoch + 900000;
+    } else {
+      // Wander: up to 5 stops, biased toward unexplored cells.
+      final known = _exploredCells().toSet();
+      final unexplored = <(int, int)>[];
+      for (var gx = worldMinX; gx <= worldMaxX; gx++) {
+        for (var gz = worldMinY; gz <= worldMaxY; gz++) {
+          if (!known.contains((gx, gz))) unexplored.add((gx, gz));
+        }
+      }
+      for (var i = 0; i < 5; i++) {
+        (int, int) cell;
+        if (unexplored.isNotEmpty && rng.nextDouble() < 0.75) {
+          cell = unexplored.removeAt(rng.nextInt(unexplored.length));
+        } else {
+          cell = (
+            worldMinX + rng.nextInt(worldMaxX - worldMinX + 1),
+            worldMinY + rng.nextInt(worldMaxY - worldMinY + 1),
+          );
+        }
+        wps.add(_cellWaypoint(cell.$1, cell.$2, rng));
+      }
+      _nextCommuteAt = DateTime.now().millisecondsSinceEpoch + 420000;
     }
+
     wps.add((0, -14));
     wps.add((0, 0));
     _route = wps;
     _routeIdx = 0;
-    _nextCommuteAt = DateTime.now().millisecondsSinceEpoch + 420000;
   }
 }

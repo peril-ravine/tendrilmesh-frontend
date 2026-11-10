@@ -45,11 +45,25 @@ class _VillageMap {
   late final ApiClient _client;
   Timer? _atlasTimer;
   Timer? _presenceTimer;
+  Timer? _posTimer;
   List<Map<String, dynamic>> _villages = const [];
 
   /// Hub world-map terrain ('gx,gy' → terrain id); empty → local
   /// hash biomes.
   Map<String, String> _terrain = {};
+
+  /// Geo-map cell bounds for the full hex grid.
+  int _bMinX = -4, _bMaxX = 4, _bMinY = -4, _bMaxY = 4;
+
+  /// Hub-consolidated avatar position reports.
+  List<Map<String, dynamic>> _positions = const [];
+
+  /// Camera: zoom multiplier over the cover-fit, and pan offset in
+  /// map-world units added to the fitted centre.
+  double _zoom = 1.0;
+  double _panX = 0, _panZ = 0;
+  // Last computed view transform (for zoom-to-cursor + drag pan).
+  double _fit = 1, _midX = 0, _midZ = 0, _viewW = 0, _viewH = 0;
 
   /// Avatar dots with dead-reckoning — each presence poll updates
   /// position + smoothed velocity so dots glide between polls.
@@ -66,25 +80,113 @@ class _VillageMap {
     _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
 
     _wrap = document.createElement('div') as HTMLDivElement
-      ..className = 'village-map trellis-widget-content';
+      ..className = 'village-map trellis-widget-content'
+      ..style.position = 'relative';
     _canvas = document.createElement('canvas') as HTMLCanvasElement
       ..className = 'village-map-canvas';
     _wrap.appendChild(_canvas);
+    _addMapControls();
+    _bindCamera();
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is web.CanvasRenderingContext2D ? rawCtx : null;
 
     unawaited(_refreshAtlas());
     unawaited(_refreshPresence());
+    unawaited(_refreshPositions());
     _atlasTimer =
         Timer.periodic(const Duration(seconds: 30), (_) => _refreshAtlas());
     _presenceTimer = Timer.periodic(
         const Duration(seconds: 4), (_) => _refreshPresence());
+    _posTimer = Timer.periodic(
+        const Duration(seconds: 15), (_) => _refreshPositions());
     _frameTimer();
     onWidgetRemoved(_wrap, () {
       _atlasTimer?.cancel();
       _presenceTimer?.cancel();
+      _posTimer?.cancel();
     });
     return _wrap;
+  }
+
+  /// Zoom / pan / reset controls overlaid on the map.
+  void _addMapControls() {
+    final ctl = document.createElement('div') as HTMLDivElement
+      ..style.cssText =
+          'position:absolute;top:8px;right:8px;display:flex;gap:4px;z-index:2';
+    for (final (label, action) in [
+      ('+', () => _zoomBy(1.4)),
+      ('−', () => _zoomBy(1 / 1.4)),
+      ('⌂', () {
+        _zoom = 1;
+        _panX = 0;
+        _panZ = 0;
+      }),
+    ]) {
+      final b = document.createElement('button') as HTMLButtonElement
+        ..textContent = label
+        ..style.cssText =
+            'width:26px;height:26px;border-radius:6px;border:1px solid rgba(255,255,255,0.25);'
+            'background:rgba(20,30,22,0.85);color:#f0e6c8;font-size:14px;cursor:pointer';
+      b.onClick.listen((_) => action());
+      ctl.appendChild(b);
+    }
+    _wrap.appendChild(ctl);
+    final hint = document.createElement('div') as HTMLDivElement
+      ..textContent = 'scroll to zoom · drag to pan'
+      ..style.cssText =
+          'position:absolute;left:10px;bottom:6px;font-size:10px;color:rgba(240,230,200,0.5);pointer-events:none';
+    _wrap.appendChild(hint);
+  }
+
+  void _zoomBy(double factor) {
+    _zoom = (_zoom * factor).clamp(0.4, 16.0);
+  }
+
+  /// Wheel zoom-to-cursor + drag pan on the canvas.
+  void _bindCamera() {
+    _canvas.onwheel = ((WheelEvent e) {
+      e.preventDefault();
+      final rect = _canvas.getBoundingClientRect();
+      final cx = e.clientX - rect.left;
+      final cy = e.clientY - rect.top;
+      final s = _fit * _zoom;
+      if (s <= 0) return;
+      // World point under the cursor stays put across the zoom.
+      final wx = _midX + _panX + (cx - _viewW / 2) / s;
+      final wz = _midZ + _panZ + (cy - _viewH / 2) / s;
+      _zoom = (_zoom * math.exp(-e.deltaY * 0.0012)).clamp(0.4, 16.0);
+      final s2 = _fit * _zoom;
+      _panX = wx - _midX - (cx - _viewW / 2) / s2;
+      _panZ = wz - _midZ - (cy - _viewH / 2) / s2;
+    }).toJS;
+
+    double lastX = 0, lastY = 0;
+    _canvas.onpointerdown = ((PointerEvent e) {
+      _canvas.setPointerCapture(e.pointerId);
+      lastX = e.clientX.toDouble();
+      lastY = e.clientY.toDouble();
+    }).toJS;
+    _canvas.onpointermove = ((PointerEvent e) {
+      if (!_canvas.hasPointerCapture(e.pointerId)) return;
+      final dx = e.clientX.toDouble() - lastX;
+      final dy = e.clientY.toDouble() - lastY;
+      lastX = e.clientX.toDouble();
+      lastY = e.clientY.toDouble();
+      final s = _fit * _zoom;
+      if (s <= 0) return;
+      _panX -= dx / s;
+      _panZ -= dy / s;
+    }).toJS;
+  }
+
+  Future<void> _refreshPositions() async {
+    try {
+      final data = await _client.getJson('/village/positions');
+      _positions = (data['positions'] as List? ?? const [])
+          .whereType<Map>()
+          .map((p) => p.cast<String, dynamic>())
+          .toList();
+    } catch (_) {}
   }
 
   Timer? _frame;
@@ -111,7 +213,24 @@ class _VillageMap {
               '${e.key}': e.value?.toString() ?? '',
           };
         }
+        // Authoritative terrain bounds — every hex cell in range gets
+        // a boundary on the map.
+        int b(String k, int d) => (wd[k] as num?)?.toInt() ?? d;
+        _bMinX = b('min_x', _bMinX);
+        _bMaxX = b('max_x', _bMaxX);
+        _bMinY = b('min_y', _bMinY);
+        _bMaxY = b('max_y', _bMaxY);
       } catch (_) {}
+      // Fallback: atlas village bounds + margin.
+      if (_terrain.isEmpty) {
+        final wb = (atlas['world'] as Map?)?.cast<String, dynamic>() ?? {};
+        if (wb.isNotEmpty) {
+          _bMinX = (wb['min_x'] as num?)?.toInt() ?? _bMinX;
+          _bMaxX = (wb['max_x'] as num?)?.toInt() ?? _bMaxX;
+          _bMinY = (wb['min_y'] as num?)?.toInt() ?? _bMinY;
+          _bMaxY = (wb['max_y'] as num?)?.toInt() ?? _bMaxY;
+        }
+      }
     } catch (e) {
       TrellisLogger.debug('Village map atlas failed: $e');
     }
@@ -237,10 +356,15 @@ class _VillageMap {
     // villages the hexes enlarge right up to the edges (overflow crops
     // evenly on both sides rather than letterboxing).
     final spanX = maxX - minX + 8, spanZ = maxZ - minZ + 8;
-    final fit = math.max((w - 8) / spanX, (h - 8) / spanZ);
-    final midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
-    double px(double x) => w / 2 + (x - midX) * fit;
-    double pz(double z) => h / 2 + (z - midZ) * fit;
+    _fit = math.max((w - 8) / spanX, (h - 8) / spanZ);
+    _midX = (minX + maxX) / 2;
+    _midZ = (minZ + maxZ) / 2;
+    _viewW = w;
+    _viewH = h;
+    final s = _fit * _zoom;
+    double px(double x) => w / 2 + (x - (_midX + _panX)) * s;
+    double pz(double z) => h / 2 + (z - (_midZ + _panZ)) * s;
+    final rh = hexR * s; // hex circumradius in px
 
     // world→pixel transform per geo tile, for presence dots.
     final tileXf = <String, (double, double, double)>{};
@@ -266,80 +390,91 @@ class _VillageMap {
     String hexOf(int rgb) =>
         '#${rgb.toRadixString(16).padLeft(6, '0')}';
 
-    // Rural surround: biome-colored cells ringing each village — the
-    // same deterministic generation the first-person renderer walks.
+    // Full geo-map grid: every atlas cell in the world bounds gets a
+    // hex boundary; hub terrain fills it (local hash biomes only when
+    // the hub map is unavailable).
     final occupied = <String>{
       for (final v in _villages)
         '${(v['geo'] as Map?)?['x']},${(v['geo'] as Map?)?['y']}',
     };
-    final wildCells = <(double, double, String)>[];
-    for (final c in centers) {
-      final geo = (c.$3['geo'] as Map?)?.cast<String, dynamic>() ?? {};
-      final q = (geo['x'] as num?)?.toInt() ?? 0;
-      final r = (geo['y'] as num?)?.toInt() ?? 0;
-      for (var dq = -1; dq <= 1; dq++) {
-        for (var dr = -1; dr <= 1; dr++) {
-          if (dq == 0 && dr == 0) continue;
-          final terr = _terrain['${q + dq},${r + dr}'];
-          final bio = terr != null
-              ? (terrainToBiome(terr) ??
-                  wildBiomeAt(q + dq, r + dr, occupied))
-              : wildBiomeAt(q + dq, r + dr, occupied);
-          if (bio == null) continue;
-          wildCells.add((
-            math.sqrt(3) * hexR * ((q + dq) + (r + dr) / 2),
-            1.5 * hexR * (r + dr),
-            bio,
-          ));
+    for (var gx = _bMinX; gx <= _bMaxX; gx++) {
+      for (var gz = _bMinY; gz <= _bMaxY; gz++) {
+        final cwx = math.sqrt(3) * hexR * (gx + gz / 2);
+        final cwz = 1.5 * hexR * gz;
+        final cx = px(cwx), cy = pz(cwz);
+        if (cx < -rh || cy < -rh || cx > w + rh || cy > h + rh) continue;
+        final isVillage = occupied.contains('$gx,$gz');
+        final terr = _terrain['$gx,$gz'];
+        String? bio;
+        if (terr != null) {
+          bio = terrainToBiome(terr) ?? wildBiomeAt(gx, gz, occupied);
+        } else if (_terrain.isEmpty) {
+          bio = wildBiomeAt(gx, gz, occupied);
         }
-      }
-    }
-    final seenWild = <String>{};
-    for (final wc in wildCells) {
-      // Deduplicate cells shared by two villages.
-      final key = '${wc.$1.toStringAsFixed(3)},${wc.$2.toStringAsFixed(3)}';
-      if (!seenWild.add(key)) continue;
-      final side = hexR * 1.55;
-      final cx = px(wc.$1) - side / 2, cy = pz(wc.$2) - side / 2;
-      ctx.fillStyle = hexOf(wildGroundColor(wc.$3)).toJS;
-      ctx.fillRect(cx, cy, side, side);
-      ctx.strokeStyle = 'rgba(0,0,0,0.3)'.toJS;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(cx, cy, side, side);
-      // Sparse detail marks per biome.
-      ctx.fillStyle = 'rgba(0,0,0,0.18)'.toJS;
-      if (wc.$3 == 'forest' || wc.$3 == 'mountain') {
-        for (var i = 0; i < 4; i++) {
+        hexPath(cx, cy, rh * 0.96);
+        if (bio != null && !isVillage) {
+          ctx.fillStyle = hexOf(wildGroundColor(bio)).toJS;
+        } else {
+          ctx.fillStyle = 'rgba(10,16,12,0.55)'.toJS;
+        }
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.07)'.toJS;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Detail marks when cells are big enough to read.
+        if (bio == null || isVillage || rh < 11) continue;
+        ctx.fillStyle = 'rgba(0,0,0,0.18)'.toJS;
+        if (bio == 'forest' || bio == 'mountain') {
+          for (var i = 0; i < 4; i++) {
+            ctx.beginPath();
+            ctx.arc(cx + rh * 0.5 * (0.2 + i * 0.2) - rh * 0.3,
+                cy + rh * 0.1, rh * 0.07, 0, math.pi * 2);
+            ctx.fill();
+          }
+        } else if (bio == 'desert') {
           ctx.beginPath();
-          ctx.arc(cx + side * (0.2 + i * 0.2), cy + side * 0.5,
-              side * 0.07, 0, math.pi * 2);
+          ctx.ellipse(cx, cy + rh * 0.15, rh * 0.32, rh * 0.12,
+              0, 0, math.pi * 2);
+          ctx.fill();
+        } else if (bio == 'swamp') {
+          ctx.fillStyle = 'rgba(70,110,120,0.7)'.toJS;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rh * 0.3, rh * 0.2, 0, 0, math.pi * 2);
+          ctx.fill();
+        } else if (bio == 'farm') {
+          ctx.strokeStyle = 'rgba(60,90,40,0.5)'.toJS;
+          for (var i = 1; i < 4; i++) {
+            ctx.beginPath();
+            ctx.moveTo(cx - rh * 0.4 + rh * i * 0.2, cy - rh * 0.35);
+            ctx.lineTo(cx - rh * 0.4 + rh * i * 0.2, cy + rh * 0.35);
+            ctx.stroke();
+          }
+        } else if (bio == 'river') {
+          ctx.strokeStyle = 'rgba(140,190,220,0.55)'.toJS;
+          ctx.lineWidth = math.max(1.0, rh * 0.06);
+          ctx.beginPath();
+          ctx.moveTo(cx - rh * 0.7, cy - rh * 0.2);
+          ctx.quadraticCurveTo(cx, cy - rh * 0.45, cx + rh * 0.7, cy - rh * 0.1);
+          ctx.moveTo(cx - rh * 0.7, cy + rh * 0.25);
+          ctx.quadraticCurveTo(cx, cy + rh * 0.05, cx + rh * 0.7, cy + rh * 0.35);
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        } else if (bio == 'hill') {
+          ctx.fillStyle = 'rgba(0,0,0,0.15)'.toJS;
+          ctx.beginPath();
+          ctx.moveTo(cx - rh * 0.3, cy + rh * 0.3);
+          ctx.lineTo(cx, cy - rh * 0.25);
+          ctx.lineTo(cx + rh * 0.3, cy + rh * 0.3);
+          ctx.closePath();
           ctx.fill();
         }
-      } else if (wc.$3 == 'desert') {
-        ctx.beginPath();
-        ctx.ellipse(cx + side / 2, cy + side / 2, side * 0.3, side * 0.12,
-            0, 0, math.pi * 2);
-        ctx.fill();
-      } else if (wc.$3 == 'swamp') {
-        ctx.fillStyle = 'rgba(70,110,120,0.7)'.toJS;
-        ctx.beginPath();
-        ctx.ellipse(cx + side / 2, cy + side / 2, side * 0.28, side * 0.18,
-            0, 0, math.pi * 2);
-        ctx.fill();
-      } else if (wc.$3 == 'farm') {
-        ctx.strokeStyle = 'rgba(60,90,40,0.5)'.toJS;
-        for (var i = 1; i < 4; i++) {
-          ctx.beginPath();
-          ctx.moveTo(cx + side * i / 4, cy + side * 0.15);
-          ctx.lineTo(cx + side * i / 4, cy + side * 0.85);
-          ctx.stroke();
+        if (rh > 26) {
+          ctx.fillStyle = 'rgba(240,230,200,0.5)'.toJS;
+          ctx.font = '8px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(wildLabel(bio), cx, cy + rh * 0.75);
         }
-      }
-      if (side > 26) {
-        ctx.fillStyle = 'rgba(240,230,200,0.55)'.toJS;
-        ctx.font = '8px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(wildLabel(wc.$3), cx + side / 2, cy + side - 3);
       }
     }
 
@@ -352,7 +487,7 @@ class _VillageMap {
       final isSelf = v['self'] == true;
       final tilePal = _tilePalette(v['theme']?.toString() ?? 'meadow');
       final cx = px(c.$1), cy = pz(c.$2);
-      final r = hexR * fit;
+      final r = rh;
       final u = r / 22; // px per world unit inside the tile
       tileXf['$gx,$gz'] = (cx, cy, u);
 
@@ -556,6 +691,49 @@ class _VillageMap {
         ctx.fillStyle = (d.self ? '#ffd166' : '#7ec8ff').toJS;
         ctx.fillText(label, px, py - 7);
         ctx.textAlign = 'start';
+      }
+    }
+
+    // Hub position reports — last-known spots for avatars whose live
+    // presence has lapsed (or who haven't posted presence recently).
+    // Hollow diamonds so they read differently from live dots.
+    final liveNames = <String>{
+      for (final d in _dots.values) d.name,
+    };
+    final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    for (final p in _positions) {
+      final name = p['name']?.toString() ?? '';
+      if (name.isEmpty || liveNames.contains(name)) continue;
+      final ts = (p['ts'] as num?)?.toDouble() ?? 0;
+      if (nowSec - ts > 180) continue;
+      final tile = p['tile']?.toString() ?? '';
+      final xy = tile.split(',');
+      if (xy.length != 2) continue;
+      final gx = int.tryParse(xy[0]), gz = int.tryParse(xy[1]);
+      if (gx == null || gz == null) continue;
+      final ax = (p['x'] as num?)?.toDouble() ?? gx * _tilePitch;
+      final az = (p['z'] as num?)?.toDouble() ?? gz * _tilePitch;
+      final cwx = math.sqrt(3) * hexR * (gx + gz / 2);
+      final cwz = 1.5 * hexR * gz;
+      final u = rh / 22;
+      // Local offset inside the tile, scaled like village interiors.
+      final lx = (ax - gx * _tilePitch) * u;
+      final lz = (az - gz * _tilePitch) * u;
+      final mx = px(cwx) + lx, my = pz(cwz) + lz;
+      ctx.strokeStyle = 'rgba(126,200,255,0.6)'.toJS;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(mx, my - 4);
+      ctx.lineTo(mx + 4, my);
+      ctx.lineTo(mx, my + 4);
+      ctx.lineTo(mx - 4, my);
+      ctx.closePath();
+      ctx.stroke();
+      if (rh > 20 && name.isNotEmpty) {
+        ctx.fillStyle = 'rgba(126,200,255,0.7)'.toJS;
+        ctx.font = '8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(name, mx, my - 7);
       }
     }
   }

@@ -96,6 +96,24 @@ class VillageService {
   Future<Map<String, dynamic>> atlas() =>
       _apiClient.getJson('/village/atlas');
 
+  /// Hub world map — terrain cells + bounds for the whole geo map.
+  Future<Map<String, dynamic>> world() =>
+      _apiClient.getJson('/village/world');
+
+  /// Last-known avatar positions consolidated at the hub.
+  Future<Map<String, dynamic>> positions() =>
+      _apiClient.getJson('/village/positions');
+
+  /// Report this avatar's last-known atlas position to the hub.
+  Future<bool> reportPosition(Map<String, dynamic> body) async {
+    try {
+      await _apiClient.post('/village/positions', body: body);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Village presence feed (local + federated peer avatars).
   Future<Map<String, dynamic>> presence() =>
       _apiClient.getJson('/village/presence');

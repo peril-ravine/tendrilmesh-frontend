@@ -5,6 +5,7 @@ import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
 
 import 'dart:convert';
+import 'dart:js_interop';
 
 import 'village_avatar_agent.dart';
 import 'village_prefs.dart';
@@ -28,6 +29,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   // Avatar prefs + dashboard wander-mode presence poster + journal.
   var prefs = VillagePrefs.load();
   final agent = VillageAvatarAgent(service: service);
+  HTMLCanvasElement? knownMapCanvas;
 
   // Journal: narrative of what the wandering avatar did, persisted per
   // village slug in localStorage.
@@ -345,6 +347,125 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     box.append(list);
   }
 
+  void _drawKnownMap(HTMLCanvasElement canvas) {
+    final ctx = canvas.getContext('2d');
+    if (ctx is! CanvasRenderingContext2D) return;
+    final w = canvas.width.toDouble(), h = canvas.height.toDouble();
+    ctx.clearRect(0, 0, w, h);
+
+    // Collect cells: explored ∪ villages, padded by one.
+    final cells = <(int, int, String)>{}; // gx, gz, kind ('e'|'v')
+    final raw = VillagePrefs.load()['explored'];
+    if (raw is Map) {
+      for (final e in raw.entries) {
+        final s = '${e.key}';
+        final xy = s.split(':').last.split(',');
+        if (xy.length != 2) continue;
+        final gx = int.tryParse(xy[0]), gz = int.tryParse(xy[1]);
+        if (gx != null && gz != null) cells.add((gx, gz, 'e'));
+      }
+    }
+    for (final v in _atlasVillages) {
+      final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+      final gx = (geo['x'] as num?)?.toInt();
+      final gz = (geo['y'] as num?)?.toInt();
+      if (gx != null && gz != null) cells.add((gx, gz, 'v'));
+    }
+    if (cells.isEmpty) {
+      ctx.fillStyle = 'rgba(240,230,200,0.4)'.toJS;
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('No lands explored yet', w / 2, h / 2);
+      return;
+    }
+    var minX = cells.map((c) => c.$1).reduce(math.min) - 1;
+    var maxX = cells.map((c) => c.$1).reduce(math.max) + 1;
+    var minY = cells.map((c) => c.$2).reduce(math.min) - 1;
+    var maxY = cells.map((c) => c.$2).reduce(math.max) + 1;
+    // Cap the viewport — huge explored maps zoom out to fit.
+    final spanX = maxX - minX + 1, spanY = maxY - minY + 1;
+    if (spanX > 15 || spanY > 15) {
+      final cx = cells.map((c) => c.$1).reduce((a, b) => a + b) / cells.length;
+      final cy = cells.map((c) => c.$2).reduce((a, b) => a + b) / cells.length;
+      minX = (cx - 7).floor(); maxX = (cx + 7).ceil();
+      minY = (cy - 5).floor(); maxY = (cy + 5).ceil();
+    }
+
+    const hexR = 12.0;
+    // Axial → pixel centred on the cell bounds.
+    final midX = (minX + maxX) / 2, midZ = (minY + maxY) / 2;
+    double px(int gx, int gz) =>
+        w / 2 + math.sqrt(3) * hexR * ((gx - midX) + (gz - midZ) / 2);
+    double pz(int gx, int gz) =>
+        h / 2 + 1.5 * hexR * (gz - midZ);
+
+    void hexPath(double cx, double cy, double r) {
+      ctx.beginPath();
+      for (var i = 0; i < 6; i++) {
+        final a = math.pi / 6 + i * math.pi / 3;
+        final vx = cx + r * math.cos(a), vy = cy + r * math.sin(a);
+        if (i == 0) {
+          ctx.moveTo(vx, vy);
+        } else {
+          ctx.lineTo(vx, vy);
+        }
+      }
+      ctx.closePath();
+    }
+
+    // All cells in the viewport get a faint boundary; explored cells
+    // fill accent, villages get a marker.
+    final explored = <(int, int)>{
+      for (final c in cells)
+        if (c.$3 == 'e') (c.$1, c.$2),
+    };
+    final villages = <(int, int)>{
+      for (final c in cells)
+        if (c.$3 == 'v') (c.$1, c.$2),
+    };
+    // Avatar's current cell.
+    final agx = ((agent.absX + 22) / VillageAvatarAgent.tilePitch).floor();
+    final agz = ((agent.absZ + 22) / VillageAvatarAgent.tilePitch).floor();
+
+    for (var gx = minX; gx <= maxX; gx++) {
+      for (var gz = minY; gz <= maxY; gz++) {
+        final cx = px(gx, gz), cy = pz(gx, gz);
+        final isExplored = explored.contains((gx, gz));
+        final isVillage = villages.contains((gx, gz));
+        hexPath(cx, cy, hexR * 0.92);
+        if (isExplored) {
+          ctx.fillStyle = (isVillage ? '#3d5d46' : '#2c4a5d').toJS;
+          ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.03)'.toJS;
+          ctx.fill();
+        }
+        ctx.strokeStyle = (isExplored
+            ? 'rgba(126,200,255,0.5)'
+            : 'rgba(255,255,255,0.08)').toJS;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        if (isVillage) {
+          ctx.fillStyle = '#ffd166'.toJS;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 2.4, 0, math.pi * 2);
+          ctx.fill();
+        }
+        if (gx == agx && gz == agz && agent.running) {
+          ctx.strokeStyle = '#ffd166'.toJS;
+          ctx.lineWidth = 1.6;
+          hexPath(cx, cy, hexR * 0.98);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.fillStyle = 'rgba(240,230,200,0.55)'.toJS;
+    ctx.font = '9px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('N ↑ · gold = villages · ring = you', 6, h - 6);
+  }
+
+
   void renderAvatarSettings() {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-avatar-settings';
@@ -455,18 +576,36 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       box.append(label);
     }
 
-    // Known lands — atlas cells this avatar has explored.
-    final known = VillagePrefs.exploredCount();
+    // Known lands — the avatar's own explored map: every atlas cell it
+    // has visited, drawn as a mini geo-map under the avatar settings.
+    final knownMap = document.createElement('canvas') as HTMLCanvasElement
+      ..className = 'village-known-map'
+      ..width = 320
+      ..height = 150
+      ..style.width = '100%'
+      ..style.height = '140px'
+      ..style.display = 'block'
+      ..style.marginTop = '6px'
+      ..style.borderRadius = '6px'
+      ..style.background = '#141d16';
     box.append(document.createElement('div') as HTMLDivElement
       ..className = 'village-known'
-      ..textContent = 'Known lands: $known ${known == 1 ? 'place' : 'places'}');
+      ..textContent =
+          'Known lands: ${VillagePrefs.exploredCount()} ${VillagePrefs.exploredCount() == 1 ? 'place' : 'places'}');
+    box.append(knownMap);
+    knownMapCanvas = knownMap;
+    _drawKnownMap(knownMap);
 
     pane.append(box);
   }
 
+  /// Mini geo-map of the avatar's explored cells: hex per atlas cell,
+  /// villages ringed, the avatar's current cell highlighted.
   /// Probe presence + position every 10s and narrate what happened.
   Future<void> _journalTick() async {
     if (!agent.running || !card.isConnected) return;
+    final km = knownMapCanvas;
+    if (km != null && km.isConnected) _drawKnownMap(km);
     final px = agent.x, pz = agent.z;
     final ax = agent.absX, az = agent.absZ;
 
@@ -657,6 +796,19 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             _currentTile = _atlasSelfName;
             break;
           }
+        }
+        // Geo-map bounds from the hub world map — wanderers range the
+        // whole map, sleepwalkers stay inside explored cells.
+        try {
+          final wd = await service.world();
+          agent.setWorldBounds(
+            (wd['min_x'] as num?)?.toInt() ?? -10,
+            (wd['max_x'] as num?)?.toInt() ?? 10,
+            (wd['min_y'] as num?)?.toInt() ?? -10,
+            (wd['max_y'] as num?)?.toInt() ?? 10,
+          );
+        } catch (_) {
+          agent.setWorldBounds(-10, 10, -10, 10);
         }
       } catch (_) {}
 
