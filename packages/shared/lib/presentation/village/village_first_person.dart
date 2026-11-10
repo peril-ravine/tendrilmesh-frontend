@@ -157,7 +157,9 @@ class VillageFirstPerson {
   // Village atlas tiles (self + mesh peers), loaded async on mount.
   final List<_Tile> _tiles = [_Tile(0, 0, 'The Village', true)];
   double _offX = 0, _offZ = 0; // self tile's world offset
-  List<_Face>? _template;
+  /// Local-layout face templates keyed by theme id — each village tile
+  /// renders buildings/trees in its own theme's palette.
+  final Map<String, List<_Face>> _templates = {};
   final Map<String, List<_Face>> _tileFaces = {};
 
   // Camera state (absolute atlas coordinates).
@@ -396,34 +398,34 @@ class VillageFirstPerson {
     } catch (_) {}
   }
 
-  /// Local-layout faces (walls, roofs, details, trees, well roof), built
-  /// once and translated per tile.
-  List<_Face> _ensureTemplate() {
-    final cached = _template;
+  /// Local-layout faces (walls, roofs, details, trees, well roof) for
+  /// [th]'s palette, built once per theme.
+  List<_Face> _ensureTemplate(VillageTheme th) {
+    final cached = _templates[th.id];
     if (cached != null) return cached;
     final faces = <_Face>[];
     final details = <_Face>[];
     for (final b in _boxes) {
-      _boxFaces(b, faces, details);
+      _boxFaces(b, faces, details, th);
     }
     for (var i = 0; i < _trees.length; i++) {
       final t = _trees[i];
-      final leaf = theme.foliage.isEmpty
+      final leaf = th.foliage.isEmpty
           ? (_kindLeaf[t.$3] ?? 0x2E7D32)
-          : theme.foliage[i % theme.foliage.length];
+          : th.foliage[i % th.foliage.length];
       _treeFaces(t.$3, t.$1, t.$2, leaf, faces);
       _branchFaces(t.$1, t.$2, faces);
     }
     _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
     faces.addAll(details);
-    return _template = faces;
+    return _templates[th.id] = faces;
   }
 
   /// Template faces translated into [tile]'s world position (cached).
   List<_Face> _facesFor(_Tile tile) {
     return _tileFaces.putIfAbsent('${tile.gx},${tile.gy}', () {
       final out = <_Face>[];
-      for (final f in _ensureTemplate()) {
+      for (final f in _ensureTemplate(tile.style)) {
         out.add(_Face(
           f.verts
               .map((v) => [v[0] + tile.ox, v[1], v[2] + tile.oz])
@@ -733,15 +735,16 @@ class VillageFirstPerson {
     _uy = _rz * _fx - _rx * _fz;
     _uz = _rx * _fy;
 
-    // Sky + ground. The true horizon for a level ground plane sits at
-    // h/2 + (h/fov)·tan(pitch); the ground fill extends below it.
+    // Sky + ground take on the theme of the tile the viewer is standing
+    // in — crossing a boundary shifts the light, not just the buildings.
+    final viewTheme = _tileAt(_x, _z)?.style ?? theme;
     final horizon =
         (h / 2 + (h / _fov) * math.tan(_pitch)).clamp(h * 0.15, h * 0.9);
 
     // Sky gradient + sun.
     final sky = ctx.createLinearGradient(0, 0, 0, horizon);
-    sky.addColorStop(0, theme.skyTop);
-    sky.addColorStop(1, theme.skyBottom);
+    sky.addColorStop(0, viewTheme.skyTop);
+    sky.addColorStop(1, viewTheme.skyBottom);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, horizon);
     _drawClouds(ctx, w, h, t, horizon);
@@ -754,8 +757,8 @@ class VillageFirstPerson {
 
     // Ground fill + haze toward the horizon.
     final ground = ctx.createLinearGradient(0, horizon, 0, h);
-    ground.addColorStop(0, theme.groundTop);
-    ground.addColorStop(1, theme.groundBottom);
+    ground.addColorStop(0, viewTheme.groundTop);
+    ground.addColorStop(1, viewTheme.groundBottom);
     ctx.fillStyle = ground;
     ctx.fillRect(0, horizon, w, h - horizon);
 
@@ -801,7 +804,9 @@ class VillageFirstPerson {
     _drawSquirrels(ctx, w, h);
     _drawForageBirds(ctx, w, h);
     _drawPerchedBirds(ctx, w, h, t);
-    if (theme.fairyProps) _drawFairyProps(ctx, w, h, t);
+    for (final tile in _tiles) {
+      if (tile.style.fairyProps) _drawFairyProps(ctx, w, h, t, tile);
+    }
     _drawVignette(ctx, w, h);
     _updateHint();
   }
@@ -835,10 +840,12 @@ class VillageFirstPerson {
       _groundSeg(ctx, g, b.$3, g, b.$4, theme.gridRgb, 0.30, w, h, 1);
       _groundSeg(ctx, b.$1, g, b.$2, g, theme.gridRgb, 0.30, w, h, 1);
     }
-    // Dirt paths along both axes through each village's plaza.
+    // Dirt paths along both axes through each village's plaza — each
+    // tile uses its own theme's path color.
     for (final t in _tiles) {
-      _groundSeg(ctx, t.ox - 20, t.oz, t.ox + 20, t.oz, theme.pathRgb, 0.45, w, h, 7);
-      _groundSeg(ctx, t.ox, t.oz - 20, t.ox, t.oz + 20, theme.pathRgb, 0.45, w, h, 7);
+      final prgb = t.style.pathRgb;
+      _groundSeg(ctx, t.ox - 20, t.oz, t.ox + 20, t.oz, prgb, 0.45, w, h, 7);
+      _groundSeg(ctx, t.ox, t.oz - 20, t.ox, t.oz + 20, prgb, 0.45, w, h, 7);
     }
     _drawSteppingStones(ctx, w, h);
   }
@@ -848,14 +855,16 @@ class VillageFirstPerson {
     for (final t in _tiles) {
       for (var d = -16.5; d <= 16.5; d += 3.3) {
         // Alternate stones either side of each path centerline.
-        _stone(ctx, t.ox + d, t.oz + (d % 6.6 < 3.3 ? 0.9 : -0.9), w, h);
-        _stone(ctx, t.ox + (d % 6.6 < 3.3 ? 0.9 : -0.9), t.oz + d, w, h);
+        _stone(ctx, t.ox + d, t.oz + (d % 6.6 < 3.3 ? 0.9 : -0.9), w, h,
+            t.style);
+        _stone(ctx, t.ox + (d % 6.6 < 3.3 ? 0.9 : -0.9), t.oz + d, w, h,
+            t.style);
       }
     }
   }
 
   void _stone(CanvasRenderingContext2D ctx, double x, double z, double w,
-      double h) {
+      double h, VillageTheme th) {
     final p = _project([x, 0.04, z], w, h);
     if (p == null) return;
     final dx = x - _x, dz = z - _z;
@@ -864,7 +873,7 @@ class VillageFirstPerson {
     if (fade <= 0.05) return;
     final r = ((h / _fov) / depth * 0.32).clamp(1.5, 7.0);
     _ellipse(ctx, p.$1, p.$2, r * 1.3, r * 0.5,
-        _cssA(theme.stoneRgb, 1.0, 0.75 * fade));
+        _cssA(th.stoneRgb, 1.0, 0.75 * fade));
   }
 
   /// Project a ground-plane (y=0) segment with near-plane clipping.
@@ -921,12 +930,13 @@ class VillageFirstPerson {
     ctx.stroke();
   }
 
-  void _boxFaces(_Box b, List<_Face> out, List<_Face> details) {
+  void _boxFaces(_Box b, List<_Face> out, List<_Face> details,
+      VillageTheme th) {
     final x0 = b.x - b.w / 2, x1 = b.x + b.w / 2;
     final z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
     final y0 = b.y0;
     final y1 = b.y0 + b.h;
-    final base = theme.buildings[b.id] ?? b.color;
+    final base = th.buildings[b.id] ?? b.color;
     // Texture per structure: brick chimney, stone well, wood fences and
     // trunks, plaster+timber on inhabited buildings.
     final String? wallTex = switch (b.id) {
@@ -1257,8 +1267,9 @@ class VillageFirstPerson {
   /// Grass tufts and wildflowers scattered on the ground plane.
   /// Deterministic per-index hash keeps the layout stable between frames.
   void _drawGroundDetails(CanvasRenderingContext2D ctx, double w, double h) {
-    final flowerColors = theme.flowerColors;
     for (final tile in _tiles) {
+      final th = tile.style;
+      final flowerColors = th.flowerColors;
       for (var i = 0; i < 70; i++) {
       // Cheap deterministic hash → position in [-15, 15] local to tile.
       var hx = i * 2654435761 & 0x7fffffff;
@@ -1285,7 +1296,7 @@ class VillageFirstPerson {
       final s = ((h / _fov) / depth.clamp(0.5, 60) * 0.16).clamp(1.0, 5.0);
       if (hx % 6 == 0) {
         // Occasional wider grass patch for ground texture variation.
-        _ellipse(ctx, p.$1, p.$2, s * 3.2, s * 1.4, theme.patchCss);
+        _ellipse(ctx, p.$1, p.$2, s * 3.2, s * 1.4, th.patchCss);
         continue;
       }
       final isFlower = hx % 5 == 0;
@@ -1297,7 +1308,7 @@ class VillageFirstPerson {
           s * 0.45,
           isFlower
               ? flowerColors[hx % flowerColors.length]
-              : theme.grassCss);
+              : th.grassCss);
       }
     }
   }
@@ -1852,10 +1863,11 @@ class VillageFirstPerson {
   ];
 
   void _drawFairyProps(CanvasRenderingContext2D ctx, double w, double h,
-      double t) {
+      double t, _Tile tile) {
+    final ox = tile.ox, oz = tile.oz;
     // Mushrooms: stem + dome cap + soft glow, billboarded at ground point.
     for (final m in _mushrooms) {
-      final mx = m.$1 + _offX, mz = m.$2 + _offZ;
+      final mx = m.$1 + ox, mz = m.$2 + oz;
       if (_occluded(mx, mz)) continue;
       final s = _project([mx, 0.35 * m.$3, mz], w, h);
       if (s == null) continue;
@@ -1881,7 +1893,7 @@ class VillageFirstPerson {
       final fx = -12 + ((i * 5.3) % 24) + math.sin(t * 0.4 + i * 1.9) * 1.6;
       final fz = -12 + ((i * 7.1 + 3) % 24) + math.cos(t * 0.33 + i * 2.3) * 1.6;
       final fy = 0.7 + math.sin(t * 0.8 + i) * 0.45;
-      final wx = fx + _offX, wz = fz + _offZ;
+      final wx = fx + ox, wz = fz + oz;
       if (_occluded(wx, wz)) continue;
       final s = _project([wx, fy, wz], w, h);
       if (s == null) continue;
@@ -2394,6 +2406,10 @@ class _Tile {
 
   /// Village theme id ('fairy', 'meadow', …) — drives species rendering.
   final String theme;
+
+  /// Resolved palette for this tile's theme — neighbor villages render
+  /// in their own colors, not the home theme's.
+  VillageTheme get style => VillageTheme.byName(theme);
 
   /// Species id for the figure renderer: fairy villages get fairies,
   /// everything else gets garden gnomes.
