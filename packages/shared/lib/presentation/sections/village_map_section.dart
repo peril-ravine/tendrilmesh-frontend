@@ -157,6 +157,31 @@ class _VillageMap {
     } catch (_) {}
   }
 
+  /// Per-theme atlas colors: (hex base, path, tree dots).
+  static (String, String, List<String>) _tilePalette(String theme) =>
+      switch (theme) {
+        'fairy' => (
+            '#3d2f52',
+            '#b08d6a',
+            const ['#e8a0c0', '#a0d8b0', '#c0a0e0', '#f0d080']
+          ),
+        'frost' => (
+            '#4a5f7d',
+            '#9aa8b8',
+            const ['#d8e8f8', '#a8d0e8', '#e8f4ff', '#b8d0e4']
+          ),
+        'dusk' => (
+            '#332a44',
+            '#8a6a50',
+            const ['#c98a5a', '#4a7a4e', '#b0684e', '#5e8a58']
+          ),
+        _ => (
+            '#2c4028',
+            '#8a6f4d',
+            const ['#3f7d3a', '#4a8a42', '#35703a', '#559a48']
+          ),
+      };
+
   void _draw() {
     final ctx = _ctx;
     if (ctx == null || !_canvas.isConnected) return;
@@ -233,7 +258,7 @@ class _VillageMap {
       final gx = (geo['x'] as num?)?.toInt() ?? 0;
       final gz = (geo['y'] as num?)?.toInt() ?? 0;
       final isSelf = v['self'] == true;
-      final fairy = v['theme']?.toString() == 'fairy';
+      final tilePal = _tilePalette(v['theme']?.toString() ?? 'meadow');
       final cx = px(c.$1), cy = pz(c.$2);
       final r = hexR * fit;
       final u = r / 22; // px per world unit inside the tile
@@ -241,7 +266,7 @@ class _VillageMap {
 
       // Hex base.
       hexPath(cx, cy, r);
-      ctx.fillStyle = (isSelf ? '#4a5d3a' : (fairy ? '#3d2f52' : '#2c4028')).toJS;
+      ctx.fillStyle = (isSelf ? '#4a5d3a' : tilePal.$1).toJS;
       ctx.fill();
 
       // Clip details to the hex.
@@ -258,7 +283,7 @@ class _VillageMap {
       }
 
       // Dirt path cross.
-      ctx.strokeStyle = (fairy ? '#b08d6a' : '#8a6f4d').toJS;
+      ctx.strokeStyle = tilePal.$2.toJS;
       ctx.lineWidth = math.max(1.5, u * 3);
       ctx.beginPath();
       ctx.moveTo(lx(-20), lz(0));
@@ -311,10 +336,7 @@ class _VillageMap {
       // Trees.
       for (var i = 0; i < _trees.length; i++) {
         final tr = _trees[i];
-        ctx.fillStyle = (fairy
-                ? ['#e8a0c0', '#a0d8b0', '#c0a0e0', '#f0d080'][i % 4]
-                : '#3f7d3a')
-            .toJS;
+        ctx.fillStyle = tilePal.$3[i % tilePal.$3.length].toJS;
         ctx.beginPath();
         ctx.arc(lx(tr.$1), lz(tr.$2), math.max(1.5, u * 0.55), 0,
             math.pi * 2);

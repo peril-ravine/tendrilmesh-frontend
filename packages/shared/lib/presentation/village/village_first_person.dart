@@ -2308,8 +2308,73 @@ class VillageTheme {
     ],
   );
 
-  static VillageTheme byName(String? name) =>
-      name == 'fairy' ? fairy : meadow;
+  /// Twilight village — ember sky, mauve dusk light, warm lantern glow
+  /// implied by the palette.
+  static const dusk = VillageTheme(
+    id: 'dusk',
+    skyTop: '#2e2350',
+    skyBottom: '#e8845a',
+    groundTop: '#4e6b46',
+    groundBottom: '#2e4a30',
+    gridRgb: 0x1A2E1E,
+    pathRgb: 0x8A6A50,
+    stoneRgb: 0xB09A8A,
+    grassCss: 'rgba(110,140,90,0.5)',
+    patchCss: 'rgba(80,110,70,0.2)',
+    flowerColors: ['#ffb27a', '#e88ab0', '#ffd166', '#c9a8ff'],
+    foliage: [0x4A7A4E, 0x5E8A58, 0xB0684E, 0x6B9A5E, 0xC98A5A],
+    buildings: {
+      'bulletin_board': 0xB08868,
+      'hall': 0x7A5A78,
+      'commons': 0x6B7A58,
+      'guild_hall': 0x8A5A6E,
+      'well': 0x8A8296,
+    },
+    npcPalette: [
+      '#c96a4a', '#7a6ab5', '#b59a4a', '#5a8a6a', '#b54a8f', '#8a7a5a',
+      '#6a5a8a',
+    ],
+    avatarPalette: [
+      '#c96a4a', '#7a6ab5', '#b59a4a', '#5a8a6a', '#b54a8f', '#8a7a5a',
+    ],
+  );
+
+  /// Frost village — pale polar sky, snow ground, ice-blue accents.
+  static const frost = VillageTheme(
+    id: 'frost',
+    skyTop: '#7fa8d9',
+    skyBottom: '#e8f4ff',
+    groundTop: '#e8f0f8',
+    groundBottom: '#b8d0e4',
+    gridRgb: 0x5A7A9A,
+    pathRgb: 0x9AA8B8,
+    stoneRgb: 0xD8E4F0,
+    grassCss: 'rgba(200,220,240,0.6)',
+    patchCss: 'rgba(230,240,250,0.3)',
+    flowerColors: ['#ffffff', '#a8d8f0', '#c9e8ff', '#f0d8e8'],
+    foliage: [0x8AB8D8, 0xA8D0E8, 0xD8E8F8, 0x7AA8C8, 0xC8DDF0],
+    buildings: {
+      'bulletin_board': 0xA8C0D8,
+      'hall': 0x8AA0C0,
+      'commons': 0xB0C8DC,
+      'guild_hall': 0x98B0D0,
+      'well': 0xA0B8CC,
+    },
+    npcPalette: [
+      '#5a8ab5', '#7a5ab5', '#4ab5a0', '#b5a04a', '#b54a7a', '#6a8a5a',
+      '#8a7ab5',
+    ],
+    avatarPalette: [
+      '#5a8ab5', '#7a5ab5', '#4ab5a0', '#b5a04a', '#b54a7a', '#6a8a5a',
+    ],
+  );
+
+  static VillageTheme byName(String? name) => switch (name) {
+        'fairy' => fairy,
+        'dusk' => dusk,
+        'frost' => frost,
+        _ => meadow,
+      };
 }
 
 /// API surface used by [VillageFirstPerson].

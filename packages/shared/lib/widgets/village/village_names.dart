@@ -20,6 +20,18 @@ class VillageNames {
     'Gorse', 'Hollis', 'Jasper', 'Kestrel', 'Lichen', 'Moss',
   ];
 
+  static const _frost = [
+    'Rime', 'Sloe', 'Crystal', 'Fjord', 'Glacier', 'Icicle', 'Juno',
+    'Kelvin', 'Lumen', 'Mistral', 'Nord', 'Pale', 'Quartz', 'Raven',
+    'Solstice', 'Tundra', 'Umber', 'Vesper', 'Winter', 'Zephyr',
+  ];
+
+  static const _dusk = [
+    'Ember', 'Dusk', 'Vesper', 'Sable', 'Marlowe', 'Rook', 'Tallow',
+    'Umber', 'Vellum', 'Wick', 'Yarrow', 'Zinnia', 'Ash', 'Cinder',
+    'Flint', 'Garnet', 'Harbor', 'Indigo', 'Juniper', 'Kestrel',
+  ];
+
   static const _generic = [
     'Ash', 'Birch', 'Cedar', 'Dove', 'Elm', 'Finch', 'Gale', 'Holly',
     'Iris', 'Jay', 'Kestrel', 'Lark', 'Maple', 'Newt', 'Otter', 'Quill',
@@ -31,6 +43,8 @@ class VillageNames {
   static String random(String themeId, [int? seed]) {
     final pool = switch (themeId) {
       'fairy' => _fairy,
+      'frost' => _frost,
+      'dusk' => _dusk,
       'meadow' || 'forest' || 'garden' => _gnome,
       _ => _generic,
     };
