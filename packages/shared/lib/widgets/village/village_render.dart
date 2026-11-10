@@ -48,6 +48,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   int _lastExploredReport = 0;
   Timer? journalTimer;
   Timer? _mapTimer;
+  StreamSubscription<Map<String, dynamic>>? _liveSub;
+  Timer? _liveDebounce;
+  bool _liveConnected = false;
+  Future<void> Function()? _reloadCallback;
   HTMLDivElement? _knownLabel;
   final Map<String, String> _drafts = {};
   HTMLDivElement? _journalBox;
@@ -363,6 +367,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
     // Collect cells: explored ∪ villages, padded by one.
     final cells = <(int, int, String)>{}; // gx, gz, kind ('e'|'v')
+    // Display labels from the explored map ('v:x,y'/'w:x,y' → label).
+    final labels = <(int, int), String>{};
     final raw = VillagePrefs.load()['explored'];
     if (raw is Map) {
       for (final e in raw.entries) {
@@ -370,14 +376,21 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         final xy = s.split(':').last.split(',');
         if (xy.length != 2) continue;
         final gx = int.tryParse(xy[0]), gz = int.tryParse(xy[1]);
-        if (gx != null && gz != null) cells.add((gx, gz, 'e'));
+        if (gx == null || gz == null) continue;
+        cells.add((gx, gz, 'e'));
+        final label = '${e.value}';
+        if (label.isNotEmpty) labels[(gx, gz)] = label;
       }
     }
+    // Village display names keyed by geo cell.
+    final villageNames = <(int, int), String>{};
     for (final v in _atlasVillages) {
       final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
       final gx = (geo['x'] as num?)?.toInt();
       final gz = (geo['y'] as num?)?.toInt();
-      if (gx != null && gz != null) cells.add((gx, gz, 'v'));
+      if (gx == null || gz == null) continue;
+      cells.add((gx, gz, 'v'));
+      villageNames[(gx, gz)] = v['name']?.toString() ?? 'Village';
     }
     if (cells.isEmpty) {
       ctx.fillStyle = 'rgba(240,230,200,0.4)'.toJS;
@@ -456,21 +469,67 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         if (isVillage) {
           ctx.fillStyle = '#ffd166'.toJS;
           ctx.beginPath();
-          ctx.arc(cx, cy, 2.4, 0, math.pi * 2);
+          ctx.arc(cx, cy, 2.6, 0, math.pi * 2);
           ctx.fill();
-        }
-        if (gx == agx && gz == agz && agent.running) {
-          ctx.strokeStyle = '#ffd166'.toJS;
-          ctx.lineWidth = 1.6;
-          hexPath(cx, cy, hexR * 0.98);
+          ctx.strokeStyle = 'rgba(0,0,0,0.45)'.toJS;
+          ctx.lineWidth = 0.7;
           ctx.stroke();
         }
+        if (gx == agx && gz == agz && agent.running) {
+          // Live avatar marker: pulsing gold ring + filled core.
+          final pulse =
+              1 + 0.18 * math.sin(DateTime.now().millisecondsSinceEpoch / 280);
+          ctx.strokeStyle = '#ffd166'.toJS;
+          ctx.lineWidth = 1.8;
+          hexPath(cx, cy, hexR * 0.98 * pulse);
+          ctx.stroke();
+          ctx.fillStyle = '#ffd166'.toJS;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 2.2, 0, math.pi * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.9)'.toJS;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Labels: village names under their markers, explored-place names
+    // for wild cells — only when the map is zoomed enough to read.
+    final zoomed = cells.length <= 90;
+    if (zoomed) {
+      ctx.textAlign = 'center';
+      for (final e in villageNames.entries) {
+        final c = px(e.key.$1, e.key.$2);
+        final d = pz(e.key.$1, e.key.$2);
+        var name = e.value;
+        if (name.length > 12) name = '${name.substring(0, 11)}…';
+        ctx.font = '7.5px sans-serif';
+        ctx.fillStyle = 'rgba(20,26,20,0.85)'.toJS;
+        ctx.fillText(name, c + 0.6, d + hexR * 0.78 + 0.6);
+        ctx.fillStyle = '#ffe9b8'.toJS;
+        ctx.fillText(name, c, d + hexR * 0.78);
+      }
+      ctx.font = '7px sans-serif';
+      for (final e in labels.entries) {
+        if (villageNames.containsKey(e.key)) continue;
+        final c = px(e.key.$1, e.key.$2);
+        final d = pz(e.key.$1, e.key.$2);
+        var name = e.value;
+        if (name.length > 14) name = '${name.substring(0, 13)}…';
+        ctx.fillStyle = 'rgba(10,16,24,0.8)'.toJS;
+        ctx.fillText(name, c + 0.5, d + hexR * 0.72 + 0.5);
+        ctx.fillStyle = 'rgba(170,215,240,0.9)'.toJS;
+        ctx.fillText(name, c, d + hexR * 0.72);
       }
     }
     ctx.fillStyle = 'rgba(240,230,200,0.55)'.toJS;
     ctx.font = '9px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('N ↑ · gold = villages · ring = you', 6, h - 6);
+    ctx.fillText(
+        'N ↑ · gold = villages · ring = you · ${cells.length} cells charted',
+        6,
+        h - 6);
   }
 
 
@@ -1177,8 +1236,72 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
   }
 
+  /// True when focus is in an editable field inside this widget —
+  /// reloads are deferred so typing is never interrupted.
+  bool _userTyping() {
+    final el = document.activeElement;
+    return el is HTMLElement &&
+        card.contains(el) &&
+        (el is HTMLInputElement ||
+            el is HTMLTextAreaElement ||
+            el is HTMLSelectElement);
+  }
+
+  /// Debounced reload on broadcast; retries while the user is typing
+  /// so a mid-sentence refresh never eats a draft.
+  void _scheduleLiveReload() {
+    _liveDebounce?.cancel();
+    _liveDebounce = Timer(const Duration(milliseconds: 600), () async {
+      if (!card.isConnected) return;
+      if (_userTyping()) {
+        _scheduleLiveReload();
+        return;
+      }
+      final r = _reloadCallback;
+      if (r != null) await r();
+    });
+  }
+
+  /// Live updates over the shared Reverb socket: `village-updated`
+  /// broadcasts (membership, petitions, posts, vitals, trade…) trigger
+  /// an instant reload. The WidgetPoller remains as the no-socket
+  /// fallback. Nodes broadcast on `village-updates.<site-domain>`,
+  /// which differs from the dashboard host when the widget is reached
+  /// through Control's proxy — subscribe to both candidates.
+  void _connectLive() {
+    if (_liveConnected) return;
+    RealtimeService? realtime;
+    try {
+      realtime = locator.get<RealtimeService>();
+    } catch (_) {}
+    if (realtime == null || !realtime.isLive) return;
+
+    final channels = <String>{
+      'village-updates.${window.location.hostname}',
+    };
+    final slug = journalSlug;
+    if (slug != null && slug.contains('-')) {
+      final parts = slug.split('-');
+      channels.add(
+          'village-updates.${parts.sublist(0, parts.length - 1).join('-')}.${parts.last}');
+    }
+    for (final ch in channels) {
+      realtime.subscribe(ch);
+    }
+    _liveSub = realtime.events.listen((event) {
+      final name = (event['event'] ?? event['type'])?.toString() ?? '';
+      if (name != 'village-updated') return;
+      _scheduleLiveReload();
+    });
+    _liveConnected = true;
+  }
+
   Future<void> load() async {
     _snapshotDrafts();
+    // Preserve scroll — wiping the pane collapses its height and the
+    // browser clamps scrollTop to 0, which is what caused the violent
+    // jump-to-top on every refresh.
+    final savedScroll = pane.scrollTop;
     pane.textContent = '';
     try {
       final info = await service.info();
@@ -1186,6 +1309,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final village = info['village'] as Map? ?? {};
       journalSlug = village['slug']?.toString();
       service.villageSlug = journalSlug;
+      _connectLive();
       _journalLoad();
       pane.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-hint'
@@ -1259,6 +1383,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderVillageConfig(load);
       renderJournal();
       _restoreDrafts();
+      pane.scrollTop = savedScroll;
+      // Async sections (standing, vouches, trade…) append after this
+      // returns — restore once more once they've landed.
+      Timer(const Duration(milliseconds: 400), () {
+        if (card.isConnected) pane.scrollTop = savedScroll;
+      });
       unawaited(_journalTick());
     } catch (e) {
       if (card.isConnected) {
@@ -1268,6 +1398,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
   }
 
+  _reloadCallback = load;
   refresh.onClick.listen((_) => load());
   load();
   startWander();
@@ -1278,20 +1409,29 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     if (km != null && km.isConnected) {
       _drawKnownMap(km);
       final n = VillagePrefs.exploredCount();
+      final cgx =
+          ((agent.absX + 22) / VillageAvatarAgent.tilePitch).floor();
+      final cgz =
+          ((agent.absZ + 22) / VillageAvatarAgent.tilePitch).floor();
       _knownLabel?.textContent =
-          'Known lands: $n ${n == 1 ? 'place' : 'places'}';
+          'Known lands: $n ${n == 1 ? 'place' : 'places'} · at $cgx,$cgz';
     }
   });
   onWidgetRemoved(card, () {
     agent.stop();
     journalTimer?.cancel();
     _mapTimer?.cancel();
+    _liveDebounce?.cancel();
+    unawaited(_liveSub?.cancel() ?? Future.value());
   });
 
-  // Poll fallback — village broadcasts aren't covered by liveUpdateWidget's
-  // content-updates prefixes, so the shared poller keeps this card fresh.
+  // Poll fallback — covers the no-WebSocket case; live broadcasts
+  // handle freshness while the socket is up. Skips ticks while the
+  // user is typing so drafts are never eaten mid-sentence.
   autoRefreshWidget(card, 'village-overview', const Duration(seconds: 30),
-      load);
+      () async {
+    if (!_userTyping()) await load();
+  });
 
   return card;
 }
