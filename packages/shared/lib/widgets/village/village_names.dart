@@ -32,6 +32,13 @@ class VillageNames {
     'Flint', 'Garnet', 'Harbor', 'Indigo', 'Juniper', 'Kestrel',
   ];
 
+  static const _atlantis = [
+    'Aeliana', 'Caelum', 'Elaria', 'Faelar', 'Galadriel', 'Isilene',
+    'Lyrion', 'Maelis', 'Nyssara', 'Orophin', 'Sylvaris', 'Thalorien',
+    'Vespera', 'Xylander', 'Yllana', 'Zephyrine', 'Aelric', 'Caelith',
+    'Elandor', 'Faenor',
+  ];
+
   static const _generic = [
     'Ash', 'Birch', 'Cedar', 'Dove', 'Elm', 'Finch', 'Gale', 'Holly',
     'Iris', 'Jay', 'Kestrel', 'Lark', 'Maple', 'Newt', 'Otter', 'Quill',
@@ -45,6 +52,7 @@ class VillageNames {
       'fairy' => _fairy,
       'frost' => _frost,
       'dusk' => _dusk,
+      'atlantis' => _atlantis,
       'meadow' || 'forest' || 'garden' => _gnome,
       _ => _generic,
     };

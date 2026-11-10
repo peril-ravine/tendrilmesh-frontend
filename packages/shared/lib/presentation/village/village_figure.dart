@@ -71,6 +71,11 @@ void paintVillageFigure(
     _ellipse(ctx, sx, sy + r * 0.3, r * 1.15, r * 0.42,
         'rgba(255,220,140,0.16)');
   }
+  if (species == 'elf') {
+    // Faint crystal glow — High Elves give off a soft inner light.
+    _ellipse(ctx, sx, sy + r * 0.3, r * 1.05, r * 0.4,
+        'rgba(200,180,255,0.12)');
+  }
 
   // Legs — hip→knee→foot with an alternating walk swing + shoes.
   ctx.strokeStyle = pants.toJS;
@@ -195,12 +200,29 @@ void paintVillageFigure(
     _circle(ctx, hx0, headY - r * 0.08, headR * 1.04, hairColor);
     _circle(ctx, hx0, headY + r * 0.1, headR * 0.84, skinTone);
     // Eyes + brows + nose + mouth (skip tiny features at distance).
+    // High Elves draw blissful closed eyes — they are, famously,
+    // very stoned.
     final detail = r > 9;
-    ctx.fillStyle = '#2a1c10'.toJS;
-    ctx.beginPath();
-    ctx.arc(hx0 - r * 0.2, headY + r * 0.02, r * 0.065, 0, math.pi * 2);
-    ctx.arc(hx0 + r * 0.2, headY + r * 0.02, r * 0.065, 0, math.pi * 2);
-    ctx.fill();
+    if (species == 'elf') {
+      ctx.strokeStyle = '#2a1c10'.toJS;
+      ctx.lineWidth = r * 0.05;
+      ctx.lineCap = 'round';
+      for (final side in [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(hx0 + side * r * 0.2, headY + r * 0.08, r * 0.09,
+            0.15 * math.pi, 0.85 * math.pi);
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+    } else {
+      ctx.fillStyle = '#2a1c10'.toJS;
+      ctx.beginPath();
+      ctx.arc(hx0 - r * 0.2, headY + r * 0.02, r * 0.065, 0,
+          math.pi * 2);
+      ctx.arc(hx0 + r * 0.2, headY + r * 0.02, r * 0.065, 0,
+          math.pi * 2);
+      ctx.fill();
+    }
     if (detail) {
       ctx.strokeStyle = hairColor.toJS;
       ctx.lineWidth = r * 0.045;
@@ -250,6 +272,18 @@ void paintVillageFigure(
       ctx.stroke();
       _circle(ctx, hx0 + side * r * 0.5, headY - headR * 1.58, r * 0.09,
           '#ffe9a8');
+    }
+  }
+  if (species == 'elf' && faceCamera) {
+    // Long elegant ears — the High Elf silhouette.
+    for (final side in [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(hx0 + side * headR * 0.75, headY - r * 0.02);
+      ctx.lineTo(hx0 + side * headR * 1.75, headY - r * 0.3);
+      ctx.lineTo(hx0 + side * headR * 0.95, headY + r * 0.2);
+      ctx.closePath();
+      ctx.fillStyle = skinTone.toJS;
+      ctx.fill();
     }
   }
   if (species == 'gnome') {

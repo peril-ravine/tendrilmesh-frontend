@@ -318,6 +318,11 @@ class _VillageMap {
             '#8a6a50',
             const ['#c98a5a', '#4a7a4e', '#b0684e', '#5e8a58']
           ),
+        'atlantis' => (
+            '#3a3468',
+            '#b8a8d8',
+            const ['#6ab8d8', '#8ac8e8', '#b8a8e0', '#c8b8f0']
+          ),
         _ => (
             '#2c4028',
             '#8a6f4d',

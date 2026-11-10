@@ -1949,12 +1949,14 @@ class VillageFirstPerson {
     if (!b.detailed) return;
 
     final roof = _shade(base, 1.45);
-    if (b.shape == 'hip') {
+    // Crystal-spire villages roof every detailed building as a spire.
+    final shape = th.crystalSpires ? 'spire' : b.shape;
+    if (shape == 'hip') {
       // Pyramid roof — reads as a cottage/commons.
       _coneFaces(b.x, b.z, y1, y1 + math.min(1.3, b.h * 0.5) * b.roofScale,
           math.max(b.w, b.d) * 0.62, roof, out,
           sides: 4, tex: 'shingle');
-    } else if (b.shape == 'spire') {
+    } else if (shape == 'spire') {
       // Tall cone — guild hall tower silhouette.
       _coneFaces(b.x, b.z, y1, y1 + math.min(2.4, b.h * 0.7) * b.roofScale,
           math.min(b.w, b.d) * 0.55, roof, out, tex: 'shingle');
@@ -4169,6 +4171,7 @@ class VillageTheme {
     this.foliage = const [],
     this.buildings = const {},
     this.fairyProps = false,
+    this.crystalSpires = false,
     this.npcPalette = const [],
     this.avatarPalette = const [],
   });
@@ -4188,6 +4191,10 @@ class VillageTheme {
 
   /// Enables glowing mushrooms + fireflies.
   final bool fairyProps;
+
+  /// Crystal-spire villages: every detailed building renders with a
+  /// spire roof silhouette (the High Elf crystal architecture).
+  final bool crystalSpires;
 
   /// NPC coat colors, cycled by villager index. Empty keeps per-NPC hues.
   final List<String> npcPalette;
@@ -4310,10 +4317,54 @@ class VillageTheme {
     ],
   );
 
+  /// Atlantis — crystal-spired home of the High Elves. Deep indigo
+  /// twilight sky, pale crystalline ground, amethyst/cyan buildings
+  /// all roofed as spires, and drifting spore motes (the elves are,
+  /// famously, very stoned).
+  static const atlantis = VillageTheme(
+    id: 'atlantis',
+    skyTop: '#2e2a5e',
+    skyBottom: '#c9b8f0',
+    groundTop: '#b0a8d0',
+    groundBottom: '#6a5f96',
+    gridRgb: 0x3A2E5E,
+    pathRgb: 0xB8A8D8,
+    stoneRgb: 0xC8C0E8,
+    grassCss: 'rgba(160,150,210,0.55)',
+    patchCss: 'rgba(190,180,230,0.2)',
+    flowerColors: ['#b8f0ff', '#e0c8ff', '#ffffff', '#8ad8f0'],
+    foliage: [0x6AB8D8, 0x8AC8E8, 0xB8A8E0, 0x5AA8C8, 0xD8C8F0],
+    buildings: {
+      'bulletin_board': 0xB8A8E0,
+      'hall': 0x8A7AC8,
+      'commons': 0x7AC8B8,
+      'guild_hall': 0xC8A8E8,
+      'well': 0x9AA8C8,
+      'tavern': 0xC89AD8,
+      'smithy': 0x6AB8C8,
+      'mill': 0x8AC8E8,
+      'school': 0xB8A8E0,
+      'market': 0x9A8AC8,
+      'shop': 0x7AB8D8,
+      'watchtower': 0x8A7AC8,
+      'chapel': 0xC8B8E8,
+    },
+    fairyProps: true,
+    crystalSpires: true,
+    npcPalette: [
+      '#b8c8e8', '#a8d8d0', '#c8a8e0', '#e0d8f0', '#9ad0c8', '#d8b8e8',
+      '#a8c8f0',
+    ],
+    avatarPalette: [
+      '#b8c8e8', '#a8d8d0', '#c8a8e0', '#e0d8f0', '#9ad0c8', '#d8b8e8',
+    ],
+  );
+
   static VillageTheme byName(String? name) => switch (name) {
         'fairy' => fairy,
         'dusk' => dusk,
         'frost' => frost,
+        'atlantis' => atlantis,
         _ => meadow,
       };
 }
@@ -4349,8 +4400,12 @@ class _Tile {
   VillageTheme get style => VillageTheme.byName(theme);
 
   /// Species id for the figure renderer: fairy villages get fairies,
-  /// everything else gets garden gnomes.
-  String get species => theme == 'fairy' ? 'fairy' : 'gnome';
+  /// Atlantis gets High Elves, everything else gets garden gnomes.
+  String get species => switch (theme) {
+        'fairy' => 'fairy',
+        'atlantis' => 'elf',
+        _ => 'gnome',
+      };
   double get ox => gx * VillageFirstPerson._tilePitch;
   double get oz => gy * VillageFirstPerson._tilePitch;
 }
