@@ -174,6 +174,11 @@ class VillageFirstPerson {
   final Map<String, double> _constructionProgress = {};
   bool _constructionLoaded = false;
   int _constructionFetchedAt = 0;
+
+  /// Home-village vitals (food/water/shelter/coin/morale, 0–100) from
+  /// the same throttled poll — drives NPC behaviour: hungry villages
+  /// bench peddlers at the plaza, low morale slows everyone.
+  Map<String, dynamic> _vitals = const {};
   /// Local-layout face templates keyed by theme id — each village tile
   /// renders buildings/trees in its own theme's palette.
   final Map<String, List<_Face>> _templates = {};
@@ -491,6 +496,36 @@ class VillageFirstPerson {
     }
     return bits;
   }
+
+  /// Vitals → world coupling. Empty vitals (anonymous / unreachable
+  /// node) mean a healthy village: full pace, nobody benched.
+
+  /// Fraction of ambient wanderers kept home by hunger/thirst —
+  /// 0 when food and water are both ≥ 40, rising to 1 as either
+  /// need hits 0.
+  double get _needStress {
+    if (_vitals.isEmpty) return 0;
+    var s = 0.0;
+    for (final k in ['food', 'water']) {
+      final v = (_vitals[k] as num?)?.toDouble() ?? 60;
+      if (v < 40) s = math.max(s, (40 - v) / 40);
+    }
+    return s.clamp(0.0, 1.0);
+  }
+
+  /// Morale pace multiplier for every roamer — 1.0 at morale ≥ 60,
+  /// easing down to 0.55 at 0. Workers and traders slow too: a
+  /// miserable village works sluggishly.
+  double get _moralePace {
+    if (_vitals.isEmpty) return 1.0;
+    final m = ((_vitals['morale'] as num?)?.toDouble() ?? 55)
+        .clamp(0.0, 100.0);
+    return (0.55 + 0.45 * (m / 60).clamp(0.0, 1.0)).clamp(0.55, 1.0);
+  }
+
+  /// Coarse morale bucket for the wanderer route signature — routes
+  /// rebuild only when the pace bucket changes, not every tick.
+  int get _paceBucket => (_moralePace * 20).floor();
 
   /// Cache-key fragment for construction state (self tile only).
   String get _constructionSig {
@@ -2722,7 +2757,7 @@ class VillageFirstPerson {
         _tiles.length * 131 + _wild.length * 7 +
             _roads.length * 13 + openRoads * 101,
         (a, t) => a + t.members);
-    sig = sig * 131 + _constructionBits;
+    sig = sig * 131 + _constructionBits + _paceBucket * 17;
     if (sig == _wanderSig) return;
     _wanderSig = sig;
 
@@ -2770,7 +2805,7 @@ class VillageFirstPerson {
         }
         w.legs.add(p);
         w.legLens.add(l);
-        total += l / w.speed;
+        total += l / (w.speed * _moralePace);
       }
       w.cycle = total;
     }
@@ -2813,7 +2848,7 @@ class VillageFirstPerson {
         }
         wk.legs.add(p);
         wk.legLens.add(l);
-        total += l / wk.speed;
+        total += l / (wk.speed * _moralePace);
       }
       wk.cycle = total;
       _workers.add(wk);
@@ -2851,7 +2886,7 @@ class VillageFirstPerson {
               math.pow(leg[j].$2 - leg[j - 1].$2, 2));
         }
         crew.legLens.add(l);
-        total += l / crew.speed;
+        total += l / (crew.speed * _moralePace);
       }
       crew.cycle = total;
       _workers.add(crew);
@@ -2924,7 +2959,7 @@ class VillageFirstPerson {
           }
           tr.legs.add(p);
           tr.legLens.add(l);
-          total += l / tr.speed;
+          total += l / (tr.speed * _moralePace);
         }
         tr.cycle = total;
         _workers.add(tr);
@@ -2936,39 +2971,67 @@ class VillageFirstPerson {
   /// [_poseNpcs] but in world coordinates.
   void _poseWanderers(double t) {
     _ensureWandererPaths();
-    for (final w in [..._wanderers, ..._workers]) {
-      if (w.cycle <= 0) continue;
-      var tt = (t + w.phase) % w.cycle;
-      var placed = false;
-      for (var i = 0; i < w.waits.length && !placed; i++) {
-        if (tt < w.waits[i]) {
-          w.x = w.legs[i].first.$1;
-          w.z = w.legs[i].first.$2;
-          w.moving = false;
-          w.bob = 0;
-          placed = true;
-          break;
-        }
-        tt -= w.waits[i];
-        final leg = w.legLens[i] / w.speed;
-        if (tt < leg) {
-          final d = tt * w.speed;
-          final p = _pointAlong(w.legs[i], d);
-          w.x = p.$1;
-          w.z = p.$2;
-          w.moving = true;
-          w.bob = d * 7;
-          placed = true;
-          break;
-        }
-        tt -= leg;
-      }
-      if (!placed) {
-        w.x = w.legs.isEmpty ? home0 : w.legs.first.first.$1;
-        w.z = w.legs.isEmpty ? home0z : w.legs.first.first.$2;
+    for (var i = 0; i < _wanderers.length; i++) {
+      final w = _wanderers[i];
+      if (_benched(i)) {
+        // Hungry/thirsty village — this roamer stays at the plaza
+        // instead of ranging the roads.
+        w.x = home0 + ((i * 2.1) % 3 - 1) * 1.4;
+        w.z = home0z + ((i * 1.7) % 3 - 1) * 1.4;
         w.moving = false;
         w.bob = 0;
+        continue;
       }
+      _poseOne(w, t);
+    }
+    for (final w in _workers) {
+      _poseOne(w, t);
+    }
+  }
+
+  /// Deterministic per-roamer bench check: as need stress rises, an
+  /// increasing fraction of ambient wanderers stay home. Civic
+  /// workers, crews and traders always report — the village still
+  /// functions, just with fewer peddlers on the road.
+  bool _benched(int i) {
+    final s = _needStress;
+    if (s <= 0) return false;
+    return (_hash('bench:$i') % 1000) / 1000 < s;
+  }
+
+  void _poseOne(_Wanderer w, double t) {
+    if (w.cycle <= 0) return;
+    var tt = (t + w.phase) % w.cycle;
+    var placed = false;
+    for (var i = 0; i < w.waits.length && !placed; i++) {
+      if (tt < w.waits[i]) {
+        w.x = w.legs[i].first.$1;
+        w.z = w.legs[i].first.$2;
+        w.moving = false;
+        w.bob = 0;
+        placed = true;
+        break;
+      }
+      tt -= w.waits[i];
+      final spd = w.speed * _moralePace;
+      final leg = w.legLens[i] / spd;
+      if (tt < leg) {
+        final d = tt * spd;
+        final p = _pointAlong(w.legs[i], d);
+        w.x = p.$1;
+        w.z = p.$2;
+        w.moving = true;
+        w.bob = d * 7;
+        placed = true;
+        break;
+      }
+      tt -= leg;
+    }
+    if (!placed) {
+      w.x = w.legs.isEmpty ? home0 : w.legs.first.first.$1;
+      w.z = w.legs.isEmpty ? home0z : w.legs.first.first.$2;
+      w.moving = false;
+      w.bob = 0;
     }
   }
 
@@ -3914,16 +3977,13 @@ class VillageFirstPerson {
         .map((b) => b.id)
         .where((id) => id != 'tavern')
         .toList();
-    if (ids.isEmpty) {
-      if (_constructionProgress.isNotEmpty || !_constructionLoaded) {
-        _constructionProgress.clear();
-        _constructionLoaded = true;
-      }
-      return;
-    }
     try {
-      final data = await api.getJson(
-          '/village/vitals?buildings=${ids.join(',')}');
+      final q = ids.isEmpty ? '' : '?buildings=${ids.join(',')}';
+      final data = await api.getJson('/village/vitals$q');
+      final vt = data['vitals'];
+      if (vt is Map) {
+        _vitals = vt.cast<String, dynamic>();
+      }
       final cons = data['construction'];
       if (cons is! Map) return;
       final next = <String, double>{};
