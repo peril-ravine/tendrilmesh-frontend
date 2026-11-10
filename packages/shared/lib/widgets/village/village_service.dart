@@ -221,6 +221,37 @@ class VillageService {
     }
   }
 
+  /// Guild entities: active guilds with members + my pending invites.
+  Future<Map<String, dynamic>?> guildsGet() async {
+    try {
+      return await _apiClient.getJson('/village/guilds${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Found a guild — proposes to [inviteeId]; activates on their accept.
+  Future<bool> guildPropose(String name, int inviteeId) async {
+    try {
+      await _apiClient.postJson('/village/guilds${_qs()}',
+          body: {'name': name, 'invitee_id': inviteeId});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Guild actions: accept/decline an invite, invite a member, leave.
+  Future<bool> guildAction(int id, String action, {int? userId}) async {
+    try {
+      await _apiClient.postJson('/village/guilds/$id/$action${_qs()}',
+          body: userId != null ? {'user_id': userId} : const {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Village happenings feed — joins, petitions, trade, construction,
   /// roads and vitals events, newest first. Members only.
   Future<Map<String, dynamic>?> newsGet() async {

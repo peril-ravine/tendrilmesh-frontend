@@ -44,6 +44,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   List<Map<String, dynamic>> _atlasVillages = const [];
   int _memberCount = 0;
   int? _myRoleRank;
+  int? _myUserId;
   int _exploredReported = 0;
   int _lastExploredReport = 0;
   Timer? journalTimer;
@@ -211,6 +212,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       if (!card.isConnected) return;
       final member = res['member'] as Map?;
       _myRoleRank = (res['role_rank'] as num?)?.toInt();
+      _myUserId = (member?['user_id'] as num?)?.toInt();
       if (member == null) {
         renderPetitionState(res, reload);
         return;
@@ -1058,6 +1060,118 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }).catchError((_) {});
   }
 
+  /// Guilds — real guild entities formed by consenting villagers.
+  /// Pending invitations get Accept/Decline; active guilds list their
+  /// members; any villager can found one with a name + invitee.
+  void renderGuilds(Future<void> Function() reload) {
+    service.guildsGet().then((res) async {
+      if (res == null || !card.isConnected) return;
+      final guilds = (res['guilds'] as List? ?? const [])
+          .whereType<Map>()
+          .map((g) => g.cast<String, dynamic>())
+          .toList();
+      final invites = (res['invitations'] as List? ?? const [])
+          .whereType<Map>()
+          .map((g) => g.cast<String, dynamic>())
+          .toList();
+      if (guilds.isEmpty && invites.isEmpty && _myUserId == null) return;
+
+      pane.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Guilds');
+
+      for (final inv in invites) {
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-card village-vouch-row';
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..textContent =
+              'Invited to join "${inv['guild_name']}"');
+        for (final (action, label) in [
+          ('accept', 'Accept'),
+          ('decline', 'Decline'),
+        ]) {
+          final btn = document.createElement('button') as HTMLButtonElement
+            ..className = 'village-btn'
+            ..type = 'button'
+            ..textContent = label;
+          btn.onClick.listen((_) async {
+            btn.disabled = true;
+            final id = int.tryParse('${inv['guild_id']}') ?? 0;
+            if (await service.guildAction(id, action)) {
+              await reload();
+            } else {
+              btn.disabled = false;
+            }
+          });
+          row.append(btn);
+        }
+        pane.append(row);
+      }
+
+      for (final g in guilds) {
+        final members = (g['members'] as List? ?? const [])
+            .whereType<Map>()
+            .where((m) => m['status'] == 'joined')
+            .map((m) => '${m['user_name'] ?? 'member'}${m['role'] == 'founder' ? ' ★' : ''}')
+            .join(', ');
+        pane.append(document.createElement('div') as HTMLDivElement
+          ..className = 'village-card'
+          ..textContent = '${g['name']} — $members');
+      }
+
+      // Found-a-guild form: name + invitee picked from the member list.
+      if (_myUserId != null) {
+        try {
+          final mres = await service.members();
+          final candidates = ((mres['members'] as List? ?? const [])
+                  .whereType<Map>()
+                  .map((m) => m.cast<String, dynamic>())
+                  .where((m) =>
+                      (m['user_id'] as num?)?.toInt() != _myUserId)
+                  .toList());
+          if (candidates.isNotEmpty) {
+            final box = document.createElement('div') as HTMLDivElement
+              ..className = 'village-card';
+            final nameInput = document.createElement('input')
+                as HTMLInputElement
+              ..className = 'village-input'
+              ..type = 'text'
+              ..placeholder = 'Guild name'
+              ..setAttribute('data-draft', 'guild-name');
+            final pick = document.createElement('select')
+                as HTMLSelectElement
+              ..className = 'village-input';
+            for (final m in candidates) {
+              final opt = document.createElement('option') as HTMLOptionElement
+                ..value = '${m['user_id']}'
+                ..text = '${m['name'] ?? m['user_name'] ?? 'villager'}';
+              pick.append(opt);
+            }
+            final btn = document.createElement('button') as HTMLButtonElement
+              ..className = 'village-btn'
+              ..type = 'button'
+              ..textContent = 'Found guild';
+            btn.onClick.listen((_) async {
+              final name = nameInput.value.trim();
+              final uid = int.tryParse(pick.value) ?? 0;
+              if (name.isEmpty || uid == 0) return;
+              btn.disabled = true;
+              if (await service.guildPropose(name, uid)) {
+                await reload();
+              } else {
+                btn.disabled = false;
+              }
+            });
+            box.append(nameInput);
+            box.append(pick);
+            box.append(btn);
+            pane.append(box);
+          }
+        } catch (_) {}
+      }
+    }).catchError((_) {});
+  }
+
   /// Report the avatar's explored atlas cells to the village's
   /// cumulative map — discoveries raise trade offers for the mayor.
   Future<void> _reportExplored() async {
@@ -1418,6 +1532,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderBoard();
       renderManagement();
       renderTrade(load);
+      renderGuilds(load);
       renderNews();
       renderVillageConfig(load);
       renderJournal();
