@@ -174,6 +174,8 @@ class VillageFirstPerson {
 
   // Presence.
   final Map<String, Map<String, dynamic>> _avatars = {};
+  final Map<String, (double, double)> _avatarPrev = {};
+  final Map<String, double> _avatarSpeed = {};
   String? _myKey;
 
   // Ambient villager NPCs on deterministic waypoint loops. Position is a
@@ -664,8 +666,8 @@ class VillageFirstPerson {
     }
 
     _drawSmoke(ctx, w, h, t);
-    _drawNpcs(ctx, w, h);
-    _drawAvatars(ctx, w, h);
+    _drawNpcs(ctx, w, h, t);
+    _drawAvatars(ctx, w, h, t);
     _drawSquirrels(ctx, w, h);
     _drawForageBirds(ctx, w, h);
     _drawPerchedBirds(ctx, w, h, t);
@@ -1420,7 +1422,183 @@ class VillageFirstPerson {
     }
   }
 
-  void _drawAvatars(CanvasRenderingContext2D ctx, double w, double h) {
+  // ------------------------------------------------------------------
+  // Villager figure — shared billboard renderer for avatars + NPCs.
+  // Proportions scale with body type; [phase] drives the walk cycle and
+  // idle breathing; [faceCamera] hides facial features from behind.
+  // ------------------------------------------------------------------
+
+  static const _skinTones = [
+    '#f2c9a0', '#e0ac82', '#c98a5b', '#a06a42', '#7c4f2e'
+  ];
+  static const _hairColors = [
+    '#3a2a1a', '#6b4a2f', '#8a6a3a', '#b5b0a5', '#4a3b5c', '#c96f4a'
+  ];
+  static const _pantsColors = [
+    '#4a3b2a', '#3a3f4a', '#5a4a3a', '#44503f'
+  ];
+  static const _hats = ['cap', 'hood', 'straw'];
+
+  String _pick(List<String> list, String seed) =>
+      list[_hash(seed) % list.length];
+
+  /// Lighten (f>0) or darken (f<0) a #rrggbb colour.
+  static String _hexShade(String hex, double f) {
+    var v = hex.replaceFirst('#', '');
+    if (v.length == 3) {
+      v = v.split('').map((c) => '$c$c').join();
+    }
+    if (v.length != 6) return hex;
+    int ch(int i) => int.parse(v.substring(i, i + 2), radix: 16);
+    String hx(num x) =>
+        x.round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+    return '#${hx(ch(0) + 255 * f)}${hx(ch(2) + 255 * f)}${hx(ch(4) + 255 * f)}';
+  }
+
+  void _figure(
+    CanvasRenderingContext2D ctx,
+    double sx,
+    double sy,
+    double r, {
+    required String coat,
+    required String seed,
+    required double bw,
+    required double bh,
+    required double phase,
+    required bool moving,
+    required bool faceCamera,
+    String? skin,
+    String? hair,
+    String? hat,
+    String? accent,
+  }) {
+    final pants = _pick(_pantsColors, '$seed:pants');
+    final skinTone =
+        skin != null && skin.isNotEmpty ? skin : _pick(_skinTones, seed);
+    final hairColor =
+        hair != null && hair.isNotEmpty ? hair : _pick(_hairColors, seed);
+    final swing = moving ? 1.0 : 0.0;
+    final breathe = math.sin(phase * 0.5) * r * 0.015;
+
+    // Ground shadow.
+    _ellipse(ctx, sx, sy + r * 0.35, r * 0.95, r * 0.34, 'rgba(0,0,0,0.25)');
+
+    final hipY = sy - r * 0.15;
+    final shoulderY = sy - r * 1.5 * bh;
+    final headY = shoulderY - r * 0.52 - breathe;
+    final headR = r * 0.55;
+
+    // Legs — tapered strokes with an alternating walk swing + shoes.
+    ctx.strokeStyle = pants.toJS;
+    ctx.lineWidth = r * 0.3;
+    ctx.lineCap = 'round';
+    for (var side = -1; side <= 1; side += 2) {
+      final sw = phase + (side < 0 ? math.pi : 0);
+      final fx =
+          sx + side * r * 0.24 * bw + math.sin(sw) * r * 0.26 * swing;
+      final fy = sy + r * 1.02 -
+          math.max(0.0, math.sin(sw)) * r * 0.18 * swing;
+      ctx.beginPath();
+      ctx.moveTo(sx + side * r * 0.2 * bw, hipY);
+      ctx.lineTo(fx, fy);
+      ctx.stroke();
+      _ellipse(ctx, fx, fy + r * 0.04, r * 0.16, r * 0.09, '#2c2419');
+    }
+    ctx.lineCap = 'butt';
+
+    // Torso — tapered coat, lit from the left.
+    ctx.beginPath();
+    ctx.moveTo(sx - r * 0.58 * bw, shoulderY);
+    ctx.lineTo(sx + r * 0.58 * bw, shoulderY);
+    ctx.lineTo(sx + r * 0.44 * bw, hipY + r * 0.15);
+    ctx.lineTo(sx - r * 0.44 * bw, hipY + r * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = coat.toJS;
+    ctx.fill();
+    final shade = ctx.createLinearGradient(
+        sx - r * bw, 0, sx + r * bw, 0);
+    shade.addColorStop(0, 'rgba(255,255,255,0.10)');
+    shade.addColorStop(0.55, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = shade;
+    ctx.fill();
+
+    // Belt + buckle.
+    ctx.fillStyle = '#3a2c1c'.toJS;
+    ctx.fillRect(sx - r * 0.46 * bw, hipY + r * 0.02, r * 0.92 * bw,
+        r * 0.13);
+    if (accent != null && accent.isNotEmpty) {
+      ctx.fillStyle = accent.toJS;
+      ctx.fillRect(sx - r * 0.05, hipY + r * 0.04, r * 0.1, r * 0.09);
+    }
+
+    // Arms — coat sleeves with a soft elbow, swinging opposite the legs.
+    ctx.strokeStyle = _hexShade(coat, -0.15).toJS;
+    ctx.lineWidth = r * 0.24;
+    ctx.lineCap = 'round';
+    for (var side = -1; side <= 1; side += 2) {
+      final sw = math.sin(phase + (side < 0 ? math.pi : 0));
+      final hx = sx + side * r * 0.78 * bw + sw * r * 0.22 * swing;
+      final hy = hipY + r * 0.35 -
+          math.max(0.0, -sw) * r * 0.1 * swing;
+      ctx.beginPath();
+      ctx.moveTo(sx + side * r * 0.56 * bw, shoulderY + r * 0.18);
+      ctx.quadraticCurveTo(
+          sx + side * r * 0.74 * bw, shoulderY + r * 0.55, hx, hy);
+      ctx.stroke();
+      _circle(ctx, hx, hy, r * 0.13, skinTone);
+    }
+    ctx.lineCap = 'butt';
+
+    // Neck scarf in the accent colour (falls back to a darker coat).
+    final scarf = accent != null && accent.isNotEmpty
+        ? accent
+        : _hexShade(coat, -0.25);
+    ctx.fillStyle = scarf.toJS;
+    ctx.fillRect(sx - r * 0.2, headY + headR * 0.7, r * 0.4, r * 0.15);
+
+    // Head — hair cap + face, or full hair when facing away.
+    if (faceCamera) {
+      _circle(ctx, sx, headY - r * 0.08, headR * 1.04, hairColor);
+      _circle(ctx, sx, headY + r * 0.1, headR * 0.84, skinTone);
+      ctx.fillStyle = '#2a1c10'.toJS;
+      ctx.beginPath();
+      ctx.arc(sx - r * 0.2, headY + r * 0.02, r * 0.06, 0, math.pi * 2);
+      ctx.arc(sx + r * 0.2, headY + r * 0.02, r * 0.06, 0, math.pi * 2);
+      ctx.fill();
+    } else {
+      _circle(ctx, sx, headY, headR * 1.04, hairColor);
+    }
+
+    // Hats.
+    switch (hat) {
+      case 'cap':
+        _ellipse(ctx, sx, headY - r * 0.3, r * 0.6, r * 0.18,
+            _hexShade(coat, -0.3));
+        ctx.beginPath();
+        ctx.arc(sx, headY - r * 0.18, r * 0.5, math.pi, math.pi * 2);
+        ctx.closePath();
+        ctx.fillStyle = _hexShade(coat, -0.3).toJS;
+        ctx.fill();
+      case 'hood':
+        ctx.beginPath();
+        ctx.arc(sx, headY - r * 0.05, headR * 1.15, math.pi * 0.95,
+            math.pi * 2.05);
+        ctx.closePath();
+        ctx.fillStyle = _hexShade(coat, -0.2).toJS;
+        ctx.fill();
+      case 'straw':
+        _ellipse(ctx, sx, headY - r * 0.34, r * 0.85, r * 0.26, '#d8c58a');
+        ctx.beginPath();
+        ctx.arc(sx, headY - r * 0.34, r * 0.42, math.pi, math.pi * 2);
+        ctx.closePath();
+        ctx.fillStyle = '#c8b078'.toJS;
+        ctx.fill();
+    }
+  }
+
+  void _drawAvatars(
+      CanvasRenderingContext2D ctx, double w, double h, double t) {
     for (final entry in _avatars.entries) {
       final p = entry.value;
       final px = (p['x'] as num?)?.toDouble() ?? 0;
@@ -1441,44 +1619,39 @@ class VillageFirstPerson {
                   ? _avatarColor(entry.key)
                   : theme.avatarPalette[
                       _hash(entry.key) % theme.avatarPalette.length]);
-      // Body type: width/height multipliers on the torso.
       final (bw, bh) = switch (appearance?['body']?.toString()) {
         'stocky' => (1.25, 0.85),
         'tall' => (0.9, 1.2),
         'lanky' => (0.8, 1.35),
         _ => (1.0, 1.0),
       };
-      _ellipse(ctx, s.$1, s.$2 + r * 0.4, r * 0.9, r * 0.35,
-          'rgba(0,0,0,0.25)');
-      // Legs.
-      ctx.strokeStyle = '#4a3b2a'.toJS;
-      ctx.lineWidth = r * 0.28;
-      ctx.beginPath();
-      ctx.moveTo(s.$1 - r * 0.3 * bw, s.$2 + r * 0.1);
-      ctx.lineTo(s.$1 - r * 0.35 * bw, s.$2 + r * 1.1);
-      ctx.moveTo(s.$1 + r * 0.3 * bw, s.$2 + r * 0.1);
-      ctx.lineTo(s.$1 + r * 0.35 * bw, s.$2 + r * 1.1);
-      ctx.stroke();
-      // Torso.
-      _roundRect(
-          ctx,
-          s.$1 - r * 0.55 * bw,
-          s.$2 - r * 0.1 - r * 1.6 * bh,
-          r * 1.1 * bw,
-          r * 1.6 * bh,
-          r * 0.4,
-          bodyColor);
-      // Arms.
-      ctx.strokeStyle = bodyColor.toJS;
-      ctx.lineWidth = r * 0.22;
-      ctx.beginPath();
-      ctx.moveTo(s.$1 - r * 0.5 * bw, s.$2 - r * 0.1 - r * 1.3 * bh);
-      ctx.lineTo(s.$1 - r * 0.85 * bw, s.$2 - r * 0.1 - r * 0.5 * bh);
-      ctx.moveTo(s.$1 + r * 0.5 * bw, s.$2 - r * 0.1 - r * 1.3 * bh);
-      ctx.lineTo(s.$1 + r * 0.85 * bw, s.$2 - r * 0.1 - r * 0.5 * bh);
-      ctx.stroke();
-      _circle(ctx, s.$1, s.$2 - r * (1.15 + 1.6 * (bh - 1)), r * 0.62,
-          entry.key == _myKey ? '#7ee081' : '#ffd166');
+      // Facing: presence 'ry' vs direction to camera — draw the back of
+      // the head (hair) when the avatar faces away.
+      var faceCamera = true;
+      final ry = (p['ry'] as num?)?.toDouble();
+      if (ry != null) {
+        final cdx = _x - px, cdz = _z - pz;
+        final d = math.sqrt(cdx * cdx + cdz * cdz);
+        if (d > 0.01) {
+          faceCamera =
+              (math.sin(ry) * cdx - math.cos(ry) * cdz) / d > -0.15;
+        }
+      }
+      final speed = _avatarSpeed[entry.key] ?? 0;
+      final phase =
+          t * (1.6 + speed * 5.0) + (_hash(entry.key) % 628) / 100.0;
+      _figure(ctx, s.$1, s.$2, r,
+          coat: bodyColor,
+          seed: entry.key,
+          bw: bw,
+          bh: bh,
+          phase: phase,
+          moving: speed > 0.12,
+          faceCamera: faceCamera,
+          skin: appearance?['skin']?.toString(),
+          hair: appearance?['hair']?.toString(),
+          hat: appearance?['hat']?.toString(),
+          accent: appearance?['accent']?.toString());
       final origin = p['origin']?.toString();
       _text(
           ctx,
@@ -1703,8 +1876,8 @@ class VillageFirstPerson {
     ctx.fillRect(0, 0, w, h);
   }
 
-  /// Ambient villagers — same little-character style as presence avatars.
-  void _drawNpcs(CanvasRenderingContext2D ctx, double w, double h) {
+  /// Ambient villagers — richer figures via the shared [_figure] renderer.
+  void _drawNpcs(CanvasRenderingContext2D ctx, double w, double h, double t) {
     for (var i = 0; i < _npcs.length; i++) {
       final n = _npcs[i];
       final wx = n.x + _offX, wz = n.z + _offZ;
@@ -1715,15 +1888,22 @@ class VillageFirstPerson {
       final dx = wx - _x, dy = 1.0 - _eye, dz = wz - _z;
       final depth = dx * _fx + dy * _fy + dz * _fz;
       final r = (0.3 / depth) * (h / _fov);
-      _ellipse(ctx, s.$1, s.$2 + r * 0.4, r * 0.9, r * 0.35,
-          'rgba(0,0,0,0.25)');
+      final seed = 'npc$i';
       final coat = theme.npcPalette.isEmpty
           ? '#8a8a96'
           : theme.npcPalette[i % theme.npcPalette.length];
-      _roundRect(ctx, s.$1 - r * 0.55, s.$2 - r * 0.1 - bobY * (h / _fov) / depth,
-          r * 1.1, r * 1.6, r * 0.4, coat);
-      _circle(ctx, s.$1, s.$2 - r * 1.15 - bobY * (h / _fov) / depth, r * 0.62,
-          '#ffd166');
+      final bw = 0.9 + (_hash('$seed:w') % 30) / 100.0; // 0.90–1.19
+      final bh = 0.9 + (_hash('$seed:h') % 35) / 100.0; // 0.90–1.24
+      final hatRoll = _hash('$seed:hat') % 10;
+      _figure(ctx, s.$1, s.$2, r,
+          coat: coat,
+          seed: seed,
+          bw: bw,
+          bh: bh,
+          phase: n.moving ? n.bob : t * 0.8 + i,
+          moving: n.moving,
+          faceCamera: true,
+          hat: hatRoll < 3 ? _pick(_hats, '$seed:hatpick') : null);
       _text(ctx, n.name, s.$1, s.$2 - r * 2.1);
     }
   }
@@ -1806,9 +1986,23 @@ class VillageFirstPerson {
       for (final p in list) {
         if (p is Map) {
           final m = p.cast<String, dynamic>();
-          _avatars[m['key']?.toString() ?? ''] = m;
+          final key = m['key']?.toString() ?? '';
+          _avatars[key] = m;
+          final x = (m['x'] as num?)?.toDouble();
+          final z = (m['z'] as num?)?.toDouble();
+          final prev = _avatarPrev[key];
+          if (x != null && z != null && prev != null) {
+            final dist = math.sqrt(math.pow(x - prev.$1, 2) +
+                math.pow(z - prev.$2, 2));
+            _avatarSpeed[key] = (dist / 5.0).clamp(0.0, 4.0);
+          } else {
+            _avatarSpeed[key] = 0;
+          }
+          _avatarPrev[key] = (x ?? 0, z ?? 0);
         }
       }
+      _avatarPrev.removeWhere((k, _) => !_avatars.containsKey(k));
+      _avatarSpeed.removeWhere((k, _) => !_avatars.containsKey(k));
     } catch (_) {}
   }
 
