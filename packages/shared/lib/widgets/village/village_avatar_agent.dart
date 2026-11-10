@@ -25,12 +25,38 @@ class VillageAvatarAgent {
     (-4.0, 0.0), (-4.0, -4.0), (0.0, -4.0), (4.0, -4.0),
   ];
 
+  /// Building visits in home-tile local coordinates — approach point,
+  /// door front, and interior. Matches the renderer's enterable boxes
+  /// (door faces +z). The avatar walks in, spends a few ticks inside
+  /// (occluded for viewers), then walks back out.
+  static const visits = [
+    // (approach, doorFront, inside)
+    ((-6.0, -5.5), (-6.0, -6.5), (-6.0, -9.0)),   // Bulletin Board
+    ((0.0, -6.8), (0.0, -7.9), (0.0, -11.0)),    // The Hall (north gate)
+    ((-6.8, 0.5), (-10.0, 3.8), (-10.0, 1.0)),   // The Commons (west gate)
+    ((6.8, 0.5), (10.0, 3.8), (10.0, 1.0)),      // Guild Hall (east gate)
+  ];
+
+  /// Full home tour: plaza ring, then each building visit, then home.
+  static final homeRoute = _buildHomeRoute();
+
+  static List<(double, double)> _buildHomeRoute() {
+    final wps = <(double, double)>[...loop];
+    for (final v in visits) {
+      wps.add(v.$1); // approach
+      wps.add(v.$2); // door front
+      wps.add(v.$3); // inside
+      wps.add(v.$2); // back out
+      wps.add(v.$1); // leave
+    }
+    wps.add((0.0, 0.0));
+    return wps;
+  }
+
   /// Atlas tile pitch — must match the renderer's _tilePitch.
   static const tilePitch = 44.0;
 
   Timer? _timer;
-  final int _start = DateTime.now().millisecondsSinceEpoch;
-
   /// Home tile's atlas offset (set by the widget from /village/atlas).
   double offX = 0;
   double offZ = 0;
@@ -49,10 +75,10 @@ class VillageAvatarAgent {
   bool _running = false;
   bool get running => _running;
 
-  // Commute state: waypoint list in LOCAL coords (may leave the home
-  // tile), index, and cooldown.
-  List<(double, double)>? _commute;
-  int _commuteIdx = 0;
+  // Route state: waypoint list in LOCAL coords (may leave the home
+  // tile), index, and commute cooldown.
+  List<(double, double)>? _route;
+  int _routeIdx = 0;
   int _nextCommuteAt = 0;
 
   /// (Re)start if a behaviour toggle calls for it; safe to call often.
@@ -61,8 +87,8 @@ class VillageAvatarAgent {
     final wanted = VillagePrefs.wanderEnabled() || sleep;
     if (wanted && !_running) {
       _running = true;
-      _tick(sleep);
-      _timer = Timer.periodic(const Duration(seconds: 5), (_) => _tick(sleep));
+      _tick();
+      _timer = Timer.periodic(const Duration(seconds: 5), (_) => _tick());
     } else if (!wanted && _running) {
       stop();
     }
@@ -72,88 +98,76 @@ class VillageAvatarAgent {
     _timer?.cancel();
     _timer = null;
     _running = false;
-    _commute = null;
+    _route = null;
+    _routeIdx = 0;
   }
 
-  Future<void> _tick(bool sleep) async {
+  Future<void> _tick() async {
     final now = DateTime.now().millisecondsSinceEpoch;
 
-    // Commute excursion: every ~5 min, visit an adjacent village.
-    if (_commute == null &&
+    // Commute excursion: every ~7 min, tour every neighboring village.
+    if (_route == null &&
         _nextCommuteAt != 0 &&
         now >= _nextCommuteAt &&
         villages.isNotEmpty) {
       _planCommute();
     }
 
-    if (_commute != null) {
-      _followCommute();
-    } else {
-      _followLoop(now, sleep);
-    }
+    _route ??= homeRoute;
+    _followRoute();
 
     await service.reportPresence({'x': absX, 'z': absZ, 'ry': 0});
   }
 
-  void _followLoop(int now, bool sleep) {
-    final t = (now - _start) / (sleep ? 14000 : 6000);
-    final seg = t.floor() % loop.length;
-    final f = t - t.floor();
-    final a = loop[seg], b = loop[(seg + 1) % loop.length];
-    x = a.$1 + (b.$1 - a.$1) * f;
-    z = a.$2 + (b.$2 - a.$2) * f;
+  /// Stroll toward the current waypoint; sleepwalkers amble slower.
+  void _followRoute() {
+    final wps = _route!;
+    if (_routeIdx >= wps.length) {
+      _route = null;
+      _routeIdx = 0;
+      return;
+    }
+    final sleep = VillagePrefs.sleepwalkEnabled();
+    final target = wps[_routeIdx];
+    final dx = target.$1 - x, dz = target.$2 - z;
+    final d = math.sqrt(dx * dx + dz * dz);
+    if (d < 0.6) {
+      _routeIdx++;
+      return;
+    }
+    // ~2.2 units/sec stroll (sleepwalk ~1.0) per 5s tick.
+    final step = math.min(d, (sleep ? 1.0 : 2.2) * 5.0);
+    x += dx / d * step;
+    z += dz / d * step;
   }
 
   /// Route: home plaza → north gate → across the boundary → neighbor's
   /// plaza loop → back the same way. Coordinates are local to the home
   /// tile; the neighbor's offset is expressed relative to it.
+  /// Grand tour: home gate → each peer village's plaza + building
+  /// visits → home again. Runs every ~7 minutes while wandering.
   void _planCommute() {
-    // Pick a deterministic-ish neighbor (rotate by time).
     final peers = villages.where((v) => v['self'] != true).toList();
     if (peers.isEmpty) {
       _nextCommuteAt = DateTime.now().millisecondsSinceEpoch + 300000;
       return;
     }
-    final v = peers[(DateTime.now().millisecondsSinceEpoch ~/ 300000) %
-        peers.length];
-    final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
-    final gx = ((geo['x'] as num?)?.toInt() ?? 0) * tilePitch - offX;
-    final gz = ((geo['y'] as num?)?.toInt() ?? 0) * tilePitch - offZ;
-
-    // Waypoints: exit toward the neighbor's side, cross, tour its loop,
-    // return. Neighbor loop = home loop translated by (gx, gz).
     final wps = <(double, double)>[(0, -14)];
-    // Cross the boundary midway, then enter the neighbor's ring.
-    wps.add((gx * 0.5, gz * 0.5 - (gz.abs() > gx.abs() ? 8 : 0)));
-    wps.add((gx, gz - 14));
-    for (final p in loop) {
-      wps.add((gx + p.$1, gz + p.$2));
+    for (final v in peers) {
+      final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+      final gx = ((geo['x'] as num?)?.toInt() ?? 0) * tilePitch - offX;
+      final gz = ((geo['y'] as num?)?.toInt() ?? 0) * tilePitch - offZ;
+      // Cross the boundary, then tour the neighbor's home route
+      // (plaza ring + building visits) translated to its tile.
+      wps.add((gx * 0.5, gz * 0.5 - (gz.abs() > gx.abs() ? 8 : 0)));
+      for (final p in homeRoute) {
+        wps.add((gx + p.$1, gz + p.$2));
+      }
     }
-    wps.add((gx, gz + 14));
     wps.add((0, -14));
     wps.add((0, 0));
-    _commute = wps;
-    _commuteIdx = 0;
+    _route = wps;
+    _routeIdx = 0;
     _nextCommuteAt = DateTime.now().millisecondsSinceEpoch + 420000;
-  }
-
-  void _followCommute() {
-    final wps = _commute!;
-    if (_commuteIdx >= wps.length) {
-      _commute = null;
-      _commuteIdx = 0;
-      return;
-    }
-    final target = wps[_commuteIdx];
-    final dx = target.$1 - x, dz = target.$2 - z;
-    final d = math.sqrt(dx * dx + dz * dz);
-    if (d < 0.6) {
-      _commuteIdx++;
-      return;
-    }
-    // ~3 units/sec stroll toward the waypoint.
-    final step = math.min(d, 3.0 * 5.0); // per 5s tick
-    x += dx / d * step;
-    z += dz / d * step;
   }
 }

@@ -386,6 +386,7 @@ class VillageFirstPerson {
       _offX = self.ox;
       _offZ = self.oz;
       _tileFaces.clear();
+      _wanderRouteCache = null;
       if (spawnX == null && spawnZ == null) {
         _x = _offX;
         _z = _offZ + 10;
@@ -511,31 +512,91 @@ class VillageFirstPerson {
         : 'Drag to look · WASD to walk · arrows turn · E enters · V wander';
   }
 
-  /// Plaza loop around the home tile, in absolute atlas coordinates.
-  /// Rebuilt whenever wander is toggled on (offsets arrive via atlas).
-  List<(double, double)> get _wanderRoute => [
-        for (final p in const [
-          (-6.0, -3.0), (6.0, -3.0), (6.0, 3.0),
-          (-6.0, 3.0), (-6.0, 0.0), (0.0, 0.0), (6.0, 0.0),
-        ])
-          (_offX + p.$1, _offZ + p.$2),
-      ];
+  /// Wander tour cache — rebuilt when the atlas loads.
+  List<({double x, double z, double pause, (int, int)? visit})>?
+      _wanderRouteCache;
+  (int, int)? _wanderIgnore;
+  double _wanderLastD = double.infinity;
+  double _wanderStuckT = 0;
+
+  /// Grand tour: each atlas tile's plaza ring + building visits
+  /// (approach → door → inside → out), so the avatar commutes between
+  /// villages and ducks into houses along the way.
+  List<({double x, double z, double pause, (int, int)? visit})>
+      get _wanderRoute {
+    final cached = _wanderRouteCache;
+    if (cached != null) return cached;
+    const loop = [
+      (-6.0, -3.0), (6.0, -3.0), (6.0, 3.0),
+      (-6.0, 3.0), (-6.0, 0.0), (0.0, 0.0), (6.0, 0.0),
+    ];
+    final stops =
+        <({double x, double z, double pause, (int, int)? visit})>[];
+    for (var ti = 0; ti < _tiles.length; ti++) {
+      final t = _tiles[ti];
+      for (final p in loop) {
+        stops.add((x: t.ox + p.$1, z: t.oz + p.$2, pause: 1.6, visit: null));
+      }
+      for (var bi = 0; bi < _boxes.length; bi++) {
+        final b = _boxes[bi];
+        if (!_enterable.contains(b.id)) continue;
+        final wx = b.x + t.ox, wz = b.z + t.oz;
+        final doorX = wx, doorZ = wz + b.d / 2 + 1.3;
+        final inX = wx, inZ = wz;
+        // Gate approach: buildings sit outside the plaza fence, so route
+        // through the nearest gate gap first.
+        double gx, gz;
+        if ((wx - t.ox).abs() > (wz - t.oz).abs()) {
+          gx = wx < t.ox ? t.ox - 6.9 : t.ox + 6.9;
+          gz = t.oz;
+        } else {
+          gx = t.ox;
+          gz = wz < t.oz ? t.oz - 6.9 : t.oz + 6.9;
+        }
+        final v = (ti, bi);
+        stops.add((x: gx, z: gz, pause: 0.8, visit: v));
+        stops.add((x: doorX, z: doorZ, pause: 1.4, visit: v));
+        stops.add((x: inX, z: inZ, pause: 4.0, visit: v));
+        stops.add((x: doorX, z: doorZ, pause: 1.2, visit: v));
+        stops.add((x: gx, z: gz, pause: 0.6, visit: v));
+      }
+    }
+    // Don't cache an empty route — the atlas may still be loading.
+    if (stops.isEmpty) return const [];
+    return _wanderRouteCache = stops;
+  }
 
   void _wanderStep(double dt) {
     final route = _wanderRoute;
     if (route.isEmpty) return;
-    final target = route[_wanderIdx % route.length];
-    final dx = target.$1 - _x, dz = target.$2 - _z;
+    final stop = route[_wanderIdx % route.length];
+    _wanderIgnore = stop.visit;
+    final dx = stop.x - _x, dz = stop.z - _z;
     final d = math.sqrt(dx * dx + dz * dz);
     if (d < 0.7) {
       _moving = false;
       _wanderWait -= dt;
       if (_wanderWait <= 0) {
         _wanderIdx++;
-        _wanderWait = 2.5;
+        _wanderWait = stop.pause;
+        _wanderLastD = double.infinity;
+        _wanderStuckT = 0;
       }
       return;
     }
+    // Stuck recovery: if we aren't getting closer for ~4s, skip ahead.
+    if (d < _wanderLastD - 0.005) {
+      _wanderStuckT = 0;
+    } else {
+      _wanderStuckT += dt;
+      if (_wanderStuckT > 4) {
+        _wanderIdx++;
+        _wanderStuckT = 0;
+        _wanderLastD = double.infinity;
+        return;
+      }
+    }
+    _wanderLastD = d;
     // Smoothly face the direction of travel (forward = (sin yaw, -cos yaw)).
     final want = math.atan2(dx, -dz);
     var diff = want - _yaw;
@@ -545,11 +606,33 @@ class VillageFirstPerson {
     final step = (_sleepwalk ? 0.8 : 1.7) * dt;
     final b = _atlasBounds;
     final nx = (_x + dx / d * step).clamp(b.$1 + 0.4, b.$2 - 0.4);
-    if (!_collides(nx, _z)) _x = nx;
+    if (!_wanderCollides(nx, _z)) _x = nx;
     final nz = (_z + dz / d * step).clamp(b.$3 + 0.4, b.$4 - 0.4);
-    if (!_collides(_x, nz)) _z = nz;
+    if (!_wanderCollides(_x, nz)) _z = nz;
     _moving = true;
     _bob += dt * 9;
+  }
+
+  /// Wander-aware collision: identical to [_collides] but skips the
+  /// building the avatar is currently visiting (door → inside → out).
+  bool _wanderCollides(double x, double z) {
+    final ignore = _wanderIgnore;
+    const r = 0.35;
+    for (var ti = 0; ti < _tiles.length; ti++) {
+      final t = _tiles[ti];
+      for (var bi = 0; bi < _boxes.length; bi++) {
+        if (ignore != null && ti == ignore.$1 && bi == ignore.$2) {
+          continue;
+        }
+        final b = _boxes[bi];
+        if (!b.solid || b.y0 > 1.2) continue;
+        if ((x - (b.x + t.ox)).abs() < b.w / 2 + r &&
+            (z - (b.z + t.oz)).abs() < b.d / 2 + r) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// True when [x]/[z] sits inside a solid obstacle's footprint (plus a
