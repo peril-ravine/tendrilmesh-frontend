@@ -220,6 +220,14 @@ class VillageFirstPerson {
     ]),
   ];
 
+  // Cross-tile wanderers — peddlers who walk village-to-village along
+  // world-space A* routes through countryside and neighboring
+  // settlements. Routes rebuild when the atlas or village sizes change.
+  final List<_Wanderer> _wanderers = [
+    _Wanderer('Peddler Fern', 1.0, 0.0),
+    _Wanderer('Tinker Joss', 0.9, 400.0),
+  ];
+
   // Ground-foraging birds — hop between seed points on the grass,
   // pause to peck, then flutter on. Deterministic like the NPCs.
   final List<_Npc> _forageBirds = [
@@ -1282,6 +1290,7 @@ class VillageFirstPerson {
     _move(dt);
     _poseNpcs(t);
     _poseSquirrels(t);
+    _poseWanderers(t);
     _exploreAcc += dt;
     if (_exploreAcc > 0.6) {
       _exploreAcc = 0;
@@ -1376,6 +1385,7 @@ class VillageFirstPerson {
 
     _drawSmoke(ctx, w, h, t);
     _drawNpcs(ctx, w, h, t);
+    _drawWanderers(ctx, w, h, t);
     _drawAvatars(ctx, w, h, t);
     _drawSquirrels(ctx, w, h);
     _drawForageBirds(ctx, w, h);
@@ -2092,6 +2102,152 @@ class VillageFirstPerson {
     return out;
   }
 
+  /// World-space A* for cross-tile wanderers: grid covers the endpoints
+  /// plus margin, walkability is [_wanderCollides] (all tiles' solid
+  /// boxes, domiciles, civic buildings, wild props). Deterministic —
+  /// identical routes on every client.
+  List<(double, double)> _findPathWorld(
+      double ax, double az, double bx, double bz) {
+    const cell = 0.7, margin = 8.0, maxN = 140;
+    final minX = math.min(ax, bx) - margin;
+    final minZ = math.min(az, bz) - margin;
+    final maxX = math.max(ax, bx) + margin;
+    final maxZ = math.max(az, bz) + margin;
+    var nx = ((maxX - minX) / cell).ceil();
+    var nz = ((maxZ - minZ) / cell).ceil();
+    if (nx > maxN || nz > maxN) return [(ax, az), (bx, bz)];
+    double wx(int i) => minX + (i + 0.5) * cell;
+    double wz(int i) => minZ + (i + 0.5) * cell;
+    bool walk(int i, int j) =>
+        i >= 0 && j >= 0 && i < nx && j < nz &&
+        !_wanderCollides(wx(i), wz(j));
+
+    int snap(double x, double z) {
+      var cx = ((x - minX) / cell).round().clamp(0, nx - 1).toInt();
+      var cz = ((z - minZ) / cell).round().clamp(0, nz - 1).toInt();
+      if (walk(cx, cz)) return cx + cz * nx;
+      for (var ring = 1; ring <= 15; ring++) {
+        for (var dz = -ring; dz <= ring; dz++) {
+          for (var dx = -ring; dx <= ring; dx++) {
+            if (dx.abs() != ring && dz.abs() != ring) continue;
+            final ex = cx + dx, ez = cz + dz;
+            if (walk(ex, ez)) return ex + ez * nx;
+          }
+        }
+      }
+      return cx + cz * nx;
+    }
+
+    // Cheap straight-line check first.
+    final dist = math.sqrt(math.pow(bx - ax, 2) + math.pow(bz - az, 2));
+    final steps = (dist / 0.5).ceil().clamp(1, 300);
+    var clear = true;
+    for (var i = 0; i <= steps; i++) {
+      final f = i / steps;
+      if (_wanderCollides(ax + (bx - ax) * f, az + (bz - az) * f)) {
+        clear = false;
+        break;
+      }
+    }
+    if (clear) return [(ax, az), (bx, bz)];
+
+    final start = snap(ax, az), goal = snap(bx, bz);
+    final total = nx * nz;
+    final g = List<double>.filled(total, double.infinity);
+    final from = List<int>.filled(total, -1);
+    final closed = List<bool>.filled(total, false);
+    final open = <int>[start];
+    g[start] = 0;
+    const diag = 1.41421356;
+    const dirs = [
+      (1, 0), (-1, 0), (0, 1), (0, -1),
+      (1, 1), (1, -1), (-1, 1), (-1, -1),
+    ];
+    var found = false;
+    while (open.isNotEmpty && !found) {
+      var bi = 0;
+      var bf = double.infinity;
+      final gx = goal % nx, gz = goal ~/ nx;
+      for (var i = 0; i < open.length; i++) {
+        final id = open[i];
+        final cx = id % nx, cz = id ~/ nx;
+        final dx = (cx - gx).abs(), dz = (cz - gz).abs();
+        final h = dx > dz ? dx + dz * diag : dz + dx * diag;
+        final f = g[id] + h;
+        if (f < bf) {
+          bf = f;
+          bi = i;
+        }
+      }
+      final cur = open.removeAt(bi);
+      if (cur == goal) {
+        found = true;
+        break;
+      }
+      if (closed[cur]) continue;
+      closed[cur] = true;
+      final cx = cur % nx, cz = cur ~/ nx;
+      for (final d in dirs) {
+        final ex = cx + d.$1, ez = cz + d.$2;
+        if (!walk(ex, ez)) continue;
+        if (d.$1 != 0 &&
+            d.$2 != 0 &&
+            (!walk(cx + d.$1, cz) || !walk(cx, cz + d.$2))) {
+          continue;
+        }
+        final nid = ex + ez * nx;
+        if (closed[nid]) continue;
+        final ng = g[cur] +
+            math.sqrt(d.$1 * d.$1 + d.$2 * d.$2);
+        if (ng < g[nid]) {
+          g[nid] = ng;
+          from[nid] = cur;
+          if (!open.contains(nid)) open.add(nid);
+        }
+      }
+    }
+    if (!found) return [(ax, az), (bx, bz)];
+    final cells = <int>[];
+    var cur = goal;
+    while (cur != -1) {
+      cells.add(cur);
+      if (cur == start) break;
+      cur = from[cur];
+    }
+    if (cells.isEmpty || cells.last != start) return [(ax, az), (bx, bz)];
+    final pts = <(double, double)>[(ax, az)];
+    for (final id in cells.reversed) {
+      pts.add((wx(id % nx), wz(id ~/ nx)));
+    }
+    pts.add((bx, bz));
+    // Greedy line-of-sight smoothing.
+    final out = <(double, double)>[pts.first];
+    var i = 0;
+    while (i < pts.length - 1) {
+      var j = pts.length - 1;
+      while (j > i + 1) {
+        var clear2 = true;
+        final dd = math.sqrt(math.pow(pts[j].$1 - pts[i].$1, 2) +
+            math.pow(pts[j].$2 - pts[i].$2, 2));
+        final st = (dd / 0.5).ceil().clamp(1, 300);
+        for (var k = 0; k <= st; k++) {
+          final f = k / st;
+          if (_wanderCollides(
+              pts[i].$1 + (pts[j].$1 - pts[i].$1) * f,
+              pts[i].$2 + (pts[j].$2 - pts[i].$2) * f)) {
+            clear2 = false;
+            break;
+          }
+        }
+        if (clear2) break;
+        j--;
+      }
+      out.add(pts[j]);
+      i = j;
+    }
+    return out;
+  }
+
   /// Point at arc distance [dist] along a path polyline.
   (double, double) _pointAlong(List<(double, double)> path, double dist) {
     var rem = dist;
@@ -2178,6 +2334,157 @@ class VillageFirstPerson {
         n.moving = false;
         n.bob = 0;
       }
+    }
+  }
+
+  /// Wanderer routes: a closed tour of every village tile in the atlas,
+  /// each leg routed by [_findPathWorld] so peddlers walk around
+  /// buildings, through countryside gaps and across tile boundaries.
+  /// Anchor order rotates per wanderer; rebuilds when atlas/membership
+  /// changes (same signature inputs as [_ensureNpcPaths]).
+  int _wanderSig = -1;
+
+  void _ensureWandererPaths() {
+    final sig = _tiles.fold<int>(
+        _tiles.length * 131 + _wild.length * 7,
+        (a, t) => a + t.members);
+    if (sig == _wanderSig) return;
+    _wanderSig = sig;
+
+    final home = _tiles.firstWhere((t) => t.self,
+        orElse: () => _tiles.isEmpty ? _Tile(0, 0, '', true) : _tiles.first);
+    final others = _tiles.where((t) => t != home).toList()
+      ..sort((a, b) {
+        final c = a.gx.compareTo(b.gx);
+        return c != 0 ? c : a.gy.compareTo(b.gy);
+      });
+    final anchors = <(double, double)>[(home.ox, home.oz)];
+    for (final t in others) {
+      anchors.add((t.ox, t.oz));
+    }
+    if (others.isEmpty) {
+      // Solo village — stroll the outskirts instead of standing still.
+      anchors.addAll([
+        (home.ox + 10, home.oz + 10),
+        (home.ox - 10, home.oz + 10),
+        (home.ox - 10, home.oz - 10),
+        (home.ox + 10, home.oz - 10),
+      ]);
+    }
+
+    for (var wi = 0; wi < _wanderers.length; wi++) {
+      final w = _wanderers[wi];
+      final rot = anchors.length > 1 ? (wi * 2) % anchors.length : 0;
+      final order = [
+        for (var i = 0; i < anchors.length; i++)
+          anchors[(i + rot) % anchors.length]
+      ];
+      w.legs = [];
+      w.legLens = [];
+      w.waits = [];
+      var total = 0.0;
+      for (var i = 0; i < order.length; i++) {
+        final a = order[i], b = order[(i + 1) % order.length];
+        w.waits.add(5.0);
+        total += 5.0;
+        final p = _findPathWorld(a.$1, a.$2, b.$1, b.$2);
+        var l = 0.0;
+        for (var j = 1; j < p.length; j++) {
+          l += math.sqrt(math.pow(p[j].$1 - p[j - 1].$1, 2) +
+              math.pow(p[j].$2 - p[j - 1].$2, 2));
+        }
+        w.legs.add(p);
+        w.legLens.add(l);
+        total += l / w.speed;
+      }
+      w.cycle = total;
+    }
+  }
+
+  /// Pose wanderers analytically from elapsed time, same scheme as
+  /// [_poseNpcs] but in world coordinates.
+  void _poseWanderers(double t) {
+    _ensureWandererPaths();
+    for (final w in _wanderers) {
+      if (w.cycle <= 0) continue;
+      var tt = (t + w.phase) % w.cycle;
+      var placed = false;
+      for (var i = 0; i < w.waits.length && !placed; i++) {
+        if (tt < w.waits[i]) {
+          w.x = w.legs[i].first.$1;
+          w.z = w.legs[i].first.$2;
+          w.moving = false;
+          w.bob = 0;
+          placed = true;
+          break;
+        }
+        tt -= w.waits[i];
+        final leg = w.legLens[i] / w.speed;
+        if (tt < leg) {
+          final d = tt * w.speed;
+          final p = _pointAlong(w.legs[i], d);
+          w.x = p.$1;
+          w.z = p.$2;
+          w.moving = true;
+          w.bob = d * 7;
+          placed = true;
+          break;
+        }
+        tt -= leg;
+      }
+      if (!placed) {
+        w.x = w.legs.isEmpty ? home0 : w.legs.first.first.$1;
+        w.z = w.legs.isEmpty ? home0z : w.legs.first.first.$2;
+        w.moving = false;
+        w.bob = 0;
+      }
+    }
+  }
+
+  double get home0 => _tiles.isEmpty ? 0 : _tiles.first.ox;
+  double get home0z => _tiles.isEmpty ? 0 : _tiles.first.oz;
+
+  /// Cross-tile wanderers drawn with the shared figure renderer —
+  /// world coords, so they appear in whichever tile the camera sees.
+  void _drawWanderers(
+      CanvasRenderingContext2D ctx, double w, double h, double t) {
+    for (var i = 0; i < _wanderers.length; i++) {
+      final n = _wanderers[i];
+      if (_wanderSig < 0) continue;
+      if (_occluded(n.x, n.z)) continue;
+      final bobY = n.moving ? math.sin(n.bob) * 0.06 : 0.0;
+      final s = _project([n.x, 1.0 + bobY, n.z], w, h);
+      if (s == null) continue;
+      final dx = n.x - _x, dy = 1.0 - _eye, dz = n.z - _z;
+      final depth = dx * _fx + dy * _fy + dz * _fz;
+      final r = (0.3 / depth) * (h / _fov);
+      final seed = 'wander$i';
+      final coat = theme.npcPalette.isEmpty
+          ? '#8a8a96'
+          : theme.npcPalette[(i + 3) % theme.npcPalette.length];
+      final bw0 = 0.9 + (_hash('$seed:w') % 30) / 100.0;
+      final bh0 = 0.9 + (_hash('$seed:h') % 35) / 100.0;
+      final species = _tiles
+              .firstWhere((t2) => t2.self, orElse: () => _tiles.first)
+              .species;
+      var bw = bw0, bh = bh0;
+      if (species == 'gnome') {
+        bw *= 1.2;
+        bh *= 0.85;
+      }
+      _figure(ctx, s.$1, s.$2, r,
+          coat: coat,
+          seed: seed,
+          bw: bw,
+          bh: bh,
+          phase: n.moving ? n.bob : t * 0.8 + i,
+          moving: n.moving,
+          faceCamera: true,
+          hat: _hash('$seed:hat') % 10 < 4
+              ? _pick(_hats, '$seed:hatpick')
+              : null,
+          species: species);
+      _text(ctx, n.name, s.$1, s.$2 - r * 2.1);
     }
   }
 
@@ -3549,4 +3856,28 @@ class _Squirrel {
   bool moving = false;
   bool nut = false;
   bool reported = false;
+}
+
+/// Cross-tile wanderer — a peddler NPC walking a closed tour of village
+/// tiles in world coordinates. Routes are built once per atlas/member
+/// signature by the scene ([_Wanderer] legs are world-space polylines).
+class _Wanderer {
+  _Wanderer(this.name, this.speed, this.phase);
+
+  final String name;
+  final double speed;
+
+  /// Seconds offset into the tour cycle.
+  final double phase;
+
+  /// World-space A* legs between consecutive anchors; [waits][i] is the
+  /// pause at the start anchor of leg i.
+  List<List<(double, double)>> legs = const [];
+  List<double> legLens = const [];
+  List<double> waits = const [];
+  double cycle = 0;
+
+  // Per-frame pose.
+  double x = 0, z = 0, bob = 0;
+  bool moving = false;
 }
