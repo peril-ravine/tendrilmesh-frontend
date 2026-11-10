@@ -243,6 +243,14 @@ class VillageFirstPerson {
   Timer? _presenceTimer;
   double _lastT = 0;
 
+  // Wander mode — avatar auto-walks a plaza loop while the visitor
+  // watches through its eyes. Synced with the dashboard behaviour pref.
+  bool _wander = false;
+  int _wanderIdx = 0;
+  double _wanderWait = 0;
+  bool _sleepwalk = false;
+  late HTMLButtonElement _wanderBtn;
+
   String get _qs => villageSlug == null || villageSlug!.isEmpty
       ? ''
       : '?village=${Uri.encodeQueryComponent(villageSlug!)}';
@@ -264,6 +272,16 @@ class VillageFirstPerson {
     host.appendChild(_canvas);
     host.appendChild(_hint);
     host.appendChild(_gaps);
+    final behaviour =
+        (VillagePrefs.load()['behaviour'] as Map?)?.cast<String, dynamic>();
+    _wander = behaviour?['wander'] == true;
+    _sleepwalk = behaviour?['sleepwalk'] == true;
+    _wanderBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-wander-btn'
+      ..type = 'button';
+    _wanderBtn.onClick.listen((_) => _toggleWander());
+    host.appendChild(_wanderBtn);
+    _syncWanderUi();
     _auditWorld();
     _gapTimer =
         Timer.periodic(const Duration(milliseconds: 400), (_) => _npcGapTick());
@@ -301,6 +319,7 @@ class VillageFirstPerson {
           final k = e.key.toLowerCase();
           _keys.add(k);
           if (k == 'e') _enterNearest();
+          if (k == 'v') _toggleWander();
         }).toJS);
     host.addEventListener(
         'keyup', ((KeyboardEvent e) => _keys.remove(e.key.toLowerCase())).toJS);
@@ -426,6 +445,10 @@ class VillageFirstPerson {
   }
 
   void _move(double dt) {
+    if (_wander) {
+      _wanderStep(dt);
+      return;
+    }
     final sinY = math.sin(_yaw), cosY = math.cos(_yaw);
     // Camera forward on the ground plane (yaw only): (sinY, 0, -cosY).
     // Right vector: (cosY, 0, sinY).
@@ -463,6 +486,68 @@ class VillageFirstPerson {
       if (!_collides(_x, nz)) _z = nz;
       _bob += dt * 9;
     }
+  }
+
+  /// Toggle wander mode — persisted via VillagePrefs so the dashboard
+  /// toggle and this button stay in sync.
+  void _toggleWander() {
+    _wander = !_wander;
+    final prefs = VillagePrefs.load();
+    VillagePrefs.withBehaviour(prefs, 'wander', _wander);
+    _sleepwalk =
+        (prefs['behaviour'] as Map?)?['sleepwalk'] == true;
+    _wanderIdx = 0;
+    _wanderWait = 0;
+    _syncWanderUi();
+  }
+
+  void _syncWanderUi() {
+    _wanderBtn.textContent = _wander ? 'Wander: on' : 'Wander';
+    _wanderBtn.classList.toggle('active', _wander);
+    _hint.textContent = _wander
+        ? 'Wandering — drag to look · V or button to take over'
+        : 'Drag to look · WASD to walk · arrows turn · E enters · V wander';
+  }
+
+  /// Plaza loop around the home tile, in absolute atlas coordinates.
+  /// Rebuilt whenever wander is toggled on (offsets arrive via atlas).
+  List<(double, double)> get _wanderRoute => [
+        for (final p in const [
+          (-6.0, -3.0), (6.0, -3.0), (6.0, 3.0),
+          (-6.0, 3.0), (-6.0, 0.0), (0.0, 0.0), (6.0, 0.0),
+        ])
+          (_offX + p.$1, _offZ + p.$2),
+      ];
+
+  void _wanderStep(double dt) {
+    final route = _wanderRoute;
+    if (route.isEmpty) return;
+    final target = route[_wanderIdx % route.length];
+    final dx = target.$1 - _x, dz = target.$2 - _z;
+    final d = math.sqrt(dx * dx + dz * dz);
+    if (d < 0.7) {
+      _moving = false;
+      _wanderWait -= dt;
+      if (_wanderWait <= 0) {
+        _wanderIdx++;
+        _wanderWait = 2.5;
+      }
+      return;
+    }
+    // Smoothly face the direction of travel (forward = (sin yaw, -cos yaw)).
+    final want = math.atan2(dx, -dz);
+    var diff = want - _yaw;
+    while (diff > math.pi) diff -= 2 * math.pi;
+    while (diff < -math.pi) diff += 2 * math.pi;
+    _yaw += diff * math.min(1.0, dt * 4);
+    final step = (_sleepwalk ? 0.8 : 1.7) * dt;
+    final b = _atlasBounds;
+    final nx = (_x + dx / d * step).clamp(b.$1 + 0.4, b.$2 - 0.4);
+    if (!_collides(nx, _z)) _x = nx;
+    final nz = (_z + dz / d * step).clamp(b.$3 + 0.4, b.$4 - 0.4);
+    if (!_collides(_x, nz)) _z = nz;
+    _moving = true;
+    _bob += dt * 9;
   }
 
   /// True when [x]/[z] sits inside a solid obstacle's footprint (plus a
