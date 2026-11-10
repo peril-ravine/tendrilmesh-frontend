@@ -304,6 +304,9 @@ void _handleLogin(
     if (data['token'] != null) {
       final storage = window.localStorage;
       storage.setItem('auth_token', data['token'] as String);
+      if (data['refresh_token'] != null) {
+        storage.setItem('refresh_token', data['refresh_token'] as String);
+      }
       storage.setItem('current_user', jsonEncode(data['user']));
 
       TrellisLogger.userAction('login_success');
@@ -350,6 +353,9 @@ void _handleRegistration(String name, String email, String password,
     if (data['token'] != null) {
       final storage = window.localStorage;
       storage.setItem('auth_token', data['token'] as String);
+      if (data['refresh_token'] != null) {
+        storage.setItem('refresh_token', data['refresh_token'] as String);
+      }
       storage.setItem('current_user', jsonEncode(data['user']));
 
       TrellisLogger.userAction('register_success');
