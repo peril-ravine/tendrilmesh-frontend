@@ -3783,6 +3783,56 @@ class VillageFirstPerson {
     await _sendPresence();
     await _refreshRoads();
     await _refreshConstruction();
+    await _reportNpcExplored();
+  }
+
+  int _npcExploredFetchedAt = 0;
+  final Set<String> _npcExploredSent = {};
+
+  /// NPCs chart the lands they walk: every ~90s the wanderers and
+  /// workers (peddlers, traders, road hands, builders, civic staff)
+  /// report the atlas cells around their current position — a 3×3
+  /// patch per NPC — to the village's cumulative explored map.
+  /// Fresh cells only: the village's known set is fetched first and
+  /// this session's already-sent cells are skipped, so roaming NPCs
+  /// steadily expand what the village knows (and can trigger trade
+  /// discoveries) without re-posting the same ground.
+  Future<void> _reportNpcExplored() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _npcExploredFetchedAt < 90000) return;
+    _npcExploredFetchedAt = now;
+    if (_wanderers.isEmpty && _workers.isEmpty) return;
+
+    final cells = <String>{};
+    void chart(double x, double z) {
+      final gx = ((x + _tileHalf) / _tilePitch).floor();
+      final gz = ((z + _tileHalf) / _tilePitch).floor();
+      for (var dz = -1; dz <= 1; dz++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          cells.add('${gx + dx},${gz + dz}');
+        }
+      }
+    }
+
+    for (final w in [..._wanderers, ..._workers]) {
+      chart(w.x, w.z);
+    }
+    if (cells.isEmpty) return;
+
+    try {
+      final known = await api.getJson('/village/explored$_qs');
+      final have = <String>{
+        for (final c in (known['cells'] as List? ?? const [])) '$c',
+      };
+      final fresh = cells.difference(have).difference(_npcExploredSent);
+      if (fresh.isEmpty) return;
+      await api.post('/village/explored$_qs',
+          body: {'cells': fresh.take(300).toList()});
+      _npcExploredSent.addAll(fresh);
+    } catch (_) {
+      // Not a member / node unreachable — NPCs simply don't chart
+      // from this session; another member's client will report.
+    }
   }
 
   /// Poll the home village's construction state (throttled). Newly
