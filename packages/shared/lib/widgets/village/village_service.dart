@@ -221,6 +221,16 @@ class VillageService {
     }
   }
 
+  /// Village happenings feed — joins, petitions, trade, construction,
+  /// roads and vitals events, newest first. Members only.
+  Future<Map<String, dynamic>?> newsGet() async {
+    try {
+      return await _apiClient.getJson('/village/news${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Permanent roads on the hub geo map.
   Future<Map<String, dynamic>?> roads() async {
     try {

@@ -1020,6 +1020,44 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }).catchError((_) {});
   }
 
+  /// Village happenings — joins, petitions, trade, construction, road
+  /// completions and vitals events, newest first.
+  void renderNews() {
+    service.newsGet().then((res) {
+      if (res == null || !card.isConnected) return;
+      final items = (res['news'] as List? ?? const [])
+          .whereType<Map>()
+          .map((n) => n.cast<String, dynamic>())
+          .toList();
+      if (items.isEmpty) return;
+
+      const icons = {
+        'member': '🏡', 'petition': '📜', 'trade': '🤝',
+        'construction': '🔨', 'roads': '🛤️', 'vitals': '🌾',
+      };
+      pane.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Village news');
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      for (final n in items.take(8)) {
+        final ts = (n['ts'] as num?)?.toInt() ?? 0;
+        final age = now - ts;
+        final when = age < 3600
+            ? '${(age / 60).ceil().clamp(1, 59)}m ago'
+            : age < 86400
+                ? '${(age / 3600).floor()}h ago'
+                : '${(age / 86400).floor()}d ago';
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-card village-vouch-row';
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..textContent =
+              '${icons[n['kind']] ?? '•'} ${n['text']} '
+              '($when)');
+        pane.append(row);
+      }
+    }).catchError((_) {});
+  }
+
   /// Report the avatar's explored atlas cells to the village's
   /// cumulative map — discoveries raise trade offers for the mayor.
   Future<void> _reportExplored() async {
@@ -1380,6 +1418,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderBoard();
       renderManagement();
       renderTrade(load);
+      renderNews();
       renderVillageConfig(load);
       renderJournal();
       _restoreDrafts();
