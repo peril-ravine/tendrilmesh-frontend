@@ -101,14 +101,14 @@ class VillageFirstPerson {
     _Box('sign_e_b', '', 6.9, 1.9, 0.08, 1.1, 0.32, 0xE8C86A,
         detailed: false, y0: 1.02, solid: false),
     // Tree trunks (foliage cones are added separately).
-    _Box('tree1', '', -14, -6, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
-    _Box('tree2', '', -13, 7, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
-    _Box('tree3', '', -4, -14, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
-    _Box('tree4', '', 5, -14, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
-    _Box('tree5', '', 14, -8, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
-    _Box('tree6', '', 15, 9, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
-    _Box('tree7', '', -15, 11, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
-    _Box('tree8', '', 8, 13, 0.5, 0.5, 1.4, 0x6B4A2A, detailed: false),
+    _Box('tree1', '', -14, -6, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
+    _Box('tree2', '', -13, 7, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
+    _Box('tree3', '', -4, -14, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
+    _Box('tree4', '', 5, -14, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
+    _Box('tree5', '', 14, -8, 0.5, 0.5, 1.0, 0x6B4A2A, detailed: false),
+    _Box('tree6', '', 15, 9, 0.5, 0.5, 1.2, 0x6B4A2A, detailed: false),
+    _Box('tree7', '', -15, 11, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
+    _Box('tree8', '', 8, 13, 0.5, 0.5, 1.0, 0x6B4A2A, detailed: false),
   ];
 
   /// Spaces reachable via the E-key proximity interaction.
@@ -231,15 +231,36 @@ class VillageFirstPerson {
         waitScale: 2.0, phaseOffset: 29.0),
   ];
 
-  // Ground squirrels darting around the trees — same deterministic
-  // waypoint posing as NPCs, just faster with briefer pauses.
-  final List<_Npc> _squirrels = [
-    _Npc('squirrel', 2.4, const [(-15.2, -4.8), (-12.8, -4.8), (-12.8, -7.2), (-15.2, -7.2)],
-        waitScale: 0.15, phaseOffset: 3.1),
-    _Npc('squirrel', 2.6, const [(3.8, -15.2), (6.2, -15.2), (6.2, -12.8), (3.8, -12.8)],
-        waitScale: 0.12, phaseOffset: 11.7),
-    _Npc('squirrel', 2.2, const [(16.2, 7.8), (13.8, 7.8), (13.8, 10.2), (16.2, 10.2)],
-        waitScale: 0.18, phaseOffset: 21.3),
+  // Squirrels — deterministic behavior scripts: scamper, freeze and
+  // look around, change direction, run up a tree, sit on a branch,
+  // leap to a roof, run the ridge, inspect a hole/gap (reported to the
+  // hub), then hop down and hide a nut. Pure functions of elapsed
+  // time, so every client sees identical motion.
+  final List<_Squirrel> _squirrels = [
+    _Squirrel(
+        idx: 0, period: 64, phase: 0.0,
+        ground: const [(-15.2, -4.8), (-12.8, -4.8), (-12.8, -7.2), (-15.2, -7.2)],
+        treeX: -14, treeZ: -6,
+        branch: const (-13.2, 2.3, -5.2),
+        roofA: const (-11.4, 3.0, 0.4), roofB: const (-8.6, 3.0, 1.6),
+        spot: const (-10.0, 1.0), spotY: 3.0, spotLabel: 'The Commons',
+        descend: const (-13.0, -5.0)),
+    _Squirrel(
+        idx: 1, period: 71, phase: 0.37,
+        ground: const [(3.8, -15.2), (6.2, -15.2), (6.2, -12.8), (3.8, -12.8)],
+        treeX: 5, treeZ: -14,
+        branch: const (4.2, 2.3, -13.2),
+        roofA: const (-2.3, 3.4, -12.6), roofB: const (2.3, 3.4, -9.4),
+        spot: const (0.0, -11.0), spotY: 3.4, spotLabel: 'The Hall',
+        descend: const (4.0, -13.0)),
+    _Squirrel(
+        idx: 2, period: 58, phase: 0.61,
+        ground: const [(-5.2, -13.2), (-2.8, -13.2), (-2.8, -10.8), (-5.2, -10.8)],
+        treeX: -4, treeZ: -14,
+        branch: const (-3.2, 2.3, -13.2),
+        roofA: const (-7.4, 2.5, -10.4), roofB: const (-4.6, 2.5, -9.6),
+        spot: const (-6.0, -10.0), spotY: 2.5, spotLabel: 'the Bulletin Board',
+        descend: const (-4.5, -12.0)),
   ];
 
   // World-gap reports — mount audit plus live NPC checks, deduplicated.
@@ -441,7 +462,9 @@ class VillageFirstPerson {
           ? (_kindLeaf[t.$3] ?? 0x2E7D32)
           : th.foliage[i % th.foliage.length];
       _treeFaces(t.$3, t.$1, t.$2, leaf, faces);
-      _branchFaces(t.$1, t.$2, faces);
+      if (t.$3 != 'fern' && t.$3 != 'spiral') {
+        _branchFaces(t.$1, t.$2, faces);
+      }
     }
     _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
     faces.addAll(details);
@@ -564,10 +587,11 @@ class VillageFirstPerson {
     final kinds = ['pine', 'spruce', 'maple', 'oak', 'fern', 'spiral'];
 
     void tree(double x, double z, String kind) {
-      w.boxes.add(_Box('', '', x, z, 0.5, 0.5, 1.4, 0x6B4A2A,
-          detailed: false));
+      final shrub = kind == 'fern' || kind == 'spiral';
+      w.boxes.add(_Box('', '', x, z, 0.5, 0.5, shrub ? 1.0 : 2.3,
+          0x6B4A2A, detailed: false));
       _treeFaces(kind, x, z, leaf, w.faces);
-      _branchFaces(x, z, w.faces);
+      if (!shrub) _branchFaces(x, z, w.faces);
     }
 
     void rock(double x, double z, double s) {
@@ -1186,6 +1210,7 @@ class VillageFirstPerson {
     _resize();
     _move(dt);
     _poseNpcs(t);
+    _poseSquirrels(t);
     _exploreAcc += dt;
     if (_exploreAcc > 0.6) {
       _exploreAcc = 0;
@@ -1559,19 +1584,19 @@ class VillageFirstPerson {
     switch (kind) {
       case 'spruce':
         // Three tight tiers, darkest at the bottom.
-        _coneFaces(cx, cz, 1.4, 2.7, 1.35, _shade(leaf, 0.75), out);
-        _coneFaces(cx, cz, 2.2, 3.5, 1.0, _shade(leaf, 0.9), out);
-        _coneFaces(cx, cz, 2.9, 4.3, 0.65, leaf, out);
+        _coneFaces(cx, cz, 2.4, 3.7, 1.35, _shade(leaf, 0.75), out);
+        _coneFaces(cx, cz, 3.2, 4.5, 1.0, _shade(leaf, 0.9), out);
+        _coneFaces(cx, cz, 3.9, 5.3, 0.65, leaf, out);
       case 'maple':
         // Broad flat dome — two overlapping canopies, base sunk into
         // the trunk top so nothing floats.
-        _coneFaces(cx, cz, 1.2, 2.9, 1.8, leaf, out, sides: 7);
-        _coneFaces(cx + 0.4, cz - 0.3, 1.9, 3.2, 1.1, _shade(leaf, 1.1),
+        _coneFaces(cx, cz, 2.2, 3.9, 1.8, leaf, out, sides: 7);
+        _coneFaces(cx + 0.4, cz - 0.3, 2.9, 4.2, 1.1, _shade(leaf, 1.1),
             out, sides: 7);
       case 'oak':
         // Big rounded crown with a side lobe, likewise grounded.
-        _coneFaces(cx, cz, 1.3, 3.3, 1.9, leaf, out, sides: 7);
-        _coneFaces(cx - 0.5, cz + 0.4, 2.0, 3.4, 1.2, _shade(leaf, 1.1),
+        _coneFaces(cx, cz, 2.3, 4.3, 1.9, leaf, out, sides: 7);
+        _coneFaces(cx - 0.5, cz + 0.4, 3.0, 4.4, 1.2, _shade(leaf, 1.1),
             out, sides: 7);
       case 'fern':
         // Low flat frond fan.
@@ -1584,8 +1609,8 @@ class VillageFirstPerson {
         _coneFaces(cx - 0.3, cz + 0.25, 2.8, 3.6, 0.55, _shade(leaf, 0.9),
             out);
       default: // 'pine'
-        _coneFaces(cx, cz, 1.4, 3.0, 1.4, leaf, out);
-        _coneFaces(cx, cz, 2.6, 4.0, 0.9, _shade(leaf, 1.15), out);
+        _coneFaces(cx, cz, 2.4, 4.0, 1.4, leaf, out);
+        _coneFaces(cx, cz, 3.4, 5.0, 0.9, _shade(leaf, 1.15), out);
     }
   }
 
@@ -1596,15 +1621,15 @@ class VillageFirstPerson {
     // (angle, attach height, reach) — deterministic per tree index is
     // unnecessary; all trees share the same branch layout.
     const specs = [
-      (0.6, 1.35, 0.9),
-      (2.5, 1.6, 1.1),
-      (4.4, 1.45, 0.8),
+      (0.6, 2.0, 0.9),
+      (2.5, 2.3, 1.1),
+      (4.4, 2.1, 0.8),
     ];
     for (final s in specs) {
       final a = s.$1, y = s.$2, len = s.$3;
       final dx = math.cos(a) * len, dz = math.sin(a) * len;
       final px = -math.sin(a) * 0.07, pz = math.cos(a) * 0.07;
-      final yTip = y + 0.5;
+      final yTip = y + 0.45;
       out.add(_Face([
         [cx + px, y, cz + pz],
         [cx - px, y, cz - pz],
@@ -2024,7 +2049,7 @@ class VillageFirstPerson {
         _tiles.length, (a, t) => a + t.members);
     if (sig == _pathsSig) return;
     _pathsSig = sig;
-    for (final n in [..._npcs, ..._squirrels, ..._forageBirds]) {
+    for (final n in [..._npcs, ..._forageBirds]) {
       n.paths = [];
       n.legLens = [];
       var total = 0.0;
@@ -2050,7 +2075,7 @@ class VillageFirstPerson {
   /// obstacles. Identical on every client — no integration drift.
   void _poseNpcs(double t) {
     _ensureNpcPaths();
-    for (final n in [..._npcs, ..._squirrels, ..._forageBirds]) {
+    for (final n in [..._npcs, ..._forageBirds]) {
       var tt = (t + n.phase) % n.cycle;
       var placed = false;
       for (var i = 0; i < n.loop.length && !placed; i++) {
@@ -2083,6 +2108,149 @@ class VillageFirstPerson {
         n.bob = 0;
       }
     }
+  }
+
+  /// Squirrel behavior scripts — analytic in elapsed time [t] so all
+  /// clients agree: ground scamper → freeze/look → tree climb → branch
+  /// sit → roof leap → ridge run → gap inspection (reported) → nut.
+  double _sqT = 0;
+
+  void _poseSquirrels(double t) {
+    _sqT = t;
+    for (final s in _squirrels) {
+      if (s.groundLen < 0) s.groundLen = _loopLen(s.ground);
+      final u = ((t / s.period) + s.phase) % 1.0;
+      if (u < 0.80) s.reported = false;
+
+      if (u < 0.30) {
+        // Ground scamper — fast laps with erratic darting.
+        final d = (u / 0.30) * s.groundLen * 1.25;
+        final p = _loopPoint(s.ground, d);
+        final j = math.sin(d * 2.7 + s.idx * 9.0);
+        s.x = p.$1 + j * 0.35;
+        s.z = p.$2 + math.cos(d * 3.1 + s.idx) * 0.3;
+        s.y = 0;
+        s.moving = true;
+        s.nut = false;
+      } else if (u < 0.36) {
+        // Freeze and look around.
+        final p = _loopPoint(s.ground, s.groundLen * 1.25);
+        s.x = p.$1;
+        s.z = p.$2;
+        s.y = 0;
+        s.moving = false;
+        s.nut = false;
+      } else if (u < 0.44) {
+        // Run to the tree base.
+        final v = (u - 0.36) / 0.08;
+        final p = _loopPoint(s.ground, s.groundLen * 1.25);
+        s.x = p.$1 + (s.treeX - p.$1) * v;
+        s.z = p.$2 + (s.treeZ - p.$2) * v;
+        s.y = 0;
+        s.moving = true;
+        s.nut = false;
+      } else if (u < 0.54) {
+        // Climb the trunk to the branch.
+        final v = (u - 0.44) / 0.10;
+        final e = v * v * (3 - 2 * v);
+        s.x = s.treeX + (s.branch.$1 - s.treeX) * e;
+        s.z = s.treeZ + (s.branch.$3 - s.treeZ) * e;
+        s.y = s.branch.$2 * e;
+        s.moving = true;
+        s.nut = false;
+      } else if (u < 0.64) {
+        // Sit on the branch, tail flicking.
+        s.x = s.branch.$1 + math.sin(t * 1.7 + s.idx) * 0.08;
+        s.z = s.branch.$3 + math.cos(t * 1.3) * 0.08;
+        s.y = s.branch.$2;
+        s.moving = false;
+        s.nut = false;
+      } else if (u < 0.70) {
+        // Leap from branch to roof edge.
+        final v = (u - 0.64) / 0.06;
+        s.x = s.branch.$1 + (s.roofA.$1 - s.branch.$1) * v;
+        s.z = s.branch.$3 + (s.roofA.$3 - s.branch.$3) * v;
+        s.y = s.branch.$2 + (s.roofA.$2 - s.branch.$2) * v +
+            math.sin(v * math.pi) * 1.2;
+        s.moving = true;
+        s.nut = false;
+      } else if (u < 0.84) {
+        // Run the roof ridge, then drift to the suspect spot.
+        final v = u < 0.78
+            ? (u - 0.70) / 0.08
+            : 1.0 + (u - 0.78) / 0.06;
+        final vv = v.clamp(0.0, 1.0);
+        final from = u < 0.78 ? s.roofA : s.roofB;
+        final to = u < 0.78 ? s.roofB : (s.spot.$1, s.spotY, s.spot.$2);
+        s.x = from.$1 + (to.$1 - from.$1) * vv;
+        s.z = from.$3 + (to.$3 - from.$3) * vv;
+        s.y = s.spotY + math.sin(t * 9 + s.idx) * 0.03;
+        s.moving = true;
+        s.nut = false;
+      } else if (u < 0.88) {
+        // Inspect the hole/gap — report it to the hub once per cycle.
+        s.x = s.spot.$1;
+        s.z = s.spot.$2;
+        s.y = s.spotY;
+        s.moving = false;
+        s.nut = false;
+        if (!s.reported) {
+          s.reported = true;
+          _reportGap(
+              'squirrel found a hole or gap near ${s.spotLabel} — '
+              'nut cache compromised',
+              finder: 'squirrel-${s.idx}');
+        }
+      } else if (u < 0.95) {
+        // Leap down to the ground.
+        final v = (u - 0.88) / 0.07;
+        s.x = s.spot.$1 + (s.descend.$1 - s.spot.$1) * v;
+        s.z = s.spot.$2 + (s.descend.$2 - s.spot.$2) * v;
+        s.y = s.spotY * (1 - v) + math.sin(v * math.pi) * 0.8;
+        s.moving = true;
+        s.nut = false;
+      } else {
+        // Hide a nut — a moment of digging before the next round.
+        s.x = s.descend.$1 + math.sin(t * 2.2) * 0.15;
+        s.z = s.descend.$2 + math.cos(t * 1.9) * 0.15;
+        s.y = 0;
+        s.moving = false;
+        s.nut = true;
+      }
+    }
+  }
+
+  /// Point at arc distance [d] along a closed local waypoint loop.
+  (double, double) _loopPoint(List<(double, double)> loop, double d) {
+    var len = 0.0;
+    final segs = <double>[];
+    for (var i = 0; i < loop.length; i++) {
+      final a = loop[i], b = loop[(i + 1) % loop.length];
+      final l = math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2));
+      segs.add(l);
+      len += l;
+    }
+    var rem = d % len;
+    if (rem < 0) rem += len;
+    for (var i = 0; i < loop.length; i++) {
+      if (rem <= segs[i]) {
+        final a = loop[i], b = loop[(i + 1) % loop.length];
+        final v = segs[i] == 0 ? 0.0 : rem / segs[i];
+        return (a.$1 + (b.$1 - a.$1) * v, a.$2 + (b.$2 - a.$2) * v);
+      }
+      rem -= segs[i];
+    }
+    return loop.first;
+  }
+
+  /// Total perimeter of a closed local waypoint loop.
+  double _loopLen(List<(double, double)> loop) {
+    var len = 0.0;
+    for (var i = 0; i < loop.length; i++) {
+      final a = loop[i], b = loop[(i + 1) % loop.length];
+      len += math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2));
+    }
+    return len;
   }
 
   /// Mount-time world audit: the NPC patrol routes double as probes —
@@ -2698,35 +2866,44 @@ class VillageFirstPerson {
     }
   }
 
-  /// Squirrels — tiny ground critters with a curled tail, scampering
-  /// between the trees. Same billboard projection as NPCs, no name tag.
+  /// Squirrels — tiny critters with a curled tail. Pose comes from
+  /// [_poseSquirrels] (x/z local, y = height above ground); the ground
+  /// shadow is always projected at y=0 so climbs and roof-runs read.
   void _drawSquirrels(CanvasRenderingContext2D ctx, double w, double h) {
-    for (final n in _squirrels) {
-      final wx = n.x + _offX, wz = n.z + _offZ;
+    for (final s in _squirrels) {
+      final wx = s.x + _offX, wz = s.z + _offZ;
       if (_occluded(wx, wz)) continue;
-      final bobY = n.moving ? math.sin(n.bob) * 0.05 : 0.0;
-      final s = _project([wx, 0.35 + bobY, wz], w, h);
-      if (s == null) continue;
+      final bobY = s.moving ? math.sin(_sqT * 11 + s.idx * 3) * 0.05 : 0.0;
+      // Shadow stays on the ground plane.
+      final sh = _project([wx, 0.35, wz], w, h);
+      final s3 = _project([wx, s.y + 0.35 + bobY, wz], w, h);
+      if (s3 == null) continue;
       final dx = wx - _x, dz = wz - _z;
       final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
       final r = (0.14 / depth) * (h / _fov);
       if (r < 1.5) continue;
-      // Shadow.
-      _ellipse(ctx, s.$1, s.$2 + r * 0.5, r * 1.1, r * 0.4,
-          'rgba(0,0,0,0.22)');
+      if (sh != null) {
+        _ellipse(ctx, sh.$1, sh.$2 + r * 0.5, r * 1.1, r * 0.4,
+            'rgba(0,0,0,0.22)');
+      }
       // Curled tail (big arc behind the body).
       ctx.beginPath();
-      ctx.arc(s.$1 - r * 0.7, s.$2 - r * 0.2, r * 0.75, -0.6, 2.4);
+      ctx.arc(s3.$1 - r * 0.7, s3.$2 - r * 0.2, r * 0.75, -0.6, 2.4);
       ctx.strokeStyle = '#a0522d'.toJS;
       ctx.lineWidth = r * 0.55;
       ctx.stroke();
       // Body.
-      _ellipse(ctx, s.$1, s.$2 - r * 0.35, r * 0.85, r * 0.6, '#b5651d');
+      _ellipse(ctx, s3.$1, s3.$2 - r * 0.35, r * 0.85, r * 0.6, '#b5651d');
       // Head.
-      _circle(ctx, s.$1 + r * 0.75, s.$2 - r * 0.75, r * 0.45, '#c97b3d');
+      _circle(ctx, s3.$1 + r * 0.75, s3.$2 - r * 0.75, r * 0.45, '#c97b3d');
       // Ear twitch while paused.
-      if (!n.moving) {
-        _circle(ctx, s.$1 + r * 0.85, s.$2 - r * 1.15, r * 0.18, '#8a4a1d');
+      if (!s.moving) {
+        _circle(ctx, s3.$1 + r * 0.85, s3.$2 - r * 1.15, r * 0.18, '#8a4a1d');
+      }
+      // Hidden nut while caching.
+      if (s.nut && sh != null) {
+        _ellipse(ctx, sh.$1 + r * 0.9, sh.$2 + r * 0.1, r * 0.4, r * 0.3,
+            '#7a4a1d');
       }
     }
   }
@@ -3263,4 +3440,42 @@ class _Face {
   final int color;
   final String? tex;
   double depth = 0;
+}
+
+/// Squirrel actor — a deterministic behavior script parameterized by
+/// elapsed time. [x]/[z] are home-tile local coords, [y] is height
+/// above ground (trunk climb, branch, roof run). Can't fly; jumps are
+/// parabolic arcs between ground, branch and roof.
+class _Squirrel {
+  _Squirrel({
+    required this.idx,
+    required this.period,
+    required this.phase,
+    required this.ground,
+    required this.treeX,
+    required this.treeZ,
+    required this.branch,
+    required this.roofA,
+    required this.roofB,
+    required this.spot,
+    required this.spotY,
+    required this.spotLabel,
+    required this.descend,
+  });
+
+  final int idx;
+  final double period;
+  final double phase;
+  final List<(double, double)> ground;
+  final double treeX, treeZ;
+  final (double, double, double) branch, roofA, roofB;
+  final (double, double) spot, descend;
+  final double spotY;
+  final String spotLabel;
+
+  double groundLen = -1;
+  double x = 0, z = 0, y = 0;
+  bool moving = false;
+  bool nut = false;
+  bool reported = false;
 }

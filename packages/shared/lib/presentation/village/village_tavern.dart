@@ -131,20 +131,9 @@ class VillageTavern {
     _panel.append(web.document.createTextNode(
         'The tavern of $name — $pop patrons inside. '));
     if (self) {
-      final btn = web.document.createElement('button') as web.HTMLButtonElement
-        ..className = 'village-btn'
-        ..type = 'button'
-        ..textContent = 'Petition to join the village';
-      btn.onClick.listen((_) async {
-        btn.disabled = true;
-        try {
-          await api.post('/village/join$_qs', body: {});
-          btn.textContent = 'Petition noted — the elders will decide.';
-        } catch (_) {
-          btn.textContent = 'Sign in to petition';
-        }
-      });
-      _panel.append(btn);
+      // Petitioning moved to the HUD village widget.
+      _panel.append(web.document.createTextNode(
+          'Petition the elders from the village widget on your dashboard. '));
     } else if (address.isNotEmpty) {
       final a = web.document.createElement('a') as web.HTMLAnchorElement
         ..className = 'village-journal-go'

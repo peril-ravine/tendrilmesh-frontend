@@ -422,6 +422,28 @@ class _VillageMap {
         ctx.lineWidth = 1;
         ctx.stroke();
 
+        // Sub-cell granularity: when zoomed in, each geo cell shows a
+        // 3×3 detail grid — the seed for future per-house tiles.
+        if (bio != null && !isVillage && rh > 15) {
+          final base = wildGroundColor(bio);
+          for (var sy = 0; sy < 3; sy++) {
+            for (var sx = 0; sx < 3; sx++) {
+              final hsh = ((gx * 73856093) ^ (gz * 19349663) ^
+                      (sx * 83492791) ^ (sy * 2971215073)) &
+                  0x7fffffff;
+              final f = 0.82 + (hsh % 30) / 100.0; // 0.82–1.11 shade
+              final sr = (((base >> 16) & 0xff) * f).round().clamp(0, 255);
+              final sg = (((base >> 8) & 0xff) * f).round().clamp(0, 255);
+              final sb = ((base & 0xff) * f).round().clamp(0, 255);
+              final sub = (sr << 16) | (sg << 8) | sb;
+              final sx0 = cx - rh * 0.82 + sx * rh * 0.55;
+              final sy0 = cy - rh * 0.82 + sy * rh * 0.55;
+              ctx.fillStyle = hexOf(sub).toJS;
+              ctx.fillRect(sx0, sy0, rh * 0.5, rh * 0.5);
+            }
+          }
+        }
+
         // Detail marks when cells are big enough to read.
         if (bio == null || isVillage || rh < 11) continue;
         ctx.fillStyle = 'rgba(0,0,0,0.18)'.toJS;

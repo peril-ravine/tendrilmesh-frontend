@@ -324,9 +324,12 @@ class _VillageScene {
       _renderTavernPanel();
       return;
     }
+    // Petition/join, village chat and space sharing live in the HUD
+    // village widget — the public page only shows standing + roster.
     _renderMembershipBar();
-    _renderSpaceTabs();
-    _renderSpaceBody();
+    final roster = document.createElement('div') as HTMLDivElement;
+    _panel.appendChild(roster);
+    _renderMembers(roster);
   }
 
   /// Tavern view panel — village identity + petition/visit actions are
@@ -358,35 +361,15 @@ class _VillageScene {
       ..className = 'village-membership';
     final member = _me?['member'] as Map?;
     if (member == null) {
+      // Joining is a HUD action now — show standing only.
       final petition = _me?['petition'] as Map?;
-      if (petition?['status'] == 'pending') {
-        bar.appendChild(document.createElement('span') as HTMLSpanElement
-          ..className = 'village-hint'
-          ..textContent = 'Petition pending — the elders will decide.');
-      } else {
-        final join = document.createElement('button') as HTMLButtonElement
-          ..className = 'village-btn'
-          ..type = 'button'
-          ..textContent = 'Petition to Join';
-        join.onClick.listen((_) async {
-          join.disabled = true;
-          final body = <String, dynamic>{};
-          if (_villageSlug != null && _villageSlug!.isNotEmpty) {
-            body['village'] = _villageSlug;
-          }
-          if (await postJson('/village/join', body)) {
-            await refreshMe();
-            if (_container.isConnected) renderPanel();
-          }
-          join.disabled = false;
-        });
-        bar.appendChild(join);
-      }
-      if (_client.token == null) {
-        bar.appendChild(document.createElement('span') as HTMLSpanElement
-          ..className = 'village-hint'
-          ..textContent = 'Sign in to join and participate.');
-      }
+      bar.appendChild(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-hint'
+        ..textContent = petition?['status'] == 'pending'
+            ? 'Petition pending — the elders will decide.'
+            : petition?['status'] == 'denied'
+                ? 'Not a villager (last petition denied).'
+                : 'Visitors may petition from the village widget on the dashboard.');
     } else {
       bar.appendChild(document.createElement('span') as HTMLSpanElement
         ..className = 'village-role'
@@ -394,160 +377,6 @@ class _VillageScene {
             '${member['role']} · ${(member['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} rep');
     }
     _panel.appendChild(bar);
-  }
-
-  void _renderSpaceTabs() {
-    final tabs = document.createElement('div') as HTMLDivElement
-      ..className = 'village-tabs';
-    for (final entry in _buildings.entries) {
-      tabs.appendChild(_tabButton(entry.key, entry.value['label'] as String));
-    }
-    tabs.appendChild(_tabButton('members', 'Villagers'));
-    _panel.appendChild(tabs);
-  }
-
-  HTMLButtonElement _tabButton(String key, String label) {
-    final tab = document.createElement('button') as HTMLButtonElement
-      ..className = 'village-tab${key == _activeSpace ? ' active' : ''}'
-      ..type = 'button'
-      ..textContent = label;
-    tab.onClick.listen((_) {
-      _activeSpace = key;
-      paintBuildings();
-      renderPanel();
-    });
-    return tab;
-  }
-
-  void _renderSpaceBody() {
-    final body = document.createElement('div') as HTMLDivElement
-      ..className = 'village-space';
-    _panel.appendChild(body);
-
-    if (_activeSpace == 'members') {
-      _renderMembers(body);
-      return;
-    }
-
-    final form = document.createElement('form') as HTMLFormElement
-      ..className = 'village-compose';
-    final titleInput = document.createElement('input') as HTMLInputElement
-      ..className = 'village-input'
-      ..placeholder = 'Title'
-      ..required = true;
-    final bodyInput = document.createElement('textarea') as HTMLTextAreaElement
-      ..className = 'village-input'
-      ..placeholder = 'Share with the village…'
-      ..rows = 3;
-    final submit = document.createElement('button') as HTMLButtonElement
-      ..className = 'village-btn'
-      ..type = 'submit'
-      ..textContent = 'Post';
-    final status = document.createElement('p') as HTMLParagraphElement
-      ..className = 'village-status';
-    form.append(titleInput);
-    form.append(bodyInput);
-    form.append(submit);
-    form.append(status);
-    body.appendChild(form);
-
-    final list = document.createElement('div') as HTMLDivElement
-      ..className = 'village-list';
-    body.appendChild(list);
-    list.textContent = 'Loading…';
-
-    form.onSubmit.listen((event) async {
-      event.preventDefault();
-      submit.disabled = true;
-      status.textContent = '';
-      final ok = await _postForSpace(_activeSpace, {
-        'title': titleInput.value,
-        'body': bodyInput.value,
-      });
-      status.textContent = ok ? '' : _spaceError(_activeSpace);
-      if (ok) {
-        form.reset();
-        _loadSpaceList(list);
-      }
-      submit.disabled = false;
-    });
-
-    _loadSpaceList(list);
-  }
-
-  String _spaceError(String space) => switch (space) {
-        'guild_hall' => 'Guild Hall requires denizen or higher.',
-        'hall' => 'The Hall requires steward or higher.',
-        _ => 'Requires sojourner or higher — or you may need to sign in.',
-      };
-
-  Future<bool> _postForSpace(String space, Map<String, dynamic> data) {
-    return switch (space) {
-      'bulletin_board' => postJson('/village/posts${qs()}', data),
-      'hall' => postJson('/village/events${qs()}', data),
-      'commons' => postJson('/village/resources${qs()}', {
-          ...data,
-          'kind': 'note',
-        }),
-      'guild_hall' => postJson('/village/guild${qs()}', {
-          ...data,
-          'kind': 'showcase',
-        }),
-      _ => Future.value(false),
-    };
-  }
-
-  Future<void> _loadSpaceList(HTMLDivElement list) async {
-    final endpoint = switch (_activeSpace) {
-      'bulletin_board' => '/village/posts${qs()}',
-      'hall' => '/village/events${qs()}',
-      'commons' => '/village/resources${qs()}',
-      'guild_hall' => '/village/guild${qs()}',
-      _ => '',
-    };
-    if (endpoint.isEmpty) return;
-    final data = await getJson(endpoint);
-    if (!_container.isConnected) return;
-    list.textContent = '';
-    final items = switch (_activeSpace) {
-      'bulletin_board' => data?['posts'] as List? ?? const [],
-      'hall' => data?['events'] as List? ?? const [],
-      'commons' => data?['resources'] as List? ?? const [],
-      'guild_hall' => data?['listings'] as List? ?? const [],
-      _ => const [],
-    };
-    if (items.isEmpty) {
-      list.appendChild(document.createElement('p') as HTMLParagraphElement
-        ..className = 'village-empty'
-        ..textContent = 'Nothing here yet — be the first to share.');
-      return;
-    }
-    for (final item in items) {
-      if (item is! Map) continue;
-      final card = document.createElement('div') as HTMLDivElement
-        ..className = 'village-card';
-      card.appendChild(document.createElement('strong') as HTMLElement
-        ..textContent = (item['title'] ?? '').toString());
-      final created = (item['created_at'] ?? '').toString();
-      final metaParts = <String>[
-        if ((item['author_name'] ?? item['name']) != null)
-          (item['author_name'] ?? item['name']).toString(),
-        if (created.length >= 10) created.substring(0, 10),
-      ];
-      if (metaParts.isNotEmpty) {
-        card.appendChild(document.createElement('span') as HTMLSpanElement
-          ..className = 'village-card-meta'
-          ..textContent = metaParts.join(' · '));
-      }
-      final bodyText =
-          (item['body'] ?? item['description'] ?? '').toString();
-      if (bodyText.isNotEmpty) {
-        card.appendChild(document.createElement('p') as HTMLParagraphElement
-          ..className = 'village-card-body'
-          ..textContent = bodyText);
-      }
-      list.appendChild(card);
-    }
   }
 
   void _renderMembers(HTMLDivElement body) {

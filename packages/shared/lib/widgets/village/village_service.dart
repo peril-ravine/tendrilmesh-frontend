@@ -104,6 +104,55 @@ class VillageService {
   Future<Map<String, dynamic>> positions() =>
       _apiClient.getJson('/village/positions');
 
+  /// Village space posts (bulletin board, hall events, commons notes,
+  /// guild listings) — the share/chat surface that moved into the HUD.
+  Future<Map<String, dynamic>?> spaceGet(String space) async {
+    final ep = switch (space) {
+      'bulletin_board' => '/village/posts',
+      'hall' => '/village/events',
+      'commons' => '/village/resources',
+      'guild_hall' => '/village/guild',
+      _ => '',
+    };
+    if (ep.isEmpty) return null;
+    try {
+      return await _apiClient.getJson('$ep${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> spacePost(String space, Map<String, dynamic> data) async {
+    final ep = switch (space) {
+      'bulletin_board' => '/village/posts',
+      'hall' => '/village/events',
+      'commons' => '/village/resources',
+      'guild_hall' => '/village/guild',
+      _ => '',
+    };
+    if (ep.isEmpty) return false;
+    final body = space == 'commons'
+        ? {...data, 'kind': 'note'}
+        : space == 'guild_hall'
+            ? {...data, 'kind': 'showcase'}
+            : data;
+    try {
+      await _apiClient.post('$ep${_qs()}', body: body);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Village slug for multi-village nodes — set from info() so space
+  /// endpoints hit the right board.
+  String? villageSlug;
+
+  String _qs() {
+    final s = villageSlug;
+    return (s == null || s.isEmpty) ? '' : '?village=${Uri.encodeQueryComponent(s)}';
+  }
+
   /// Report this avatar's last-known atlas position to the hub.
   Future<bool> reportPosition(Map<String, dynamic> body) async {
     try {

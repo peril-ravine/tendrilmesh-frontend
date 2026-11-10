@@ -599,6 +599,154 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     pane.append(box);
   }
 
+  // ------------------------------------------------------------------
+  // Village board — petition/chat/share moved here from the public
+  // village and gateway pages.
+  // ------------------------------------------------------------------
+
+  String _boardSpace = 'bulletin_board';
+
+  Future<void> _loadBoardList(HTMLDivElement list) async {
+    final data = await service.spaceGet(_boardSpace);
+    if (!card.isConnected || !list.isConnected) return;
+    list.textContent = '';
+    final items = switch (_boardSpace) {
+      'bulletin_board' => data?['posts'] as List? ?? const [],
+      'hall' => data?['events'] as List? ?? const [],
+      'commons' => data?['resources'] as List? ?? const [],
+      'guild_hall' => data?['listings'] as List? ?? const [],
+      _ => const [],
+    };
+    if (items.isEmpty) {
+      list.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-empty'
+        ..textContent = 'Nothing here yet — be the first to share.');
+      return;
+    }
+    for (final item in items) {
+      if (item is! Map) continue;
+      final cardEl = document.createElement('div') as HTMLDivElement
+        ..className = 'village-card';
+      cardEl.append(document.createElement('strong') as HTMLElement
+        ..textContent = (item['title'] ?? '').toString());
+      final created = (item['created_at'] ?? '').toString();
+      final meta = <String>[
+        if ((item['author_name'] ?? item['name']) != null)
+          (item['author_name'] ?? item['name']).toString(),
+        if (created.length >= 10) created.substring(0, 10),
+      ];
+      if (meta.isNotEmpty) {
+        cardEl.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-card-meta'
+          ..textContent = meta.join(' · '));
+      }
+      final bodyText =
+          (item['body'] ?? item['description'] ?? '').toString();
+      if (bodyText.isNotEmpty) {
+        cardEl.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-card-body'
+          ..textContent = bodyText);
+      }
+      list.append(cardEl);
+    }
+  }
+
+  HTMLDivElement? _boardBody;
+
+  void _drawBoardBody(HTMLDivElement box) {
+    _boardBody?.remove();
+    final body = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board-body';
+    _boardBody = body;
+    box.append(body);
+
+    final form = document.createElement('form') as HTMLFormElement
+      ..className = 'village-compose';
+    final titleInput = document.createElement('input') as HTMLInputElement
+      ..className = 'village-input'
+      ..placeholder = 'Title'
+      ..required = true;
+    final bodyInput = document.createElement('textarea') as HTMLTextAreaElement
+      ..className = 'village-input'
+      ..placeholder = 'Share with the village…'
+      ..rows = 2;
+    final submit = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-btn'
+      ..type = 'submit'
+      ..textContent = 'Post';
+    final status = document.createElement('p') as HTMLParagraphElement
+      ..className = 'village-status';
+    form.append(titleInput);
+    form.append(bodyInput);
+    form.append(submit);
+    form.append(status);
+    body.append(form);
+
+    final list = document.createElement('div') as HTMLDivElement
+      ..className = 'village-list';
+    list.textContent = 'Loading…';
+    body.append(list);
+
+    form.onSubmit.listen((event) async {
+      event.preventDefault();
+      submit.disabled = true;
+      status.textContent = '';
+      final ok = await service.spacePost(_boardSpace, {
+        'title': titleInput.value,
+        'body': bodyInput.value,
+      });
+      status.textContent = ok
+          ? ''
+          : switch (_boardSpace) {
+              'guild_hall' => 'Guild Hall requires denizen or higher.',
+              'hall' => 'The Hall requires steward or higher.',
+              _ => 'Requires sojourner or higher — or sign in.',
+            };
+      if (ok) {
+        form.reset();
+        _loadBoardList(list);
+      }
+      submit.disabled = false;
+    });
+
+    _loadBoardList(list);
+  }
+
+
+  void renderBoard() {
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board';
+    box.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Village board');
+
+    final tabs = document.createElement('div') as HTMLDivElement
+      ..className = 'village-tabs';
+    for (final (key, label) in [
+      ('bulletin_board', 'Board'),
+      ('hall', 'Hall'),
+      ('commons', 'Commons'),
+      ('guild_hall', 'Guild'),
+    ]) {
+      final tab = document.createElement('button') as HTMLButtonElement
+        ..className =
+            'village-tab${key == _boardSpace ? ' active' : ''}'
+        ..type = 'button'
+        ..textContent = label;
+      tab.onClick.listen((_) {
+        _boardSpace = key;
+        _drawBoardBody(box);
+      });
+      tabs.append(tab);
+    }
+    box.append(tabs);
+    pane.append(box);
+    _drawBoardBody(box);
+  }
+
+
+
+
   /// Mini geo-map of the avatar's explored cells: hex per atlas cell,
   /// villages ringed, the avatar's current cell highlighted.
   /// Probe presence + position every 10s and narrate what happened.
@@ -749,6 +897,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       if (!card.isConnected) return;
       final village = info['village'] as Map? ?? {};
       journalSlug = village['slug']?.toString();
+      service.villageSlug = journalSlug;
       _journalLoad();
       pane.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-hint'
@@ -815,6 +964,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderStanding(load);
       renderVouches(load);
       renderAvatarSettings();
+      renderBoard();
       renderVillageConfig(load);
       renderJournal();
       unawaited(_journalTick());
