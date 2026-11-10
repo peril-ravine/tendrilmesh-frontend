@@ -31,6 +31,7 @@ export 'music_manager/music_manager_service.dart';
 export 'diagnostics/diagnostics_render.dart';
 export 'diagnostics/diagnostics_service.dart';
 export 'opa_view/opa_view_render.dart';
+export 'village/village_admin_render.dart';
 export 'village/village_render.dart';
 export 'village/village_service.dart';
 export 'widget_lifecycle.dart';

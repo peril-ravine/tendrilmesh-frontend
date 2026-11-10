@@ -2694,6 +2694,80 @@ class VillageFirstPerson {
       crew.cycle = total;
       _workers.add(crew);
     }
+
+    // Traders: once a road links villages, traders walk it. Each
+    // road's connected component (the road graph) becomes a tour, so
+    // traders range as far as the road network reaches — village to
+    // village, around buildings, through the countryside between.
+    (String, String)? roadEnds(Map<String, dynamic> road) {
+      final ra = (road['a'] as Map?)?.cast<String, dynamic>() ?? {};
+      final rb = (road['b'] as Map?)?.cast<String, dynamic>() ?? {};
+      final ax = (ra['x'] as num?)?.toInt(), ay = (ra['y'] as num?)?.toInt();
+      final bx = (rb['x'] as num?)?.toInt(), by = (rb['y'] as num?)?.toInt();
+      if (ax == null || ay == null || bx == null || by == null) return null;
+      return ('$ax,$ay', '$bx,$by');
+    }
+
+    String worldOf(String cell) {
+      final xy = cell.split(',');
+      final gx = int.tryParse(xy[0]) ?? 0, gy = int.tryParse(xy[1]) ?? 0;
+      return '${gx * _tilePitch},${gy * _tilePitch}';
+    }
+
+    // Connected components of the road graph.
+    for (var ri = 0; ri < _roads.length; ri++) {
+      final ends = roadEnds(_roads[ri]);
+      if (ends == null) continue;
+      // One trader per road minimum; longer road networks get a
+      // second hand so routes don't read as a single file.
+      final tradersHere = 1 + (ri % 2);
+      // BFS the component containing this road's endpoints.
+      final comp = <String>{};
+      final queue = [ends.$1];
+      while (queue.isNotEmpty) {
+        final c = queue.removeLast();
+        if (!comp.add(c)) continue;
+        // Neighbouring road endpoints share an edge only through an
+        // actual road — rebuild adjacency lazily per cell.
+        for (var rj = 0; rj < _roads.length; rj++) {
+          final e2 = roadEnds(_roads[rj]);
+          if (e2 == null) continue;
+          if (e2.$1 == c) queue.add(e2.$2);
+          if (e2.$2 == c) queue.add(e2.$1);
+        }
+      }
+      if (comp.length < 2 || !comp.contains(ends.$2)) continue;
+      // Deterministic tour order: sort cells, rotate by road index.
+      final ordered = comp.toList()..sort();
+      final rot = ri % ordered.length;
+      final tour = [for (var i = 0; i < ordered.length; i++) ordered[(i + rot) % ordered.length]];
+      for (var ti = 0; ti < tradersHere; ti++) {
+        final tr = _Wanderer('Trader', 1.0,
+            (wildHash(ri * 7 + ti, 13, 17) % 89) / 89.0);
+        tr.legs = [];
+        tr.legLens = [];
+        tr.waits = [];
+        var total = 0.0;
+        for (var i = 0; i < tour.length; i++) {
+          tr.waits.add(7.0);
+          total += 7.0;
+          final a = worldOf(tour[i]), b = worldOf(tour[(i + 1) % tour.length]);
+          final pa = a.split(',').map(double.parse).toList();
+          final pb = b.split(',').map(double.parse).toList();
+          final p = _findPathWorld(pa[0], pa[1], pb[0], pb[1]);
+          var l = 0.0;
+          for (var j = 1; j < p.length; j++) {
+            l += math.sqrt(math.pow(p[j].$1 - p[j - 1].$1, 2) +
+                math.pow(p[j].$2 - p[j - 1].$2, 2));
+          }
+          tr.legs.add(p);
+          tr.legLens.add(l);
+          total += l / tr.speed;
+        }
+        tr.cycle = total;
+        _workers.add(tr);
+      }
+    }
   }
 
   /// Pose wanderers analytically from elapsed time, same scheme as

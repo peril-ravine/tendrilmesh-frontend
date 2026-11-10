@@ -661,6 +661,20 @@ class _VillageMap {
         ctx.lineWidth = math.max(0.8, rh * 0.03);
         ctx.stroke();
       }
+      // Traders walk every established road — gold dot drifting
+      // along the track, out of phase with the crew marker.
+      {
+        final t = 0.5 + 0.35 * math.sin(progress * math.pi * 6 + 2.1);
+        final mx = wa.$1 + (wb.$1 - wa.$1) * t;
+        final mz = wa.$2 + (wb.$2 - wa.$2) * t;
+        ctx.fillStyle = 'rgba(214,164,60,0.95)'.toJS;
+        ctx.beginPath();
+        ctx.arc(px(mx), pz(mz), math.max(1.6, rh * 0.09), 0, math.pi * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(60,40,10,0.8)'.toJS;
+        ctx.lineWidth = math.max(0.6, rh * 0.025);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
