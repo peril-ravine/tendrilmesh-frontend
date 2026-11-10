@@ -134,10 +134,14 @@ class _VillageMap {
       minZ = math.min(minZ, c.$2 - hexR);
       maxZ = math.max(maxZ, c.$2 + hexR);
     }
-    final spanX = maxX - minX + 12, spanZ = maxZ - minZ + 12;
-    final fit = math.min(w / spanX, h / spanZ);
-    double px(double x) => (x - minX) * fit + (w - spanX * fit) / 2 + 6;
-    double pz(double z) => (z - minZ) * fit + (h - spanZ * fit) / 2 + 6;
+    // Cover-fit: scale until the atlas fills the whole div — with few
+    // villages the hexes enlarge right up to the edges (overflow crops
+    // evenly on both sides rather than letterboxing).
+    final spanX = maxX - minX + 8, spanZ = maxZ - minZ + 8;
+    final fit = math.max((w - 8) / spanX, (h - 8) / spanZ);
+    final midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
+    double px(double x) => w / 2 + (x - midX) * fit;
+    double pz(double z) => h / 2 + (z - midZ) * fit;
 
     // world→pixel transform per geo tile, for presence dots.
     final tileXf = <String, (double, double, double)>{};
