@@ -518,6 +518,9 @@ class VillageFirstPerson {
   (int, int)? _wanderIgnore;
   double _wanderLastD = double.infinity;
   double _wanderStuckT = 0;
+  // Consecutive unreachable waypoints — enough of them means the
+  // avatar is trapped, so it respawns at a safe point in its village.
+  int _wanderSkips = 0;
 
   /// Grand tour: each atlas tile's plaza ring + building visits
   /// (approach → door → inside → out), so the avatar commutes between
@@ -581,6 +584,7 @@ class VillageFirstPerson {
         _wanderWait = stop.pause;
         _wanderLastD = double.infinity;
         _wanderStuckT = 0;
+        _wanderSkips = 0;
       }
       return;
     }
@@ -593,7 +597,11 @@ class VillageFirstPerson {
         _wanderIdx++;
         _wanderStuckT = 0;
         _wanderLastD = double.infinity;
-        return;
+        // Repeated unreachable legs = trapped. Respawn somewhere safe.
+        if (++_wanderSkips >= 4) {
+          _wanderRespawn();
+          return;
+        }
       }
     }
     _wanderLastD = d;
@@ -611,6 +619,33 @@ class VillageFirstPerson {
     if (!_wanderCollides(_x, nz)) _z = nz;
     _moving = true;
     _bob += dt * 9;
+  }
+
+  /// Trapped in wander/sleepwalk: teleport back to a safe open point
+  /// in the home village (plaza south of the well, then fallbacks) and
+  /// restart the tour. Reports a world gap so bad geometry gets fixed.
+  void _wanderRespawn() {
+    final home = _tiles.firstWhere((t) => t.self, orElse: () => _tiles.first);
+    const candidates = [
+      (0.0, 10.0), (0.0, -10.0), (8.0, 10.0), (-8.0, 10.0), (0.0, 0.0),
+    ];
+    for (final c in candidates) {
+      final sx = home.ox + c.$1, sz = home.oz + c.$2;
+      if (!_collides(sx, sz)) {
+        _x = sx;
+        _z = sz;
+        break;
+      }
+    }
+    _wanderIdx = 0;
+    _wanderWait = 0;
+    _wanderStuckT = 0;
+    _wanderLastD = double.infinity;
+    _wanderSkips = 0;
+    _wanderIgnore = null;
+    _moving = false;
+    _reportGap('wanderer trapped — respawned in ${home.name}',
+        finder: 'Wanderer');
   }
 
   /// Wander-aware collision: identical to [_collides] but skips the

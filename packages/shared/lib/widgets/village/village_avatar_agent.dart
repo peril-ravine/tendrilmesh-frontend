@@ -81,6 +81,11 @@ class VillageAvatarAgent {
   int _routeIdx = 0;
   int _nextCommuteAt = 0;
 
+  /// Trapped watchdog: ticks since the route last advanced. If the
+  /// avatar stops making waypoint progress (e.g. a bad route), it
+  /// respawns at the home plaza safe point.
+  int _stalledTicks = 0;
+
   /// (Re)start if a behaviour toggle calls for it; safe to call often.
   void sync() {
     final sleep = VillagePrefs.sleepwalkEnabled();
@@ -100,6 +105,7 @@ class VillageAvatarAgent {
     _running = false;
     _route = null;
     _routeIdx = 0;
+    _stalledTicks = 0;
   }
 
   Future<void> _tick() async {
@@ -114,7 +120,18 @@ class VillageAvatarAgent {
     }
 
     _route ??= homeRoute;
+    final idxBefore = _routeIdx;
     _followRoute();
+    if (_routeIdx != idxBefore || _route == null) {
+      _stalledTicks = 0;
+    } else if (++_stalledTicks > 60) {
+      // ~5 minutes without reaching a waypoint — respawn safe.
+      x = 0;
+      z = 10;
+      _route = null;
+      _routeIdx = 0;
+      _stalledTicks = 0;
+    }
 
     await service.reportPresence({'x': absX, 'z': absZ, 'ry': 0});
   }
