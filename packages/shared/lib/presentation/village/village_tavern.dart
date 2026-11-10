@@ -10,6 +10,7 @@ import 'package:web/web.dart';
 import '../../widgets/widget_lifecycle.dart';
 import '../village/village_first_person.dart'
     show VillageFpApi, VillageTheme;
+import 'village_figure.dart';
 
 /// The Gateway tavern — a first-person interior scene where visitors land
 /// from the public face. The node picks a connected village (weighted by
@@ -414,6 +415,82 @@ class VillageTavern {
     wallQuad(-5.4, -5.14, -4.6, -5.14, 1.15, 2.25, 'rgba(255,214,140,0.28)');
     wallQuad(4.7, -5.14, 5.7, -5.14, 1.15, 2.25, 'rgba(255,214,140,0.28)');
 
+    // --- Detail pass -------------------------------------------------
+    // Wainscot panelling + chair rail on all four walls.
+    const wainC = '#b09a72';
+    wallQuad(-7.15, -5.15, 7.15, -5.15, 0, 0.95, wainC);
+    wallQuad(-7.15, 5.15, 7.15, 5.15, 0, 0.95, wainC);
+    wallQuad(-7.15, -5.15, -7.15, 5.15, 0, 0.95, wainC);
+    wallQuad(7.15, -5.15, 7.15, 5.15, 0, 0.95, wainC);
+    wallQuad(-7.15, -5.12, 7.15, -5.12, 0.95, 1.12, beamC);
+    wallQuad(-7.12, -5.15, -7.12, 5.15, 0.95, 1.12, beamC);
+    wallQuad(7.12, -5.15, 7.12, 5.15, 0.95, 1.12, beamC);
+    wallQuad(-7.12, 5.12, 7.12, 5.12, 0.95, 1.12, beamC);
+
+    // Open door leaf (angled quad) + threshold step.
+    wallQuad(-0.9, -5.0, -0.1, -4.1, 0, 2.1, '#6b4a2f');
+    wallQuad(-0.9, -5.0, -0.1, -4.1, 1.9, 2.1, '#5a3d28');
+    addBox(0, -4.35, 1.5, 0.45, 0, 0.07, '#5a5248');
+
+    // Window frames — mullions, sill, and a slightly larger glow.
+    for (final wcx in [-5.0, 5.5]) {
+      wallQuad(wcx - 0.05, -5.16, wcx + 0.05, -5.16, 1.1, 2.3, beamC);
+      wallQuad(wcx - 0.45, -5.16, wcx + 0.45, -5.16, 1.68, 1.76, beamC);
+      addBox(wcx, -5.25, 1.1, 0.18, 1.05, 0.07, '#8a6f4d');
+    }
+
+    // Fireplace mantel + andirons + side candles.
+    addBox(-4.2, -5.02, 3.4, 0.5, 1.02, 0.13, '#5f3f24');
+    addBox(-4.2, -4.9, 2.4, 0.3, 0, 0.22, '#3a2c1c'); // firebox dark
+    for (final cx in [-5.2, -3.2]) {
+      addBox(cx, -4.95, 0.09, 0.09, 1.15, 0.22, '#e8e0c8');
+    }
+
+    // Bar counter along the east wall + bottles + back shelf.
+    addBox(6.35, -3.4, 1.7, 2.4, 0, 1.02, '#6b4a2f');
+    addBox(6.35, -3.4, 1.85, 2.55, 1.02, 0.07, '#8a5a33');
+    const bottleCols = ['#3f7d3a', '#7a3a2e', '#2e4a7a', '#a8802e'];
+    for (var i = 0; i < 4; i++) {
+      addBox(5.9 + (i % 2) * 0.9, -4.2 + (i ~/ 2) * 0.9, 0.16, 0.16,
+          1.09, 0.26 + (i % 3) * 0.05, bottleCols[i]);
+    }
+    wallQuad(7.14, -4.7, 7.14, -1.9, 1.45, 1.52, '#5f3f24');
+    for (var i = 0; i < 3; i++) {
+      addBox(7.0, -4.3 + i * 0.8, 0.14, 0.14, 1.52, 0.3, bottleCols[(i + 1) % 4]);
+    }
+    // Bar stools.
+    for (final sz in [-4.3, -2.5]) {
+      addBox(5.4, sz, 0.5, 0.5, 0, 0.55, '#4a3520');
+    }
+
+    // Chandelier — chain, ring of candles, brass hub.
+    addBox(0, 0, 0.06, 0.06, 2.35, 0.65, '#3a2c1c');
+    addBox(0, 0, 0.5, 0.5, 2.28, 0.1, '#8a6f3a');
+    for (var i = 0; i < 8; i++) {
+      final a = i * math.pi / 4;
+      addBox(math.cos(a) * 0.72, math.sin(a) * 0.72, 0.07, 0.07,
+          2.32, 0.24, '#e8e0c8');
+    }
+
+    // Tankards + plates on the tables.
+    for (final tb in _tables) {
+      addBox(tb.$1 + 0.55, tb.$2 - 0.25, 0.15, 0.15, 0.8, 0.16,
+          '#c8a86a');
+      addBox(tb.$1 - 0.5, tb.$2 + 0.3, 0.28, 0.28, 0.8, 0.03,
+          '#d8d0c0');
+    }
+
+    // Stone floor grid lines.
+    for (var gx = -6.0; gx <= 6.0; gx += 2.4) {
+      hQuad(gx, -5.1, gx + 0.07, 5.1, 0.008, 'rgba(0,0,0,0.10)');
+      hQuad(-7.1, gx, 7.1, gx + 0.07, 0.008, 'rgba(0,0,0,0.10)');
+    }
+
+    // Wall benches.
+    addBox(-4.5, 4.7, 3.4, 0.45, 0, 0.45, '#6b4a2f');
+    addBox(4.5, 4.7, 3.4, 0.45, 0, 0.45, '#6b4a2f');
+    addBox(-6.9, -1.5, 0.45, 2.6, 0, 0.45, '#6b4a2f');
+
     // Sort + paint.
     faces.sort((a, b) => b.depth.compareTo(a.depth));
     for (final f in faces) {
@@ -423,7 +500,79 @@ class VillageTavern {
 
     _drawFire(ctx, w, h, t, project);
     _drawPatrons(ctx, w, h, t, project);
+    _drawLighting(ctx, w, h, t, project);
     _drawPlayerMarker(ctx, w, h, project);
+  }
+
+  /// Candle flames — mantel pair + chandelier ring, same flicker
+  /// treatment as the fireplace.
+  void _drawFlames(
+      web.CanvasRenderingContext2D ctx, double w, double h, double t,
+      (double, double, double)? Function(
+              double, double, double)
+          project) {
+    final spots = <(double, double, double)>[
+      (-5.2, 1.42, -4.95), (-3.2, 1.42, -4.95), // mantel candles
+      for (var i = 0; i < 4; i++)
+        (math.cos(i * math.pi / 2) * 0.72,
+            2.56, math.sin(i * math.pi / 2) * 0.72), // chandelier N/E/S/W
+    ];
+    for (var i = 0; i < spots.length; i++) {
+      final s = spots[i];
+      final p = project(s.$1, s.$2, s.$3);
+      if (p == null) continue;
+      final dx = s.$1 - _x, dz = s.$3 - _z;
+      final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+      final r = (0.05 / depth) * (h / _fov);
+      if (r < 0.8) continue;
+      final flick = 0.6 + 0.4 * math.sin(t * 8 + i * 2.1);
+      _ellipse(ctx, p.$1, p.$2, r * 0.6, r * 1.5,
+          'rgba(255,190,80,${(0.55 + flick * 0.3).toStringAsFixed(2)})');
+      _ellipse(ctx, p.$1, p.$2 + r * 0.5, r * 0.35, r * 0.7,
+          'rgba(255,120,30,${(0.4 + flick * 0.2).toStringAsFixed(2)})');
+    }
+  }
+
+  /// Interior lighting: warm radial glow from the fireplace (flickers),
+  /// cool moonlight spill from the windows, and a soft vignette.
+  void _drawLighting(
+      web.CanvasRenderingContext2D ctx, double w, double h, double t,
+      (double, double, double)? Function(
+              double, double, double)
+          project) {
+    _drawFlames(ctx, w, h, t, project);
+    final fireP = project(-4.2, 1.1, -4.7);
+    if (fireP != null) {
+      final rad = math.max(w, h) * 0.85;
+      final flick =
+          0.85 + 0.15 * math.sin(t * 11.0) * math.sin(t * 5.3);
+      final g = ctx.createRadialGradient(
+          fireP.$1, fireP.$2, 0, fireP.$1, fireP.$2, rad);
+      g.addColorStop(0, 'rgba(255,150,60,${(0.20 * flick).toStringAsFixed(3)})');
+      g.addColorStop(
+          0.45, 'rgba(255,120,40,${(0.08 * flick).toStringAsFixed(3)})');
+      g.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    // Cool window spill.
+    final winP = project(0.2, 1.7, -5.0);
+    if (winP != null) {
+      final rad = math.max(w, h) * 0.7;
+      final g = ctx.createRadialGradient(
+          winP.$1, winP.$2, 0, winP.$1, winP.$2, rad);
+      g.addColorStop(0, 'rgba(150,180,255,0.07)');
+      g.addColorStop(1, 'rgba(150,180,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    // Vignette.
+    final vg = ctx.createRadialGradient(w / 2, h / 2,
+        math.min(w, h) * 0.35, w / 2, h / 2, math.max(w, h) * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.38)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
   }
 
   void _poseLocals(double t) {
@@ -513,28 +662,31 @@ class VillageTavern {
               double, double, double)
           project) {
     void drawPerson(double px, double pz, String name, String coat,
-        {bool moving = false, double bob = 0}) {
+        {bool moving = false, String? seed}) {
       final p = project(px, 1.0, pz);
       if (p == null) return;
       final dx = px - _x, dz = pz - _z;
       final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
       final r = (0.32 / depth) * (h / _fov);
       if (r < 1.5) return;
-      final bobY = moving ? math.sin(bob) * 0.05 : 0.0;
-      _ellipse(ctx, p.$1, p.$2 + r * 0.4, r * 0.9, r * 0.35,
-          'rgba(0,0,0,0.3)');
-      _roundRect(ctx, p.$1 - r * 0.55,
-          p.$2 - r * 0.1 - bobY * (h / _fov) / depth, r * 1.1, r * 1.6,
-          r * 0.4, coat);
-      _circle(ctx, p.$1, p.$2 - r * 1.15 - bobY * (h / _fov) / depth,
-          r * 0.62, '#ffd166');
+      final s = seed ?? name;
+      final bw = 0.9 + (_tHash('$s:w') % 30) / 100.0;
+      final bh = 0.9 + (_tHash('$s:h') % 35) / 100.0;
+      paintVillageFigure(ctx, p.$1, p.$2, r,
+          coat: coat,
+          seed: s,
+          bw: bw,
+          bh: bh,
+          phase: t * (moving ? 3.4 : 0.9) + (_tHash(s) % 628) / 100.0,
+          moving: moving,
+          faceCamera: true);
       if (name.isNotEmpty) _text(ctx, name, p.$1, p.$2 - r * 2.1);
     }
 
     for (var i = 0; i < _locals.length; i++) {
       final n = _locals[i];
       drawPerson(n.x, n.z, n.name, _localCoats[i % _localCoats.length],
-          moving: n.moving, bob: n.bob);
+          moving: n.moving, seed: 'local$i');
     }
     for (var i = 0; i < _patrons.length; i++) {
       final p = _patrons[i];
@@ -549,8 +701,17 @@ class VillageTavern {
       final origin = p['origin']?.toString();
       final name = (p['name'] ?? 'Patron').toString() +
           (origin != null ? ' · $origin' : '');
-      drawPerson(seat.$1 + sway, seat.$2, name, coat);
+      drawPerson(seat.$1 + sway, seat.$2, name, coat,
+          seed: p['key']?.toString() ?? name);
     }
+  }
+
+  static int _tHash(String key) {
+    var hash = 0;
+    for (final c in key.codeUnits) {
+      hash = (hash * 31 + c) & 0x7fffffff;
+    }
+    return hash;
   }
 
   static const _localCoats = ['#8a5a3b', '#5a7a4a', '#7a4a6a'];
@@ -572,19 +733,6 @@ class VillageTavern {
       double rx, double ry, String color) {
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, math.pi * 2);
-    ctx.fillStyle = color.toJS;
-    ctx.fill();
-  }
-
-  void _circle(web.CanvasRenderingContext2D ctx, double cx, double cy,
-      double r, String color) {
-    _ellipse(ctx, cx, cy, r, r, color);
-  }
-
-  void _roundRect(web.CanvasRenderingContext2D ctx, double x, double y,
-      double w, double h, double r, String color) {
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r.toJS);
     ctx.fillStyle = color.toJS;
     ctx.fill();
   }

@@ -8,6 +8,7 @@ import 'package:web/web.dart';
 
 import '../../widgets/village/village_prefs.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'village_figure.dart';
 
 /// First-person cartoon village renderer.
 ///
@@ -1546,33 +1547,13 @@ class VillageFirstPerson {
   // idle breathing; [faceCamera] hides facial features from behind.
   // ------------------------------------------------------------------
 
-  static const _skinTones = [
-    '#f2c9a0', '#e0ac82', '#c98a5b', '#a06a42', '#7c4f2e'
-  ];
-  static const _hairColors = [
-    '#3a2a1a', '#6b4a2f', '#8a6a3a', '#b5b0a5', '#4a3b5c', '#c96f4a'
-  ];
-  static const _pantsColors = [
-    '#4a3b2a', '#3a3f4a', '#5a4a3a', '#44503f'
-  ];
   static const _hats = ['cap', 'hood', 'straw'];
 
   String _pick(List<String> list, String seed) =>
       list[_hash(seed) % list.length];
 
-  /// Lighten (f>0) or darken (f<0) a #rrggbb colour.
-  static String _hexShade(String hex, double f) {
-    var v = hex.replaceFirst('#', '');
-    if (v.length == 3) {
-      v = v.split('').map((c) => '$c$c').join();
-    }
-    if (v.length != 6) return hex;
-    int ch(int i) => int.parse(v.substring(i, i + 2), radix: 16);
-    String hx(num x) =>
-        x.round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
-    return '#${hx(ch(0) + 255 * f)}${hx(ch(2) + 255 * f)}${hx(ch(4) + 255 * f)}';
-  }
-
+  /// Delegates to the shared figure painter (village_figure.dart) so the
+  /// tavern interior renders identical people.
   void _figure(
     CanvasRenderingContext2D ctx,
     double sx,
@@ -1590,212 +1571,19 @@ class VillageFirstPerson {
     String? hat,
     String? accent,
   }) {
-    final pants = _pick(_pantsColors, '$seed:pants');
-    final skinTone =
-        skin != null && skin.isNotEmpty ? skin : _pick(_skinTones, seed);
-    final hairColor =
-        hair != null && hair.isNotEmpty ? hair : _pick(_hairColors, seed);
-    final swing = moving ? 1.0 : 0.0;
-    final breathe = math.sin(phase * 0.5) * r * 0.015;
-
-    // Ground shadow.
-    _ellipse(ctx, sx, sy + r * 0.35, r * 0.95, r * 0.34, 'rgba(0,0,0,0.25)');
-
-    // Secondary motion: body bob while walking, weight-shift sway idle.
-    final bob = moving
-        ? math.sin(phase * 2) * r * 0.045
-        : math.sin(phase * 0.5) * r * 0.012;
-    final sway = moving
-        ? math.sin(phase) * r * 0.03
-        : math.sin(phase * 0.4) * r * 0.05;
-
-    final hipY = sy - r * 0.15 + bob * 0.4;
-    final shoulderY = sy - r * 1.5 * bh + bob;
-    final headY = shoulderY - r * 0.52 - breathe + bob * 0.6;
-    final headR = r * 0.55;
-
-    // Legs — hip→knee→foot with an alternating walk swing + shoes.
-    ctx.strokeStyle = pants.toJS;
-    ctx.lineWidth = r * 0.3;
-    ctx.lineCap = 'round';
-    for (var side = -1; side <= 1; side += 2) {
-      final sw = phase + (side < 0 ? math.pi : 0);
-      final fx =
-          sx + side * r * 0.24 * bw + math.sin(sw) * r * 0.26 * swing;
-      final fy = sy + r * 1.02 -
-          math.max(0.0, math.sin(sw)) * r * 0.18 * swing;
-      final hx0 = sx + side * r * 0.2 * bw;
-      final kneeX = (hx0 + fx) / 2 + side * r * 0.06;
-      final kneeY = (hipY + fy) / 2 - r * 0.08;
-      ctx.beginPath();
-      ctx.moveTo(hx0, hipY);
-      ctx.lineTo(kneeX, kneeY);
-      ctx.lineTo(fx, fy);
-      ctx.stroke();
-      _ellipse(ctx, fx, fy + r * 0.04, r * 0.16, r * 0.09, '#2c2419');
-    }
-    ctx.lineCap = 'butt';
-
-    // Torso — tapered coat, lit from the left, with buttons + hem tails.
-    final tx = sx + sway * 0.5;
-    ctx.beginPath();
-    ctx.moveTo(tx - r * 0.58 * bw, shoulderY);
-    ctx.lineTo(tx + r * 0.58 * bw, shoulderY);
-    ctx.lineTo(tx + r * 0.44 * bw, hipY + r * 0.15);
-    ctx.lineTo(tx - r * 0.44 * bw, hipY + r * 0.15);
-    ctx.closePath();
-    ctx.fillStyle = coat.toJS;
-    ctx.fill();
-    final shade = ctx.createLinearGradient(
-        tx - r * bw, 0, tx + r * bw, 0);
-    shade.addColorStop(0, 'rgba(255,255,255,0.10)');
-    shade.addColorStop(0.55, 'rgba(0,0,0,0)');
-    shade.addColorStop(1, 'rgba(0,0,0,0.22)');
-    ctx.fillStyle = shade;
-    ctx.fill();
-    // Coat tails peeking below the belt.
-    ctx.fillStyle = _hexShade(coat, -0.12).toJS;
-    ctx.beginPath();
-    ctx.moveTo(tx - r * 0.4 * bw, hipY + r * 0.1);
-    ctx.lineTo(tx - r * 0.1 * bw, hipY + r * 0.1);
-    ctx.lineTo(tx - r * 0.16 * bw, hipY + r * 0.42);
-    ctx.lineTo(tx - r * 0.44 * bw, hipY + r * 0.4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(tx + r * 0.1 * bw, hipY + r * 0.1);
-    ctx.lineTo(tx + r * 0.4 * bw, hipY + r * 0.1);
-    ctx.lineTo(tx + r * 0.44 * bw, hipY + r * 0.4);
-    ctx.lineTo(tx + r * 0.16 * bw, hipY + r * 0.42);
-    ctx.closePath();
-    ctx.fill();
-
-    // Belt + buckle + buttons.
-    ctx.fillStyle = '#3a2c1c'.toJS;
-    ctx.fillRect(tx - r * 0.46 * bw, hipY + r * 0.02, r * 0.92 * bw,
-        r * 0.13);
-    if (accent != null && accent.isNotEmpty) {
-      ctx.fillStyle = accent.toJS;
-      ctx.fillRect(tx - r * 0.05, hipY + r * 0.04, r * 0.1, r * 0.09);
-    }
-    ctx.fillStyle = _hexShade(coat, -0.35).toJS;
-    for (var i = 0; i < 3; i++) {
-      ctx.beginPath();
-      ctx.arc(tx, shoulderY + r * (0.35 + i * 0.32), r * 0.045, 0,
-          math.pi * 2);
-      ctx.fill();
-    }
-    // Collar V.
-    ctx.strokeStyle = _hexShade(coat, -0.3).toJS;
-    ctx.lineWidth = r * 0.07;
-    ctx.beginPath();
-    ctx.moveTo(tx - r * 0.16, shoulderY + r * 0.05);
-    ctx.lineTo(tx, shoulderY + r * 0.3);
-    ctx.lineTo(tx + r * 0.16, shoulderY + r * 0.05);
-    ctx.stroke();
-
-    // Arms — two-segment limbs (upper arm + forearm), mirrored exactly.
-    // The far arm (screen-left) is shaded darker for depth.
-    ctx.lineCap = 'round';
-    for (var side = -1; side <= 1; side += 2) {
-      final armPhase = phase + (side < 0 ? math.pi : 0);
-      final swingAmt = math.sin(armPhase) * swing;
-      final shadeF = side < 0 ? -0.32 : -0.15;
-      ctx.strokeStyle = _hexShade(coat, shadeF).toJS;
-      // Shoulder → elbow (fixed outward bow).
-      final shX = tx + side * r * 0.56 * bw;
-      final shY = shoulderY + r * 0.18;
-      final elX = tx + side * r * 0.72 * bw;
-      final elY = shoulderY + r * 0.62;
-      ctx.lineWidth = r * 0.26;
-      ctx.beginPath();
-      ctx.moveTo(shX, shY);
-      ctx.lineTo(elX, elY);
-      ctx.stroke();
-      // Elbow → hand: swings forward/back with the stride.
-      final hx = elX + side * r * 0.1 + swingAmt * r * 0.18;
-      final hy = elY + r * 0.38 + swingAmt.abs() * r * 0.12;
-      ctx.lineWidth = r * 0.22;
-      ctx.beginPath();
-      ctx.moveTo(elX, elY);
-      ctx.lineTo(hx, hy);
-      ctx.stroke();
-      _circle(ctx, hx, hy, r * 0.14, skinTone);
-    }
-    ctx.lineCap = 'butt';
-
-    // Neck scarf in the accent colour (falls back to a darker coat).
-    final scarf = accent != null && accent.isNotEmpty
-        ? accent
-        : _hexShade(coat, -0.25);
-    ctx.fillStyle = scarf.toJS;
-    ctx.fillRect(tx - r * 0.2, headY + headR * 0.7, r * 0.4, r * 0.15);
-
-    // Head — hair cap + face, or full hair when facing away.
-    final hx0 = sx + sway;
-    if (faceCamera) {
-      _circle(ctx, hx0, headY - r * 0.08, headR * 1.04, hairColor);
-      _circle(ctx, hx0, headY + r * 0.1, headR * 0.84, skinTone);
-      // Eyes + brows + nose + mouth (skip tiny features at distance).
-      final detail = r > 9;
-      ctx.fillStyle = '#2a1c10'.toJS;
-      ctx.beginPath();
-      ctx.arc(hx0 - r * 0.2, headY + r * 0.02, r * 0.065, 0, math.pi * 2);
-      ctx.arc(hx0 + r * 0.2, headY + r * 0.02, r * 0.065, 0, math.pi * 2);
-      ctx.fill();
-      if (detail) {
-        ctx.strokeStyle = hairColor.toJS;
-        ctx.lineWidth = r * 0.045;
-        ctx.beginPath();
-        ctx.moveTo(hx0 - r * 0.28, headY - r * 0.12);
-        ctx.lineTo(hx0 - r * 0.12, headY - r * 0.09);
-        ctx.moveTo(hx0 + r * 0.12, headY - r * 0.09);
-        ctx.lineTo(hx0 + r * 0.28, headY - r * 0.12);
-        ctx.stroke();
-        // Nose.
-        ctx.fillStyle = _hexShade(skinTone, -0.18).toJS;
-        ctx.beginPath();
-        ctx.arc(hx0, headY + r * 0.16, r * 0.05, 0, math.pi * 2);
-        ctx.fill();
-        // Mouth — slight smile.
-        ctx.strokeStyle = '#7a4038'.toJS;
-        ctx.lineWidth = r * 0.035;
-        ctx.beginPath();
-        ctx.arc(hx0, headY + r * 0.3, r * 0.14, 0.15 * math.pi,
-            0.85 * math.pi);
-        ctx.stroke();
-      }
-    } else {
-      _circle(ctx, hx0, headY, headR * 1.04, hairColor);
-    }
-
-    // Hats.
-    switch (hat) {
-      case 'cap':
-        _ellipse(ctx, sx, headY - r * 0.3, r * 0.6, r * 0.18,
-            _hexShade(coat, -0.3));
-        ctx.beginPath();
-        ctx.arc(sx, headY - r * 0.18, r * 0.5, math.pi, math.pi * 2);
-        ctx.closePath();
-        ctx.fillStyle = _hexShade(coat, -0.3).toJS;
-        ctx.fill();
-      case 'hood':
-        ctx.beginPath();
-        ctx.arc(sx, headY - r * 0.05, headR * 1.15, math.pi * 0.95,
-            math.pi * 2.05);
-        ctx.closePath();
-        ctx.fillStyle = _hexShade(coat, -0.2).toJS;
-        ctx.fill();
-      case 'straw':
-        _ellipse(ctx, sx, headY - r * 0.34, r * 0.85, r * 0.26, '#d8c58a');
-        ctx.beginPath();
-        ctx.arc(sx, headY - r * 0.34, r * 0.42, math.pi, math.pi * 2);
-        ctx.closePath();
-        ctx.fillStyle = '#c8b078'.toJS;
-        ctx.fill();
-    }
+    paintVillageFigure(ctx, sx, sy, r,
+        coat: coat,
+        seed: seed,
+        bw: bw,
+        bh: bh,
+        phase: phase,
+        moving: moving,
+        faceCamera: faceCamera,
+        skin: skin,
+        hair: hair,
+        hat: hat,
+        accent: accent);
   }
-
   /// Render position for a track at time [t] — extrapolates along the
   /// smoothed velocity, capped so stale tracks don't run away.
   static (double, double) _trackPos(_AvatarTrack tr, double t) {
