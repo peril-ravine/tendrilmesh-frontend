@@ -47,6 +47,7 @@ class _VillageMap {
   Timer? _presenceTimer;
   Timer? _posTimer;
   List<Map<String, dynamic>> _villages = const [];
+  List<Map<String, dynamic>> _roads = const [];
 
   /// Hub world-map terrain ('gx,gy' → terrain id); empty → local
   /// hash biomes.
@@ -220,6 +221,14 @@ class _VillageMap {
         _bMaxX = b('max_x', _bMaxX);
         _bMinY = b('min_y', _bMinY);
         _bMaxY = b('max_y', _bMaxY);
+      } catch (_) {}
+      // Permanent trade roads recorded on the hub geo map.
+      try {
+        final rd = await _client.getJson('/village/roads');
+        _roads = (rd['roads'] as List? ?? const [])
+            .whereType<Map>()
+            .map((r) => r.cast<String, dynamic>())
+            .toList();
       } catch (_) {}
       // Fallback: atlas village bounds + margin.
       if (_terrain.isEmpty) {
@@ -605,6 +614,41 @@ class _VillageMap {
           ctx.fillText(wildLabel(bio), cx, cy + rh * 0.75);
         }
       }
+    }
+
+    // Trade roads: dashed earth track while workers build it, solid
+    // once complete. Drawn under the village hexes.
+    (double, double) geoWorld(num gx, num gz) => (
+          math.sqrt(3) * hexR * (gx.toDouble() + gz.toDouble() / 2),
+          1.5 * hexR * gz.toDouble(),
+        );
+    for (final road in _roads) {
+      final a = (road['a'] as Map?)?.cast<String, dynamic>() ?? {};
+      final b = (road['b'] as Map?)?.cast<String, dynamic>() ?? {};
+      final ax = (a['x'] as num?)?.toDouble(),
+          az = (a['y'] as num?)?.toDouble();
+      final bx = (b['x'] as num?)?.toDouble(),
+          bz = (b['y'] as num?)?.toDouble();
+      if (ax == null || az == null || bx == null || bz == null) continue;
+      final wa = geoWorld(ax, az), wb = geoWorld(bx, bz);
+      final progress = (road['progress'] as num?)?.toDouble() ?? 1.0;
+      final done = progress >= 1.0;
+      ctx.save();
+      ctx.strokeStyle = (done
+              ? 'rgba(122,84,48,0.9)'
+              : 'rgba(150,110,70,0.65)')
+          .toJS;
+      ctx.lineWidth = math.max(1.5, rh * (done ? 0.10 : 0.07));
+      if (!done) {
+        ctx.setLineDash(
+            [rh * 0.5, rh * 0.4].map((n) => n.toJS).toList().toJS);
+      }
+      ctx.beginPath();
+      ctx.moveTo(px(wa.$1), pz(wa.$2));
+      ctx.lineTo(px(wb.$1), pz(wb.$2));
+      ctx.stroke();
+      ctx.setLineDash(<JSNumber>[].toJS);
+      ctx.restore();
     }
 
     // Village hexes.

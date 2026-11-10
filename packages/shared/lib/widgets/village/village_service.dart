@@ -181,6 +181,55 @@ class VillageService {
     }
   }
 
+  /// Report explored atlas cells to the village's cumulative map.
+  /// Returns newly discovered villages + trade offers created.
+  Future<Map<String, dynamic>?> exploredReport(List<String> cells) async {
+    try {
+      return await _apiClient.postJson('/village/explored${_qs()}',
+          body: {'cells': cells});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The village's cumulative explored-cell count.
+  Future<Map<String, dynamic>?> exploredGet() async {
+    try {
+      return await _apiClient.getJson('/village/explored${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Trade offers from explorer discoveries.
+  Future<Map<String, dynamic>?> tradeGet() async {
+    try {
+      return await _apiClient.getJson('/village/trade${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Mayor/elder decision on a trade offer — accept builds a road.
+  Future<bool> tradeResolve(int id, String decision) async {
+    try {
+      await _apiClient.postJson('/village/trade/$id/$decision${_qs()}',
+          body: const {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Permanent roads on the hub geo map.
+  Future<Map<String, dynamic>?> roads() async {
+    try {
+      return await _apiClient.getJson('/village/roads');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Village slug for multi-village nodes — set from info() so space
   /// endpoints hit the right board.
   String? villageSlug;

@@ -43,6 +43,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   String? _atlasSelfName;
   List<Map<String, dynamic>> _atlasVillages = const [];
   int _memberCount = 0;
+  int? _myRoleRank;
+  int _exploredReported = 0;
+  int _lastExploredReport = 0;
   Timer? journalTimer;
   Timer? _mapTimer;
   HTMLDivElement? _knownLabel;
@@ -203,6 +206,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     service.me().then((res) {
       if (!card.isConnected) return;
       final member = res['member'] as Map?;
+      _myRoleRank = (res['role_rank'] as num?)?.toInt();
       if (member == null) {
         renderPetitionState(res, reload);
         return;
@@ -906,8 +910,85 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     _drawBoardBody(box);
   }
 
+  /// Trade offers raised when an explorer discovers a new village.
+  /// Elders/mayors (rank >= 4) can accept (starts a road) or decline.
+  void renderTrade(Future<void> Function() reload) {
+    service.tradeGet().then((res) {
+      if (res == null || !card.isConnected) return;
+      final offers = (res['offers'] as List? ?? const [])
+          .whereType<Map>()
+          .map((o) => o.cast<String, dynamic>())
+          .toList();
+      if (offers.isEmpty) return;
+      final canDecide = (_myRoleRank ?? 0) >= 4;
 
+      pane.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Trade offers');
+      for (final o in offers) {
+        final status = o['status']?.toString() ?? 'pending';
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-card village-vouch-row';
+        final geo = (o['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..textContent =
+              '${o['village_name'] ?? o['village_slug']} discovered at '
+              '${geo['x']},${geo['y']} — $status'
+              '${status == 'accepted' && o['road'] != null ? ' (road under construction)' : ''}');
+        if (status == 'pending' && canDecide) {
+          for (final (decision, label) in [
+            ('accept', 'Accept trade'),
+            ('decline', 'Decline'),
+          ]) {
+            final btn = document.createElement('button') as HTMLButtonElement
+              ..className = 'village-btn'
+              ..type = 'button'
+              ..textContent = label;
+            btn.onClick.listen((_) async {
+              btn.disabled = true;
+              final id = int.tryParse('${o['id']}') ?? 0;
+              if (await service.tradeResolve(id, decision)) {
+                await reload();
+              } else {
+                btn.disabled = false;
+              }
+            });
+            row.append(btn);
+          }
+        }
+        pane.append(row);
+      }
+    }).catchError((_) {});
+  }
 
+  /// Report the avatar's explored atlas cells to the village's
+  /// cumulative map — discoveries raise trade offers for the mayor.
+  Future<void> _reportExplored() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastExploredReport < 60000) return;
+    final raw = VillagePrefs.load()['explored'];
+    if (raw is! Map || raw.isEmpty) return;
+    final cells = <String>[
+      for (final k in raw.keys)
+        if (k.toString().contains(':')) k.toString().split(':').last,
+    ];
+    if (cells.isEmpty) return;
+    // Skip the push when nothing new has been charted since last time —
+    // peers may join later, but the 60s throttle already covers retries.
+    if (cells.length == _exploredReported && _exploredReported > 0) return;
+    _lastExploredReport = now;
+    final res = await service.exploredReport(cells);
+    if (!card.isConnected || res == null) return;
+    _exploredReported = cells.length;
+    final discoveries = (res['discoveries'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    for (final d in discoveries) {
+      _journalAdd(
+          'discovered ${d['name'] ?? d['slug']} — trade offer sent to the mayor',
+          x: agent.absX, z: agent.absZ);
+    }
+  }
 
   /// Mini geo-map of the avatar's explored cells: hex per atlas cell,
   /// villages ringed, the avatar's current cell highlighted.
@@ -999,6 +1080,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       }
     }
 
+    unawaited(_reportExplored());
     if (card.isConnected) renderJournal();
   }
 
@@ -1173,6 +1255,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderAvatarSettings();
       renderBoard();
       renderManagement();
+      renderTrade(load);
       renderVillageConfig(load);
       renderJournal();
       _restoreDrafts();
