@@ -390,6 +390,16 @@ class _VillageMap {
     String hexOf(int rgb) =>
         '#${rgb.toRadixString(16).padLeft(6, '0')}';
 
+    int hexToInt(String css) => int.parse(css.substring(1), radix: 16);
+
+    int mix(int a, int b, double wa) {
+      final wb = 1 - wa;
+      int ch(int shift) =>
+          (((a >> shift) & 0xff) * wa + ((b >> shift) & 0xff) * wb)
+              .round();
+      return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+    }
+
     // Full geo-map grid: every atlas cell in the world bounds gets a
     // hex boundary; hub terrain fills it (local hash biomes only when
     // the hub map is unavailable).
@@ -513,9 +523,20 @@ class _VillageMap {
       final u = r / 22; // px per world unit inside the tile
       tileXf['$gx,$gz'] = (cx, cy, u);
 
+      // Seamless landscape: the village sits ON the terrain — the cell's
+      // hub-terrain colour is the base and the village theme tints it,
+      // so villages read as settlements in the landscape rather than
+      // flat patches dropped on top.
+      final terr = _terrain['$gx,$gz'];
+      final terrBio = terr != null ? terrainToBiome(terr) : null;
+      final themeInt = hexToInt(tilePal.$1);
+      final groundInt = terrBio != null
+          ? mix(wildGroundColor(terrBio), themeInt, 0.42)
+          : themeInt;
+
       // Hex base.
       hexPath(cx, cy, r);
-      ctx.fillStyle = (isSelf ? '#4a5d3a' : tilePal.$1).toJS;
+      ctx.fillStyle = hexOf(groundInt).toJS;
       ctx.fill();
 
       // Clip details to the hex.
@@ -524,6 +545,28 @@ class _VillageMap {
       ctx.clip();
       double lx(double v_) => cx + v_ * u;
       double lz(double v_) => cy + v_ * u;
+
+      // Sub-cell shading (same seeded 3×3 grid as wild cells) so village
+      // ground has the same granular texture as the surrounding terrain.
+      if (r > 15) {
+        for (var sy = 0; sy < 3; sy++) {
+          for (var sx = 0; sx < 3; sx++) {
+            final hsh = ((gx * 73856093) ^ (gz * 19349663) ^
+                    (sx * 83492791) ^ (sy * 2971215073)) &
+                0x7fffffff;
+            final f = 0.86 + (hsh % 22) / 100.0;
+            final sr = (((groundInt >> 16) & 0xff) * f).round().clamp(0, 255);
+            final sg = (((groundInt >> 8) & 0xff) * f).round().clamp(0, 255);
+            final sb = ((groundInt & 0xff) * f).round().clamp(0, 255);
+            final sub = (sr << 16) | (sg << 8) | sb;
+            ctx.fillStyle = hexOf(sub).toJS;
+            ctx.globalAlpha = 0.35;
+            ctx.fillRect(cx - r * 0.82 + sx * r * 0.55,
+                cy - r * 0.82 + sy * r * 0.55, r * 0.5, r * 0.5);
+            ctx.globalAlpha = 1.0;
+          }
+        }
+      }
 
       // Grass sheen.
       ctx.fillStyle = 'rgba(255,255,255,0.03)'.toJS;
@@ -604,6 +647,12 @@ class _VillageMap {
       ctx.font = '${math.max(10.0, r * 0.11).round()}px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('${v['name']}', cx, cy + r * 0.18);
+      final mc = (v['member_count'] as num?)?.toInt() ?? 0;
+      if (mc > 0) {
+        ctx.fillStyle = 'rgba(240,230,200,0.75)'.toJS;
+        ctx.font = '${math.max(8.0, r * 0.08).round()}px sans-serif';
+        ctx.fillText('$mc', cx + r * 0.32, cy + r * 0.18);
+      }
       ctx.font = '${math.max(8.0, r * 0.08).round()}px monospace';
       ctx.fillStyle = 'rgba(240,230,200,0.6)'.toJS;
       ctx.fillText('($gx, $gz)', cx, cy + r * 0.34);

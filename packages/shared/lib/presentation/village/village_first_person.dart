@@ -484,10 +484,10 @@ class VillageFirstPerson {
           tex: f.tex,
         ));
       }
-      // Grown domiciles — per-village, per-member-count.
+      // Grown domiciles + civic buildings — per-village, per-member-count.
       final local = <_Face>[];
       final det = <_Face>[];
-      for (final b in _domicilesFor(tile)) {
+      for (final b in [..._domicilesFor(tile), ..._civicFor(tile)]) {
         _boxFaces(b, local, det, tile.style);
       }
       local.addAll(det);
@@ -848,6 +848,77 @@ class VillageFirstPerson {
     });
   }
 
+  /// Civic buildings unlocked as a village grows — deterministic seeded
+  /// ring slots like domiciles, appearing at member thresholds so the
+  /// settlement visibly develops (smithy → market → watchtower →
+  /// chapel). Same coords on every client.
+  final Map<String, List<_Box>> _civicCache = {};
+
+  List<_Box> _civicFor(_Tile t) {
+    return _civicCache.putIfAbsent('${t.gx},${t.gy}:${t.members}', () {
+      const tiers = [
+        // (minMembers, id, label, w, d, h, color, shape, roofScale)
+        (3, 'smithy', 'Smithy', 2.6, 2.2, 2.0, 0x6B4A35, 'gable', 0.8),
+        (6, 'market', 'Market', 3.4, 2.6, 2.3, 0x8A6F4D, 'hip', 0.7),
+        (9, 'watchtower', 'Watchtower', 1.9, 1.9, 4.8, 0x7A6A55, 'spire', 1.2),
+        (12, 'chapel', 'Chapel', 3.0, 3.6, 3.4, 0xB8A88A, 'gable', 1.1),
+      ];
+      final out = <_Box>[];
+      final doms = _domicilesFor(t);
+      final rnd = math.Random(wildHash(t.gx, t.gy, 41));
+      for (final tier in tiers) {
+        if (t.members < tier.$1) continue;
+        var placed = false;
+        for (var tries = 0; tries < 80 && !placed; tries++) {
+          final ang = rnd.nextDouble() * 2 * math.pi;
+          final rad = 13.0 + rnd.nextDouble() * 6.0;
+          final x = rad * math.cos(ang), z = rad * math.sin(ang);
+          if (x.abs() > 19.5 || z.abs() > 19.5) continue;
+          var bad = false;
+          bool near(double bx, double bz, double bw, double bd,
+              double pad) {
+            return (x - bx).abs() < bw / 2 + pad &&
+                (z - bz).abs() < bd / 2 + pad;
+          }
+          for (final b in _boxes) {
+            if (b.solid && near(b.x, b.z, b.w, b.d, 1.2)) {
+              bad = true;
+              break;
+            }
+          }
+          if (bad) continue;
+          for (final tr in _trees) {
+            final dx = x - tr.$1, dz = z - tr.$2;
+            if (dx * dx + dz * dz < 6.0) {
+              bad = true;
+              break;
+            }
+          }
+          if (bad) continue;
+          for (final d in doms) {
+            if (near(d.x, d.z, d.w, d.d, 1.4)) {
+              bad = true;
+              break;
+            }
+          }
+          if (bad) continue;
+          for (final c in out) {
+            if (near(c.x, c.z, c.w, c.d, 1.6)) {
+              bad = true;
+              break;
+            }
+          }
+          if (bad) continue;
+          out.add(_Box(tier.$2, tier.$3, x, z, tier.$4, tier.$5, tier.$6,
+              tier.$7,
+              shape: tier.$8, roofScale: tier.$9));
+          placed = true;
+        }
+      }
+      return out;
+    });
+  }
+
   /// Tile containing world position [x]/[z], or null off-atlas.
   _Tile? _tileAt(double x, double z) {
     final gx = ((x + _tileHalf) / _tilePitch).floor();
@@ -1143,7 +1214,7 @@ class VillageFirstPerson {
           return true;
         }
       }
-      for (final d in _domicilesFor(t)) {
+      for (final d in [..._domicilesFor(t), ..._civicFor(t)]) {
         if ((x - (d.x + t.ox)).abs() < d.w / 2 + r &&
             (z - (d.z + t.oz)).abs() < d.d / 2 + r) {
           return true;
@@ -1175,7 +1246,7 @@ class VillageFirstPerson {
           return true;
         }
       }
-      for (final d in _domicilesFor(t)) {
+      for (final d in [..._domicilesFor(t), ..._civicFor(t)]) {
         if ((x - (d.x + t.ox)).abs() < d.w / 2 + r &&
             (z - (d.z + t.oz)).abs() < d.d / 2 + r) {
           return true;
@@ -1881,7 +1952,7 @@ class VillageFirstPerson {
     // Grown domiciles on the home tile also block patrols.
     final home = _tiles.firstWhere((t) => t.self,
         orElse: () => _tiles.isEmpty ? _Tile(0, 0, '', true) : _tiles.first);
-    for (final d in _domicilesFor(home)) {
+    for (final d in [..._domicilesFor(home), ..._civicFor(home)]) {
       if ((x - d.x).abs() < d.w / 2 + r && (z - d.z).abs() < d.d / 2 + r) {
         return false;
       }

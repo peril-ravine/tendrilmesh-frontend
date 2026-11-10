@@ -643,6 +643,7 @@ class CompiledApp {
       _2053: (x0,x1) => { x0.width = x1 },
       _2054: x0 => x0.height,
       _2055: (x0,x1) => { x0.height = x1 },
+      _2095: (x0,x1) => { x0.globalAlpha = x1 },
       _2103: (x0,x1) => { x0.strokeStyle = x1 },
       _2105: (x0,x1) => { x0.fillStyle = x1 },
       _2117: (x0,x1) => { x0.lineWidth = x1 },
