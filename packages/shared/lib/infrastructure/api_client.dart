@@ -159,27 +159,49 @@ class ApiClient {
     _refreshInFlight = completer;
 
     () async {
-      if (_refreshToken == null) {
-        completer.complete(false);
-        _refreshInFlight = null;
-        return;
-      }
       try {
-        // The refresh token is presented as the bearer for this one call.
-        final priorAccess = _token;
-        _token = _refreshToken;
-        final response = await _rawRequest('POST', '$_baseUrl/auth/refresh');
-        _token = priorAccess; // restored below by persistTokens
+        // Up to two attempts. Other ApiClient instances (other tabs, the
+        // public app vs dashboard, widget-scoped clients) share
+        // localStorage but hold their own in-memory tokens — a refresh
+        // anywhere rotates the server-side refresh token, so always
+        // re-read storage and retry once if it changed under us.
+        for (var attempt = 0; attempt < 2; attempt++) {
+          final stored = window.localStorage.getItem('refresh_token');
+          if (stored != null) {
+            _refreshToken = stored;
+          }
+          if (_refreshToken == null) {
+            break;
+          }
+          final tried = _refreshToken;
+          try {
+            // The refresh token is presented as the bearer for this call.
+            final priorAccess = _token;
+            _token = _refreshToken;
+            final response =
+                await _rawRequest('POST', '$_baseUrl/auth/refresh');
+            _token = priorAccess; // restored below by persistTokens
 
-        final data = jsonDecode(response) as Map<String, dynamic>;
-        persistTokens(
-          accessToken: data['token'] as String?,
-          refreshToken: data['refresh_token'] as String?,
-        );
-        TrellisLogger.info('Access token refreshed');
-        completer.complete(true);
-      } catch (e) {
-        TrellisLogger.warn('Token refresh failed', e);
+            final data = jsonDecode(response) as Map<String, dynamic>;
+            persistTokens(
+              accessToken: data['token'] as String?,
+              refreshToken: data['refresh_token'] as String?,
+            );
+            TrellisLogger.info('Access token refreshed');
+            completer.complete(true);
+            return;
+          } catch (_) {
+            // Another client may have rotated the token mid-flight —
+            // adopt the stored value and retry once.
+            final nowStored =
+                window.localStorage.getItem('refresh_token');
+            if (nowStored != null && nowStored != tried) {
+              continue;
+            }
+            break;
+          }
+        }
+        TrellisLogger.warn('Token refresh failed');
         clearTokens();
         completer.complete(false);
       } finally {
