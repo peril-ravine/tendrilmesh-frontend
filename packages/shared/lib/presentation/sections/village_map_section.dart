@@ -392,6 +392,17 @@ class _VillageMap {
 
     int hexToInt(String css) => int.parse(css.substring(1), radix: 16);
 
+    /// Map-realism grade: pull a colour toward its luminance and lift
+    /// it slightly so terrain reads like paper-map fills rather than
+    /// saturated game colours.
+    int grade(int rgb, [double desat = 0.38, double lift = 0.10]) {
+      final r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
+      final lum = (0.299 * r + 0.587 * g + 0.114 * b).round();
+      int ch(int c) =>
+          ((c + (lum - c) * desat) * (1 + lift)).round().clamp(0, 255);
+      return (ch(r) << 16) | (ch(g) << 8) | ch(b);
+    }
+
     int mix(int a, int b, double wa) {
       final wb = 1 - wa;
       int ch(int shift) =>
@@ -399,6 +410,10 @@ class _VillageMap {
               .round();
       return (ch(16) << 16) | (ch(8) << 8) | ch(0);
     }
+
+    // Ocean backdrop beyond the surveyed grid.
+    ctx.fillStyle = '#cfdde4'.toJS;
+    ctx.fillRect(0, 0, w, h);
 
     // Full geo-map grid: every atlas cell in the world bounds gets a
     // hex boundary; hub terrain fills it (local hash biomes only when
@@ -423,19 +438,19 @@ class _VillageMap {
         }
         hexPath(cx, cy, rh * 0.96);
         if (bio != null && !isVillage) {
-          ctx.fillStyle = hexOf(wildGroundColor(bio)).toJS;
+          ctx.fillStyle = hexOf(grade(wildGroundColor(bio))).toJS;
         } else {
           ctx.fillStyle = 'rgba(10,16,12,0.55)'.toJS;
         }
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.07)'.toJS;
+        ctx.strokeStyle = 'rgba(120,130,138,0.55)'.toJS;
         ctx.lineWidth = 1;
         ctx.stroke();
 
         // Sub-cell granularity: when zoomed in, each geo cell shows a
         // 3×3 detail grid — the seed for future per-house tiles.
         if (bio != null && !isVillage && rh > 15) {
-          final base = wildGroundColor(bio);
+          final base = grade(wildGroundColor(bio));
           for (var sy = 0; sy < 3; sy++) {
             for (var sx = 0; sx < 3; sx++) {
               final hsh = ((gx * 73856093) ^ (gz * 19349663) ^
@@ -456,7 +471,7 @@ class _VillageMap {
 
         // Detail marks when cells are big enough to read.
         if (bio == null || isVillage || rh < 11) continue;
-        ctx.fillStyle = 'rgba(0,0,0,0.18)'.toJS;
+        ctx.fillStyle = 'rgba(0,0,0,0.12)'.toJS;
         if (bio == 'forest' || bio == 'mountain') {
           for (var i = 0; i < 4; i++) {
             ctx.beginPath();
@@ -531,7 +546,7 @@ class _VillageMap {
       final terrBio = terr != null ? terrainToBiome(terr) : null;
       final themeInt = hexToInt(tilePal.$1);
       final groundInt = terrBio != null
-          ? mix(wildGroundColor(terrBio), themeInt, 0.42)
+          ? mix(grade(wildGroundColor(terrBio)), themeInt, 0.42)
           : themeInt;
 
       // Hex base.
@@ -638,7 +653,7 @@ class _VillageMap {
 
       // Hex border.
       hexPath(cx, cy, r);
-      ctx.strokeStyle = (isSelf ? '#ffd166' : 'rgba(255,255,255,0.18)').toJS;
+      ctx.strokeStyle = (isSelf ? '#8a97a3' : 'rgba(120,130,138,0.65)').toJS;
       ctx.lineWidth = isSelf ? 2.5 : 1.2;
       ctx.stroke();
 
@@ -672,7 +687,7 @@ class _VillageMap {
       for (final n in nbrs) {
         final other = byGeo['${q + n.$1},${r + n.$2}'];
         if (other == null) continue;
-        ctx.strokeStyle = 'rgba(255,255,255,0.12)'.toJS;
+        ctx.strokeStyle = 'rgba(120,130,138,0.4)'.toJS;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(px(c.$1), pz(c.$2));

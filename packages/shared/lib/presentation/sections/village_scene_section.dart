@@ -14,6 +14,7 @@ import '../../infrastructure/logger.dart';
 import '../../widgets/village/village_prefs.dart';
 import '../../widgets/widget_lifecycle.dart';
 import '../village/village_first_person.dart';
+import '../village/village_interior.dart';
 import '../village/village_tavern.dart';
 
 /// The Village scene — a cartoon top-down village where visitors see each
@@ -61,6 +62,8 @@ class _VillageScene {
   String? _villageSlug;
   String _view = 'topDown';
   VillageFirstPerson? _fp;
+  Object? _interior;
+  Map<String, dynamic> _fpContent = const {};
 
   late final HTMLDivElement _container;
   late final HTMLParagraphElement _subtitle;
@@ -144,20 +147,7 @@ class _VillageScene {
       unawaited(refreshInfo());
     } else if (_view == 'firstPerson') {
       _scene.classList.add('village-fp-host');
-      _fp = VillageFirstPerson(
-        api: _SceneApi(this),
-        villageSlug: _villageSlug,
-        theme: VillageTheme.byName(content['theme']?.toString()),
-        spawnX: spawnX,
-        spawnZ: spawnZ,
-        onOpenSpace: (space) {
-          _activeSpace = space;
-          paintBuildings();
-          renderPanel();
-        },
-      );
-      _fp!.mount(_scene);
-      onWidgetRemoved(_container, () => _fp?.dispose());
+      _mountFirstPerson(content, spawnX, spawnZ);
       // Header + panel still need village info/membership; presence is
       // owned by the first-person renderer itself.
       unawaited(refreshInfo());
@@ -174,6 +164,78 @@ class _VillageScene {
     renderPanel();
 
     return _container;
+  }
+
+  void _mountFirstPerson(Map<String, dynamic> content,
+      [double? spawnX, double? spawnZ]) {
+    _fpContent = content;
+    _fp = VillageFirstPerson(
+      api: _SceneApi(this),
+      villageSlug: _villageSlug,
+      theme: VillageTheme.byName(content['theme']?.toString()),
+      spawnX: spawnX,
+      spawnZ: spawnZ,
+      onOpenSpace: (space, interior) {
+        if (interior != null) {
+          _enterInterior(space, interior);
+          return;
+        }
+        _activeSpace = space;
+        paintBuildings();
+        renderPanel();
+      },
+    );
+    _fp!.mount(_scene);
+    onWidgetRemoved(_container, () => _fp?.dispose());
+  }
+
+  /// Swap the outdoor view for a building interior — the village tavern
+  /// reuses the gateway tavern scene; other civic buildings and
+  /// domiciles get the generic furnished room.
+  void _enterInterior(String space, Map<String, dynamic> spec) {
+    final fp = _fp;
+    if (fp == null) {
+      _activeSpace = space;
+      paintBuildings();
+      renderPanel();
+      return;
+    }
+    fp.dispose();
+    _scene.innerHTML = ''.toJS;
+    final kind = spec['kind']?.toString() ?? 'generic';
+    final theme = fp.theme;
+    if (kind == 'tavern') {
+      final tavern = VillageTavern(
+        api: _SceneApi(this),
+        villageSlug: _villageSlug,
+        theme: theme,
+        onLeave: _exitInterior,
+      );
+      _interior = tavern;
+      tavern.mount(_scene);
+    } else {
+      final room = VillageInterior(
+        title: spec['title']?.toString() ?? 'Building',
+        kind: kind,
+        theme: theme,
+        workerName: spec['worker']?.toString(),
+        onLeave: _exitInterior,
+      );
+      _interior = room;
+      room.mount(_scene);
+    }
+  }
+
+  void _exitInterior() {
+    final interior = _interior;
+    if (interior is VillageTavern) {
+      interior.dispose();
+    } else if (interior is VillageInterior) {
+      interior.dispose();
+    }
+    _interior = null;
+    _scene.innerHTML = ''.toJS;
+    _mountFirstPerson(_fpContent);
   }
 
   // ------------------------------------------------------------------

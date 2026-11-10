@@ -23,11 +23,15 @@ class VillageTavern {
     required this.api,
     this.villageSlug,
     this.theme = VillageTheme.meadow,
+    this.onLeave,
   });
 
   final VillageFpApi api;
   final String? villageSlug;
   final VillageTheme theme;
+
+  /// Called when the visitor leaves the tavern (Q / Escape / button).
+  final void Function()? onLeave;
 
   // Camera state — spawn facing the fireplace/back wall (yaw π looks -z).
   double _x = 0, _z = 3.5, _yaw = math.pi, _pitch = 0;
@@ -66,12 +70,18 @@ class VillageTavern {
       ..className = 'village-fp-canvas';
     _hint = web.document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint'
-      ..textContent = 'Drag to look · WASD to walk';
+      ..textContent = 'Drag to look · WASD to walk · Q leave';
     _panel = web.document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint village-tavern-panel';
+    final leave = web.document.createElement('button') as HTMLButtonElement
+      ..className = 'village-leave-btn'
+      ..textContent = '← Leave';
+    leave.addEventListener(
+        'click', ((web.MouseEvent _) => onLeave?.call()).toJS);
     host.appendChild(_canvas);
     host.appendChild(_hint);
     host.appendChild(_panel);
+    host.appendChild(leave);
 
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is web.CanvasRenderingContext2D ? rawCtx : null;
@@ -164,6 +174,10 @@ class VillageTavern {
       const speed = 0.14;
       var dx = 0.0, dz = 0.0;
       final k = e.key.toLowerCase();
+      if (k == 'q' || k == 'escape') {
+        onLeave?.call();
+        return;
+      }
       final s = k == 'shift' ? 2.0 : 1.0;
       if (k == 'w' || k == 'arrowup') dz -= speed * s;
       if (k == 's' || k == 'arrowdown') dz += speed * s;

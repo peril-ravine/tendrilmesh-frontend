@@ -34,7 +34,8 @@ class VillageFirstPerson {
   /// API surface — the section passes its ApiClient-backed helpers.
   final VillageFpApi api;
   final String? villageSlug;
-  final void Function(String space) onOpenSpace;
+  final void Function(String space, Map<String, dynamic>? interior)
+      onOpenSpace;
 
   /// Optional spawn override (e.g. `/village?at=x,z` deep links from the
   /// dashboard journal's "go there").
@@ -388,19 +389,82 @@ class VillageFirstPerson {
         'mouseup', ((MouseEvent e) => _dragging = false).toJS);
   }
 
-  void _enterNearest() {
-    String best = '';
-    var bestD = 5.0;
-    final lx = _x - _offX, lz = _z - _offZ;
-    for (final b in _boxes) {
-      if (!_enterable.contains(b.id)) continue;
+  /// What the player can enter near [x]/[z]: core template buildings
+  /// (panel spaces) plus per-tile civic buildings and domiciles
+  /// (first-person interiors). Returns (spaceId, label, interior spec).
+  (String, String, Map<String, dynamic>?)? _nearestEnterable() {
+    final t = _tileAt(_x, _z);
+    if (t == null) return null;
+    final lx = _x - t.ox, lz = _z - t.oz;
+    String? bestId;
+    var bestLabel = '';
+    Map<String, dynamic>? bestSpec;
+    var bestD = 6.0;
+    void consider(String id, String label, Map<String, dynamic>? spec) {
+      final b = _boxById(id, t) ??
+          _grownById(id, t);
+      if (b == null) return;
       final d = math.sqrt(math.pow(b.x - lx, 2) + math.pow(b.z - lz, 2));
       if (d < bestD) {
         bestD = d;
-        best = b.id;
+        bestId = id;
+        bestLabel = label;
+        bestSpec = spec;
       }
     }
-    if (best.isNotEmpty) onOpenSpace(best);
+
+    for (final b in _boxes) {
+      if (!_enterable.contains(b.id)) continue;
+      consider(b.id, b.label,
+          b.id == 'bulletin_board' ? null : _coreSpec(b.id, b.label));
+    }
+    for (final b in [..._civicFor(t), ..._domicilesFor(t)]) {
+      final spec = _grownSpec(b.id, t);
+      if (spec == null) continue;
+      consider(b.id, b.label, spec);
+    }
+    return bestId == null
+        ? null
+        : (bestId as String, bestLabel, bestSpec);
+  }
+
+  _Box? _boxById(String id, _Tile t) {
+    for (final b in _boxes) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  _Box? _grownById(String id, _Tile t) {
+    for (final b in [..._civicFor(t), ..._domicilesFor(t)]) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  /// Interior spec for a core template building (hall/commons/guild).
+  static Map<String, dynamic> _coreSpec(String id, String label) =>
+      {'kind': 'generic', 'title': label, 'worker': null};
+
+  /// Interior spec for a grown civic building or domicile.
+  Map<String, dynamic>? _grownSpec(String id, _Tile t) {
+    if (id.startsWith('domicile')) {
+      return {'kind': 'cottage', 'title': 'Cottage', 'worker': 'Resident'};
+    }
+    if (id == 'watchtower') return null; // ladder tower — no interior
+    final tier = _civicTiers.where((e) => e.$2 == id).firstOrNull;
+    if (tier == null) return null;
+    return {
+      'kind': id,
+      'title': tier.$3,
+      'worker': tier.$10,
+    };
+  }
+
+  void _enterNearest() {
+    final hit = _nearestEnterable();
+    if (hit == null) return;
+    onOpenSpace(hit.$1, hit.$3);
   }
 
   /// Fetch the village atlas and adopt self/peer tile positions.
@@ -3420,19 +3484,12 @@ class VillageFirstPerson {
   }
 
   void _updateHint() {
-    String best = '';
-    var bestD = 6.0;
-    for (final b in _boxes) {
-      if (!_enterable.contains(b.id)) continue;
-      final d = math.sqrt(math.pow(b.x - _x, 2) + math.pow(b.z - _z, 2));
-      if (d < bestD) {
-        bestD = d;
-        best = b.label;
-      }
-    }
-    _hint.textContent = best.isEmpty
-        ? 'Drag to look · WASD to walk · arrows turn · E enters'
-        : 'Near: $best — press E to enter';
+    final hit = _nearestEnterable();
+    _hint.textContent = hit == null
+        ? (_wander
+            ? 'Drag to look · WASD · E enters · V wander'
+            : 'Drag to look · WASD to walk · arrows turn · E enters')
+        : 'Near: ${hit.$2} — press E to enter';
   }
 
   void _resize() {

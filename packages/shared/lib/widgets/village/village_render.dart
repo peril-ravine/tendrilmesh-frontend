@@ -42,6 +42,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   String? _currentTile;
   String? _atlasSelfName;
   List<Map<String, dynamic>> _atlasVillages = const [];
+  int _memberCount = 0;
   Timer? journalTimer;
   HTMLDivElement? _journalBox;
 
@@ -713,6 +714,114 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   }
 
 
+  // ------------------------------------------------------------------
+  // Village management — the settlement needs game. Bars tick server-
+  // side; members spend coin on actions. Civic unlocks mirror the
+  // first-person thresholds so production bonuses line up.
+  // ------------------------------------------------------------------
+
+  /// Civic ids unlocked at [members], same thresholds as the 3D village.
+  List<String> _civicUnlocked(int members) => [
+        'tavern',
+        if (members >= 2) 'smithy',
+        if (members >= 3) 'mill',
+        if (members >= 4) 'school',
+        if (members >= 5) 'market',
+        if (members >= 6) 'shop',
+        if (members >= 8) 'watchtower',
+        if (members >= 10) 'chapel',
+      ];
+
+  void renderManagement() {
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board';
+    box.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Village management');
+    final body = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board-body';
+    body.textContent = 'Loading…';
+    box.append(body);
+    pane.append(box);
+
+    final buildings = _civicUnlocked(_memberCount);
+    service.vitals(buildings: buildings).then((data) {
+      if (!card.isConnected || !body.isConnected) return;
+      body.textContent = '';
+      final v = (data?['vitals'] as Map?)?.cast<String, dynamic>() ?? {};
+      if (v.isEmpty) {
+        body.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-empty'
+          ..textContent = 'No vitals yet — the village is finding its feet.');
+        return;
+      }
+
+      // Needs bars.
+      for (final (key, label) in [
+        ('food', 'Food'),
+        ('water', 'Water'),
+        ('shelter', 'Shelter'),
+        ('coin', 'Coin'),
+        ('morale', 'Morale'),
+      ]) {
+        final val = ((v[key] as num?)?.toDouble() ?? 0).clamp(0, 100);
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-vital';
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-vital-label'
+          ..textContent = label);
+        final bar = document.createElement('div') as HTMLDivElement
+          ..className = 'village-vital-bar';
+        final fill = document.createElement('div') as HTMLDivElement
+          ..className =
+              'village-vital-fill${val < 30 ? ' low' : ''}'
+          ..style.cssText = 'width:${val.round()}%';
+        bar.append(fill);
+        row.append(bar);
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-vital-val'
+          ..textContent = '${val.round()}');
+        body.append(row);
+      }
+
+      // Production hint from unlocked buildings.
+      final prod = buildings.where((b) => b != 'tavern' && b != 'watchtower' && b != 'chapel').toList();
+      body.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = prod.isEmpty
+            ? 'Only the tavern stands — grow the village to unlock producers.'
+            : 'Producers: ${prod.join(', ')}.');
+
+      // Actions.
+      final acts = document.createElement('div') as HTMLDivElement
+        ..className = 'village-tabs';
+      for (final (id, label) in [
+        ('feast', 'Hold feast (8c)'),
+        ('festival', 'Festival (15c)'),
+        ('granary', 'Fill granary (12c)'),
+        ('cottage', 'Commission cottage (14c)'),
+      ]) {
+        final btn = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-tab'
+          ..type = 'button'
+          ..textContent = label;
+        btn.addEventListener('click', ((MouseEvent _) {
+          btn.disabled = true;
+          unawaited(service.vitalsAction(id, buildings: buildings).then((ok) {
+            if (ok && card.isConnected) {
+              body.textContent = '';
+              renderManagement();
+            } else {
+              btn.disabled = false;
+            }
+          }));
+        }).toJS);
+        acts.append(btn);
+      }
+      body.append(acts);
+    }).catchError((_) {});
+  }
+
   void renderBoard() {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
@@ -904,6 +1013,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..className = 'village-hint'
         ..textContent =
             '${village['name'] ?? 'The Village'} — ${info['member_count'] ?? 0} villagers');
+      _memberCount = (info['member_count'] as num?)?.toInt() ?? 0;
 
       // Enter-village link.
       final enter = document.createElement('a') as HTMLAnchorElement
@@ -966,6 +1076,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderVouches(load);
       renderAvatarSettings();
       renderBoard();
+      renderManagement();
       renderVillageConfig(load);
       renderJournal();
       unawaited(_journalTick());

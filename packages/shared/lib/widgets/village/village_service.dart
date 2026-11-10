@@ -144,6 +144,31 @@ class VillageService {
     }
   }
 
+  /// Village vitals — settlement needs (food/water/shelter/coin/morale).
+  /// [buildings] is the list of unlocked civic ids (member-count derived).
+  Future<Map<String, dynamic>?> vitals(
+      {List<String> buildings = const []}) async {
+    final b = buildings.join(',');
+    final q = '${_qs()}${b.isEmpty ? '' : (_qs().isEmpty ? '?' : '&')}buildings=$b';
+    try {
+      return await _apiClient.getJson('/village/vitals$q');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Spend coin on a village action: feast | festival | granary | cottage.
+  Future<bool> vitalsAction(String action,
+      {List<String> buildings = const []}) async {
+    try {
+      await _apiClient.post('/village/vitals${_qs()}',
+          body: {'action': action, 'buildings': buildings});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Village slug for multi-village nodes — set from info() so space
   /// endpoints hit the right board.
   String? villageSlug;
