@@ -2113,6 +2113,7 @@ class VillageFirstPerson {
         'x': _x,
         'z': _z,
         'ry': _yaw,
+        'name': VillagePrefs.avatarName(theme.id),
         'theme': theme.id,
         'appearance': prefs['appearance'],
         'behaviour': prefs['behaviour'],

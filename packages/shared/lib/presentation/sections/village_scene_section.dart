@@ -11,6 +11,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+import '../../widgets/village/village_prefs.dart';
 import '../../widgets/widget_lifecycle.dart';
 import '../village/village_first_person.dart';
 import '../village/village_tavern.dart';
@@ -252,6 +253,7 @@ class _VillageScene {
       'y': 0,
       'z': _posZ,
       'ry': _posRy,
+      'name': VillagePrefs.avatarName(_fp?.theme.id ?? 'meadow'),
     });
   }
 

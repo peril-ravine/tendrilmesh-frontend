@@ -275,6 +275,40 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     final appearance = prefs['appearance'] as Map? ?? {};
     final behaviour = prefs['behaviour'] as Map? ?? {};
 
+    // Avatar name — blank means auto-generate from the village theme.
+    final nameRow = document.createElement('div') as HTMLDivElement
+      ..className = 'village-body-row';
+    nameRow.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'village-hint'
+      ..textContent = 'Name:');
+    final nameInput = document.createElement('input') as HTMLInputElement
+      ..className = 'village-input'
+      ..type = 'text'
+      ..maxLength = 24
+      ..placeholder = 'auto'
+      ..value = prefs['name']?.toString() ?? '';
+    nameInput.onChange.listen((_) async {
+      prefs = VillagePrefs.withName(prefs, nameInput.value);
+      await service.savePrefs(prefs);
+      startWander();
+    });
+    nameRow.append(nameInput);
+    final dice = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-btn'
+      ..type = 'button'
+      ..textContent = '⚄';
+    dice.title = 'Random name';
+    dice.onClick.listen((_) async {
+      prefs = VillagePrefs.withName(prefs, '');
+      prefs = VillagePrefs.withName(
+          prefs, VillagePrefs.avatarName(agent.theme));
+      nameInput.value = prefs['name']?.toString() ?? '';
+      await service.savePrefs(prefs);
+      startWander();
+    });
+    nameRow.append(dice);
+    box.append(nameRow);
+
     // Coat colour swatches.
     final coatRow = document.createElement('div') as HTMLDivElement
       ..className = 'village-coats';

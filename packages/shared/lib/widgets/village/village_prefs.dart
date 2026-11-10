@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:web/web.dart';
 
+import 'village_names.dart';
+
 /// Per-user village avatar preferences — appearance (coat colour, body
 /// type) and behaviour toggles (wander while on the dashboard,
 /// sleepwalk). Persisted in localStorage and synced to the node via
@@ -22,6 +24,7 @@ class VillagePrefs {
   ];
 
   static Map<String, dynamic> _defaults() => {
+        'name': '',
         'appearance': {'coat': coatColors.first, 'body': 'average'},
         'behaviour': {'wander': false, 'sleepwalk': false},
       };
@@ -46,6 +49,7 @@ class VillagePrefs {
         ...base['behaviour'] as Map,
         ...behaviour,
       };
+      if (decoded['name'] is String) base['name'] = decoded['name'];
       return base;
     } catch (_) {
       return _defaults();
@@ -57,6 +61,27 @@ class VillagePrefs {
     try {
       window.localStorage.setItem(_key, jsonEncode(prefs));
     } catch (_) {}
+  }
+
+  /// The avatar's display name. Empty until [ensureName] runs; callers
+  /// that post presence should use [avatarName] so a theme-appropriate
+  /// random name is generated and persisted on first use.
+  static String avatarName(String themeId) {
+    final prefs = load();
+    final existing = prefs['name']?.toString() ?? '';
+    if (existing.isNotEmpty) return existing;
+    final name = VillageNames.random(themeId);
+    final next = Map<String, dynamic>.from(prefs)..['name'] = name;
+    save(next);
+    return name;
+  }
+
+  /// Set an explicit avatar name (empty resets to auto-generated).
+  static Map<String, dynamic> withName(
+      Map<String, dynamic> prefs, String name) {
+    final next = Map<String, dynamic>.from(prefs)..['name'] = name.trim();
+    save(next);
+    return next;
   }
 
   /// Convenience mutators used by the settings UI.

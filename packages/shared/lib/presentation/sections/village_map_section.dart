@@ -144,6 +144,8 @@ class _VillageMap {
         }
         d.lastSeen = now;
         d.self = m['origin'] == null;
+        d.name = m['name']?.toString() ?? '';
+        d.origin = m['origin']?.toString() ?? '';
       }
       for (final e in _dots.entries) {
         if (!seen.contains(e.key) && e.value.seen) {
@@ -425,11 +427,22 @@ class _VillageMap {
       if (xf == null) continue;
       final lx = ax - gxp * _tilePitch, lz = az - gzp * _tilePitch;
       if (lx.abs() > 22 || lz.abs() > 22) continue;
+      final px = xf.$1 + lx * xf.$3, py = xf.$2 + lz * xf.$3;
       ctx.fillStyle = (d.self ? '#ffd166' : '#7ec8ff').toJS;
       ctx.beginPath();
-      ctx.arc(xf.$1 + lx * xf.$3, xf.$2 + lz * xf.$3,
-          d.self ? 4 : 3, 0, math.pi * 2);
+      ctx.arc(px, py, d.self ? 4 : 3, 0, math.pi * 2);
       ctx.fill();
+      // Name label once tiles are large enough to read it.
+      if (xf.$3 > 1.4 && d.name.isNotEmpty) {
+        final label = d.origin.isEmpty ? d.name : '${d.name} · ${d.origin}';
+        ctx.font = '9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(0,0,0,0.55)'.toJS;
+        ctx.fillText(label, px + 1, py - 6);
+        ctx.fillStyle = (d.self ? '#ffd166' : '#7ec8ff').toJS;
+        ctx.fillText(label, px, py - 7);
+        ctx.textAlign = 'start';
+      }
     }
   }
 }
@@ -440,6 +453,8 @@ class _MapDot {
   double vx = 0, vz = 0;
   bool seen = false;
   bool self = true;
+  String name = '';
+  String origin = '';
   double tCur = 0;
   double lastSeen = 0;
 }

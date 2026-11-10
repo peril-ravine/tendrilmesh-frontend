@@ -137,8 +137,13 @@ class VillageAvatarAgent {
       _stalledTicks = 0;
     }
 
-    await service.reportPresence(
-        {'x': absX, 'z': absZ, 'ry': 0, 'theme': theme});
+    await service.reportPresence({
+      'x': absX,
+      'z': absZ,
+      'ry': 0,
+      'name': VillagePrefs.avatarName(theme),
+      'theme': theme,
+    });
   }
 
   /// Stroll toward the current waypoint; sleepwalkers amble slower.
