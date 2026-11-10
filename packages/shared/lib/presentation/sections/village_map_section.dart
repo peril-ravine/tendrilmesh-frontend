@@ -648,6 +648,19 @@ class _VillageMap {
       ctx.lineTo(px(wb.$1), pz(wb.$2));
       ctx.stroke();
       ctx.setLineDash(<JSNumber>[].toJS);
+      // Road crew: a small marker partway along the unfinished track.
+      if (!done) {
+        final t = 0.5 + 0.3 * math.sin(progress * math.pi * 4);
+        final mx = wa.$1 + (wb.$1 - wa.$1) * t;
+        final mz = wa.$2 + (wb.$2 - wa.$2) * t;
+        ctx.fillStyle = 'rgba(90,60,30,0.95)'.toJS;
+        ctx.beginPath();
+        ctx.arc(px(mx), pz(mz), math.max(2.0, rh * 0.12), 0, math.pi * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,240,210,0.9)'.toJS;
+        ctx.lineWidth = math.max(0.8, rh * 0.03);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

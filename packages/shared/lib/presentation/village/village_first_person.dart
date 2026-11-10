@@ -159,6 +159,11 @@ class VillageFirstPerson {
   // Village atlas tiles (self + mesh peers), loaded async on mount.
   final List<_Tile> _tiles = [_Tile(0, 0, 'The Village', true)];
   double _offX = 0, _offZ = 0; // self tile's world offset
+
+  /// Permanent trade roads from the hub geo map. Under-construction
+  /// roads get a road-crew worker walking the route between villages.
+  List<Map<String, dynamic>> _roads = const [];
+  int _roadsFetchedAt = 0;
   /// Local-layout face templates keyed by theme id — each village tile
   /// renders buildings/trees in its own theme's palette.
   final Map<String, List<_Face>> _templates = {};
@@ -2554,8 +2559,13 @@ class VillageFirstPerson {
   int _wanderSig = -1;
 
   void _ensureWandererPaths() {
+    final openRoads = _roads
+        .where((r) =>
+            ((r['progress'] as num?)?.toDouble() ?? 1.0) < 1.0)
+        .length;
     final sig = _tiles.fold<int>(
-        _tiles.length * 131 + _wild.length * 7,
+        _tiles.length * 131 + _wild.length * 7 +
+            _roads.length * 13 + openRoads * 101,
         (a, t) => a + t.members);
     if (sig == _wanderSig) return;
     _wanderSig = sig;
@@ -2645,6 +2655,44 @@ class VillageFirstPerson {
       }
       wk.cycle = total;
       _workers.add(wk);
+    }
+
+    // Road crews: one hand per under-construction trade road, walking
+    // the route between the two villages until the road is finished.
+    // Ping-pong legs form a closed loop through the world-space A*.
+    for (var ri = 0; ri < _roads.length; ri++) {
+      final road = _roads[ri];
+      final prog = (road['progress'] as num?)?.toDouble() ?? 1.0;
+      if (prog >= 1.0) continue;
+      final ra = (road['a'] as Map?)?.cast<String, dynamic>() ?? {};
+      final rb = (road['b'] as Map?)?.cast<String, dynamic>() ?? {};
+      final ax = (ra['x'] as num?)?.toDouble(),
+          ay = (ra['y'] as num?)?.toDouble();
+      final bx = (rb['x'] as num?)?.toDouble(),
+          by = (rb['y'] as num?)?.toDouble();
+      if (ax == null || ay == null || bx == null || by == null) continue;
+      final pa = (ax * _tilePitch, ay * _tilePitch);
+      final pb = (bx * _tilePitch, by * _tilePitch);
+      final crew = _Wanderer(
+          'Road hand', 0.75, (wildHash(ri + 3, 11, 5) % 97) / 97.0);
+      crew.legs = [
+        _findPathWorld(pa.$1, pa.$2, pb.$1, pb.$2),
+        _findPathWorld(pb.$1, pb.$2, pa.$1, pa.$2),
+      ];
+      crew.legLens = [];
+      crew.waits = [6.0, 6.0];
+      var total = 12.0;
+      for (final leg in crew.legs) {
+        var l = 0.0;
+        for (var j = 1; j < leg.length; j++) {
+          l += math.sqrt(math.pow(leg[j].$1 - leg[j - 1].$1, 2) +
+              math.pow(leg[j].$2 - leg[j - 1].$2, 2));
+        }
+        crew.legLens.add(l);
+        total += l / crew.speed;
+      }
+      crew.cycle = total;
+      _workers.add(crew);
     }
   }
 
@@ -3562,6 +3610,22 @@ class VillageFirstPerson {
   Future<void> _presenceTick() async {
     await _refreshPresence();
     await _sendPresence();
+    await _refreshRoads();
+  }
+
+  /// Poll the hub road list (throttled) so road crews appear/disappear
+  /// as trade roads are accepted and completed.
+  Future<void> _refreshRoads() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _roadsFetchedAt < 30000) return;
+    _roadsFetchedAt = now;
+    try {
+      final data = await api.getJson('/village/roads');
+      _roads = (data['roads'] as List? ?? const [])
+          .whereType<Map>()
+          .map((r) => r.cast<String, dynamic>())
+          .toList();
+    } catch (_) {}
   }
 
   /// Merge a presence payload into a track's meta without dropping
