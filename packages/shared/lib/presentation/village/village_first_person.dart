@@ -867,7 +867,9 @@ class VillageFirstPerson {
   /// Tuple: (minMembers, id, label, w, d, h, color, shape, roofScale,
   /// workerName).
   static const _civicTiers = [
-    (1, 'tavern', 'The Gilded Tankard', 3.6, 2.8, 2.6, 0xC87A4A, 'gable',
+    // The tavern is the village's front door — always present, staffed
+    // by the barkeep, even before the first member signs.
+    (0, 'tavern', 'The Gilded Tankard', 3.6, 2.8, 2.6, 0xC87A4A, 'gable',
         1.0, 'Barkeep Mae'),
     (2, 'smithy', 'Smithy', 2.6, 2.2, 2.0, 0x6B4A35, 'gable', 0.8,
         'Smith Bram'),
