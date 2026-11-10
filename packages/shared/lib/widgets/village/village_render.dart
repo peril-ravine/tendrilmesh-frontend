@@ -810,6 +810,34 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             ? 'Only the tavern stands — grow the village to unlock producers.'
             : 'Producers: ${prod.join(', ')}.');
 
+      // Autopilot toggle + last auto-action notice.
+      final auto = v['autopilot'] == true;
+      final autoBtn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-tab'
+        ..type = 'button'
+        ..textContent = auto ? 'Autopilot: ON' : 'Autopilot: off';
+      autoBtn.addEventListener('click', ((MouseEvent _) {
+        autoBtn.disabled = true;
+        unawaited(service.vitalsAutopilot(!auto).then((ok) {
+          if (ok && card.isConnected) {
+            body.textContent = '';
+            renderManagement();
+          } else {
+            autoBtn.disabled = false;
+          }
+        }));
+      }).toJS);
+      final autoRow = document.createElement('div') as HTMLDivElement
+        ..className = 'village-tabs';
+      autoRow.append(autoBtn);
+      final lastAct = v['autopilotAction']?.toString();
+      if (lastAct != null && lastAct.isNotEmpty) {
+        autoRow.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-hint'
+          ..textContent = 'last: $lastAct');
+      }
+      body.append(autoRow);
+
       // Actions.
       final acts = document.createElement('div') as HTMLDivElement
         ..className = 'village-tabs';

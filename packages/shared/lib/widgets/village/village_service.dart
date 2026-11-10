@@ -169,6 +169,18 @@ class VillageService {
     }
   }
 
+  /// Toggle village-management autopilot — the village spends its own
+  /// coin on the neediest vital each tick.
+  Future<bool> vitalsAutopilot(bool on) async {
+    try {
+      await _apiClient.post('/village/vitals${_qs()}',
+          body: {'autopilot': on});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Village slug for multi-village nodes — set from info() so space
   /// endpoints hit the right board.
   String? villageSlug;
