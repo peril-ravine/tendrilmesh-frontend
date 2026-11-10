@@ -197,14 +197,9 @@ class VillageFirstPerson {
   // pure function of wall-clock time, so every browser window renders the
   // same villagers in the same places. Their routes are audited on mount —
   // any leg that clips geometry is reported as a world gap.
+  // Jobbed villagers (miller, smith, teacher, shopkeeper…) appear as
+  // workers stationed at their civic buildings — see [_workers].
   final List<_Npc> _npcs = [
-    _Npc('Miller Tom', 1.1, const [(4, 4), (4, -4), (-4, -4), (-4, 4)]),
-    _Npc('Baker Ann', 1.3, const [(-10, 9), (-10, 14), (-5, 14), (-5, 9)]),
-    _Npc('Smithy Bram', 0.9, const [(-15, -3), (-15, 3), (-12.5, 3), (-12.5, -3)]),
-    _Npc('Herbalist Wren', 1.0,
-        const [(-11.8, 4), (-8.4, 4), (-8.4, 6), (-11.8, 6)]),
-    _Npc('Fisher Eli', 0.8, const [(2, -1), (2, -4), (-2, -4), (-2, -1)]),
-    _Npc('Weaver Sable', 1.2, const [(8, 4), (12, 4), (12, 6), (8, 6)]),
     _Npc('Elder Oak', 0.7, const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
     // Explorers run systematic coverage routes — rectangular spirals and
     // path probes — so unreachable space and pathing breaks surface as
@@ -227,6 +222,11 @@ class VillageFirstPerson {
     _Wanderer('Peddler Fern', 1.0, 0.0),
     _Wanderer('Tinker Joss', 0.9, 400.0),
   ];
+
+  /// Worker NPCs — one per civic building on the home tile, each
+  /// patrolling a small loop at their workplace doorstep. Rebuilt with
+  /// the wanderer routes whenever the atlas/member signature changes.
+  final List<_Wanderer> _workers = [];
 
   // Ground-foraging birds — hop between seed points on the grass,
   // pause to peck, then flutter on. Deterministic like the NPCs.
@@ -497,6 +497,9 @@ class VillageFirstPerson {
       final det = <_Face>[];
       for (final b in [..._domicilesFor(tile), ..._civicFor(tile)]) {
         _boxFaces(b, local, det, tile.style);
+        for (final p in _civicProps(b)) {
+          _boxFaces(p, local, det, tile.style);
+        }
       }
       local.addAll(det);
       for (final f in local) {
@@ -858,23 +861,112 @@ class VillageFirstPerson {
 
   /// Civic buildings unlocked as a village grows — deterministic seeded
   /// ring slots like domiciles, appearing at member thresholds so the
-  /// settlement visibly develops (smithy → market → watchtower →
-  /// chapel). Same coords on every client.
+  /// settlement visibly develops. Each tier employs a worker NPC who
+  /// patrols the doorstep. Same coords on every client.
+  ///
+  /// Tuple: (minMembers, id, label, w, d, h, color, shape, roofScale,
+  /// workerName).
+  static const _civicTiers = [
+    (1, 'tavern', 'The Gilded Tankard', 3.6, 2.8, 2.6, 0xC87A4A, 'gable',
+        1.0, 'Barkeep Mae'),
+    (2, 'smithy', 'Smithy', 2.6, 2.2, 2.0, 0x6B4A35, 'gable', 0.8,
+        'Smith Bram'),
+    (3, 'mill', 'Windmill', 2.4, 2.4, 3.6, 0x9A8A6A, 'spire', 1.0,
+        'Miller Tom'),
+    (4, 'school', 'Schoolhouse', 2.8, 2.4, 2.6, 0xE8D8A0, 'gable', 0.9,
+        'Teacher Ivy'),
+    (5, 'market', 'Market', 3.4, 2.6, 2.3, 0x8A6F4D, 'hip', 0.7,
+        'Grocer Fen'),
+    (6, 'shop', 'Shop', 2.6, 2.2, 2.4, 0x7A9AB8, 'gable', 0.9,
+        'Shopkeeper Pell'),
+    (8, 'watchtower', 'Watchtower', 1.9, 1.9, 4.8, 0x7A6A55, 'spire', 1.2,
+        'Watchman Holt'),
+    (10, 'chapel', 'Chapel', 3.0, 3.6, 3.4, 0xB8A88A, 'gable', 1.1,
+        'Caretaker Sage'),
+  ];
+
+  /// Workplace accessory props rendered at each civic building —
+  /// forge, mill sails, bell, awning, stall, etc. Non-solid dressing.
+  static List<_Box> _civicProps(_Box b) => switch (b.id) {
+        'tavern' => [
+            _Box('', '', b.x + b.w / 2 + 0.5, b.z - b.d / 4, 0.55, 0.55,
+                0.7, 0x8A6A45,
+                detailed: false, solid: false),
+            _Box('', '', b.x - b.w / 2 - 0.35, b.z + b.d / 4, 0.12, 0.12,
+                1.5, 0x6B4A2A,
+                detailed: false, solid: false),
+            _Box('', '', b.x - b.w / 2 - 0.35, b.z + b.d / 4, 1.0, 0.07,
+                0.34, 0xE8C86A,
+                detailed: false, solid: false, y0: 1.05),
+          ],
+        'smithy' => [
+            _Box('', '', b.x + b.w / 2 + 0.45, b.z + b.d / 2 - 0.3, 0.6,
+                0.45, 0.5, 0x4A4A52,
+                detailed: false, solid: false),
+            _Box('', '', b.x, b.z, 0.6, 0.6, 1.1, 0xA0522D,
+                detailed: false, solid: false, y0: b.h),
+          ],
+        'mill' => [
+            _Box('', '', b.x + b.w / 2 + 0.15, b.z, 0.1, 0.1, 1.6, 0x6B4A2A,
+                detailed: false, solid: false, y0: b.h * 0.55),
+            _Box('', '', b.x + b.w / 2 + 0.15, b.z, 1.5, 0.08, 0.28,
+                0xE8D8A0,
+                detailed: false, solid: false, y0: b.h * 0.62),
+            _Box('', '', b.x + b.w / 2 + 0.15, b.z, 0.28, 0.08, 1.5,
+                0xE8D8A0,
+                detailed: false, solid: false, y0: b.h * 0.62),
+          ],
+        'school' => [
+            _Box('', '', b.x - b.w / 2 - 0.3, b.z - b.d / 4, 0.12, 0.12,
+                1.6, 0x6B4A2A,
+                detailed: false, solid: false),
+            _Box('', '', b.x - b.w / 2 - 0.3, b.z - b.d / 4, 0.8, 0.06,
+                0.4, 0xC84A4A,
+                detailed: false, solid: false, y0: 1.35),
+          ],
+        'shop' => [
+            _Box('', '', b.x + b.w / 4, b.z + b.d / 2 + 0.3, 0.8, 0.5,
+                0.55, 0xA87848,
+                detailed: false, solid: false),
+            _Box('', '', b.x - b.w / 4, b.z + b.d / 2 + 0.3, 0.8, 0.5,
+                0.55, 0x8A9AB8,
+                detailed: false, solid: false),
+          ],
+        'market' => [
+            _Box('', '', b.x - b.w / 4, b.z + b.d / 2 + 0.35, 1.4, 0.6,
+                0.6, 0x8A6F4D,
+                detailed: false, solid: false),
+            _Box('', '', b.x + b.w / 4, b.z + b.d / 2 + 0.35, 1.4, 0.6,
+                0.6, 0x8A6F4D,
+                detailed: false, solid: false),
+          ],
+        'watchtower' => [
+            _Box('', '', b.x + b.w / 2 + 0.3, b.z, 0.1, b.d * 0.8, 0.08,
+                0x6B4A2A,
+                detailed: false, solid: false, y0: b.h * 0.8),
+            _Box('', '', b.x - b.w / 2 - 0.3, b.z, 0.1, b.d * 0.8, 0.08,
+                0x6B4A2A,
+                detailed: false, solid: false, y0: b.h * 0.8),
+          ],
+        'chapel' => [
+            _Box('', '', b.x - b.w / 2 - 0.3, b.z + b.d / 4, 0.4, 0.4,
+                0.9, 0xD8C890,
+                detailed: false, solid: false),
+            _Box('', '', b.x + b.w / 2 + 0.3, b.z - b.d / 4, 0.4, 0.4,
+                0.9, 0xD8C890,
+                detailed: false, solid: false),
+          ],
+        _ => const [],
+      };
+
   final Map<String, List<_Box>> _civicCache = {};
 
   List<_Box> _civicFor(_Tile t) {
     return _civicCache.putIfAbsent('${t.gx},${t.gy}:${t.members}', () {
-      const tiers = [
-        // (minMembers, id, label, w, d, h, color, shape, roofScale)
-        (3, 'smithy', 'Smithy', 2.6, 2.2, 2.0, 0x6B4A35, 'gable', 0.8),
-        (6, 'market', 'Market', 3.4, 2.6, 2.3, 0x8A6F4D, 'hip', 0.7),
-        (9, 'watchtower', 'Watchtower', 1.9, 1.9, 4.8, 0x7A6A55, 'spire', 1.2),
-        (12, 'chapel', 'Chapel', 3.0, 3.6, 3.4, 0xB8A88A, 'gable', 1.1),
-      ];
       final out = <_Box>[];
       final doms = _domicilesFor(t);
       final rnd = math.Random(wildHash(t.gx, t.gy, 41));
-      for (final tier in tiers) {
+      for (final tier in _civicTiers) {
         if (t.members < tier.$1) continue;
         var placed = false;
         for (var tries = 0; tries < 80 && !placed; tries++) {
@@ -2399,13 +2491,51 @@ class VillageFirstPerson {
       }
       w.cycle = total;
     }
+
+    // Workers: one NPC per civic building on the home tile, patrolling
+    // a doorstep loop routed around the structure itself.
+    _workers.clear();
+    for (final b in _civicFor(home)) {
+      final tier = _civicTiers.where((t) => t.$2 == b.id).firstOrNull;
+      if (tier == null) continue;
+      final wk = _Wanderer(tier.$10, 0.85,
+          wildHash(home.gx, home.gy, b.id.hashCode % 97).toDouble());
+      final cx = b.x + home.ox, cz = b.z + home.oz;
+      final rr = math.max(b.w, b.d) / 2 + 2.6;
+      final anchors = [
+        (cx + rr, cz),
+        (cx, cz + rr),
+        (cx - rr, cz),
+        (cx, cz - rr),
+      ];
+      wk.legs = [];
+      wk.legLens = [];
+      wk.waits = [];
+      var total = 0.0;
+      for (var i = 0; i < anchors.length; i++) {
+        wk.waits.add(3.0);
+        total += 3.0;
+        final a = anchors[i], bn = anchors[(i + 1) % anchors.length];
+        final p = _findPathWorld(a.$1, a.$2, bn.$1, bn.$2);
+        var l = 0.0;
+        for (var j = 1; j < p.length; j++) {
+          l += math.sqrt(math.pow(p[j].$1 - p[j - 1].$1, 2) +
+              math.pow(p[j].$2 - p[j - 1].$2, 2));
+        }
+        wk.legs.add(p);
+        wk.legLens.add(l);
+        total += l / wk.speed;
+      }
+      wk.cycle = total;
+      _workers.add(wk);
+    }
   }
 
   /// Pose wanderers analytically from elapsed time, same scheme as
   /// [_poseNpcs] but in world coordinates.
   void _poseWanderers(double t) {
     _ensureWandererPaths();
-    for (final w in _wanderers) {
+    for (final w in [..._wanderers, ..._workers]) {
       if (w.cycle <= 0) continue;
       var tt = (t + w.phase) % w.cycle;
       var placed = false;
@@ -2448,8 +2578,9 @@ class VillageFirstPerson {
   /// world coords, so they appear in whichever tile the camera sees.
   void _drawWanderers(
       CanvasRenderingContext2D ctx, double w, double h, double t) {
-    for (var i = 0; i < _wanderers.length; i++) {
-      final n = _wanderers[i];
+    final all = [..._wanderers, ..._workers];
+    for (var i = 0; i < all.length; i++) {
+      final n = all[i];
       if (_wanderSig < 0) continue;
       if (_occluded(n.x, n.z)) continue;
       final bobY = n.moving ? math.sin(n.bob) * 0.06 : 0.0;

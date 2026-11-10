@@ -849,6 +849,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     service.me().then((res) {
       final vRole = res['member']?['role']?.toString() ?? '';
       final isAdmin = vRole == 'reeve' ||
+          vRole == 'mayor' ||
           vRole == 'elder' ||
           role == 'admin' ||
           role == 'superAdmin' ||
