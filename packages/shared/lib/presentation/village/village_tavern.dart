@@ -331,19 +331,19 @@ class VillageTavern {
     }
 
     // Room shell: floor, ceiling, 4 walls (plaster + timber top rail).
-    addBox(0, 0, 14.4, 10.4, -0.2, 0.2, '#5a4632'); // floor slab
-    addBox(-4.2, -4.9, 3.4, 0.5, 0, 2.6, '#7a5c3e'); // fireplace body
-    addBox(5.9, -4.6, 1.0, 0.6, 0, 1.1, '#5d4a33'); // bar nook
+    addBox(0, 0, 14.4, 10.4, -0.2, 0.2, '#6e6252'); // stone floor slab
+    addBox(-4.2, -4.9, 3.4, 0.5, 0, 2.6, '#544a3e'); // stone fireplace
+    addBox(5.9, -4.6, 1.0, 0.6, 0, 1.1, '#4c3d2c'); // bar nook
     for (final tb in _tables) {
-      addBox(tb.$1, tb.$2, tb.$3, tb.$4, 0.72, 0.08, '#6b4a2f'); // top
-      addBox(tb.$1, tb.$2, tb.$3 * 0.7, tb.$4 * 0.7, 0, 0.72, '#5a3d26'); // base
+      addBox(tb.$1, tb.$2, tb.$3, tb.$4, 0.72, 0.08, '#8a5a33'); // top
+      addBox(tb.$1, tb.$2, tb.$3 * 0.7, tb.$4 * 0.7, 0, 0.72, '#5f3f24'); // base
     }
     for (final b in _barrels) {
-      addBox(b.$1, b.$2, b.$3 * 2, b.$3 * 2, 0, 0.9, '#6e5138');
+      addBox(b.$1, b.$2, b.$3 * 2, b.$3 * 2, 0, 0.9, '#7d5a36');
     }
     // Ceiling beams.
     for (var i = -2; i <= 2; i++) {
-      addBox(i * 2.6, 0, 0.35, 10.6, 2.9, 0.25, '#3d2c1c', y1: 3.15);
+      addBox(i * 2.6, 0, 0.35, 10.6, 2.9, 0.25, '#4a3520', y1: 3.15);
     }
     // Walls as quads (back wall has door + windows cut by drawing frames).
     void wallQuad(
@@ -381,8 +381,8 @@ class VillageTavern {
       ));
     }
 
-    const wallC = '#8a6f4d';
-    const beamC = '#4a3520';
+    const wallC = '#d9c8a4';
+    const beamC = '#6b4a2f';
     // back wall (z=-5) with a door gap drawn as dark inset
     wallQuad(-7.2, -5.2, -0.9, -5.2, 0, 3.0, wallC);
     wallQuad(0.9, -5.2, 7.2, -5.2, 0, 3.0, wallC);
@@ -396,10 +396,23 @@ class VillageTavern {
     wallQuad(-7.2, 5.2, 7.2, 5.2, 0, 3.0, wallC);
     // ceiling (horizontal quad at y=3)
     hQuad(-7.2, -5.2, 7.2, 5.2, 3.0, beamC);
-    // timber rails along wall tops
+    // timber rails along wall tops + vertical posts for half-timbering
     wallQuad(-7.2, -5.15, 7.2, -5.15, 2.7, 3.0, beamC);
     wallQuad(-7.15, -5.2, -7.15, 5.2, 2.7, 3.0, beamC);
     wallQuad(7.15, -5.2, 7.15, 5.2, 2.7, 3.0, beamC);
+    wallQuad(-7.15, -5.2, -7.15, -5.15, 0, 3.0, beamC);
+    wallQuad(7.15, -5.2, 7.15, -5.15, 0, 3.0, beamC);
+    wallQuad(-3.6, -5.15, -3.55, -5.15, 0, 2.7, beamC);
+    wallQuad(3.55, -5.15, 3.6, -5.15, 0, 2.7, beamC);
+    // woven rug on the flagstones
+    hQuad(-2.2, -1.4, 2.2, 1.4, 0.03, '#8a3b3b');
+    hQuad(-1.8, -1.0, 1.8, 1.0, 0.035, '#a85548');
+    // hanging banners on the back wall
+    wallQuad(-5.9, -5.1, -5.2, -5.1, 1.5, 2.6, '#7a2e3a');
+    wallQuad(5.2, -5.1, 5.9, -5.1, 1.5, 2.6, '#2e4a7a');
+    // warm window glow quads
+    wallQuad(-5.4, -5.14, -4.6, -5.14, 1.15, 2.25, 'rgba(255,214,140,0.28)');
+    wallQuad(4.7, -5.14, 5.7, -5.14, 1.15, 2.25, 'rgba(255,214,140,0.28)');
 
     // Sort + paint.
     faces.sort((a, b) => b.depth.compareTo(a.depth));
