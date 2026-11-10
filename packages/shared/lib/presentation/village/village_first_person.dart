@@ -172,10 +172,10 @@ class VillageFirstPerson {
   double _bob = 0;
   double _dragX = 0, _dragY = 0;
 
-  // Presence.
-  final Map<String, Map<String, dynamic>> _avatars = {};
-  final Map<String, (double, double)> _avatarPrev = {};
-  final Map<String, double> _avatarSpeed = {};
+  // Presence — dead-reckoning tracks. Each poll records position +
+  // smoothed velocity so remote avatars glide between polls instead of
+  // teleporting every 5s.
+  final Map<String, _AvatarTrack> _avatarTracks = {};
   String? _myKey;
 
   // Ambient villager NPCs on deterministic waypoint loops. Position is a
@@ -1761,13 +1761,25 @@ class VillageFirstPerson {
     }
   }
 
+  /// Render position for a track at time [t] — extrapolates along the
+  /// smoothed velocity, capped so stale tracks don't run away.
+  static (double, double) _trackPos(_AvatarTrack tr, double t) {
+    var ex = t - tr.tCur;
+    if (ex < 0) ex = 0;
+    if (ex > 8) ex = 8;
+    return (tr.x + tr.vx * ex, tr.z + tr.vz * ex);
+  }
+
   void _drawAvatars(
       CanvasRenderingContext2D ctx, double w, double h, double t) {
-    for (final entry in _avatars.entries) {
-      final p = entry.value;
-      final px = (p['x'] as num?)?.toDouble() ?? 0;
-      final pz = (p['z'] as num?)?.toDouble() ?? 0;
+    for (final entry in _avatarTracks.entries) {
+      final tr = entry.value;
+      final meta = tr.meta;
+      if (meta.isEmpty) continue;
+      if (t - tr.lastSeen > 12) continue; // ghost expiry
+      final (px, pz) = _trackPos(tr, t);
       if (_occluded(px, pz)) continue;
+      final p = meta;
       final s = _project([px, 1.0, pz], w, h);
       if (s == null) continue;
       final dx = px - _x, dy = 1.0 - _eyeHeight, dz = pz - _z;
@@ -1789,11 +1801,11 @@ class VillageFirstPerson {
         'lanky' => (0.8, 1.35),
         _ => (1.0, 1.0),
       };
-      // Facing: presence 'ry' vs direction to camera — draw the back of
-      // the head (hair) when the avatar faces away.
+      // Facing: smoothed presence 'ry' vs direction to camera — draw
+      // the back of the head (hair) when the avatar faces away.
       var faceCamera = true;
-      final ry = (p['ry'] as num?)?.toDouble();
-      if (ry != null) {
+      if (tr.hasRy) {
+        final ry = tr.ry;
         final cdx = _x - px, cdz = _z - pz;
         final d = math.sqrt(cdx * cdx + cdz * cdz);
         if (d > 0.01) {
@@ -1801,7 +1813,7 @@ class VillageFirstPerson {
               (math.sin(ry) * cdx - math.cos(ry) * cdz) / d > -0.15;
         }
       }
-      final speed = _avatarSpeed[entry.key] ?? 0;
+      final speed = tr.speed;
       final phase =
           t * (1.6 + speed * 5.0) + (_hash(entry.key) % 628) / 100.0;
       _figure(ctx, s.$1, s.$2, r,
@@ -2142,31 +2154,95 @@ class VillageFirstPerson {
     await _sendPresence();
   }
 
+  /// Merge a presence payload into a track's meta without dropping
+  /// fields the latest poll omitted (appearance is merged one level
+  /// deep so partial updates don't flicker the figure).
+  static void _mergeMeta(_AvatarTrack tr, Map<String, dynamic> m) {
+    final merged = Map<String, dynamic>.of(tr.meta)..addAll(m);
+    final oldApp = tr.meta['appearance'], newApp = m['appearance'];
+    if (oldApp is Map && newApp is Map) {
+      merged['appearance'] = {
+        ...oldApp.cast<String, dynamic>(),
+        ...newApp.cast<String, dynamic>(),
+      };
+    }
+    tr.meta = merged;
+  }
+
   Future<void> _refreshPresence() async {
     try {
       final data = await api.getJson('/village/presence$_qs');
       final list = data['presence'] as List? ?? const [];
-      _avatars.clear();
+      final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+      final seen = <String>{};
       for (final p in list) {
-        if (p is Map) {
-          final m = p.cast<String, dynamic>();
-          final key = m['key']?.toString() ?? '';
-          _avatars[key] = m;
-          final x = (m['x'] as num?)?.toDouble();
-          final z = (m['z'] as num?)?.toDouble();
-          final prev = _avatarPrev[key];
-          if (x != null && z != null && prev != null) {
-            final dist = math.sqrt(math.pow(x - prev.$1, 2) +
-                math.pow(z - prev.$2, 2));
-            _avatarSpeed[key] = (dist / 5.0).clamp(0.0, 4.0);
+        if (p is! Map) continue;
+        final m = p.cast<String, dynamic>();
+        final key = m['key']?.toString() ?? '';
+        if (key.isEmpty) continue;
+        seen.add(key);
+        final tr = _avatarTracks.putIfAbsent(key, _AvatarTrack.new);
+        final x = (m['x'] as num?)?.toDouble();
+        final z = (m['z'] as num?)?.toDouble();
+        if (x != null && z != null) {
+          if (!tr.seen) {
+            tr.x = x;
+            tr.z = z;
+            tr.tCur = now;
+            tr.seen = true;
           } else {
-            _avatarSpeed[key] = 0;
+            final dt = now - tr.tCur;
+            final dist =
+                math.sqrt(math.pow(x - tr.x, 2) + math.pow(z - tr.z, 2));
+            if (dist > 0.01 && dt > 0.05) {
+              // New segment: blend the measured velocity into the
+              // smoothed one so gliding corrects rather than snaps.
+              final ivx = (x - tr.x) / dt, ivz = (z - tr.z) / dt;
+              tr.vx = tr.vx * 0.5 + ivx * 0.5;
+              tr.vz = tr.vz * 0.5 + ivz * 0.5;
+              tr.speed = tr.speed * 0.5 +
+                  math.sqrt(tr.vx * tr.vx + tr.vz * tr.vz) * 0.5;
+              tr.x = x;
+              tr.z = z;
+              tr.tCur = now;
+            } else {
+              // Stationary or too soon — ease velocity toward rest.
+              tr.vx *= 0.4;
+              tr.vz *= 0.4;
+              tr.speed *= 0.5;
+              tr.x = x;
+              tr.z = z;
+              tr.tCur = now;
+            }
           }
-          _avatarPrev[key] = (x ?? 0, z ?? 0);
+          tr.lastSeen = now;
+        }
+        final ry = (m['ry'] as num?)?.toDouble();
+        if (ry != null) {
+          tr.hasRy = true;
+          // Shortest-arc blend toward the reported facing.
+          var delta = ry - tr.ry;
+          while (delta > math.pi) {
+            delta -= math.pi * 2;
+          }
+          while (delta < -math.pi) {
+            delta += math.pi * 2;
+          }
+          tr.ry += delta * 0.5;
+        }
+        _mergeMeta(tr, m);
+      }
+      // Unseen tracks: bleed off velocity so departures glide to a
+      // stop, then expire after 15s without a poll.
+      for (final e in _avatarTracks.entries) {
+        if (!seen.contains(e.key) && e.value.seen) {
+          e.value.vx *= 0.3;
+          e.value.vz *= 0.3;
+          e.value.speed *= 0.5;
         }
       }
-      _avatarPrev.removeWhere((k, _) => !_avatars.containsKey(k));
-      _avatarSpeed.removeWhere((k, _) => !_avatars.containsKey(k));
+      _avatarTracks.removeWhere(
+          (k, tr) => now - tr.lastSeen > 15);
     } catch (_) {}
   }
 
@@ -2413,6 +2489,21 @@ class _Box {
 
   /// Multiplies the gable roof height — grander halls, lower cottages.
   final double roofScale;
+}
+
+/// Dead-reckoning state for one remote avatar. [x],[z] is the last
+/// polled position, [vx],[vz] the smoothed velocity — rendering
+/// extrapolates along it between polls so motion is continuous.
+class _AvatarTrack {
+  double x = 0, z = 0;
+  double vx = 0, vz = 0;
+  double speed = 0;
+  double ry = 0;
+  bool hasRy = false;
+  bool seen = false;
+  double tCur = 0;
+  double lastSeen = 0;
+  Map<String, dynamic> meta = const {};
 }
 
 class _Npc {

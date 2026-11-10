@@ -42,9 +42,13 @@ class _VillageMap {
   ];
 
   late final ApiClient _client;
-  Timer? _timer;
+  Timer? _atlasTimer;
+  Timer? _presenceTimer;
   List<Map<String, dynamic>> _villages = const [];
-  List<Map<String, dynamic>> _presence = const [];
+
+  /// Avatar dots with dead-reckoning — each presence poll updates
+  /// position + smoothed velocity so dots glide between polls.
+  final Map<String, _MapDot> _dots = {};
 
   late final HTMLCanvasElement _canvas;
   late final HTMLDivElement _wrap;
@@ -64,10 +68,17 @@ class _VillageMap {
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is web.CanvasRenderingContext2D ? rawCtx : null;
 
-    unawaited(_refresh());
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) => _refresh());
+    unawaited(_refreshAtlas());
+    unawaited(_refreshPresence());
+    _atlasTimer =
+        Timer.periodic(const Duration(seconds: 30), (_) => _refreshAtlas());
+    _presenceTimer = Timer.periodic(
+        const Duration(seconds: 4), (_) => _refreshPresence());
     _frameTimer();
-    onWidgetRemoved(_wrap, () => _timer?.cancel());
+    onWidgetRemoved(_wrap, () {
+      _atlasTimer?.cancel();
+      _presenceTimer?.cancel();
+    });
     return _wrap;
   }
 
@@ -79,7 +90,7 @@ class _VillageMap {
     onWidgetRemoved(_wrap, () => _frame?.cancel());
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refreshAtlas() async {
     try {
       final atlas = await _client.getJson('/village/atlas');
       _villages = (atlas['villages'] as List? ?? const [])
@@ -89,12 +100,58 @@ class _VillageMap {
     } catch (e) {
       TrellisLogger.debug('Village map atlas failed: $e');
     }
+  }
+
+  Future<void> _refreshPresence() async {
     try {
       final data = await _client.getJson('/village/presence');
-      _presence = (data['presence'] as List? ?? const [])
-          .whereType<Map>()
-          .map((e) => e.cast<String, dynamic>())
-          .toList();
+      final list = data['presence'] as List? ?? const [];
+      final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+      final seen = <String>{};
+      for (final p in list) {
+        if (p is! Map) continue;
+        final m = p.cast<String, dynamic>();
+        final key = m['key']?.toString() ?? '';
+        if (key.isEmpty) continue;
+        seen.add(key);
+        final x = (m['x'] as num?)?.toDouble();
+        final z = (m['z'] as num?)?.toDouble();
+        if (x == null || z == null) continue;
+        final d = _dots.putIfAbsent(key, _MapDot.new);
+        if (!d.seen) {
+          d.x = x;
+          d.z = z;
+          d.tCur = now;
+          d.seen = true;
+        } else {
+          final dt = now - d.tCur;
+          final dist =
+              math.sqrt(math.pow(x - d.x, 2) + math.pow(z - d.z, 2));
+          if (dist > 0.05 && dt > 0.1) {
+            final ivx = (x - d.x) / dt, ivz = (z - d.z) / dt;
+            d.vx = d.vx * 0.5 + ivx * 0.5;
+            d.vz = d.vz * 0.5 + ivz * 0.5;
+            d.x = x;
+            d.z = z;
+            d.tCur = now;
+          } else {
+            d.vx *= 0.4;
+            d.vz *= 0.4;
+            d.x = x;
+            d.z = z;
+            d.tCur = now;
+          }
+        }
+        d.lastSeen = now;
+        d.self = m['origin'] == null;
+      }
+      for (final e in _dots.entries) {
+        if (!seen.contains(e.key) && e.value.seen) {
+          e.value.vx *= 0.3;
+          e.value.vz *= 0.3;
+        }
+      }
+      _dots.removeWhere((k, d) => now - d.lastSeen > 20);
     } catch (_) {}
   }
 
@@ -323,24 +380,66 @@ class _VillageMap {
     ctx.fillStyle = 'rgba(240,230,200,0.75)'.toJS;
     ctx.fillText('visitors', w - 100, h - 12);
 
-    // Presence dots — world coords → owning hex tile → pixel.
-    for (final p in _presence) {
-      final ax = (p['x'] as num?)?.toDouble();
-      final az = (p['z'] as num?)?.toDouble();
-      if (ax == null || az == null) continue;
+    // Ambient villager dots — deterministic wanderers per tile so the
+    // map shows village life even when nobody is visiting. Position is
+    // a pure function of time + seed: identical on every client.
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    for (final c in centers) {
+      final geo = (c.$3['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+      final gx = (geo['x'] as num?)?.toInt() ?? 0;
+      final gz = (geo['y'] as num?)?.toInt() ?? 0;
+      final xf = tileXf['$gx,$gz'];
+      if (xf == null) continue;
+      for (var i = 0; i < 6; i++) {
+        final seed = (gx * 73856093) ^ (gz * 19349663) ^ (i * 83492791);
+        final ph = (seed % 628) / 100.0;
+        final sp = 0.045 + (seed % 5) * 0.012;
+        var dx = 11 * math.sin(now * sp + ph) +
+            4 * math.sin(now * sp * 2.7 + ph * 1.3);
+        var dz = 11 * math.cos(now * sp * 0.83 + ph * 0.7) +
+            4 * math.sin(now * sp * 2.1 + ph * 1.9);
+        final rr = math.sqrt(dx * dx + dz * dz);
+        if (rr > 15) {
+          dx *= 15 / rr;
+          dz *= 15 / rr;
+        }
+        ctx.fillStyle = 'rgba(160,190,160,0.5)'.toJS;
+        ctx.beginPath();
+        ctx.arc(xf.$1 + dx * xf.$3, xf.$2 + dz * xf.$3, 2, 0,
+            math.pi * 2);
+        ctx.fill();
+      }
+    }
+
+    // Avatar dots — dead-reckoned positions glide between polls.
+    for (final e in _dots.entries) {
+      final d = e.value;
+      if (!d.seen || now - d.lastSeen > 12) continue;
+      var ex = now - d.tCur;
+      if (ex < 0) ex = 0;
+      if (ex > 8) ex = 8;
+      final ax = d.x + d.vx * ex, az = d.z + d.vz * ex;
       final gxp = ((ax + 22) / _tilePitch).floor();
       final gzp = ((az + 22) / _tilePitch).floor();
       final xf = tileXf['$gxp,$gzp'];
       if (xf == null) continue;
       final lx = ax - gxp * _tilePitch, lz = az - gzp * _tilePitch;
       if (lx.abs() > 22 || lz.abs() > 22) continue;
-      final origin = p['origin']?.toString();
-      final self = origin == null;
-      ctx.fillStyle = (self ? '#ffd166' : '#7ec8ff').toJS;
+      ctx.fillStyle = (d.self ? '#ffd166' : '#7ec8ff').toJS;
       ctx.beginPath();
       ctx.arc(xf.$1 + lx * xf.$3, xf.$2 + lz * xf.$3,
-          self ? 4 : 3, 0, math.pi * 2);
+          d.self ? 4 : 3, 0, math.pi * 2);
       ctx.fill();
     }
   }
+}
+
+/// Dead-reckoning state for one avatar dot on the atlas.
+class _MapDot {
+  double x = 0, z = 0;
+  double vx = 0, vz = 0;
+  bool seen = false;
+  bool self = true;
+  double tCur = 0;
+  double lastSeen = 0;
 }
