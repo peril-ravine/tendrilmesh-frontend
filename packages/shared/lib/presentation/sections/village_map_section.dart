@@ -649,6 +649,57 @@ class _VillageMap {
             math.pi * 2);
         ctx.fill();
       }
+
+      // Civic growth: seeded markers in the same 13–19 unit ring the
+      // 3D village uses for civic buildings + domiciles. Thresholds
+      // mirror _civicTiers in village_first_person.dart.
+      final mcG = (v['member_count'] as num?)?.toInt() ?? 0;
+      const civic = [
+        (0, 'T', 0xC87A4A), // tavern — always present
+        (2, 'S', 0x6B4A35), // smithy
+        (3, 'W', 0x9A8A6A), // windmill
+        (4, 'H', 0xE8D8A0), // schoolhouse
+        (5, 'M', 0x8A6F4D), // market
+        (6, 'P', 0x7A9AB8), // shop
+        (8, 'T', 0x7A6A55), // watchtower
+        (10, 'C', 0xB8A88A), // chapel
+      ];
+      var slot = 0;
+      for (final (minM, glyph, col) in civic) {
+        if (mcG < minM) continue;
+        final hsh = wildHash(gx, gz, 41 + slot * 7);
+        final ang = (hsh % 6283) / 1000.0;
+        final rad = 13.0 + (hsh % 600) / 100.0;
+        var wx = rad * math.cos(ang), wz = rad * math.sin(ang);
+        if (wx.abs() > 19.5) wx = wx.sign * 19.5;
+        if (wz.abs() > 19.5) wz = wz.sign * 19.5;
+        final bx = lx(wx), bz = lz(wz);
+        final sz = math.max(3.0, u * 1.5);
+        ctx.fillStyle = hexOf(col).toJS;
+        ctx.fillRect(bx - sz / 2, bz - sz / 2, sz, sz);
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)'.toJS;
+        ctx.strokeRect(bx - sz / 2, bz - sz / 2, sz, sz);
+        if (r > 34) {
+          ctx.fillStyle = 'rgba(255,248,230,0.9)'.toJS;
+          ctx.font = '${math.max(6.0, sz * 0.7).round()}px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(glyph, bx, bz + sz * 0.3);
+        }
+        slot++;
+      }
+      // Domicile dots — one per member, capped so huge villages stay
+      // readable; clustered on a tighter seeded ring.
+      final doms = mcG.clamp(0, 24);
+      for (var i = 0; i < doms; i++) {
+        final hsh = wildHash(gx, gz, 97 + i * 13);
+        final ang = (hsh % 6283) / 1000.0;
+        final rad = 8.0 + (hsh % 400) / 100.0;
+        final bx = lx(rad * math.cos(ang)), bz = lz(rad * math.sin(ang));
+        ctx.fillStyle = 'rgba(240,230,200,0.55)'.toJS;
+        ctx.beginPath();
+        ctx.arc(bx, bz, math.max(1.2, u * 0.3), 0, math.pi * 2);
+        ctx.fill();
+      }
       ctx.restore();
 
       // Hex border.

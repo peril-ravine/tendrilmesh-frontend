@@ -784,6 +784,24 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         body.append(row);
       }
 
+      // Struggle warning — surface critical needs before they become
+      // a death spiral.
+      final lows = [
+        for (final (key, label) in [
+          ('food', 'food'),
+          ('water', 'water'),
+          ('shelter', 'shelter'),
+        ])
+          if (((v[key] as num?)?.toDouble() ?? 100) < 30) label,
+      ];
+      if (lows.isNotEmpty) {
+        body.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..style.color = '#e0a080'
+          ..textContent =
+              'The village is struggling — low ${lows.join(', ')}. Hold a feast or fill the granary.');
+      }
+
       // Production hint from unlocked buildings.
       final prod = buildings.where((b) => b != 'tavern' && b != 'watchtower' && b != 'chapel').toList();
       body.append(document.createElement('p') as HTMLParagraphElement
