@@ -27,10 +27,29 @@ class VillageService {
   Future<Map<String, dynamic>> vouches() =>
       _apiClient.getJson('/village/vouches');
 
-  /// Join the home village as a stranger.
-  Future<bool> join() async {
+  /// Join the home village. Non-admins file a petition that an
+  /// elder/reeve must approve — the response carries either `member`
+  /// (admins, or already a member) or `petition` (pending join request).
+  /// Returns null on transport/auth failure.
+  Future<Map<String, dynamic>?> join({String? message}) async {
     try {
-      await _apiClient.post('/village/join', body: const {});
+      final res = await _apiClient.postJson('/village/join',
+          body: {if (message != null && message.isNotEmpty) 'message': message});
+      return res;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Join petitions: `{village, petitions: [...pending], mine: {...}|null}`.
+  Future<Map<String, dynamic>> petitions() =>
+      _apiClient.getJson('/village/petitions');
+
+  /// Approve or deny a petition (`action` is `approve` or `deny`).
+  /// Elders/reeves/admins only.
+  Future<bool> resolvePetition(int id, String action) async {
+    try {
+      await _apiClient.post('/village/petitions/$id/$action');
       return true;
     } catch (_) {
       return false;

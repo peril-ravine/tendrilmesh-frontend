@@ -336,10 +336,14 @@ class _VillageScene {
       ..className = 'village-membership';
     final member = _me?['member'] as Map?;
     if (member == null) {
+      final petition = _me?['petition'] as Map?;
       bar.appendChild(document.createElement('span') as HTMLSpanElement
         ..className = 'village-hint'
-        ..textContent =
-            'Sign in and petition the tavern keeper to join this village.');
+        ..textContent = petition?['status'] == 'pending'
+            ? 'Petition pending — the elders will decide.'
+            : petition?['status'] == 'denied'
+                ? 'Not a villager (last petition denied).'
+                : 'Sign in and petition the tavern keeper to join this village.');
     } else {
       bar.appendChild(document.createElement('span') as HTMLSpanElement
         ..className = 'village-role'
@@ -354,23 +358,30 @@ class _VillageScene {
       ..className = 'village-membership';
     final member = _me?['member'] as Map?;
     if (member == null) {
-      final join = document.createElement('button') as HTMLButtonElement
-        ..className = 'village-btn'
-        ..type = 'button'
-        ..textContent = 'Join the Village';
-      join.onClick.listen((_) async {
-        join.disabled = true;
-        final body = <String, dynamic>{};
-        if (_villageSlug != null && _villageSlug!.isNotEmpty) {
-          body['village'] = _villageSlug;
-        }
-        if (await postJson('/village/join', body)) {
-          await refreshMe();
-          if (_container.isConnected) renderPanel();
-        }
-        join.disabled = false;
-      });
-      bar.appendChild(join);
+      final petition = _me?['petition'] as Map?;
+      if (petition?['status'] == 'pending') {
+        bar.appendChild(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-hint'
+          ..textContent = 'Petition pending — the elders will decide.');
+      } else {
+        final join = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-btn'
+          ..type = 'button'
+          ..textContent = 'Petition to Join';
+        join.onClick.listen((_) async {
+          join.disabled = true;
+          final body = <String, dynamic>{};
+          if (_villageSlug != null && _villageSlug!.isNotEmpty) {
+            body['village'] = _villageSlug;
+          }
+          if (await postJson('/village/join', body)) {
+            await refreshMe();
+            if (_container.isConnected) renderPanel();
+          }
+          join.disabled = false;
+        });
+        bar.appendChild(join);
+      }
       if (_client.token == null) {
         bar.appendChild(document.createElement('span') as HTMLSpanElement
           ..className = 'village-hint'

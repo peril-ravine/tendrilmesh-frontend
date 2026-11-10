@@ -139,7 +139,7 @@ class VillageTavern {
         btn.disabled = true;
         try {
           await api.post('/village/join$_qs', body: {});
-          btn.textContent = 'Petition noted — welcome!';
+          btn.textContent = 'Petition noted — the elders will decide.';
         } catch (_) {
           btn.textContent = 'Sign in to petition';
         }

@@ -68,31 +68,142 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   pane.style.padding = '16px';
   card.append(pane);
 
+  String _journalKey() =>
+      'trellis.village.journal.${journalSlug ?? 'default'}';
+
+  void _journalLoad() {
+    journal.clear();
+    try {
+      final raw = window.localStorage.getItem(_journalKey());
+      if (raw != null) {
+        final list = jsonDecode(raw);
+        if (list is List) {
+          for (final e in list.whereType<Map>()) {
+            journal.add(e.cast<String, dynamic>());
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _journalAdd(String text, {double? x, double? z}) {
+    journal.add({
+      'ts': DateTime.now().millisecondsSinceEpoch,
+      'text': text,
+      'x': x,
+      'z': z,
+    });
+    if (journal.length > 60) journal.removeRange(0, journal.length - 60);
+    try {
+      window.localStorage.setItem(_journalKey(), jsonEncode(journal));
+    } catch (_) {}
+  }
+
+  /// Non-member standing: petition status or the join button. Joining
+  /// files a petition — an elder/reeve approves before membership.
+  void renderPetitionState(
+      Map<String, dynamic> me, Future<void> Function() reload) {
+    final petition = me['petition'] as Map?;
+    final status = petition?['status']?.toString();
+    final row = document.createElement('div') as HTMLDivElement
+      ..className = 'village-standing';
+
+    if (status == 'pending') {
+      row.append(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-hint'
+        ..textContent = 'Petition pending — the elders will decide.');
+      pane.append(row);
+      return;
+    }
+
+    row.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'village-hint'
+      ..textContent = status == 'denied'
+          ? 'You are not a villager yet (last petition was denied).'
+          : 'You are not a villager yet.');
+    final join = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-btn'
+      ..type = 'button'
+      ..textContent = 'Petition to Join';
+    join.onClick.listen((_) async {
+      join.disabled = true;
+      final res = await service.join();
+      if (res == null) {
+        join.disabled = false;
+        return;
+      }
+      if (res['member'] != null) {
+        _journalAdd('My petition was granted — I am a villager now.');
+        await reload();
+      } else {
+        _journalAdd('I petitioned to join the village.');
+        await reload();
+      }
+    });
+    row.append(join);
+    pane.append(row);
+  }
+
+  /// Elder/reeve queue: pending join petitions with approve/deny.
+  void renderPetitionQueue(Future<void> Function() reload) {
+    service.petitions().then((res) {
+      if (!card.isConnected) return;
+      final list = (res['petitions'] as List? ?? const [])
+          .whereType<Map>()
+          .toList();
+      if (list.isEmpty) return;
+      final box = document.createElement('div') as HTMLDivElement
+        ..className = 'village-avatar-settings';
+      box.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Petition queue');
+      for (final p in list) {
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-petition';
+        final who = p['user_name']?.toString() ?? 'a visitor';
+        final msg = p['message']?.toString() ?? '';
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-hint'
+          ..textContent = msg.isEmpty ? who : '$who — "$msg"');
+        for (final action in ['approve', 'deny']) {
+          final btn = document.createElement('button') as HTMLButtonElement
+            ..className = 'village-btn'
+            ..type = 'button'
+            ..textContent = action == 'approve' ? 'Approve' : 'Deny';
+          btn.onClick.listen((_) async {
+            btn.disabled = true;
+            final ok = await service.resolvePetition(
+                (p['id'] as num).toInt(), action);
+            if (ok) {
+              _journalAdd(action == 'approve'
+                  ? 'I approved $who\'s petition to join.'
+                  : 'I denied $who\'s petition to join.');
+              await reload();
+            } else {
+              btn.disabled = false;
+            }
+          });
+          row.append(btn);
+        }
+        box.append(row);
+      }
+      pane.append(box);
+    }).catchError((_) {
+      // Petitions endpoint unavailable — queue simply doesn't render.
+    });
+  }
+
   void renderStanding(Future<void> Function() reload) {
     service.me().then((res) {
       if (!card.isConnected) return;
       final member = res['member'] as Map?;
       if (member == null) {
-        final row = document.createElement('div') as HTMLDivElement
-          ..className = 'village-standing';
-        row.append(document.createElement('span') as HTMLSpanElement
-          ..className = 'village-hint'
-          ..textContent = 'You are not a villager yet.');
-        final join = document.createElement('button') as HTMLButtonElement
-          ..className = 'village-btn'
-          ..type = 'button'
-          ..textContent = 'Join the Village';
-        join.onClick.listen((_) async {
-          join.disabled = true;
-          if (await service.join()) {
-            await reload();
-          } else {
-            join.disabled = false;
-          }
-        });
-        row.append(join);
-        pane.append(row);
+        renderPetitionState(res, reload);
         return;
+      }
+      // Elder/reeve queue: pending join petitions awaiting a decision.
+      if (((res['role_rank'] as num?)?.toInt() ?? 0) >= 4) {
+        renderPetitionQueue(reload);
       }
       final standing = document.createElement('div') as HTMLDivElement
         ..className = 'village-standing';
@@ -159,37 +270,6 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     ('the Guild Hall', 10, 1, 3.8),
     ('the village well', 0, -2, 1.6),
   ];
-
-  String _journalKey() =>
-      'trellis.village.journal.${journalSlug ?? 'default'}';
-
-  void _journalLoad() {
-    journal.clear();
-    try {
-      final raw = window.localStorage.getItem(_journalKey());
-      if (raw != null) {
-        final list = jsonDecode(raw);
-        if (list is List) {
-          for (final e in list.whereType<Map>()) {
-            journal.add(e.cast<String, dynamic>());
-          }
-        }
-      }
-    } catch (_) {}
-  }
-
-  void _journalAdd(String text, {double? x, double? z}) {
-    journal.add({
-      'ts': DateTime.now().millisecondsSinceEpoch,
-      'text': text,
-      'x': x,
-      'z': z,
-    });
-    if (journal.length > 60) journal.removeRange(0, journal.length - 60);
-    try {
-      window.localStorage.setItem(_journalKey(), jsonEncode(journal));
-    } catch (_) {}
-  }
 
   void renderJournal() {
     // Find or create the journal container appended after settings.
