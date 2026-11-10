@@ -47,6 +47,10 @@ class _VillageMap {
   Timer? _presenceTimer;
   List<Map<String, dynamic>> _villages = const [];
 
+  /// Hub world-map terrain ('gx,gy' → terrain id); empty → local
+  /// hash biomes.
+  Map<String, String> _terrain = {};
+
   /// Avatar dots with dead-reckoning — each presence poll updates
   /// position + smoothed velocity so dots glide between polls.
   final Map<String, _MapDot> _dots = {};
@@ -98,6 +102,16 @@ class _VillageMap {
           .whereType<Map>()
           .map((v) => v.cast<String, dynamic>())
           .toList();
+      try {
+        final wd = await _client.getJson('/village/world');
+        final cells = wd['cells'];
+        if (cells is Map) {
+          _terrain = {
+            for (final e in cells.entries)
+              '${e.key}': e.value?.toString() ?? '',
+          };
+        }
+      } catch (_) {}
     } catch (e) {
       TrellisLogger.debug('Village map atlas failed: $e');
     }
@@ -266,7 +280,11 @@ class _VillageMap {
       for (var dq = -1; dq <= 1; dq++) {
         for (var dr = -1; dr <= 1; dr++) {
           if (dq == 0 && dr == 0) continue;
-          final bio = wildBiomeAt(q + dq, r + dr, occupied);
+          final terr = _terrain['${q + dq},${r + dr}'];
+          final bio = terr != null
+              ? (terrainToBiome(terr) ??
+                  wildBiomeAt(q + dq, r + dr, occupied))
+              : wildBiomeAt(q + dq, r + dr, occupied);
           if (bio == null) continue;
           wildCells.add((
             math.sqrt(3) * hexR * ((q + dq) + (r + dr) / 2),

@@ -455,6 +455,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       box.append(label);
     }
 
+    // Known lands — atlas cells this avatar has explored.
+    final known = VillagePrefs.exploredCount();
+    box.append(document.createElement('div') as HTMLDivElement
+      ..className = 'village-known'
+      ..textContent = 'Known lands: $known ${known == 1 ? 'place' : 'places'}');
+
     pane.append(box);
   }
 

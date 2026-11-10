@@ -50,6 +50,10 @@ class VillagePrefs {
         ...behaviour,
       };
       if (decoded['name'] is String) base['name'] = decoded['name'];
+      // Preserve extension keys (e.g. 'explored' known-lands map).
+      for (final e in decoded.entries) {
+        if (!base.containsKey(e.key)) base[e.key] = e.value;
+      }
       return base;
     } catch (_) {
       return _defaults();
@@ -106,6 +110,31 @@ class VillagePrefs {
 
   /// True when the avatar should wander while the user is on the
   /// dashboard (not inside the village scene).
+  /// The avatar's own known map: atlas cells ('v:gx,gy' villages,
+  /// 'w:gx,gy' wild tiles) it has visited, keyed to a display label.
+  /// Persisted locally — each avatar remembers where it has been.
+  static void recordExplored(String key, String label) {
+    final prefs = load();
+    final raw = prefs['explored'];
+    final map = <String, String>{
+      if (raw is Map)
+        for (final e in raw.entries) '${e.key}': '${e.value}',
+    };
+    if (map.containsKey(key)) return;
+    map[key] = label;
+    while (map.length > 400) {
+      map.remove(map.keys.first);
+    }
+    prefs['explored'] = map;
+    save(prefs);
+  }
+
+  /// How many atlas cells this avatar knows.
+  static int exploredCount() {
+    final e = load()['explored'];
+    return e is Map ? e.length : 0;
+  }
+
   static bool wanderEnabled() =>
       load()['behaviour']?['wander'] == true;
 

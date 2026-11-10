@@ -169,6 +169,11 @@ class VillageFirstPerson {
   final Map<String, _Wild> _wildCache = {};
   List<_Wild> _wild = [];
 
+  /// Hub world-map terrain ('gx,gy' → terrain id). Empty when the node
+  /// has no world endpoint — wild tiles then fall back to the local
+  /// hash biomes.
+  Map<String, String> _terrain = {};
+
   // Camera state (absolute atlas coordinates).
   double _x = 0, _z = 10, _yaw = 0, _pitch = 0;
 
@@ -386,6 +391,7 @@ class VillageFirstPerson {
           m['self'] == true,
           slug: m['slug']?.toString(),
           theme: m['theme']?.toString() ?? 'meadow',
+          members: (m['member_count'] as num?)?.toInt() ?? 0,
         ));
       }
       if (tiles.isEmpty || !host.isConnected) return;
@@ -398,6 +404,17 @@ class VillageFirstPerson {
       _offZ = self.oz;
       _tileFaces.clear();
       _wildCache.clear();
+      _terrain = {};
+      try {
+        final wd = await api.getJson('/village/world');
+        final cells = wd['cells'];
+        if (cells is Map) {
+          _terrain = {
+            for (final e in cells.entries)
+              '${e.key}': e.value?.toString() ?? '',
+          };
+        }
+      } catch (_) {}
       _wild = _buildWildTiles();
       _wanderRouteCache = null;
       if (spawnX == null && spawnZ == null) {
@@ -433,9 +450,25 @@ class VillageFirstPerson {
 
   /// Template faces translated into [tile]'s world position (cached).
   List<_Face> _facesFor(_Tile tile) {
-    return _tileFaces.putIfAbsent('${tile.gx},${tile.gy}', () {
+    return _tileFaces.putIfAbsent('${tile.gx},${tile.gy}:${tile.members}', () {
       final out = <_Face>[];
       for (final f in _ensureTemplate(tile.style)) {
+        out.add(_Face(
+          f.verts
+              .map((v) => [v[0] + tile.ox, v[1], v[2] + tile.oz])
+              .toList(),
+          f.color,
+          tex: f.tex,
+        ));
+      }
+      // Grown domiciles — per-village, per-member-count.
+      final local = <_Face>[];
+      final det = <_Face>[];
+      for (final b in _domicilesFor(tile)) {
+        _boxFaces(b, local, det, tile.style);
+      }
+      local.addAll(det);
+      for (final f in local) {
         out.add(_Face(
           f.verts
               .map((v) => [v[0] + tile.ox, v[1], v[2] + tile.oz])
@@ -465,8 +498,13 @@ class VillageFirstPerson {
           if (dx == 0 && dy == 0) continue;
           final gx = t.gx + dx, gy = t.gy + dy;
           final key = '$gx,$gy';
-          final bio = wildBiomeAt(gx, gy, occupied);
-          if (bio == null || !seen.add(key)) continue;
+          if (occupied.contains(key) || !seen.add(key)) continue;
+          // Hub terrain wins; local hash biomes are the offline fallback.
+          final terr = _terrain[key];
+          final bio = terr != null
+              ? (terrainToBiome(terr) ?? wildBiomeAt(gx, gy, occupied))
+              : wildBiomeAt(gx, gy, occupied);
+          if (bio == null) continue;
           out.add(_wildCache.putIfAbsent(key, () => _buildWild(gx, gy, bio)));
         }
       }
@@ -615,6 +653,29 @@ class VillageFirstPerson {
             2.2 + rnd.nextDouble() * 1.2, 0x6E7E62, snow: true));
         spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 2,
             1.6 + rnd.nextDouble(), 0x7A8B6A, snow: true));
+      case 'hill':
+        for (var i = 0; i < 3; i++) {
+          spot((x, z) => tree(x, z, kinds[rnd.nextInt(kinds.length)]));
+        }
+        for (var i = 0; i < 3; i++) {
+          spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 3,
+              1.2 + rnd.nextDouble() * 1.0, 0x5E9A50));
+        }
+        spot((x, z) => rock(x, z, 0.7 + rnd.nextDouble() * 0.8));
+      case 'river':
+        // Stepping stones across the channel + bank reeds.
+        for (var i = 0; i < 5; i++) {
+          final sx = w.ox - 12 + i * 6.0;
+          final sz = w.oz + (rnd.nextDouble() - 0.5) * 8;
+          _quadFace(w.faces, sx, sz, 1.4, 1.0, 0x9A958A, y: 0.06);
+        }
+        for (var i = 0; i < 10; i++) {
+          spot((x, z) {
+            w.boxes.add(_Box('', '', x, z, 0.09, 0.09,
+                0.9 + rnd.nextDouble() * 0.5, 0x4E7A3E,
+                detailed: false, solid: false));
+          });
+        }
       case 'desert':
         for (var i = 0; i < 5; i++) {
           spot((x, z) {
@@ -641,6 +702,11 @@ class VillageFirstPerson {
   /// Water features: swamp pools everywhere it applies, plus a
   /// meandering stream crossing meadow/forest/farm tiles.
   void _wildWater(_Wild w, math.Random rnd) {
+    if (w.biome == 'river') {
+      // Sunlit channel down the middle of the water tile.
+      _quadFace(w.faces, w.ox, w.oz, 40, 3.2, 0x7FB4CC, y: 0.04);
+      return;
+    }
     if (w.biome == 'swamp') {
       for (var i = 0; i < 3; i++) {
         final px = w.ox + (rnd.nextDouble() - 0.5) * 26;
@@ -701,6 +767,61 @@ class VillageFirstPerson {
       [cx + w / 2, y, cz + d / 2],
       [cx - w / 2, y, cz + d / 2],
     ], rgb));
+  }
+
+  /// Domicile cottages grown per village member — deterministic slots
+  /// seeded by tile coords, ringed around the plaza outside the fence.
+  /// Villages visibly grow as members join.
+  final Map<String, List<_Box>> _domCache = {};
+
+  List<_Box> _domicilesFor(_Tile t) {
+    return _domCache.putIfAbsent('${t.gx},${t.gy}:${t.members}', () {
+      final out = <_Box>[];
+      if (t.members <= 0) return out;
+      final rnd = math.Random(wildHash(t.gx, t.gy, 29));
+      const palette = [
+        0xC8A06A, 0xB8895A, 0xA8B088, 0xC8B090, 0x9A8AB8, 0xB08A6A,
+      ];
+      var tries = 0;
+      while (out.length < math.min(t.members, 10) && tries++ < 300) {
+        final ang = rnd.nextDouble() * 2 * math.pi;
+        final rad = 12.5 + rnd.nextDouble() * 5.5;
+        final x = rad * math.cos(ang), z = rad * math.sin(ang);
+        if (x.abs() > 19 || z.abs() > 19) continue;
+        var bad = false;
+        for (final b in _boxes) {
+          if (b.solid &&
+              b.y0 <= 1.2 &&
+              (x - b.x).abs() < b.w / 2 + 1.1 &&
+              (z - b.z).abs() < b.d / 2 + 1.1) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        for (final tr in _trees) {
+          final dx = x - tr.$1, dz = z - tr.$2;
+          if (dx * dx + dz * dz < 5.5) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        for (final d in out) {
+          if ((x - d.x).abs() < 3.4 && (z - d.z).abs() < 3.4) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        final i = out.length;
+        out.add(_Box('domicile_$i', 'Cottage', x, z,
+            1.9 + rnd.nextDouble() * 0.7, 1.7 + rnd.nextDouble() * 0.5,
+            1.6 + rnd.nextDouble() * 0.5, palette[i % palette.length],
+            shape: 'gable', roofScale: 0.7));
+      }
+      return out;
+    });
   }
 
   /// Tile containing world position [x]/[z], or null off-atlas.
@@ -933,6 +1054,34 @@ class VillageFirstPerson {
         finder: 'Wanderer');
   }
 
+  /// Known-maps: record the atlas cell under the player into avatar
+  /// prefs — each avatar accumulates the places it has explored.
+  double _exploreAcc = 0;
+  String? _lastExploreKey;
+
+  void _recordExplored() {
+    String? key;
+    String label = '';
+    final t = _tileAt(_x, _z);
+    if (t != null) {
+      key = 'v:${t.gx},${t.gy}';
+      label = t.name;
+    } else {
+      final gx = ((_x + _tileHalf) / _tilePitch).floor();
+      final gz = ((_z + _tileHalf) / _tilePitch).floor();
+      for (final w in _wild) {
+        if (w.gx == gx && w.gy == gz) {
+          key = 'w:$gx,$gz';
+          label = wildLabel(w.biome);
+          break;
+        }
+      }
+    }
+    if (key == null || key == _lastExploreKey) return;
+    _lastExploreKey = key;
+    VillagePrefs.recordExplored(key, label);
+  }
+
   /// Nudge the player to the nearest collision-free point when the
   /// spawn lands inside geometry (reported as a world gap otherwise).
   void _ensureSpawnClear() {
@@ -970,6 +1119,12 @@ class VillageFirstPerson {
           return true;
         }
       }
+      for (final d in _domicilesFor(t)) {
+        if ((x - (d.x + t.ox)).abs() < d.w / 2 + r &&
+            (z - (d.z + t.oz)).abs() < d.d / 2 + r) {
+          return true;
+        }
+      }
     }
     for (final wld in _wild) {
       for (final b in wld.boxes) {
@@ -993,6 +1148,12 @@ class VillageFirstPerson {
         if (!b.solid || b.y0 > 1.2) continue;
         if ((x - (b.x + t.ox)).abs() < b.w / 2 + r &&
             (z - (b.z + t.oz)).abs() < b.d / 2 + r) {
+          return true;
+        }
+      }
+      for (final d in _domicilesFor(t)) {
+        if ((x - (d.x + t.ox)).abs() < d.w / 2 + r &&
+            (z - (d.z + t.oz)).abs() < d.d / 2 + r) {
           return true;
         }
       }
@@ -1025,6 +1186,11 @@ class VillageFirstPerson {
     _resize();
     _move(dt);
     _poseNpcs(t);
+    _exploreAcc += dt;
+    if (_exploreAcc > 0.6) {
+      _exploreAcc = 0;
+      _recordExplored();
+    }
 
     final w = _canvas.width.toDouble();
     final h = _canvas.height.toDouble();
@@ -1687,6 +1853,14 @@ class VillageFirstPerson {
       final dx = x - tr.$1, dz = z - tr.$2;
       if (dx * dx + dz * dz < rr * rr) return false;
     }
+    // Grown domiciles on the home tile also block patrols.
+    final home = _tiles.firstWhere((t) => t.self,
+        orElse: () => _tiles.isEmpty ? _Tile(0, 0, '', true) : _tiles.first);
+    for (final d in _domicilesFor(home)) {
+      if ((x - d.x).abs() < d.w / 2 + r && (z - d.z).abs() < d.d / 2 + r) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -1838,13 +2012,18 @@ class VillageFirstPerson {
     return path.last;
   }
 
-  bool _npcPathsReady = false;
+  /// Signature of the obstacle set the paths were built against —
+  /// member counts change when villages grow, forcing a rebuild.
+  int _pathsSig = -1;
 
-  /// Precompute every NPC's collision-free leg routes once. Routes are
-  /// pure functions of the static world layout, so all clients agree.
+  /// Precompute every NPC's collision-free leg routes. Routes are pure
+  /// functions of the world layout, so all clients agree; rebuilt when
+  /// the atlas reports a different village population.
   void _ensureNpcPaths() {
-    if (_npcPathsReady) return;
-    _npcPathsReady = true;
+    final sig = _tiles.fold<int>(
+        _tiles.length, (a, t) => a + t.members);
+    if (sig == _pathsSig) return;
+    _pathsSig = sig;
     for (final n in [..._npcs, ..._squirrels, ..._forageBirds]) {
       n.paths = [];
       n.legLens = [];
@@ -2961,7 +3140,7 @@ abstract class VillageFpApi {
 /// One village's slot on the shared atlas grid.
 class _Tile {
   const _Tile(this.gx, this.gy, this.name, this.self,
-      {this.slug, this.theme = 'meadow'});
+      {this.slug, this.theme = 'meadow', this.members = 0});
   final int gx, gy;
   final String name;
   final bool self;
@@ -2969,6 +3148,10 @@ class _Tile {
 
   /// Village theme id ('fairy', 'meadow', …) — drives species rendering.
   final String theme;
+
+  /// Member count from the atlas — drives how many domiciles the
+  /// village has grown.
+  final int members;
 
   /// Resolved palette for this tile's theme — neighbor villages render
   /// in their own colors, not the home theme's.

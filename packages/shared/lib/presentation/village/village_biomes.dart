@@ -30,13 +30,25 @@ String? wildBiomeAt(int gx, int gy, Set<String> occupied) {
   return wildBiomes[wildHash(gx, gy) % wildBiomes.length];
 }
 
-/// Ground fill color (0xRRGGBB) per biome.
+/// Map a hub world-map terrain id to a renderable biome. Returns null
+/// for unknown ids (caller falls back to [wildBiomeAt]).
+String? terrainToBiome(String terrain) => switch (terrain) {
+      'meadow' || 'forest' || 'hill' || 'mountain' || 'desert' ||
+      'river' =>
+        terrain,
+      'marsh' || 'swamp' => 'swamp',
+      _ => null,
+    };
+
+/// Ground fill color (0xRRGGBB) per biome/terrain.
 int wildGroundColor(String biome) => switch (biome) {
       'forest' => 0x3E7C3A,
       'farm' => 0x6FA84F,
       'swamp' => 0x4E6B3A,
       'mountain' => 0x7A8B6A,
       'desert' => 0xD9B878,
+      'hill' => 0x6FA85A,
+      'river' => 0x5E8EA8,
       _ => 0x69B356, // meadow
     };
 
@@ -47,6 +59,8 @@ int wildLeafColor(String biome) => switch (biome) {
       'swamp' => 0x3E7A3A,
       'mountain' => 0x2E5E46,
       'desert' => 0x6FA860,
+      'hill' => 0x55A83E,
+      'river' => 0x4E7A3E,
       _ => 0x55A83E,
     };
 
@@ -57,5 +71,7 @@ String wildLabel(String biome) => switch (biome) {
       'swamp' => 'Marsh',
       'mountain' => 'Highlands',
       'desert' => 'Wastes',
+      'hill' => 'Uplands',
+      'river' => 'River',
       _ => 'Meadow',
     };
