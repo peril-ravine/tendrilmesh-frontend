@@ -156,45 +156,49 @@ HTMLDivElement initializeVillageAdminRenderer(Map<String, dynamic> config) {
       ..style.marginTop = '8px'
       ..style.display = 'flex'
       ..style.gap = '6px';
-    final reset = document.createElement('button') as HTMLButtonElement
-      ..className = 'village-btn'
-      ..type = 'button'
-      ..textContent = 'Reset geomap';
-    var armed = false;
-    Timer? disarm;
-    reset.onClick.listen((_) async {
-      if (!armed) {
-        // Two-step confirm — destructive remote action.
-        armed = true;
-        reset.textContent = 'Confirm reset?';
-        disarm = Timer(const Duration(seconds: 4), () {
-          armed = false;
-          reset.textContent = 'Reset geomap';
-        });
-        return;
-      }
-      disarm?.cancel();
-      armed = false;
-      reset.textContent = 'Reset geomap';
-      reset.disabled = true;
-      final ok = await postJson(
-          '/admin/village/nodes/$id/proxy/reset',
-          {'confirm': 'reset-geomap'});
-      reset.disabled = false;
-      if (ok) {
-        reset.textContent = 'Reset — done';
+
+    /// Two-step arm-to-confirm button posting to a proxied node path.
+    HTMLButtonElement confirmButton(String label, String path,
+        Map<String, dynamic> body, String done, void Function() after) {
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = label;
+      var armed = false;
+      Timer? disarm;
+      btn.onClick.listen((_) async {
+        if (!armed) {
+          armed = true;
+          btn.textContent = 'Confirm?';
+          disarm = Timer(const Duration(seconds: 4), () {
+            armed = false;
+            btn.textContent = label;
+          });
+          return;
+        }
+        disarm?.cancel();
+        armed = false;
+        btn.textContent = label;
+        btn.disabled = true;
+        final ok = await postJson(path, body);
+        btn.disabled = false;
+        btn.textContent = ok ? done : '$label failed';
         Timer(const Duration(seconds: 3), () {
-          reset.textContent = 'Reset geomap';
+          btn.textContent = label;
         });
-        await reload();
-      } else {
-        reset.textContent = 'Reset failed';
-        Timer(const Duration(seconds: 3), () {
-          reset.textContent = 'Reset geomap';
-        });
-      }
-    });
-    actions.append(reset);
+        if (ok) after();
+      });
+      return btn;
+    }
+
+    actions.append(confirmButton(
+        'Reset geomap', '/admin/village/nodes/$id/proxy/reset',
+        {'confirm': 'reset-geomap'}, 'Reset — done', () => reload()));
+    // Reseed regenerates terrain AND repositions every village — the
+    // hub performs it no matter which node card is clicked.
+    actions.append(confirmButton(
+        'Reseed world', '/admin/village/nodes/$id/proxy/reseed',
+        {'confirm': 'reseed-world'}, 'Reseed — done', () => reload()));
     box.append(actions);
     pane.append(box);
   }
