@@ -123,10 +123,13 @@ class _VillageMap {
       minZ = math.min(minZ, gz - _tilePitch / 2);
       maxZ = math.max(maxZ, gz + _tilePitch / 2);
     }
-    final spanX = (maxX - minX + 8), spanZ = (maxZ - minZ + 8);
-    final scale = math.min(w / spanX, h / spanZ);
-    double px(double x) => (x - minX) * scale + (w - spanX * scale) / 2;
-    double pz(double z) => (z - minZ) * scale + (h - spanZ * scale) / 2;
+    // Anisotropic fit — tiles stretch to fill the whole canvas so a
+    // two-village atlas doesn't letterbox. Radial marks are drawn as
+    // ellipses to compensate.
+    final spanX = maxX - minX + 4, spanZ = maxZ - minZ + 4;
+    final scaleX = w / spanX, scaleZ = h / spanZ;
+    double px(double x) => (x - minX) * scaleX;
+    double pz(double z) => (z - minZ) * scaleZ;
 
     // Background.
     ctx.fillStyle = '#1c2b1e'.toJS;
@@ -159,11 +162,11 @@ class _VillageMap {
       final theme = v['theme']?.toString() ?? 'meadow';
       final fairy = theme == 'fairy';
       final x = px(gx - _tilePitch / 2), z = pz(gz - _tilePitch / 2);
-      final tw = _tilePitch * scale, th = _tilePitch * scale;
+      final tw = _tilePitch * scaleX, th = _tilePitch * scaleZ;
       // Local tile coords (-22..22) → pixels inside this tile rect.
       double lx(double v_) => x + (v_ + 22) / 44 * tw;
       double lz(double v_) => z + (v_ + 22) / 44 * th;
-      final u = tw / 44; // pixels per world unit
+      final ux = tw / 44, uz = th / 44; // px per world unit
 
       // Grass base + subtle mow stripes.
       ctx.fillStyle = (isSelf ? '#4a5d3a' : (fairy ? '#3d2f52' : '#2c4028')).toJS;
@@ -175,7 +178,7 @@ class _VillageMap {
 
       // Dirt paths — the cross through each plaza.
       ctx.strokeStyle = (fairy ? '#b08d6a' : '#8a6f4d').toJS;
-      ctx.lineWidth = math.max(1.5, u * 3);
+      ctx.lineWidth = math.max(1.5, ux * 3);
       ctx.beginPath();
       ctx.moveTo(lx(-20), lz(0));
       ctx.lineTo(lx(20), lz(0));
@@ -185,7 +188,7 @@ class _VillageMap {
 
       // Plaza fence at ±7 with gate gaps (|x|<2 on N/S, |z|<2 on E/W).
       ctx.strokeStyle = '#8B6F4A'.toJS;
-      ctx.lineWidth = math.max(1.0, u * 0.35);
+      ctx.lineWidth = math.max(1.0, ux * 0.35);
       void fenceSeg(double ax, double az, double bx, double bz) {
         ctx.beginPath();
         ctx.moveTo(lx(ax), lz(az));
@@ -200,7 +203,7 @@ class _VillageMap {
       // Buildings.
       for (final b in _buildings) {
         final bx = lx(b.$1 - b.$3 / 2), bz = lz(b.$2 - b.$4 / 2);
-        final bw = b.$3 * u, bh = b.$4 * u;
+        final bw = b.$3 * ux, bh = b.$4 * uz;
         ctx.fillStyle = hexOf(b.$5).toJS;
         ctx.fillRect(bx, bz, bw, bh);
         ctx.strokeStyle = 'rgba(0,0,0,0.35)'.toJS;
@@ -217,8 +220,8 @@ class _VillageMap {
       // Well.
       ctx.fillStyle = '#8A8A96'.toJS;
       ctx.beginPath();
-      ctx.arc(lx(_well.$1), lz(_well.$2), math.max(2.0, u * 0.8), 0,
-          math.pi * 2);
+      ctx.ellipse(lx(_well.$1), lz(_well.$2), math.max(2.0, ux * 0.8),
+          math.max(2.0, uz * 0.8), 0, 0, math.pi * 2);
       ctx.fill();
       ctx.strokeStyle = '#6B4A2A'.toJS;
       ctx.lineWidth = 1;
@@ -231,8 +234,8 @@ class _VillageMap {
                 : '#3f7d3a')
             .toJS;
         ctx.beginPath();
-        ctx.arc(lx(tr.$1), lz(tr.$2), math.max(1.5, u * 0.55), 0,
-            math.pi * 2);
+        ctx.ellipse(lx(tr.$1), lz(tr.$2), math.max(1.5, ux * 0.55),
+            math.max(1.5, uz * 0.55), 0, 0, math.pi * 2);
         ctx.fill();
       }
 
