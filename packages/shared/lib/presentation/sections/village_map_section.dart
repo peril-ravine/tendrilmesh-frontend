@@ -436,6 +436,12 @@ class _VillageMap {
       return (ch(16) << 16) | (ch(8) << 8) | ch(0);
     }
 
+    String rgbaOf(int rgb, double alpha) {
+      final a = alpha.clamp(0.0, 1.0);
+      return 'rgba(${(rgb >> 16) & 0xff},${(rgb >> 8) & 0xff},'
+          '${rgb & 0xff},${a.toStringAsFixed(3)})';
+    }
+
     // Ocean backdrop beyond the surveyed grid.
     ctx.fillStyle = '#cfdde4'.toJS;
     ctx.fillRect(0, 0, w, h);
@@ -447,6 +453,11 @@ class _VillageMap {
       for (final v in _villages)
         '${(v['geo'] as Map?)?['x']},${(v['geo'] as Map?)?['y']}',
     };
+    final selfCells = <String>{
+      for (final v in _villages)
+        if (v['self'] == true)
+          '${(v['geo'] as Map?)?['x']},${(v['geo'] as Map?)?['y']}',
+    };
     for (var gx = _bMinX; gx <= _bMaxX; gx++) {
       for (var gz = _bMinY; gz <= _bMaxY; gz++) {
         final cwx = math.sqrt(3) * hexR * (gx + gz / 2);
@@ -456,161 +467,34 @@ class _VillageMap {
         final isVillage = occupied.contains('$gx,$gz');
         final terr = _terrain['$gx,$gz'];
         String? bio;
-        if (terr != null) {
+        if (isVillage) {
+          bio = villageTerrainBiome(terr, gx, gz);
+        } else if (terr != null) {
           bio = terrainToBiome(terr) ?? wildBiomeAt(gx, gz, occupied);
         } else if (_terrain.isEmpty) {
           bio = wildBiomeAt(gx, gz, occupied);
         }
         hexPath(cx, cy, rh * 0.96);
-        if (bio != null && !isVillage) {
+        if (bio != null) {
           ctx.fillStyle = hexOf(grade(wildGroundColor(bio))).toJS;
         } else {
           ctx.fillStyle = 'rgba(10,16,12,0.55)'.toJS;
         }
         ctx.fill();
-        ctx.strokeStyle = 'rgba(120,130,138,0.55)'.toJS;
-        ctx.lineWidth = 1;
+        final isSelfCell = selfCells.contains('$gx,$gz');
+        ctx.strokeStyle =
+            (isSelfCell ? '#8a97a3' : 'rgba(120,130,138,0.55)').toJS;
+        ctx.lineWidth = isSelfCell ? 2.2 : 1;
         ctx.stroke();
 
         // Top-down terrain detail, clipped to the hex — reads like an
-        // ordnance map rather than tiled colour blocks.
+        // ordnance map rather than tiled colour blocks. Village cells
+        // paint their own edge detail in the village pass below.
         if (bio == null || isVillage) continue;
         ctx.save();
         hexPath(cx, cy, rh * 0.96);
         ctx.clip();
-        final det = wildHash(gx, gz, 7);
-        double jx(int i, double range) =>
-            ((det >> (i * 5)) % 1000) / 1000.0 * 2 * range - range;
-
-        if (bio == 'forest') {
-          // Clustered canopy dots with highlight/shade pairs.
-          for (var i = 0; i < 7; i++) {
-            final tx = cx + jx(i, rh * 0.62);
-            final ty = cy + jx(i + 11, rh * 0.55);
-            final tr = rh * (0.10 + ((det >> (i * 3)) % 40) / 220.0);
-            ctx.fillStyle = 'rgba(20,50,24,0.55)'.toJS;
-            ctx.beginPath();
-            ctx.arc(tx + tr * 0.15, ty + tr * 0.2, tr, 0, math.pi * 2);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(52,102,48,0.8)'.toJS;
-            ctx.beginPath();
-            ctx.arc(tx, ty, tr * 0.82, 0, math.pi * 2);
-            ctx.fill();
-          }
-        } else if (bio == 'farm') {
-          // Field strips: two rotated plot bands with crop rows.
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(0.5);
-          for (var f = 0; f < 2; f++) {
-            final fy = -rh * 0.4 + f * rh * 0.42;
-            ctx.fillStyle = (f == 0
-                    ? 'rgba(214,178,92,0.5)'
-                    : 'rgba(110,140,70,0.45)')
-                .toJS;
-            ctx.fillRect(-rh * 0.75, fy, rh * 1.5, rh * 0.3);
-            ctx.strokeStyle = 'rgba(90,70,40,0.5)'.toJS;
-            ctx.lineWidth = 1;
-            for (var row = 1; row < 4; row++) {
-              ctx.beginPath();
-              ctx.moveTo(-rh * 0.75, fy + row * rh * 0.075);
-              ctx.lineTo(rh * 0.75, fy + row * rh * 0.075);
-              ctx.stroke();
-            }
-          }
-          ctx.restore();
-          // Farmstead dot.
-          ctx.fillStyle = 'rgba(120,80,50,0.8)'.toJS;
-          ctx.fillRect(cx - rh * 0.12, cy - rh * 0.1, rh * 0.24, rh * 0.2);
-        } else if (bio == 'swamp') {
-          // Irregular pools + reed strokes.
-          for (var i = 0; i < 4; i++) {
-            ctx.fillStyle = 'rgba(38,66,72,0.6)'.toJS;
-            ctx.beginPath();
-            ctx.ellipse(cx + jx(i, rh * 0.55), cy + jx(i + 5, rh * 0.5),
-                rh * (0.16 + i * 0.02), rh * 0.1, jx(i + 9, 0.6), 0,
-                math.pi * 2);
-            ctx.fill();
-          }
-          ctx.strokeStyle = 'rgba(140,160,90,0.55)'.toJS;
-          for (var i = 0; i < 6; i++) {
-            final rx = cx + jx(i + 20, rh * 0.6);
-            final ry = cy + jx(i + 30, rh * 0.55);
-            ctx.beginPath();
-            ctx.moveTo(rx, ry);
-            ctx.lineTo(rx + rh * 0.02, ry - rh * 0.09);
-            ctx.stroke();
-          }
-        } else if (bio == 'mountain' || bio == 'hill') {
-          // Ridgeline: shaded triangle range with snow on the highlands.
-          final peaks = 2 + (det % 2);
-          for (var i = 0; i < peaks; i++) {
-            final px0 = cx - rh * 0.55 + i * rh * 0.55 + jx(i, rh * 0.1);
-            final baseY = cy + rh * (0.35 + jx(i + 3, 0.1));
-            final pkH = rh * (0.55 + ((det >> (i * 7)) % 30) / 100.0);
-            ctx.fillStyle = 'rgba(70,80,60,0.5)'.toJS;
-            ctx.beginPath();
-            ctx.moveTo(px0 - rh * 0.34, baseY);
-            ctx.lineTo(px0, baseY - pkH);
-            ctx.lineTo(px0 + rh * 0.34, baseY);
-            ctx.closePath();
-            ctx.fill();
-            if (bio == 'mountain') {
-              ctx.fillStyle = 'rgba(240,244,248,0.75)'.toJS;
-              ctx.beginPath();
-              ctx.moveTo(px0 - rh * 0.1, baseY - pkH * 0.72);
-              ctx.lineTo(px0, baseY - pkH);
-              ctx.lineTo(px0 + rh * 0.1, baseY - pkH * 0.72);
-              ctx.lineTo(px0 + rh * 0.04, baseY - pkH * 0.6);
-              ctx.lineTo(px0 - rh * 0.05, baseY - pkH * 0.66);
-              ctx.closePath();
-              ctx.fill();
-            }
-          }
-        } else if (bio == 'desert') {
-          // Dune ridges: soft arcs.
-          for (var i = 0; i < 3; i++) {
-            ctx.strokeStyle = 'rgba(160,130,80,0.5)'.toJS;
-            ctx.lineWidth = math.max(1.0, rh * 0.04);
-            ctx.beginPath();
-            ctx.moveTo(cx - rh * 0.6, cy - rh * 0.3 + i * rh * 0.28);
-            ctx.quadraticCurveTo(
-                cx + jx(i, rh * 0.15),
-                cy - rh * 0.5 + i * rh * 0.28,
-                cx + rh * 0.6,
-                cy - rh * 0.28 + i * rh * 0.28);
-            ctx.stroke();
-          }
-        } else if (bio == 'river') {
-          // Meandering channel across the cell.
-          ctx.strokeStyle = 'rgba(90,140,180,0.85)'.toJS;
-          ctx.lineWidth = math.max(2.0, rh * 0.14);
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(cx - rh * 0.85, cy - rh * 0.15 + jx(1, rh * 0.1));
-          ctx.bezierCurveTo(
-              cx - rh * 0.3, cy - rh * 0.5,
-              cx + rh * 0.1, cy + rh * 0.05,
-              cx + rh * 0.4, cy - rh * 0.2 + jx(2, rh * 0.1));
-          ctx.bezierCurveTo(
-              cx + rh * 0.6, cy - rh * 0.4,
-              cx + rh * 0.75, cy + rh * 0.15,
-              cx + rh * 0.85, cy + rh * 0.3);
-          ctx.stroke();
-          ctx.lineCap = 'butt';
-        } else {
-          // Meadow: soft mottled patches.
-          for (var i = 0; i < 5; i++) {
-            ctx.fillStyle = (i % 2 == 0
-                    ? 'rgba(255,255,240,0.06)'
-                    : 'rgba(30,70,30,0.07)')
-                .toJS;
-            ctx.beginPath();
-            ctx.ellipse(cx + jx(i, rh * 0.6), cy + jx(i + 8, rh * 0.55),
-                rh * 0.22, rh * 0.13, jx(i + 4, 1.0), 0, math.pi * 2);
-            ctx.fill();
-          }
-        }
+        _drawTerrainDetail(ctx, cx, cy, rh, bio, gx, gz);
         ctx.restore();
         if (rh > 26) {
           ctx.fillStyle = 'rgba(240,230,200,0.5)'.toJS;
@@ -689,28 +573,20 @@ class _VillageMap {
       final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
       final gx = (geo['x'] as num?)?.toInt() ?? 0;
       final gz = (geo['y'] as num?)?.toInt() ?? 0;
-      final isSelf = v['self'] == true;
       final tilePal = _tilePalette(v['theme']?.toString() ?? 'meadow');
       final cx = px(c.$1), cy = pz(c.$2);
       final r = rh;
       final u = r / 22; // px per world unit inside the tile
       tileXf['$gx,$gz'] = (cx, cy, u);
 
-      // Seamless landscape: the village sits ON the terrain — the cell's
-      // hub-terrain colour is the base and the village theme tints it,
-      // so villages read as settlements in the landscape rather than
-      // flat patches dropped on top.
+      // Seamless landscape: terrain detail continues under the village,
+      // then the theme tint feathers out to the cell edge so settlements
+      // read as part of the terrain rather than flat patches.
       final terr = _terrain['$gx,$gz'];
-      final terrBio = terr != null ? terrainToBiome(terr) : null;
+      final edgeBio = villageTerrainBiome(terr, gx, gz);
+      final edgeColor = grade(wildGroundColor(edgeBio));
       final themeInt = hexToInt(tilePal.$1);
-      final groundInt = terrBio != null
-          ? mix(grade(wildGroundColor(terrBio)), themeInt, 0.42)
-          : themeInt;
-
-      // Hex base.
-      hexPath(cx, cy, r);
-      ctx.fillStyle = hexOf(groundInt).toJS;
-      ctx.fill();
+      final centerColor = mix(edgeColor, themeInt, 0.42);
 
       // Clip details to the hex.
       ctx.save();
@@ -718,6 +594,24 @@ class _VillageMap {
       ctx.clip();
       double lx(double v_) => cx + v_ * u;
       double lz(double v_) => cy + v_ * u;
+
+      _drawTerrainDetail(ctx, cx, cy, r, edgeBio, gx, gz);
+      final featherHash = wildHash(gx, gz, 61);
+      final gradCx = cx +
+          ((((featherHash % 200) / 100.0) - 1.0) * r * 0.025);
+      final gradCz = cy +
+          ((((featherHash >> 8) % 200) / 100.0) - 1.0) * r * 0.025;
+      final gradR =
+          math.max(1.0, r * (0.94 + ((featherHash >> 16) % 60) / 1000.0));
+      final grad = ctx.createRadialGradient(
+          gradCx, gradCz, 0, gradCx, gradCz, gradR);
+      grad.addColorStop(0, rgbaOf(centerColor, 1));
+      grad.addColorStop(0.56, rgbaOf(centerColor, 1));
+      grad.addColorStop(0.78, rgbaOf(mix(centerColor, edgeColor, 0.45), 0.55));
+      grad.addColorStop(1, rgbaOf(edgeColor, 0));
+      hexPath(cx, cy, r);
+      ctx.fillStyle = grad;
+      ctx.fill();
 
       // Grass sheen.
       ctx.fillStyle = 'rgba(255,255,255,0.03)'.toJS;
@@ -868,12 +762,6 @@ class _VillageMap {
         ctx.fill();
       }
       ctx.restore();
-
-      // Hex border.
-      hexPath(cx, cy, r);
-      ctx.strokeStyle = (isSelf ? '#8a97a3' : 'rgba(120,130,138,0.65)').toJS;
-      ctx.lineWidth = isSelf ? 2.5 : 1.2;
-      ctx.stroke();
 
       // Label.
       ctx.fillStyle = '#f0e6c8'.toJS;
@@ -1038,6 +926,145 @@ class _VillageMap {
         ctx.font = '8px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(name, mx, my - 7);
+      }
+    }
+  }
+
+  /// Top-down terrain detail for one atlas cell. The caller owns the
+  /// hex clip; village cells reuse this for their feathered outskirts.
+  void _drawTerrainDetail(web.CanvasRenderingContext2D ctx, double cx,
+      double cy, double rh, String bio, int gx, int gz) {
+    final det = wildHash(gx, gz, 7);
+    double jx(int i, double range) =>
+        ((det >> (i * 5)) % 1000) / 1000.0 * 2 * range - range;
+
+    if (bio == 'forest') {
+      // Clustered canopy dots with highlight/shade pairs.
+      for (var i = 0; i < 7; i++) {
+        final tx = cx + jx(i, rh * 0.62);
+        final ty = cy + jx(i + 11, rh * 0.55);
+        final tr = rh * (0.10 + ((det >> (i * 3)) % 40) / 220.0);
+        ctx.fillStyle = 'rgba(20,50,24,0.55)'.toJS;
+        ctx.beginPath();
+        ctx.arc(tx + tr * 0.15, ty + tr * 0.2, tr, 0, math.pi * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(52,102,48,0.8)'.toJS;
+        ctx.beginPath();
+        ctx.arc(tx, ty, tr * 0.82, 0, math.pi * 2);
+        ctx.fill();
+      }
+    } else if (bio == 'farm') {
+      // Field strips: two rotated plot bands with crop rows.
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(0.5);
+      for (var f = 0; f < 2; f++) {
+        final fy = -rh * 0.4 + f * rh * 0.42;
+        ctx.fillStyle = (f == 0
+                ? 'rgba(214,178,92,0.5)'
+                : 'rgba(110,140,70,0.45)')
+            .toJS;
+        ctx.fillRect(-rh * 0.75, fy, rh * 1.5, rh * 0.3);
+        ctx.strokeStyle = 'rgba(90,70,40,0.5)'.toJS;
+        ctx.lineWidth = 1;
+        for (var row = 1; row < 4; row++) {
+          ctx.beginPath();
+          ctx.moveTo(-rh * 0.75, fy + row * rh * 0.075);
+          ctx.lineTo(rh * 0.75, fy + row * rh * 0.075);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      // Farmstead dot.
+      ctx.fillStyle = 'rgba(120,80,50,0.8)'.toJS;
+      ctx.fillRect(cx - rh * 0.12, cy - rh * 0.1, rh * 0.24, rh * 0.2);
+    } else if (bio == 'swamp') {
+      // Irregular pools + reed strokes.
+      for (var i = 0; i < 4; i++) {
+        ctx.fillStyle = 'rgba(38,66,72,0.6)'.toJS;
+        ctx.beginPath();
+        ctx.ellipse(cx + jx(i, rh * 0.55), cy + jx(i + 5, rh * 0.5),
+            rh * (0.16 + i * 0.02), rh * 0.1, jx(i + 9, 0.6), 0,
+            math.pi * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(140,160,90,0.55)'.toJS;
+      for (var i = 0; i < 6; i++) {
+        final rx = cx + jx(i + 20, rh * 0.6);
+        final ry = cy + jx(i + 30, rh * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + rh * 0.02, ry - rh * 0.09);
+        ctx.stroke();
+      }
+    } else if (bio == 'mountain' || bio == 'hill') {
+      // Ridgeline: shaded triangle range with snow on the highlands.
+      final peaks = 2 + (det % 2);
+      for (var i = 0; i < peaks; i++) {
+        final px0 = cx - rh * 0.55 + i * rh * 0.55 + jx(i, rh * 0.1);
+        final baseY = cy + rh * (0.35 + jx(i + 3, 0.1));
+        final pkH = rh * (0.55 + ((det >> (i * 7)) % 30) / 100.0);
+        ctx.fillStyle = 'rgba(70,80,60,0.5)'.toJS;
+        ctx.beginPath();
+        ctx.moveTo(px0 - rh * 0.34, baseY);
+        ctx.lineTo(px0, baseY - pkH);
+        ctx.lineTo(px0 + rh * 0.34, baseY);
+        ctx.closePath();
+        ctx.fill();
+        if (bio == 'mountain') {
+          ctx.fillStyle = 'rgba(240,244,248,0.75)'.toJS;
+          ctx.beginPath();
+          ctx.moveTo(px0 - rh * 0.1, baseY - pkH * 0.72);
+          ctx.lineTo(px0, baseY - pkH);
+          ctx.lineTo(px0 + rh * 0.1, baseY - pkH * 0.72);
+          ctx.lineTo(px0 + rh * 0.04, baseY - pkH * 0.6);
+          ctx.lineTo(px0 - rh * 0.05, baseY - pkH * 0.66);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    } else if (bio == 'desert') {
+      // Dune ridges: soft arcs.
+      for (var i = 0; i < 3; i++) {
+        ctx.strokeStyle = 'rgba(160,130,80,0.5)'.toJS;
+        ctx.lineWidth = math.max(1.0, rh * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(cx - rh * 0.6, cy - rh * 0.3 + i * rh * 0.28);
+        ctx.quadraticCurveTo(
+            cx + jx(i, rh * 0.15),
+            cy - rh * 0.5 + i * rh * 0.28,
+            cx + rh * 0.6,
+            cy - rh * 0.28 + i * rh * 0.28);
+        ctx.stroke();
+      }
+    } else if (bio == 'river') {
+      // Meandering channel across the cell.
+      ctx.strokeStyle = 'rgba(90,140,180,0.85)'.toJS;
+      ctx.lineWidth = math.max(2.0, rh * 0.14);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - rh * 0.85, cy - rh * 0.15 + jx(1, rh * 0.1));
+      ctx.bezierCurveTo(
+          cx - rh * 0.3, cy - rh * 0.5,
+          cx + rh * 0.1, cy + rh * 0.05,
+          cx + rh * 0.4, cy - rh * 0.2 + jx(2, rh * 0.1));
+      ctx.bezierCurveTo(
+          cx + rh * 0.6, cy - rh * 0.4,
+          cx + rh * 0.75, cy + rh * 0.15,
+          cx + rh * 0.85, cy + rh * 0.3);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    } else {
+      // Meadow: soft mottled patches.
+      for (var i = 0; i < 5; i++) {
+        ctx.fillStyle = (i % 2 == 0
+                ? 'rgba(255,255,240,0.06)'
+                : 'rgba(30,70,30,0.07)')
+            .toJS;
+        ctx.beginPath();
+        ctx.ellipse(cx + jx(i, rh * 0.6), cy + jx(i + 8, rh * 0.55),
+            rh * 0.22, rh * 0.13, jx(i + 4, 1.0), 0, math.pi * 2);
+        ctx.fill();
       }
     }
   }

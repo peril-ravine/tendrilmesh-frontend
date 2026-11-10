@@ -40,6 +40,13 @@ String? terrainToBiome(String terrain) => switch (terrain) {
       _ => null,
     };
 
+/// Ground biome under a village cell: hub terrain wins, otherwise the
+/// same seeded hash biome the cell would have as unclaimed countryside.
+String villageTerrainBiome(String? terrain, int gx, int gy) {
+  final mapped = terrain == null ? null : terrainToBiome(terrain);
+  return mapped ?? wildBiomeAt(gx, gy, const <String>{}) ?? 'meadow';
+}
+
 /// Ground fill color (0xRRGGBB) per biome/terrain.
 int wildGroundColor(String biome) => switch (biome) {
       'forest' => 0x3E7C3A,
