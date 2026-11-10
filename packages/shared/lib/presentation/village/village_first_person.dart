@@ -169,7 +169,9 @@ class VillageFirstPerson {
   /// /village/vitals (building id → finished). Peer villages' civic
   /// buildings always render finished — only our own build progress
   /// is known locally.
-  final Map<String, bool> _constructionDone = {};
+  /// Civic construction progress for the home village (0–1 per
+  /// building id; 1.0 = finished), reported by the vitals endpoint.
+  final Map<String, double> _constructionProgress = {};
   bool _constructionLoaded = false;
   int _constructionFetchedAt = 0;
   /// Local-layout face templates keyed by theme id — each village tile
@@ -470,17 +472,22 @@ class VillageFirstPerson {
       return true;
     }
     if (!_constructionLoaded) return true;
-    return _constructionDone[b.id] ?? true;
+    return (_constructionProgress[b.id] ?? 1.0) >= 1.0;
   }
+
+  /// Construction stage bucket (0–3) for cache signatures — the face
+  /// cache only rebuilds when a building crosses a stage boundary.
+  static int _stageOf(double p) =>
+      p >= 1.0 ? 3 : p >= 0.75 ? 2 : p >= 0.4 ? 1 : 0;
 
   /// Bit signature of construction state — folded into the wanderer
   /// route signature so workers appear/disappear as sites finish.
   int get _constructionBits {
     if (!_constructionLoaded) return 0;
-    final ids = _constructionDone.keys.toList()..sort();
+    final ids = _constructionProgress.keys.toList()..sort();
     var bits = 0;
     for (final id in ids) {
-      bits = bits * 2 + (_constructionDone[id] == true ? 1 : 0);
+      bits = bits * 4 + _stageOf(_constructionProgress[id] ?? 0);
     }
     return bits;
   }
@@ -488,9 +495,10 @@ class VillageFirstPerson {
   /// Cache-key fragment for construction state (self tile only).
   String get _constructionSig {
     if (!_constructionLoaded) return '';
-    final ids = _constructionDone.keys.toList()..sort();
+    final ids = _constructionProgress.keys.toList()..sort();
     return ids
-        .map((id) => '$id:${_constructionDone[id] == true ? 1 : 0}')
+        .map((id) =>
+            '$id:${_stageOf(_constructionProgress[id] ?? 0)}')
         .join(',');
   }
 
@@ -621,7 +629,8 @@ class VillageFirstPerson {
       final det = <_Face>[];
       for (final b in [..._domicilesFor(tile), ..._civicFor(tile)]) {
         if (!_grownDone(tile, b)) {
-          _siteFaces(b, local, det, tile.style);
+          _siteFaces(b, local, det, tile.style,
+              tile.self ? (_constructionProgress[b.id] ?? 0.0) : 0.0);
           continue;
         }
         _boxFaces(b, local, det, tile.style);
@@ -1814,8 +1823,11 @@ class VillageFirstPerson {
   /// haven't finished it: a concrete pad, scaffold poles at the
   /// corners, and material piles. Non-solid — the building's own
   /// footprint still blocks movement via [_civicFor].
+  /// Construction site rendered in stages as worker progress climbs:
+  /// 0–0.4 bare site (pad, poles, materials, crew tent), 0.4–0.75
+  /// timber frame with walls rising, 0.75+ full walls and roof.
   void _siteFaces(_Box b, List<_Face> out, List<_Face> details,
-      VillageTheme th) {
+      VillageTheme th, double progress) {
     void prop(String id, double x, double z, double w, double d,
         double h, int color,
         {double y0 = 0.0}) {
@@ -1850,6 +1862,57 @@ class VillageFirstPerson {
     _coneFaces(b.x - b.w / 2 - 1.2, b.z + b.d / 4, 0, 1.5, 1.0,
         0xC8B08A, out,
         sides: 3);
+
+    final p = progress.clamp(0.0, 1.0);
+    if (p < 0.4) return;
+
+    // Stage 1+: timber frame — plate beams tie the poles at wall top.
+    const plateY = 2.2;
+    prop('site_beam_s', b.x, b.z + pz, b.w + 0.3, 0.18, 0.18,
+        0x8A6A45, y0: plateY);
+    prop('site_beam_n', b.x, b.z - pz, b.w + 0.3, 0.18, 0.18,
+        0x8A6A45, y0: plateY);
+    prop('site_beam_e', b.x + px, b.z, 0.18, b.d + 0.3, 0.18,
+        0x8A6A45, y0: plateY);
+    prop('site_beam_w', b.x - px, b.z, 0.18, b.d + 0.3, 0.18,
+        0x8A6A45, y0: plateY);
+
+    // Walls rise through 0.4→0.75, then stand full height.
+    final wallMax = math.min(b.h * 0.72, 2.4);
+    final wallH =
+        wallMax * ((p - 0.4) / 0.35).clamp(0.0, 1.0);
+    if (wallH <= 0.05) return;
+    const plaster = 0xD9CDB8;
+    const wt = 0.14;
+    prop('site_wall_s', b.x, b.z + b.d / 2 - wt / 2, b.w, wt,
+        wallH, plaster);
+    prop('site_wall_n', b.x, b.z - b.d / 2 + wt / 2, b.w, wt,
+        wallH, plaster);
+    prop('site_wall_e', b.x + b.w / 2 - wt / 2, b.z, wt, b.d,
+        wallH, plaster);
+    prop('site_wall_w', b.x - b.w / 2 + wt / 2, b.z, wt, b.d,
+        wallH, plaster);
+    // Corner studs.
+    for (final sx in [-1.0, 1.0]) {
+      for (final sz in [-1.0, 1.0]) {
+        prop('site_stud',
+            b.x + sx * (b.w / 2 - wt / 2 - 0.06),
+            b.z + sz * (b.d / 2 - wt / 2 - 0.06),
+            0.12, 0.12, wallH, 0x7A5C3E);
+      }
+    }
+    if (p < 0.75) return;
+
+    // Stage 2+: roof goes on — hip cone matching the finished
+    // building's silhouette, growing in over the last stretch.
+    final base = th.buildings[b.id] ?? b.color;
+    final roof = _shade(base, 1.45);
+    final grow = ((p - 0.75) / 0.25).clamp(0.3, 1.0);
+    _coneFaces(
+        b.x, b.z, wallMax + 0.05,
+        wallMax + 0.05 + math.min(1.2, b.h * 0.4) * grow,
+        math.max(b.w, b.d) * 0.62 * (0.6 + 0.4 * grow), roof, out,
+        sides: 4, tex: 'shingle');
   }
 
   void _boxFaces(_Box b, List<_Face> out, List<_Face> details,
@@ -3850,8 +3913,8 @@ class VillageFirstPerson {
         .where((id) => id != 'tavern')
         .toList();
     if (ids.isEmpty) {
-      if (_constructionDone.isNotEmpty || !_constructionLoaded) {
-        _constructionDone.clear();
+      if (_constructionProgress.isNotEmpty || !_constructionLoaded) {
+        _constructionProgress.clear();
         _constructionLoaded = true;
       }
       return;
@@ -3861,19 +3924,19 @@ class VillageFirstPerson {
           '/village/vitals?buildings=${ids.join(',')}');
       final cons = data['construction'];
       if (cons is! Map) return;
-      final next = <String, bool>{};
+      final next = <String, double>{};
       cons.forEach((k, v) {
-        if (v is Map) next[k.toString()] = v['done'] == true;
+        if (v is Map) {
+          next[k.toString()] = v['done'] == true
+              ? 1.0
+              : ((v['progress'] as num?)?.toDouble() ?? 0.0)
+                  .clamp(0.0, 0.99);
+        }
       });
-      if (next.length != _constructionDone.length ||
-          next.entries.any((e) => _constructionDone[e.key] != e.value)) {
-        _constructionDone
-          ..clear()
-          ..addAll(next);
-        _constructionLoaded = true;
-      } else {
-        _constructionLoaded = true;
-      }
+      _constructionProgress
+        ..clear()
+        ..addAll(next);
+      _constructionLoaded = true;
     } catch (_) {}
   }
 
