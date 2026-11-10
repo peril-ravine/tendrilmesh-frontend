@@ -12,6 +12,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import '../../widgets/widget_lifecycle.dart';
+import '../village/village_biomes.dart';
 
 /// The Village atlas map — a top-down view of the geospatial village
 /// grid: each connected village is a tile, avatars appear as dots at
@@ -30,7 +31,7 @@ class _VillageMap {
   /// Tile-local village layout — mirrors the world template rendered by
   /// village_first_person.dart (buildings, well, trees, plaza fence).
   static const _buildings = <(double, double, double, double, int, String)>[
-    (-6, -9, 3.2, 2.4, 0xE8C86A, 'Board'),
+    (-6, -10, 3.2, 2.4, 0xE8C86A, 'Board'),
     (0, -11, 5.0, 3.6, 0xC87A4A, 'Hall'),
     (-10, 1, 3.0, 3.0, 0x7AB86A, 'Commons'),
     (10, 1, 3.4, 3.0, 0x9A7AC8, 'Guild'),
@@ -250,6 +251,79 @@ class _VillageMap {
 
     String hexOf(int rgb) =>
         '#${rgb.toRadixString(16).padLeft(6, '0')}';
+
+    // Rural surround: biome-colored cells ringing each village — the
+    // same deterministic generation the first-person renderer walks.
+    final occupied = <String>{
+      for (final v in _villages)
+        '${(v['geo'] as Map?)?['x']},${(v['geo'] as Map?)?['y']}',
+    };
+    final wildCells = <(double, double, String)>[];
+    for (final c in centers) {
+      final geo = (c.$3['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+      final q = (geo['x'] as num?)?.toInt() ?? 0;
+      final r = (geo['y'] as num?)?.toInt() ?? 0;
+      for (var dq = -1; dq <= 1; dq++) {
+        for (var dr = -1; dr <= 1; dr++) {
+          if (dq == 0 && dr == 0) continue;
+          final bio = wildBiomeAt(q + dq, r + dr, occupied);
+          if (bio == null) continue;
+          wildCells.add((
+            math.sqrt(3) * hexR * ((q + dq) + (r + dr) / 2),
+            1.5 * hexR * (r + dr),
+            bio,
+          ));
+        }
+      }
+    }
+    final seenWild = <String>{};
+    for (final wc in wildCells) {
+      // Deduplicate cells shared by two villages.
+      final key = '${wc.$1.toStringAsFixed(3)},${wc.$2.toStringAsFixed(3)}';
+      if (!seenWild.add(key)) continue;
+      final side = hexR * 1.55;
+      final cx = px(wc.$1) - side / 2, cy = pz(wc.$2) - side / 2;
+      ctx.fillStyle = hexOf(wildGroundColor(wc.$3)).toJS;
+      ctx.fillRect(cx, cy, side, side);
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)'.toJS;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx, cy, side, side);
+      // Sparse detail marks per biome.
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'.toJS;
+      if (wc.$3 == 'forest' || wc.$3 == 'mountain') {
+        for (var i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.arc(cx + side * (0.2 + i * 0.2), cy + side * 0.5,
+              side * 0.07, 0, math.pi * 2);
+          ctx.fill();
+        }
+      } else if (wc.$3 == 'desert') {
+        ctx.beginPath();
+        ctx.ellipse(cx + side / 2, cy + side / 2, side * 0.3, side * 0.12,
+            0, 0, math.pi * 2);
+        ctx.fill();
+      } else if (wc.$3 == 'swamp') {
+        ctx.fillStyle = 'rgba(70,110,120,0.7)'.toJS;
+        ctx.beginPath();
+        ctx.ellipse(cx + side / 2, cy + side / 2, side * 0.28, side * 0.18,
+            0, 0, math.pi * 2);
+        ctx.fill();
+      } else if (wc.$3 == 'farm') {
+        ctx.strokeStyle = 'rgba(60,90,40,0.5)'.toJS;
+        for (var i = 1; i < 4; i++) {
+          ctx.beginPath();
+          ctx.moveTo(cx + side * i / 4, cy + side * 0.15);
+          ctx.lineTo(cx + side * i / 4, cy + side * 0.85);
+          ctx.stroke();
+        }
+      }
+      if (side > 26) {
+        ctx.fillStyle = 'rgba(240,230,200,0.55)'.toJS;
+        ctx.font = '8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(wildLabel(wc.$3), cx + side / 2, cy + side - 3);
+      }
+    }
 
     // Village hexes.
     for (final c in centers) {

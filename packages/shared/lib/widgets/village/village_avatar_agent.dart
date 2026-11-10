@@ -31,7 +31,7 @@ class VillageAvatarAgent {
   /// (occluded for viewers), then walks back out.
   static const visits = [
     // (approach, doorFront, inside)
-    ((-6.0, -5.5), (-6.0, -6.5), (-6.0, -9.0)),   // Bulletin Board
+    ((-6.0, -5.5), (-6.0, -6.5), (-6.0, -10.0)),  // Bulletin Board
     ((0.0, -6.8), (0.0, -7.9), (0.0, -11.0)),    // The Hall (north gate)
     ((-6.8, 0.5), (-10.0, 3.8), (-10.0, 1.0)),   // The Commons (west gate)
     ((6.8, 0.5), (10.0, 3.8), (10.0, 1.0)),      // Guild Hall (east gate)

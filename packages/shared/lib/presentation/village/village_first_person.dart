@@ -8,6 +8,7 @@ import 'package:web/web.dart';
 
 import '../../widgets/village/village_prefs.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'village_biomes.dart';
 import 'village_figure.dart';
 
 /// First-person cartoon village renderer.
@@ -59,7 +60,7 @@ class VillageFirstPerson {
   static const double _fov = 1.1;
 
   static final List<_Box> _boxes = [
-    _Box('bulletin_board', 'Bulletin Board', -6, -9, 3.2, 2.4, 2.6, 0xE8C86A,
+    _Box('bulletin_board', 'Bulletin Board', -6, -10, 3.2, 2.4, 2.6, 0xE8C86A,
         shape: 'hip'),
     _Box('hall', 'The Hall', 0, -11, 5.0, 3.6, 3.4, 0xC87A4A,
         roofScale: 1.35),
@@ -161,6 +162,12 @@ class VillageFirstPerson {
   /// renders buildings/trees in its own theme's palette.
   final Map<String, List<_Face>> _templates = {};
   final Map<String, List<_Face>> _tileFaces = {};
+
+  /// Rural tiles ringing each village — deterministic countryside
+  /// (farms, forests, marshes, highlands, wastes) generated from cell
+  /// coordinates, cached by 'gx,gy'.
+  final Map<String, _Wild> _wildCache = {};
+  List<_Wild> _wild = [];
 
   // Camera state (absolute atlas coordinates).
   double _x = 0, _z = 10, _yaw = 0, _pitch = 0;
@@ -390,11 +397,14 @@ class VillageFirstPerson {
       _offX = self.ox;
       _offZ = self.oz;
       _tileFaces.clear();
+      _wildCache.clear();
+      _wild = _buildWildTiles();
       _wanderRouteCache = null;
       if (spawnX == null && spawnZ == null) {
         _x = _offX;
         _z = _offZ + 10;
       }
+      _ensureSpawnClear();
     } catch (_) {}
   }
 
@@ -438,6 +448,261 @@ class VillageFirstPerson {
     });
   }
 
+  // ------------------------------------------------------------------
+  // Rural surround: deterministic wild tiles ringing each village.
+  // ------------------------------------------------------------------
+
+  /// Ring of up to 8 countryside cells per village tile, deduped where
+  /// villages share a neighbor. Biome comes from [wildBiomeAt] so every
+  /// client generates identical terrain.
+  List<_Wild> _buildWildTiles() {
+    final occupied = {for (final t in _tiles) '${t.gx},${t.gy}'};
+    final out = <_Wild>[];
+    final seen = <String>{};
+    for (final t in _tiles) {
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          if (dx == 0 && dy == 0) continue;
+          final gx = t.gx + dx, gy = t.gy + dy;
+          final key = '$gx,$gy';
+          final bio = wildBiomeAt(gx, gy, occupied);
+          if (bio == null || !seen.add(key)) continue;
+          out.add(_wildCache.putIfAbsent(key, () => _buildWild(gx, gy, bio)));
+        }
+      }
+    }
+    return out;
+  }
+
+  _Wild _buildWild(int gx, int gy, String biome) {
+    final w = _Wild(gx, gy, biome);
+    final rnd = math.Random(wildHash(gx, gy, 7));
+    final cx = w.ox, cz = w.oz;
+
+    // Dirt tracks: from every village-adjacent edge to a wandering
+    // center point, plus one onward lane to a random outer edge —
+    // lanes that make sense between settlements.
+    final occupied = {for (final t in _tiles) '${t.gx},${t.gy}'};
+    final center = (cx + (rnd.nextDouble() - 0.5) * 7,
+        cz + (rnd.nextDouble() - 0.5) * 7);
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (dx == 0 && dy == 0) continue;
+        if (!occupied.contains('${gx + dx},${gy + dy}')) continue;
+        final ex = cx + (dx != 0 ? dx * 21.0 : 0);
+        final ez = cz + (dy != 0 ? dy * 21.0 : 0);
+        w.paths.add((ex, ez, center.$1, center.$2));
+      }
+    }
+    // Onward lane through the tile to a random edge midpoint.
+    final side = rnd.nextInt(4);
+    final (ox2, oz2) = switch (side) {
+      0 => (cx + 21.0, cz + (rnd.nextDouble() - 0.5) * 40),
+      1 => (cx - 21.0, cz + (rnd.nextDouble() - 0.5) * 40),
+      2 => (cx + (rnd.nextDouble() - 0.5) * 40, cz + 21.0),
+      _ => (cx + (rnd.nextDouble() - 0.5) * 40, cz - 21.0),
+    };
+    w.paths.add((center.$1, center.$2, ox2, oz2));
+
+    _wildProps(w, rnd);
+    _wildWater(w, rnd);
+    return w;
+  }
+
+  /// True when [x]/[z] (world coords) sits on [w]'s dirt tracks.
+  bool _onWildPath(_Wild w, double x, double z) {
+    for (final p in w.paths) {
+      if (_segDistToPoint(p.$1, p.$2, p.$3, p.$4, x, z) < 1.7) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Scatter solid props + flat ground details per biome. Positions
+  /// keep clear of the dirt tracks and tile edges.
+  void _wildProps(_Wild w, math.Random rnd) {
+    final leaf = wildLeafColor(w.biome);
+    final kinds = ['pine', 'spruce', 'maple', 'oak', 'fern', 'spiral'];
+
+    void tree(double x, double z, String kind) {
+      w.boxes.add(_Box('', '', x, z, 0.5, 0.5, 1.4, 0x6B4A2A,
+          detailed: false));
+      _treeFaces(kind, x, z, leaf, w.faces);
+      _branchFaces(x, z, w.faces);
+    }
+
+    void rock(double x, double z, double s) {
+      w.boxes.add(_Box('', '', x, z, s, s * 0.8, s * 0.55, 0x8A8A92,
+          detailed: false));
+    }
+
+    void spot(void Function(double, double) place) {
+      for (var tries = 0; tries < 24; tries++) {
+        final x = w.ox + (rnd.nextDouble() - 0.5) * 38;
+        final z = w.oz + (rnd.nextDouble() - 0.5) * 38;
+        if ((x - w.ox).abs() > 19 || (z - w.oz).abs() > 19) continue;
+        if (_onWildPath(w, x, z)) continue;
+        place(x, z);
+        return;
+      }
+    }
+
+    void hill(double x, double z, double r, double h, int color,
+        {bool snow = false}) {
+      _coneFaces(x, z, 0, h, r, color, w.faces, sides: 8);
+      if (snow) {
+        _coneFaces(x, z, h * 0.72, h * 1.18, r * 0.38, 0xF4F8FF, w.faces,
+            sides: 8);
+      }
+    }
+
+    switch (w.biome) {
+      case 'forest':
+        for (var i = 0; i < 13; i++) {
+          spot((x, z) => tree(x, z, kinds[rnd.nextInt(kinds.length)]));
+        }
+        spot((x, z) => hill(x, z, 6 + rnd.nextDouble() * 3,
+            1.1 + rnd.nextDouble() * 0.8, 0x3E7C3A));
+        spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 2,
+            0.9 + rnd.nextDouble() * 0.6, 0x4E8F43));
+      case 'farm':
+        // Barn + crop fields with tilled rows.
+        final bx = w.ox + (rnd.nextDouble() - 0.5) * 10;
+        final bz = w.oz + (rnd.nextDouble() - 0.5) * 10;
+        final barn = _Box('barn', 'Barn', bx, bz, 4.2, 3.2, 2.6, 0x9A4A3A,
+            shape: 'gable', roofScale: 0.8);
+        w.boxes.add(barn);
+        final det = <_Face>[];
+        _boxFaces(barn, w.faces, det, theme);
+        w.faces.addAll(det);
+        for (var f = 0; f < 3; f++) {
+          final fx = w.ox - 14 + f * 9.0 + rnd.nextDouble() * 2;
+          final fz = w.oz + 6 + rnd.nextDouble() * 8;
+          final fw = 6.5 + rnd.nextDouble() * 2, fd = 4.0 + rnd.nextDouble();
+          _quadFace(w.faces, fx, fz, fw, fd, 0x8AB84E);
+          for (var r = 0; r < 4; r++) {
+            _quadFace(w.faces, fx - fw / 2 + 0.5,
+                fz - fd / 2 + 0.6 + r * (fd - 1.2) / 3, fw - 1.0, 0.35,
+                0x7AA03E);
+          }
+        }
+        spot((x, z) => tree(x, z, 'oak'));
+        spot((x, z) => tree(x, z, 'pine'));
+      case 'swamp':
+        // Pools are added by _wildWater; here: dead snags + reeds.
+        for (var i = 0; i < 3; i++) {
+          spot((x, z) {
+            w.boxes.add(_Box('', '', x, z, 0.4, 0.4, 2.6, 0x5E4632,
+                detailed: false));
+            _branchFaces(x, z, w.faces);
+          });
+        }
+        for (var i = 0; i < 14; i++) {
+          spot((x, z) {
+            w.boxes.add(_Box('', '', x, z, 0.09, 0.09, 1.1 + rnd.nextDouble(),
+                0x4E7A3E, detailed: false, solid: false));
+          });
+        }
+      case 'mountain':
+        for (var i = 0; i < 7; i++) {
+          spot((x, z) => rock(x, z, 0.9 + rnd.nextDouble() * 1.4));
+        }
+        for (var i = 0; i < 5; i++) {
+          spot((x, z) => tree(x, z, 'pine'));
+        }
+        spot((x, z) => hill(x, z, 7 + rnd.nextDouble() * 3,
+            2.2 + rnd.nextDouble() * 1.2, 0x6E7E62, snow: true));
+        spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 2,
+            1.6 + rnd.nextDouble(), 0x7A8B6A, snow: true));
+      case 'desert':
+        for (var i = 0; i < 5; i++) {
+          spot((x, z) {
+            w.boxes.add(_Box('', '', x, z, 0.55, 0.55,
+                1.6 + rnd.nextDouble() * 0.9, 0x3E8E4E, detailed: false));
+            w.boxes.add(_Box('', '', x + 0.5, z, 0.4, 0.4, 0.9, 0x3E8E4E,
+                detailed: false));
+          });
+        }
+        for (var i = 0; i < 6; i++) {
+          spot((x, z) => hill(x, z, 3.5 + rnd.nextDouble() * 2.5,
+              0.5 + rnd.nextDouble() * 0.4, 0xE8CC8A));
+        }
+        spot((x, z) => rock(x, z, 0.8 + rnd.nextDouble()));
+      default: // meadow
+        for (var i = 0; i < 6; i++) {
+          spot((x, z) => tree(x, z, kinds[rnd.nextInt(kinds.length)]));
+        }
+        spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 3,
+            0.9 + rnd.nextDouble() * 0.7, 0x4E8F43));
+    }
+  }
+
+  /// Water features: swamp pools everywhere it applies, plus a
+  /// meandering stream crossing meadow/forest/farm tiles.
+  void _wildWater(_Wild w, math.Random rnd) {
+    if (w.biome == 'swamp') {
+      for (var i = 0; i < 3; i++) {
+        final px = w.ox + (rnd.nextDouble() - 0.5) * 26;
+        final pz = w.oz + (rnd.nextDouble() - 0.5) * 26;
+        _quadFace(w.faces, px, pz, 5 + rnd.nextDouble() * 4,
+            3.5 + rnd.nextDouble() * 3, 0x4E7E8E);
+      }
+      return;
+    }
+    if (w.biome != 'meadow' && w.biome != 'forest' && w.biome != 'farm') {
+      return;
+    }
+    if (rnd.nextDouble() > 0.45) return; // not every tile has a stream
+    // Meander edge → edge with perpendicular jitter.
+    final horizontal = rnd.nextBool();
+    final sx = w.ox + (rnd.nextDouble() - 0.5) * 30;
+    final sz = w.oz + (rnd.nextDouble() - 0.5) * 30;
+    final ex = horizontal
+        ? w.ox + (rnd.nextBool() ? 21.0 : -21.0)
+        : w.ox + (rnd.nextDouble() - 0.5) * 20;
+    final ez = horizontal
+        ? w.oz + (rnd.nextDouble() - 0.5) * 20
+        : w.oz + (rnd.nextBool() ? 21.0 : -21.0);
+    (double, double)? prev;
+    for (var i = 1; i <= 8; i++) {
+      final f = i / 8;
+      final nx = sx + (ex - sx) * f + (rnd.nextDouble() - 0.5) * 5;
+      final nz = sz + (ez - sz) * f + (rnd.nextDouble() - 0.5) * 5;
+      if (prev != null) _streamSeg(w.faces, prev.$1, prev.$2, nx, nz);
+      prev = (nx, nz);
+    }
+    _streamSeg(w.faces, prev!.$1, prev.$2, ex, ez);
+  }
+
+  /// One stream segment as a flat quad, [width] across the flow.
+  void _streamSeg(List<_Face> out, double x1, double z1, double x2,
+      double z2,
+      {double width = 1.3}) {
+    final dx = x2 - x1, dz = z2 - z1;
+    final l = math.sqrt(dx * dx + dz * dz);
+    if (l < 0.01) return;
+    final ox = -dz / l * width / 2, oz = dx / l * width / 2;
+    out.add(_Face([
+      [x1 + ox, 0.045, z1 + oz],
+      [x1 - ox, 0.045, z1 - oz],
+      [x2 - ox, 0.045, z2 - oz],
+      [x2 + ox, 0.045, z2 + oz],
+    ], 0x6FA8C8));
+  }
+
+  /// Axis-aligned flat quad on the ground plane (fields, pools).
+  void _quadFace(List<_Face> out, double cx, double cz, double w,
+      double d, int rgb,
+      {double y = 0.03}) {
+    out.add(_Face([
+      [cx - w / 2, y, cz - d / 2],
+      [cx + w / 2, y, cz - d / 2],
+      [cx + w / 2, y, cz + d / 2],
+      [cx - w / 2, y, cz + d / 2],
+    ], rgb));
+  }
+
   /// Tile containing world position [x]/[z], or null off-atlas.
   _Tile? _tileAt(double x, double z) {
     final gx = ((x + _tileHalf) / _tilePitch).floor();
@@ -457,6 +722,12 @@ class VillageFirstPerson {
       maxX = math.max(maxX, t.ox + _tileHalf);
       minZ = math.min(minZ, t.oz - _tileHalf);
       maxZ = math.max(maxZ, t.oz + _tileHalf);
+    }
+    for (final wld in _wild) {
+      minX = math.min(minX, wld.ox - _tileHalf);
+      maxX = math.max(maxX, wld.ox + _tileHalf);
+      minZ = math.min(minZ, wld.oz - _tileHalf);
+      maxZ = math.max(maxZ, wld.oz + _tileHalf);
     }
     return (minX, maxX, minZ, maxZ);
   }
@@ -662,6 +933,25 @@ class VillageFirstPerson {
         finder: 'Wanderer');
   }
 
+  /// Nudge the player to the nearest collision-free point when the
+  /// spawn lands inside geometry (reported as a world gap otherwise).
+  void _ensureSpawnClear() {
+    if (!_collides(_x, _z)) return;
+    for (var ring = 1; ring <= 12; ring++) {
+      for (var dz = -ring; dz <= ring; dz++) {
+        for (var dx = -ring; dx <= ring; dx++) {
+          if (dx.abs() != ring && dz.abs() != ring) continue;
+          final cx = _x + dx * 0.8, cz = _z + dz * 0.8;
+          if (!_collides(cx, cz)) {
+            _x = cx;
+            _z = cz;
+            return;
+          }
+        }
+      }
+    }
+  }
+
   /// Wander-aware collision: identical to [_collides] but skips the
   /// building the avatar is currently visiting (door → inside → out).
   bool _wanderCollides(double x, double z) {
@@ -681,6 +971,15 @@ class VillageFirstPerson {
         }
       }
     }
+    for (final wld in _wild) {
+      for (final b in wld.boxes) {
+        if (!b.solid || b.y0 > 1.2) continue;
+        if ((x - b.x).abs() < b.w / 2 + r &&
+            (z - b.z).abs() < b.d / 2 + r) {
+          return true;
+        }
+      }
+    }
     return false;
   }
 
@@ -694,6 +993,15 @@ class VillageFirstPerson {
         if (!b.solid || b.y0 > 1.2) continue;
         if ((x - (b.x + t.ox)).abs() < b.w / 2 + r &&
             (z - (b.z + t.oz)).abs() < b.d / 2 + r) {
+          return true;
+        }
+      }
+    }
+    for (final wld in _wild) {
+      for (final b in wld.boxes) {
+        if (!b.solid || b.y0 > 1.2) continue;
+        if ((x - b.x).abs() < b.w / 2 + r &&
+            (z - b.z).abs() < b.d / 2 + r) {
           return true;
         }
       }
@@ -762,6 +1070,8 @@ class VillageFirstPerson {
     ctx.fillStyle = ground;
     ctx.fillRect(0, horizon, w, h - horizon);
 
+    // Rural ground fills first so grid lines and dirt tracks paint on top.
+    _drawWildGround(ctx, w, h);
     // Perspective ground grid + dirt paths — grounds the buildings.
     _drawGround(ctx, w, h);
     _drawGroundDetails(ctx, w, h);
@@ -775,6 +1085,10 @@ class VillageFirstPerson {
     for (final tile in _tiles) {
       if ((tile.ox - _x).abs() > 140 || (tile.oz - _z).abs() > 140) continue;
       faces.addAll(_facesFor(tile));
+    }
+    for (final wld in _wild) {
+      if ((wld.ox - _x).abs() > 140 || (wld.oz - _z).abs() > 140) continue;
+      faces.addAll(wld.faces);
     }
     for (final f in faces) {
       f.depth = _faceDepth(f);
@@ -841,13 +1155,47 @@ class VillageFirstPerson {
       _groundSeg(ctx, b.$1, g, b.$2, g, theme.gridRgb, 0.30, w, h, 1);
     }
     // Dirt paths along both axes through each village's plaza — each
-    // tile uses its own theme's path color.
+    // tile uses its own theme's path color. Tracks run to the tile
+    // edge so they visually continue into the surrounding countryside.
     for (final t in _tiles) {
       final prgb = t.style.pathRgb;
-      _groundSeg(ctx, t.ox - 20, t.oz, t.ox + 20, t.oz, prgb, 0.45, w, h, 7);
-      _groundSeg(ctx, t.ox, t.oz - 20, t.ox, t.oz + 20, prgb, 0.45, w, h, 7);
+      _groundSeg(ctx, t.ox - 21.5, t.oz, t.ox + 21.5, t.oz, prgb, 0.45,
+          w, h, 7);
+      _groundSeg(ctx, t.ox, t.oz - 21.5, t.ox, t.oz + 21.5, prgb, 0.45,
+          w, h, 7);
+      // Rural tracks on neighboring wild tiles share the same dirt.
+      for (final wld in _wild) {
+        for (final p in wld.paths) {
+          _groundSeg(ctx, p.$1, p.$2, p.$3, p.$4, prgb, 0.4, w, h, 7);
+        }
+      }
     }
     _drawSteppingStones(ctx, w, h);
+  }
+
+  /// Ground-fill quads for rural tiles — biome-colored terrain that
+  /// replaces the flat gradient wherever countryside is visible.
+  void _drawWildGround(
+      CanvasRenderingContext2D ctx, double w, double h) {
+    for (final wld in _wild) {
+      if ((wld.ox - _x).abs() > 160 || (wld.oz - _z).abs() > 160) continue;
+      final pts = <(double, double)>[];
+      var ok = true;
+      for (final v in [
+        [wld.ox - 22.0, 0.02, wld.oz - 22.0],
+        [wld.ox + 22.0, 0.02, wld.oz - 22.0],
+        [wld.ox + 22.0, 0.02, wld.oz + 22.0],
+        [wld.ox - 22.0, 0.02, wld.oz + 22.0],
+      ]) {
+        final p = _project(v, w, h);
+        if (p == null) {
+          ok = false;
+          break;
+        }
+        pts.add(p);
+      }
+      if (ok) _poly(ctx, pts, wildGroundColor(wld.biome));
+    }
   }
 
   /// Flat stones spaced along both dirt paths — sells the walkway.
@@ -1314,21 +1662,219 @@ class VillageFirstPerson {
   }
 
   /// Pose each NPC as a pure function of wall-clock time: walk the
-  /// waypoint loop at [speed], pause at each node for a deterministic
-  /// interval, repeat. Identical on every client — no integration drift.
-  void _poseNpcs(double t) {
-    for (final n in [..._npcs, ..._squirrels, ..._forageBirds]) {
-      final count = n.loop.length;
-      var total = 0.0;
-      for (var i = 0; i < count; i++) {
-        total += n.waits[i];
-        final a = n.loop[i], b = n.loop[(i + 1) % count];
-        total += math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
-            n.speed;
+  /// Patrol grid for NPC pathfinding: covers the home tile's walkable
+  /// area in [_pathCell] steps. Deterministic — every client computes
+  /// identical routes.
+  static const double _pathMin = -20, _pathCell = 0.5;
+  static const int _pathN = 80; // cells per axis over [-20, 20]
+
+  static double _cellX(int i) => _pathMin + (i + 0.5) * _pathCell;
+  static double _cellZ(int i) => _pathMin + (i + 0.5) * _pathCell;
+
+  /// Home-tile walkability for pathfinding: solid low boxes (same rule
+  /// as [_collides]) plus tree canopy radii so patrols stay out of
+  /// foliage. Coordinates are tile-local.
+  bool _walkableLocal(double x, double z) {
+    const r = 0.32;
+    for (final b in _boxes) {
+      if (!b.solid || b.y0 > 1.2) continue;
+      if ((x - b.x).abs() < b.w / 2 + r && (z - b.z).abs() < b.d / 2 + r) {
+        return false;
       }
-      var tt = (t + n.phase) % total;
+    }
+    for (final tr in _trees) {
+      final rr = (_kindRadius[tr.$3] ?? 1.4) * 0.72;
+      final dx = x - tr.$1, dz = z - tr.$2;
+      if (dx * dx + dz * dz < rr * rr) return false;
+    }
+    return true;
+  }
+
+  /// Snap a world point to the nearest walkable grid cell (spiral
+  /// search); returns the unwalkable cell as a last resort so the audit
+  /// still reports genuinely bad waypoints.
+  (int, int) _snapCell(double x, double z) {
+    var cx =
+        ((x - _pathMin) / _pathCell).round().clamp(0, _pathN - 1).toInt();
+    var cz =
+        ((z - _pathMin) / _pathCell).round().clamp(0, _pathN - 1).toInt();
+    if (_walkableLocal(_cellX(cx), _cellZ(cz))) return (cx, cz);
+    for (var ring = 1; ring <= 12; ring++) {
+      for (var dz = -ring; dz <= ring; dz++) {
+        for (var dx = -ring; dx <= ring; dx++) {
+          if (dx.abs() != ring && dz.abs() != ring) continue;
+          final nx = cx + dx, nz = cz + dz;
+          if (nx < 0 || nz < 0 || nx >= _pathN || nz >= _pathN) continue;
+          if (_walkableLocal(_cellX(nx), _cellZ(nz))) return (nx, nz);
+        }
+      }
+    }
+    return (cx, cz);
+  }
+
+  bool _segWalkable(double ax, double az, double bx, double bz) {
+    final len = math.sqrt(math.pow(bx - ax, 2) + math.pow(bz - az, 2));
+    final steps = (len / 0.35).ceil().clamp(1, 200);
+    for (var i = 0; i <= steps; i++) {
+      final f = i / steps;
+      if (!_walkableLocal(ax + (bx - ax) * f, az + (bz - az) * f)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// A* over the patrol grid between two tile-local points, then a
+  /// greedy line-of-sight smoothing pass. Falls back to the straight
+  /// segment when no route exists (the audit reports it as a gap).
+  List<(double, double)> _findPath(
+      double ax, double az, double bx, double bz) {
+    final start = _snapCell(ax, az), goal = _snapCell(bx, bz);
+    final startId = start.$1 + start.$2 * _pathN;
+    final goalId = goal.$1 + goal.$2 * _pathN;
+    if (startId == goalId ||
+        _segWalkable(ax, az, bx, bz)) {
+      return [(ax, az), (bx, bz)];
+    }
+    final n = _pathN * _pathN;
+    final g = List<double>.filled(n, double.infinity);
+    final from = List<int>.filled(n, -1);
+    final closed = List<bool>.filled(n, false);
+    final open = <int>[startId];
+    g[startId] = 0;
+    const diag = 1.41421356;
+    const dirs = [
+      (1, 0), (-1, 0), (0, 1), (0, -1),
+      (1, 1), (1, -1), (-1, 1), (-1, -1),
+    ];
+    var found = false;
+    while (open.isNotEmpty && !found) {
+      var bi = 0;
+      var bf = double.infinity;
+      for (var i = 0; i < open.length; i++) {
+        final id = open[i];
+        final cx = id % _pathN, cz = id ~/ _pathN;
+        final dx = (cx - goal.$1).abs(), dz = (cz - goal.$2).abs();
+        final h = dx > dz ? dx + dz * diag : dz + dx * diag;
+        final f = g[id] + h;
+        if (f < bf) {
+          bf = f;
+          bi = i;
+        }
+      }
+      final cur = open.removeAt(bi);
+      if (cur == goalId) {
+        found = true;
+        break;
+      }
+      if (closed[cur]) continue;
+      closed[cur] = true;
+      final cx = cur % _pathN, cz = cur ~/ _pathN;
+      for (final d in dirs) {
+        final nx = cx + d.$1, nz = cz + d.$2;
+        if (nx < 0 || nz < 0 || nx >= _pathN || nz >= _pathN) continue;
+        if (!_walkableLocal(_cellX(nx), _cellZ(nz))) continue;
+        if (d.$1 != 0 &&
+            d.$2 != 0 &&
+            (!_walkableLocal(_cellX(cx + d.$1), _cellZ(cz)) ||
+                !_walkableLocal(_cellX(cx), _cellZ(cz + d.$2)))) {
+          continue;
+        }
+        final nid = nx + nz * _pathN;
+        if (closed[nid]) continue;
+        final ng =
+            g[cur] + math.sqrt(d.$1 * d.$1 + d.$2 * d.$2);
+        if (ng < g[nid]) {
+          g[nid] = ng;
+          from[nid] = cur;
+          if (!open.contains(nid)) open.add(nid);
+        }
+      }
+    }
+    if (!found) return [(ax, az), (bx, bz)];
+    final cells = <int>[];
+    var cur = goalId;
+    while (cur != -1) {
+      cells.add(cur);
+      if (cur == startId) break;
+      cur = from[cur];
+    }
+    if (cells.isEmpty || cells.last != startId) {
+      return [(ax, az), (bx, bz)];
+    }
+    final pts = <(double, double)>[(ax, az)];
+    for (final id in cells.reversed) {
+      pts.add((_cellX(id % _pathN), _cellZ(id ~/ _pathN)));
+    }
+    pts.add((bx, bz));
+    // Greedy smoothing: keep only points that can't see a later one.
+    final out = <(double, double)>[pts.first];
+    var i = 0;
+    while (i < pts.length - 1) {
+      var j = pts.length - 1;
+      while (j > i + 1 &&
+          !_segWalkable(pts[i].$1, pts[i].$2, pts[j].$1, pts[j].$2)) {
+        j--;
+      }
+      out.add(pts[j]);
+      i = j;
+    }
+    return out;
+  }
+
+  /// Point at arc distance [dist] along a path polyline.
+  (double, double) _pointAlong(List<(double, double)> path, double dist) {
+    var rem = dist;
+    for (var i = 1; i < path.length; i++) {
+      final a = path[i - 1], b = path[i];
+      final l =
+          math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2));
+      if (rem <= l) {
+        final f = l == 0 ? 0.0 : rem / l;
+        return (a.$1 + (b.$1 - a.$1) * f, a.$2 + (b.$2 - a.$2) * f);
+      }
+      rem -= l;
+    }
+    return path.last;
+  }
+
+  bool _npcPathsReady = false;
+
+  /// Precompute every NPC's collision-free leg routes once. Routes are
+  /// pure functions of the static world layout, so all clients agree.
+  void _ensureNpcPaths() {
+    if (_npcPathsReady) return;
+    _npcPathsReady = true;
+    for (final n in [..._npcs, ..._squirrels, ..._forageBirds]) {
+      n.paths = [];
+      n.legLens = [];
+      var total = 0.0;
+      for (var i = 0; i < n.loop.length; i++) {
+        total += n.waits[i];
+        final a = n.loop[i], b = n.loop[(i + 1) % n.loop.length];
+        final p = _findPath(a.$1, a.$2, b.$1, b.$2);
+        var l = 0.0;
+        for (var j = 1; j < p.length; j++) {
+          l += math.sqrt(math.pow(p[j].$1 - p[j - 1].$1, 2) +
+              math.pow(p[j].$2 - p[j - 1].$2, 2));
+        }
+        n.paths.add(p);
+        n.legLens.add(l);
+        total += l / n.speed;
+      }
+      n.cycle = total;
+    }
+  }
+
+  /// waypoint loop at [speed], pause at each node for a deterministic
+  /// interval, repeat. Legs follow precomputed A* routes around
+  /// obstacles. Identical on every client — no integration drift.
+  void _poseNpcs(double t) {
+    _ensureNpcPaths();
+    for (final n in [..._npcs, ..._squirrels, ..._forageBirds]) {
+      var tt = (t + n.phase) % n.cycle;
       var placed = false;
-      for (var i = 0; i < count && !placed; i++) {
+      for (var i = 0; i < n.loop.length && !placed; i++) {
         if (tt < n.waits[i]) {
           n.x = n.loop[i].$1;
           n.z = n.loop[i].$2;
@@ -1338,15 +1884,14 @@ class VillageFirstPerson {
           break;
         }
         tt -= n.waits[i];
-        final a = n.loop[i], b = n.loop[(i + 1) % count];
-        final leg = math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
-            n.speed;
+        final leg = n.legLens[i] / n.speed;
         if (tt < leg) {
-          final f = tt / leg;
-          n.x = a.$1 + (b.$1 - a.$1) * f;
-          n.z = a.$2 + (b.$2 - a.$2) * f;
+          final d = tt * n.speed;
+          final p = _pointAlong(n.paths[i], d);
+          n.x = p.$1;
+          n.z = p.$2;
           n.moving = true;
-          n.bob = tt * n.speed * 7;
+          n.bob = d * 7;
           placed = true;
           break;
         }
@@ -1368,14 +1913,20 @@ class VillageFirstPerson {
     if (_collides(_x, _z)) {
       _reportGap('player spawn inside an obstacle');
     }
+    _ensureNpcPaths();
     for (final n in _npcs) {
       for (var i = 0; i < n.loop.length; i++) {
-        final a = n.loop[i], b = n.loop[(i + 1) % n.loop.length];
-        final hit = _segWorldHit(
-            a.$1 + _offX, a.$2 + _offZ, b.$1 + _offX, b.$2 + _offZ);
-        if (hit != null) {
-          _reportGap('${n.name} patrol clips $hit', finder: n.name);
+        final path = n.paths[i];
+        for (var j = 1; j < path.length; j++) {
+          final hit = _segWorldHit(path[j - 1].$1 + _offX,
+              path[j - 1].$2 + _offZ, path[j].$1 + _offX,
+              path[j].$2 + _offZ);
+          if (hit != null) {
+            _reportGap('${n.name} patrol clips $hit', finder: n.name);
+            break;
+          }
         }
+        final a = n.loop[i];
         if (_collides(a.$1 + _offX, a.$2 + _offZ)) {
           _reportGap('${n.name} waypoint inside an obstacle', finder: n.name);
         }
@@ -1445,12 +1996,24 @@ class VillageFirstPerson {
       for (var j = i + 1; j < _npcs.length; j++) {
         final a = _npcs[i], b = _npcs[j];
         final d = math.sqrt(math.pow(a.x - b.x, 2) + math.pow(a.z - b.z, 2));
+        final key = '$i:$j';
         if (d < 0.45) {
-          _reportGap('${a.name} overlaps ${b.name}', finder: a.name);
+          // Brief crossings aren't gaps — only sustained overlap counts.
+          final c = (_overlapTicks[key] ?? 0) + 1;
+          _overlapTicks[key] = c;
+          if (c >= 5) {
+            _reportGap('${a.name} overlaps ${b.name}', finder: a.name);
+          }
+        } else {
+          _overlapTicks.remove(key);
         }
       }
     }
   }
+
+  /// Consecutive overlap ticks per NPC pair — crossings that resolve
+  /// quickly are normal traffic, not world gaps.
+  final Map<String, int> _overlapTicks = {};
 
   /// First solid box a segment passes through (player-radius margin), or
   /// null. Mirrors [_collides]' height rule.
@@ -2487,6 +3050,28 @@ class _Npc {
   // Per-frame pose, written by _poseNpcs.
   double x = 0, z = 0, bob = 0;
   bool moving = false;
+
+  /// Collision-free route per loop leg, built once by [_ensureNpcPaths]
+  /// — an A* grid search over the home tile's obstacles. Empty until
+  /// then; [paths][i] connects loop[i] → loop[i+1].
+  List<List<(double, double)>> paths = const [];
+  List<double> legLens = const [];
+  double cycle = 0;
+}
+
+/// A rural tile ringing a village: deterministic biome terrain with
+/// solid props ([boxes], world coords), rendered faces ([faces], world
+/// coords), and dirt tracks ([paths], world-coord segments).
+class _Wild {
+  _Wild(this.gx, this.gy, this.biome)
+      : ox = gx * VillageFirstPerson._tilePitch,
+        oz = gy * VillageFirstPerson._tilePitch;
+  final int gx, gy;
+  final String biome;
+  final double ox, oz;
+  final List<_Box> boxes = [];
+  final List<_Face> faces = [];
+  final List<(double, double, double, double)> paths = [];
 }
 
 class _Face {

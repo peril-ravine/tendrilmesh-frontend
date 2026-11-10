@@ -1,0 +1,61 @@
+/// Rural surround tiles: deterministic biome assignment for non-village
+/// atlas cells. Every client generates identical countryside from the
+/// cell coordinates alone — no server state required.
+library;
+
+/// Biome ids in priority order for hash lookup.
+const wildBiomes = [
+  'meadow',
+  'forest',
+  'farm',
+  'swamp',
+  'mountain',
+  'desert',
+];
+
+/// Stable integer hash of a grid cell (+ optional salt). Same inputs
+/// always produce the same value on every platform.
+int wildHash(int gx, int gy, [int salt = 0]) {
+  var h = gx * 0x8da6b343 ^ gy * 0xd8163841 ^ salt * 0x9e3779b9;
+  h = (h ^ (h >> 16)) * 0x45d9f3b;
+  h = (h ^ (h >> 16)) * 0x45d9f3b;
+  h ^= h >> 16;
+  return h.abs();
+}
+
+/// Biome for an atlas cell, or null when [occupied] contains 'gx,gy'
+/// (a village lives there instead).
+String? wildBiomeAt(int gx, int gy, Set<String> occupied) {
+  if (occupied.contains('$gx,$gy')) return null;
+  return wildBiomes[wildHash(gx, gy) % wildBiomes.length];
+}
+
+/// Ground fill color (0xRRGGBB) per biome.
+int wildGroundColor(String biome) => switch (biome) {
+      'forest' => 0x3E7C3A,
+      'farm' => 0x6FA84F,
+      'swamp' => 0x4E6B3A,
+      'mountain' => 0x7A8B6A,
+      'desert' => 0xD9B878,
+      _ => 0x69B356, // meadow
+    };
+
+/// Foliage/leaf tint per biome (0xRRGGBB).
+int wildLeafColor(String biome) => switch (biome) {
+      'forest' => 0x2E6B2E,
+      'farm' => 0x4E9A44,
+      'swamp' => 0x3E7A3A,
+      'mountain' => 0x2E5E46,
+      'desert' => 0x6FA860,
+      _ => 0x55A83E,
+    };
+
+/// Display label for the atlas map.
+String wildLabel(String biome) => switch (biome) {
+      'forest' => 'Forest',
+      'farm' => 'Farmland',
+      'swamp' => 'Marsh',
+      'mountain' => 'Highlands',
+      'desert' => 'Wastes',
+      _ => 'Meadow',
+    };

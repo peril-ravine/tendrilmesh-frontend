@@ -264,7 +264,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// Named places the avatar can "visit" (world coords, matching the
   /// first-person scene's buildings).
   const _zones = <(String, double, double, double)>[
-    ('the Bulletin Board', -6, -9, 3.6),
+    ('the Bulletin Board', -6, -10, 3.6),
     ('the Hall', 0, -11, 4.2),
     ('the Commons', -10, 1, 3.8),
     ('the Guild Hall', 10, 1, 3.8),
