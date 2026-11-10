@@ -25,6 +25,10 @@ void paintVillageFigure(
   String? hair,
   String? hat,
   String? accent,
+
+  /// Village species: 'fairy' gets wings, pointy ears and a glow;
+  /// 'gnome' gets a beard and a red pointy hat. Null = plain human.
+  String? species,
 }) {
   final pants = _pick(_pantsColors, '$seed:pants');
   final skinTone =
@@ -49,6 +53,24 @@ void paintVillageFigure(
   final shoulderY = sy - r * 1.5 * bh + bob;
   final headY = shoulderY - r * 0.52 - breathe + bob * 0.6;
   final headR = r * 0.55;
+
+  // Fairy wings — translucent ellipses behind the body, flapping.
+  if (species == 'fairy') {
+    final flap = 0.75 + 0.25 * math.sin(phase * 2.2);
+    for (final side in [-1, 1]) {
+      ctx.save();
+      ctx.translate(sx + side * r * 0.5, shoulderY + r * 0.3);
+      ctx.rotate(side * -0.5 - flap * 0.15 * side);
+      _ellipse(ctx, side * r * 0.55, 0, r * 0.75, r * 0.32,
+          'rgba(190,230,255,0.4)');
+      _ellipse(ctx, side * r * 0.95, r * 0.1, r * 0.4, r * 0.18,
+          'rgba(230,245,255,0.35)');
+      ctx.restore();
+    }
+    // Soft ground glow.
+    _ellipse(ctx, sx, sy + r * 0.3, r * 1.15, r * 0.42,
+        'rgba(255,220,140,0.16)');
+  }
 
   // Legs — hip→knee→foot with an alternating walk swing + shoes.
   ctx.strokeStyle = pants.toJS;
@@ -205,8 +227,48 @@ void paintVillageFigure(
     _circle(ctx, hx0, headY, headR * 1.04, hairColor);
   }
 
+  // Species traits.
+  if (species == 'fairy' && faceCamera) {
+    // Pointy ears.
+    for (final side in [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(hx0 + side * headR * 0.7, headY - r * 0.02);
+      ctx.lineTo(hx0 + side * headR * 1.4, headY - r * 0.3);
+      ctx.lineTo(hx0 + side * headR * 0.85, headY + r * 0.14);
+      ctx.closePath();
+      ctx.fillStyle = skinTone.toJS;
+      ctx.fill();
+    }
+    // Antennae with glowing tips.
+    for (final side in [-1, 1]) {
+      ctx.strokeStyle = hairColor.toJS;
+      ctx.lineWidth = r * 0.035;
+      ctx.beginPath();
+      ctx.moveTo(hx0 + side * r * 0.15, headY - headR * 1.0);
+      ctx.quadraticCurveTo(hx0 + side * r * 0.35, headY - headR * 1.5,
+          hx0 + side * r * 0.5, headY - headR * 1.55);
+      ctx.stroke();
+      _circle(ctx, hx0 + side * r * 0.5, headY - headR * 1.58, r * 0.09,
+          '#ffe9a8');
+    }
+  }
+  if (species == 'gnome') {
+    if (faceCamera) {
+      // Big white beard covering the chin.
+      _ellipse(ctx, hx0, headY + headR * 1.15, headR * 0.85,
+          headR * 1.05, '#efe9dc');
+      _ellipse(ctx, hx0, headY + headR * 0.75, headR * 0.55,
+          headR * 0.4, '#efe9dc');
+      // Nose pokes through.
+      ctx.fillStyle = _hexShade(skinTone, -0.12).toJS;
+      ctx.beginPath();
+      ctx.arc(hx0, headY + headR * 0.55, headR * 0.22, 0, math.pi * 2);
+      ctx.fill();
+    }
+  }
+
   // Hats.
-  switch (hat) {
+  switch (species == 'gnome' ? 'gnome' : hat) {
     case 'cap':
       _ellipse(ctx, sx, headY - r * 0.3, r * 0.6, r * 0.18,
           _hexShade(coat, -0.3));
@@ -229,6 +291,17 @@ void paintVillageFigure(
       ctx.closePath();
       ctx.fillStyle = '#c8b078'.toJS;
       ctx.fill();
+    case 'gnome':
+      // Red pointy hat + brim + pompom.
+      _ellipse(ctx, sx, headY - r * 0.3, r * 0.68, r * 0.17, '#a93226');
+      ctx.beginPath();
+      ctx.moveTo(sx - r * 0.52, headY - r * 0.32);
+      ctx.lineTo(sx + r * 0.06, headY - r * 1.2);
+      ctx.lineTo(sx + r * 0.52, headY - r * 0.32);
+      ctx.closePath();
+      ctx.fillStyle = '#c0392b'.toJS;
+      ctx.fill();
+      _circle(ctx, sx + r * 0.06, headY - r * 1.22, r * 0.13, '#f5f0e6');
   }
 }
 

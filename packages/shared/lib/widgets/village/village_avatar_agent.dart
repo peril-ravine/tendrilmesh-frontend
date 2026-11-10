@@ -64,6 +64,10 @@ class VillageAvatarAgent {
   /// Peer villages from the atlas: [{name, slug, geo:{x,y}}].
   List<Map<String, dynamic>> villages = const [];
 
+  /// Home village theme id — posted with presence so viewers render
+  /// the right species (fairy vs gnome).
+  String theme = 'meadow';
+
   /// Current simulated position, LOCAL to the home tile.
   double x = 0;
   double z = 10;
@@ -133,7 +137,8 @@ class VillageAvatarAgent {
       _stalledTicks = 0;
     }
 
-    await service.reportPresence({'x': absX, 'z': absZ, 'ry': 0});
+    await service.reportPresence(
+        {'x': absX, 'z': absZ, 'ry': 0, 'theme': theme});
   }
 
   /// Stroll toward the current waypoint; sleepwalkers amble slower.

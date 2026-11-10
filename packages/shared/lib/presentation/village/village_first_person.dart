@@ -376,6 +376,7 @@ class VillageFirstPerson {
           m['name']?.toString() ?? 'Village',
           m['self'] == true,
           slug: m['slug']?.toString(),
+          theme: m['theme']?.toString() ?? 'meadow',
         ));
       }
       if (tiles.isEmpty || !host.isConnected) return;
@@ -433,6 +434,16 @@ class VillageFirstPerson {
       }
       return out;
     });
+  }
+
+  /// Tile containing world position [x]/[z], or null off-atlas.
+  _Tile? _tileAt(double x, double z) {
+    final gx = ((x + _tileHalf) / _tilePitch).floor();
+    final gz = ((z + _tileHalf) / _tilePitch).floor();
+    for (final t in _tiles) {
+      if (t.gx == gx && t.gy == gz) return t;
+    }
+    return null;
   }
 
   /// Atlas bounds (minX, maxX, minZ, maxZ) across known tiles.
@@ -1570,6 +1581,7 @@ class VillageFirstPerson {
     String? hair,
     String? hat,
     String? accent,
+    String? species,
   }) {
     paintVillageFigure(ctx, sx, sy, r,
         coat: coat,
@@ -1582,7 +1594,8 @@ class VillageFirstPerson {
         skin: skin,
         hair: hair,
         hat: hat,
-        accent: accent);
+        accent: accent,
+        species: species);
   }
   /// Render position for a track at time [t] — extrapolates along the
   /// smoothed velocity, capped so stale tracks don't run away.
@@ -1618,12 +1631,25 @@ class VillageFirstPerson {
                   ? _avatarColor(entry.key)
                   : theme.avatarPalette[
                       _hash(entry.key) % theme.avatarPalette.length]);
-      final (bw, bh) = switch (appearance?['body']?.toString()) {
+      var (bw, bh) = switch (appearance?['body']?.toString()) {
         'stocky' => (1.25, 0.85),
         'tall' => (0.9, 1.2),
         'lanky' => (0.8, 1.35),
         _ => (1.0, 1.0),
       };
+      // Species from the avatar's home-village theme (posted in
+      // presence); fall back to the theme of the tile they're standing
+      // in, then home. Gnomes get stockier proportions.
+      final speciesTheme = meta['theme']?.toString() ??
+          _tileAt(px, pz)?.theme ??
+          _tiles
+              .firstWhere((t) => t.self, orElse: () => _tiles.first)
+              .theme;
+      final species = speciesTheme == 'fairy' ? 'fairy' : 'gnome';
+      if (species == 'gnome') {
+        bw *= 1.2;
+        bh *= 0.85;
+      }
       // Facing: smoothed presence 'ry' vs direction to camera — draw
       // the back of the head (hair) when the avatar faces away.
       var faceCamera = true;
@@ -1650,7 +1676,8 @@ class VillageFirstPerson {
           skin: appearance?['skin']?.toString(),
           hair: appearance?['hair']?.toString(),
           hat: appearance?['hat']?.toString(),
-          accent: appearance?['accent']?.toString());
+          accent: appearance?['accent']?.toString(),
+          species: species);
       final origin = p['origin']?.toString();
       _text(
           ctx,
@@ -1891,9 +1918,18 @@ class VillageFirstPerson {
       final coat = theme.npcPalette.isEmpty
           ? '#8a8a96'
           : theme.npcPalette[i % theme.npcPalette.length];
-      final bw = 0.9 + (_hash('$seed:w') % 30) / 100.0; // 0.90–1.19
-      final bh = 0.9 + (_hash('$seed:h') % 35) / 100.0; // 0.90–1.24
+      final bw0 = 0.9 + (_hash('$seed:w') % 30) / 100.0; // 0.90–1.19
+      final bh0 = 0.9 + (_hash('$seed:h') % 35) / 100.0; // 0.90–1.24
       final hatRoll = _hash('$seed:hat') % 10;
+      // NPCs belong to the home village — its theme picks the species.
+      final species = _tiles
+              .firstWhere((t) => t.self, orElse: () => _tiles.first)
+              .species;
+      var bw = bw0, bh = bh0;
+      if (species == 'gnome') {
+        bw *= 1.2;
+        bh *= 0.85;
+      }
       _figure(ctx, s.$1, s.$2, r,
           coat: coat,
           seed: seed,
@@ -1902,7 +1938,8 @@ class VillageFirstPerson {
           phase: n.moving ? n.bob : t * 0.8 + i,
           moving: n.moving,
           faceCamera: true,
-          hat: hatRoll < 3 ? _pick(_hats, '$seed:hatpick') : null);
+          hat: hatRoll < 3 ? _pick(_hats, '$seed:hatpick') : null,
+          species: species);
       _text(ctx, n.name, s.$1, s.$2 - r * 2.1);
     }
   }
@@ -2076,6 +2113,7 @@ class VillageFirstPerson {
         'x': _x,
         'z': _z,
         'ry': _yaw,
+        'theme': theme.id,
         'appearance': prefs['appearance'],
         'behaviour': prefs['behaviour'],
       });
@@ -2281,11 +2319,19 @@ abstract class VillageFpApi {
 
 /// One village's slot on the shared atlas grid.
 class _Tile {
-  const _Tile(this.gx, this.gy, this.name, this.self, {this.slug});
+  const _Tile(this.gx, this.gy, this.name, this.self,
+      {this.slug, this.theme = 'meadow'});
   final int gx, gy;
   final String name;
   final bool self;
   final String? slug;
+
+  /// Village theme id ('fairy', 'meadow', …) — drives species rendering.
+  final String theme;
+
+  /// Species id for the figure renderer: fairy villages get fairies,
+  /// everything else gets garden gnomes.
+  String get species => theme == 'fairy' ? 'fairy' : 'gnome';
   double get ox => gx * VillageFirstPerson._tilePitch;
   double get oz => gy * VillageFirstPerson._tilePitch;
 }

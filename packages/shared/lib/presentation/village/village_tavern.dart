@@ -662,7 +662,7 @@ class VillageTavern {
               double, double, double)
           project) {
     void drawPerson(double px, double pz, String name, String coat,
-        {bool moving = false, String? seed}) {
+        {bool moving = false, String? seed, String? species}) {
       final p = project(px, 1.0, pz);
       if (p == null) return;
       final dx = px - _x, dz = pz - _z;
@@ -670,8 +670,12 @@ class VillageTavern {
       final r = (0.32 / depth) * (h / _fov);
       if (r < 1.5) return;
       final s = seed ?? name;
-      final bw = 0.9 + (_tHash('$s:w') % 30) / 100.0;
-      final bh = 0.9 + (_tHash('$s:h') % 35) / 100.0;
+      var bw = 0.9 + (_tHash('$s:w') % 30) / 100.0;
+      var bh = 0.9 + (_tHash('$s:h') % 35) / 100.0;
+      if (species == 'gnome') {
+        bw *= 1.2;
+        bh *= 0.85;
+      }
       paintVillageFigure(ctx, p.$1, p.$2, r,
           coat: coat,
           seed: s,
@@ -679,14 +683,19 @@ class VillageTavern {
           bh: bh,
           phase: t * (moving ? 3.4 : 0.9) + (_tHash(s) % 628) / 100.0,
           moving: moving,
-          faceCamera: true);
+          faceCamera: true,
+          species: species);
       if (name.isNotEmpty) _text(ctx, name, p.$1, p.$2 - r * 2.1);
     }
 
+    // Species: the tavern's own theme for locals; each remote patron's
+    // posted home-village theme (fallback: the tavern's).
+    final tavernTheme = _tavern?['theme']?.toString() ?? 'meadow';
+    final tavernSpecies = tavernTheme == 'fairy' ? 'fairy' : 'gnome';
     for (var i = 0; i < _locals.length; i++) {
       final n = _locals[i];
       drawPerson(n.x, n.z, n.name, _localCoats[i % _localCoats.length],
-          moving: n.moving, seed: 'local$i');
+          moving: n.moving, seed: 'local$i', species: tavernSpecies);
     }
     for (var i = 0; i < _patrons.length; i++) {
       final p = _patrons[i];
@@ -701,8 +710,10 @@ class VillageTavern {
       final origin = p['origin']?.toString();
       final name = (p['name'] ?? 'Patron').toString() +
           (origin != null ? ' · $origin' : '');
+      final pTheme = p['theme']?.toString() ?? tavernTheme;
       drawPerson(seat.$1 + sway, seat.$2, name, coat,
-          seed: p['key']?.toString() ?? name);
+          seed: p['key']?.toString() ?? name,
+          species: pTheme == 'fairy' ? 'fairy' : 'gnome');
     }
   }
 

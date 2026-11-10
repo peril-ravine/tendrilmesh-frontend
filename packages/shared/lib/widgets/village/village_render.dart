@@ -533,6 +533,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
                 VillageAvatarAgent.tilePitch;
             agent.offZ = ((geo['y'] as num?)?.toInt() ?? 0) *
                 VillageAvatarAgent.tilePitch;
+            agent.theme = v['theme']?.toString() ?? 'meadow';
             _currentTile = _atlasSelfName;
             break;
           }
