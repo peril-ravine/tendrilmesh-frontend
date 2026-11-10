@@ -164,6 +164,14 @@ class VillageFirstPerson {
   /// roads get a road-crew worker walking the route between villages.
   List<Map<String, dynamic>> _roads = const [];
   int _roadsFetchedAt = 0;
+
+  /// Civic construction state for the home village, reported by
+  /// /village/vitals (building id → finished). Peer villages' civic
+  /// buildings always render finished — only our own build progress
+  /// is known locally.
+  final Map<String, bool> _constructionDone = {};
+  bool _constructionLoaded = false;
+  int _constructionFetchedAt = 0;
   /// Local-layout face templates keyed by theme id — each village tile
   /// renders buildings/trees in its own theme's palette.
   final Map<String, List<_Face>> _templates = {};
@@ -424,6 +432,7 @@ class VillageFirstPerson {
           b.id == 'bulletin_board' ? null : _coreSpec(b.id, b.label));
     }
     for (final b in [..._civicFor(t), ..._domicilesFor(t)]) {
+      if (!_grownDone(t, b)) continue;
       final spec = _grownSpec(b.id, t);
       if (spec == null) continue;
       consider(b.id, b.label, spec);
@@ -450,6 +459,40 @@ class VillageFirstPerson {
   /// Interior spec for a core template building (hall/commons/guild).
   static Map<String, dynamic> _coreSpec(String id, String label) =>
       {'kind': 'generic', 'title': label, 'worker': null};
+
+  /// Whether a grown building stands finished. Domiciles, the tavern,
+  /// and peer-village buildings are always done; the home village's
+  /// other civic buildings wait on the server's construction clock.
+  /// Until the first vitals poll lands we render them finished so
+  /// buildings don't flicker into sites on load.
+  bool _grownDone(_Tile t, _Box b) {
+    if (!t.self || b.id.startsWith('domicile') || b.id == 'tavern') {
+      return true;
+    }
+    if (!_constructionLoaded) return true;
+    return _constructionDone[b.id] ?? true;
+  }
+
+  /// Bit signature of construction state — folded into the wanderer
+  /// route signature so workers appear/disappear as sites finish.
+  int get _constructionBits {
+    if (!_constructionLoaded) return 0;
+    final ids = _constructionDone.keys.toList()..sort();
+    var bits = 0;
+    for (final id in ids) {
+      bits = bits * 2 + (_constructionDone[id] == true ? 1 : 0);
+    }
+    return bits;
+  }
+
+  /// Cache-key fragment for construction state (self tile only).
+  String get _constructionSig {
+    if (!_constructionLoaded) return '';
+    final ids = _constructionDone.keys.toList()..sort();
+    return ids
+        .map((id) => '$id:${_constructionDone[id] == true ? 1 : 0}')
+        .join(',');
+  }
 
   /// Interior spec for a grown civic building or domicile.
   Map<String, dynamic>? _grownSpec(String id, _Tile t) {
@@ -561,7 +604,8 @@ class VillageFirstPerson {
   /// Template faces translated into [tile]'s world position (cached).
   List<_Face> _facesFor(_Tile tile) {
     return _tileFaces.putIfAbsent(
-        '${tile.gx},${tile.gy}:${tile.members}:${tile.guilds}', () {
+        '${tile.gx},${tile.gy}:${tile.members}:${tile.guilds}'
+        '${tile.self ? ':$_constructionSig' : ''}', () {
       final out = <_Face>[];
       for (final f in _ensureTemplate(tile.style, tile)) {
         out.add(_Face(
@@ -576,6 +620,10 @@ class VillageFirstPerson {
       final local = <_Face>[];
       final det = <_Face>[];
       for (final b in [..._domicilesFor(tile), ..._civicFor(tile)]) {
+        if (!_grownDone(tile, b)) {
+          _siteFaces(b, local, det, tile.style);
+          continue;
+        }
         _boxFaces(b, local, det, tile.style);
         for (final p in _civicProps(b)) {
           _boxFaces(p, local, det, tile.style);
@@ -1762,6 +1810,48 @@ class VillageFirstPerson {
     ctx.stroke();
   }
 
+  /// Construction-site dressing for a civic building whose workers
+  /// haven't finished it: a concrete pad, scaffold poles at the
+  /// corners, and material piles. Non-solid — the building's own
+  /// footprint still blocks movement via [_civicFor].
+  void _siteFaces(_Box b, List<_Face> out, List<_Face> details,
+      VillageTheme th) {
+    void prop(String id, double x, double z, double w, double d,
+        double h, int color,
+        {double y0 = 0.0}) {
+      _boxFaces(
+          _Box(id, '', x, z, w, d, h, color,
+              detailed: false, solid: false, y0: y0),
+          out,
+          details,
+          th);
+    }
+
+    // Poured foundation slightly larger than the footprint.
+    prop('site_pad', b.x, b.z, b.w + 0.7, b.d + 0.7, 0.16, 0x9C978C);
+    // Scaffold poles at the corners.
+    final px = b.w / 2 - 0.15, pz = b.d / 2 - 0.15;
+    for (final sx in [-1.0, 1.0]) {
+      for (final sz in [-1.0, 1.0]) {
+        prop('site_pole', b.x + sx * px, b.z + sz * pz, 0.16, 0.16,
+            2.3, 0x7A5C3E);
+      }
+    }
+    // Material piles: lumber, stone, and a crate stack — deterministic
+    // offsets inside the pad.
+    prop('site_lumber', b.x - b.w * 0.22, b.z + b.d * 0.18, 1.1, 0.5,
+        0.45, 0xB08A5A);
+    prop('site_stone', b.x + b.w * 0.24, b.z + b.d * 0.16, 0.7, 0.6,
+        0.35, 0x8E8E96);
+    prop('site_crate', b.x + b.w * 0.05, b.z - b.d * 0.26, 0.55, 0.55,
+        0.55, 0x8A6A45);
+    // Crew tent pitched beside the pad — builders camp on site until
+    // the village has cottages to house them.
+    _coneFaces(b.x - b.w / 2 - 1.2, b.z + b.d / 4, 0, 1.5, 1.0,
+        0xC8B08A, out,
+        sides: 3);
+  }
+
   void _boxFaces(_Box b, List<_Face> out, List<_Face> details,
       VillageTheme th) {
     final x0 = b.x - b.w / 2, x1 = b.x + b.w / 2;
@@ -2563,10 +2653,11 @@ class VillageFirstPerson {
         .where((r) =>
             ((r['progress'] as num?)?.toDouble() ?? 1.0) < 1.0)
         .length;
-    final sig = _tiles.fold<int>(
+    var sig = _tiles.fold<int>(
         _tiles.length * 131 + _wild.length * 7 +
             _roads.length * 13 + openRoads * 101,
         (a, t) => a + t.members);
+    sig = sig * 131 + _constructionBits;
     if (sig == _wanderSig) return;
     _wanderSig = sig;
 
@@ -2625,7 +2716,13 @@ class VillageFirstPerson {
     for (final b in _civicFor(home)) {
       final tier = _civicTiers.where((t) => t.$2 == b.id).firstOrNull;
       if (tier == null) continue;
-      final wk = _Wanderer(tier.$10, 0.85,
+      // Unfinished buildings get a builder crew instead of their
+      // assigned worker — the worker moves in once the build is done.
+      final done = _grownDone(home, b);
+      final workerName = done
+          ? tier.$10
+          : 'Builder ${tier.$10.substring(tier.$10.indexOf(' ') + 1)}';
+      final wk = _Wanderer(workerName, 0.85,
           wildHash(home.gx, home.gy, b.id.hashCode % 97).toDouble());
       final cx = b.x + home.ox, cz = b.z + home.oz;
       final rr = math.max(b.w, b.d) / 2 + 2.6;
@@ -3685,6 +3782,49 @@ class VillageFirstPerson {
     await _refreshPresence();
     await _sendPresence();
     await _refreshRoads();
+    await _refreshConstruction();
+  }
+
+  /// Poll the home village's construction state (throttled). Newly
+  /// unlocked civic buildings appear as sites until the server's
+  /// construction clock finishes them.
+  Future<void> _refreshConstruction() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _constructionFetchedAt < 30000) return;
+    _constructionFetchedAt = now;
+    final home = _tiles.where((t) => t.self).firstOrNull ??
+        (_tiles.isEmpty ? null : _tiles.first);
+    if (home == null) return;
+    final ids = _civicFor(home)
+        .map((b) => b.id)
+        .where((id) => id != 'tavern')
+        .toList();
+    if (ids.isEmpty) {
+      if (_constructionDone.isNotEmpty || !_constructionLoaded) {
+        _constructionDone.clear();
+        _constructionLoaded = true;
+      }
+      return;
+    }
+    try {
+      final data = await api.getJson(
+          '/village/vitals?buildings=${ids.join(',')}');
+      final cons = data['construction'];
+      if (cons is! Map) return;
+      final next = <String, bool>{};
+      cons.forEach((k, v) {
+        if (v is Map) next[k.toString()] = v['done'] == true;
+      });
+      if (next.length != _constructionDone.length ||
+          next.entries.any((e) => _constructionDone[e.key] != e.value)) {
+        _constructionDone
+          ..clear()
+          ..addAll(next);
+        _constructionLoaded = true;
+      } else {
+        _constructionLoaded = true;
+      }
+    } catch (_) {}
   }
 
   /// Poll the hub road list (throttled) so road crews appear/disappear
