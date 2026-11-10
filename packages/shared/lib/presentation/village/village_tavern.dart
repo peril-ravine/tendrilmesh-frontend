@@ -28,8 +28,8 @@ class VillageTavern {
   final String? villageSlug;
   final VillageTheme theme;
 
-  // Camera state.
-  double _x = 0, _z = 3.5, _yaw = 0, _pitch = 0;
+  // Camera state — spawn facing the fireplace/back wall (yaw π looks -z).
+  double _x = 0, _z = 3.5, _yaw = math.pi, _pitch = 0;
   static const double _eye = 1.55;
   static const double _fov = 1.1;
 
