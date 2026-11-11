@@ -300,6 +300,11 @@ class VillageFirstPerson {
   final Set<String> _gapSet = {};
   final Set<String> _unreported = {};
   final Map<String, int> _finderCounts = {};
+  // Squirrel roof-gap triage: reports per spot label plus the last
+  // severity already sent, so repeat findings escalate instead of
+  // spamming identical reports.
+  final Map<String, int> _squirrelFindings = {};
+  final Map<String, String> _squirrelSeverity = {};
   Timer? _gapTimer;
   Timer? _gapFlushTimer;
 
@@ -3278,10 +3283,7 @@ class VillageFirstPerson {
         s.nut = false;
         if (!s.reported) {
           s.reported = true;
-          _reportGap(
-              'squirrel found a hole or gap near ${s.spotLabel} — '
-              'nut cache compromised',
-              finder: 'squirrel-${s.idx}');
+          _reportRoofGap(s);
         }
       } else if (u < 0.95) {
         // Leap down to the ground.
@@ -3393,6 +3395,33 @@ class VillageFirstPerson {
       _unreported.add(msg);
       _renderGaps();
     }
+  }
+
+  /// Squirrel roof-gap triage: each suspect spot accumulates findings;
+  /// severity escalates low → medium → high as squirrels corroborate,
+  /// and a spot already named by a non-squirrel gap report is marked as
+  /// corroborating rather than inflating severity. Only severity
+  /// changes produce a new report, so repeats dedupe naturally.
+  void _reportRoofGap(_Squirrel s) {
+    final label = s.spotLabel;
+    final n = (_squirrelFindings[label] ?? 0) + 1;
+    _squirrelFindings[label] = n;
+    final corroborated = _gapSet.any((g) =>
+        !g.startsWith('squirrel-') &&
+        g.toLowerCase().contains(label.toLowerCase()));
+    final severity = corroborated
+        ? 'low (corroborates known gap)'
+        : n >= 3
+            ? 'high'
+            : n == 2
+                ? 'medium'
+                : 'low';
+    if (_squirrelSeverity[label] == severity) return;
+    _squirrelSeverity[label] = severity;
+    _reportGap(
+        'squirrel-${s.idx} found a hole or gap near $label — '
+        'nut cache compromised (roof integrity · $severity)',
+        finder: 'squirrel-${s.idx}');
   }
 
   /// Batch pending gap reports to the node (which forwards to Control).
