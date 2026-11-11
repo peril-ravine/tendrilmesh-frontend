@@ -10,6 +10,7 @@ import '../../widgets/village/village_prefs.dart';
 import '../../widgets/widget_lifecycle.dart';
 import 'village_biomes.dart';
 import 'village_explorer.dart';
+import 'village_known_map.dart';
 import 'village_figure.dart';
 
 /// First-person cartoon village renderer.
@@ -297,6 +298,8 @@ class VillageFirstPerson {
   // New reports are batched to `POST /village/gaps` so the node can store
   // them locally and forward to Trellis-Control for collation.
   late HTMLDivElement _gaps;
+  late HTMLCanvasElement _knownMap;
+  Timer? _knownTimer;
   final Set<String> _gapSet = {};
   final Set<String> _unreported = {};
   final Map<String, int> _finderCounts = {};
@@ -342,9 +345,14 @@ class VillageFirstPerson {
       ..textContent = 'Drag to look · WASD to walk · arrows turn · E enters';
     _gaps = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-gaps';
+    _knownMap = document.createElement('canvas') as HTMLCanvasElement
+      ..className = 'village-fp-known'
+      ..width = 210
+      ..height = 104;
     host.appendChild(_canvas);
     host.appendChild(_hint);
     host.appendChild(_gaps);
+    host.appendChild(_knownMap);
     final behaviour =
         (VillagePrefs.load()['behaviour'] as Map?)?.cast<String, dynamic>();
     _wander = behaviour?['wander'] == true;
@@ -360,6 +368,8 @@ class VillageFirstPerson {
         Timer.periodic(const Duration(milliseconds: 400), (_) => _npcGapTick());
     _gapFlushTimer = Timer.periodic(
         const Duration(seconds: 20), (_) => _flushGaps());
+    _knownTimer =
+        Timer.periodic(const Duration(seconds: 2), (_) => _drawKnownHud());
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is CanvasRenderingContext2D ? rawCtx : null;
 
@@ -378,6 +388,7 @@ class VillageFirstPerson {
     _presenceTimer?.cancel();
     _gapTimer?.cancel();
     _gapFlushTimer?.cancel();
+    _knownTimer?.cancel();
     _flushGaps();
   }
 
@@ -3511,6 +3522,31 @@ class VillageFirstPerson {
       // Keep them queued for the next flush on failure.
       _unreported.addAll(batch);
     }
+  }
+
+  /// Corner "known lands" overlay — the avatar's explored atlas cells
+  /// plus every village on the map, with the current cell ringed.
+  /// Redrawn every couple of seconds; cheap enough to run always.
+  void _drawKnownHud() {
+    if (!_knownMap.isConnected) return;
+    final ctx = _knownMap.getContext('2d');
+    if (ctx is! CanvasRenderingContext2D) return;
+    final raw = VillagePrefs.load()['explored'];
+    final explored =
+        raw is Map ? raw : const <String, dynamic>{};
+    drawKnownLandsMap(
+      ctx,
+      width: _knownMap.width.toDouble(),
+      height: _knownMap.height.toDouble(),
+      explored: explored,
+      villages: [
+        for (final t in _tiles) (gx: t.gx, gz: t.gy, name: t.name),
+      ],
+      current: (
+        ((_x + _tileHalf) / _tilePitch).floor(),
+        ((_z + _tileHalf) / _tilePitch).floor(),
+      ),
+    );
   }
 
   void _renderGaps() {
