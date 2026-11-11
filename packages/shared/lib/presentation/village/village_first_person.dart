@@ -9,6 +9,7 @@ import 'package:web/web.dart';
 import '../../widgets/village/village_prefs.dart';
 import '../../widgets/widget_lifecycle.dart';
 import 'village_biomes.dart';
+import 'village_explorer.dart';
 import 'village_figure.dart';
 
 /// First-person cartoon village renderer.
@@ -222,18 +223,18 @@ class VillageFirstPerson {
   // workers stationed at their civic buildings — see [_workers].
   final List<_Npc> _npcs = [
     _Npc('Elder Oak', 0.7, const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
-    // Explorers run systematic coverage routes — rectangular spirals and
-    // path probes — so unreachable space and pathing breaks surface as
-    // world-gap reports attributed to them.
-    _Npc('Pathfinder June', 1.0,
-        const [(0, -17), (0, 17), (-17, 0), (17, 0), (0, -17)]),
-    _Npc('Surveyor Kit', 0.8, const [
-      (-17, 14), (-17, -14), (17, -14), (17, 14),
-      (-13, 14), (-13, -10), (13, -10), (13, 14),
-      (-9, 14), (-9, -6), (9, -6), (9, 14),
-      (-5, 14), (-5, -2), (5, -2), (5, 14),
-      (-1, 14), (-1, 2), (1, 2), (1, 14),
-    ]),
+    // Explorers sweep their half of the tile systematically — June
+    // spirals outward ring by ring (pathfinder frontier), Kit
+    // lawnmowers row by row (survey sweep). Loops are generated from
+    // the walkable patrol grid in [_ensureNpcPaths], so unreachable
+    // space and pathing breaks surface as world-gap reports
+    // attributed to them.
+    _Npc('Pathfinder June', 1.0, const [],
+        waitScale: 0.02,
+        explorer: true, explorerWest: true, explorerSpiral: true),
+    _Npc('Surveyor Kit', 0.8, const [],
+        waitScale: 0.02,
+        explorer: true, explorerWest: false),
   ];
 
   // Cross-tile wanderers — peddlers who walk village-to-village along
@@ -2681,6 +2682,19 @@ class VillageFirstPerson {
     if (sig == _pathsSig) return;
     _pathsSig = sig;
     for (final n in [..._npcs, ..._forageBirds]) {
+      if (n.explorer) {
+        // Frontier coverage: regenerate the sweep route against the
+        // current obstacle set, then let the normal leg machinery
+        // path and audit every leg.
+        n.loop = _explorerLoop(n);
+        n.waits = _Npc.waitsFor(n.name, n.loop.length, n.waitScale);
+        if (n.loop.isEmpty) {
+          _reportGap('${n.name} found no explorable ground',
+              finder: n.name);
+          continue;
+        }
+      }
+      if (n.loop.isEmpty) continue;
       n.paths = [];
       n.legLens = [];
       var total = 0.0;
@@ -2701,12 +2715,52 @@ class VillageFirstPerson {
     }
   }
 
+  /// Frontier coverage route for an explorer NPC: a sparse waypoint
+  /// loop sweeping its half of the patrol grid — spiral rings for the
+  /// pathfinder, row-by-row lawnmower for the surveyor. Waypoints are
+  /// walkable cell centers; consecutive kept cells are orthogonally
+  /// adjacent unless walkability forced a jump, which the per-leg A*
+  /// in [_ensureNpcPaths] routes around.
+  List<(double, double)> _explorerLoop(_Npc n) {
+    final iMin = n.explorerWest ? 0 : _pathN ~/ 2;
+    final iMax = n.explorerWest ? _pathN ~/ 2 - 1 : _pathN - 1;
+
+    // Ordered grid cells for this explorer's sweep pattern.
+    final order =
+        explorerSweepOrder(iMin, iMax, _pathN, spiral: n.explorerSpiral);
+
+    // Keep walkable cells, thinned to a sweep-readable stride; cells
+    // that aren't adjacent to the previous kept candidate always emit
+    // so gaps in the walkable set still get a waypoint.
+    final pts = <(double, double)>[];
+    var prevI = -1, prevJ = -1, kept = 0;
+    for (final c in order) {
+      if (!_walkableLocal(_cellX(c.$1), _cellZ(c.$2))) {
+        prevI = -1;
+        continue;
+      }
+      final contiguous =
+          prevI >= 0 && (c.$1 - prevI).abs() + (c.$2 - prevJ).abs() == 1;
+      prevI = c.$1;
+      prevJ = c.$2;
+      if (contiguous && kept % 5 != 0) continue;
+      pts.add((_cellX(c.$1), _cellZ(c.$2)));
+      kept++;
+    }
+    return [
+      for (var i = 0; i < pts.length; i++)
+        if (i == 0 || pts[i] != pts[i - 1]) pts[i],
+    ];
+  }
+
   /// waypoint loop at [speed], pause at each node for a deterministic
   /// interval, repeat. Legs follow precomputed A* routes around
   /// obstacles. Identical on every client — no integration drift.
   void _poseNpcs(double t) {
     _ensureNpcPaths();
     for (final n in [..._npcs, ..._forageBirds]) {
+      if (n.cycle <= 0) continue;
+      n.sweepProgress = ((t + n.phase) % n.cycle) / n.cycle;
       var tt = (t + n.phase) % n.cycle;
       var placed = false;
       for (var i = 0; i < n.loop.length && !placed; i++) {
@@ -3284,8 +3338,18 @@ class VillageFirstPerson {
   }
 
   void _renderGaps() {
+    // Per-character coverage: each explorer's progress through its
+    // current sweep cycle.
+    final survey = [
+      for (final n in _npcs)
+        if (n.explorer && n.cycle > 0)
+          '${n.name} ${n.explorerWest ? 'west' : 'east'} '
+              '${(n.sweepProgress * 100).round()}%',
+    ];
+    final surveyLine =
+        survey.isEmpty ? '' : 'Survey: ${survey.join(' · ')}';
     if (_gapSet.isEmpty) {
-      _gaps.textContent = '';
+      _gaps.textContent = surveyLine;
       return;
     }
     final top = _finderCounts.entries.toList()
@@ -3294,13 +3358,15 @@ class VillageFirstPerson {
         ? ''
         : '\nTop finders: ${top.take(3).map((e) => '${e.key} (${e.value})').join(', ')}';
     _gaps.textContent =
-        'World gaps (${_gapSet.length}):$finderLine\n${_gapSet.join('\n')}';
+        'World gaps (${_gapSet.length}):$finderLine\n${_gapSet.join('\n')}'
+        '${surveyLine.isEmpty ? '' : '\n$surveyLine'}';
   }
 
   /// Live probe: every ~400ms check whether any NPC has ended up inside
   /// solid geometry or is overlapping another villager.
   void _npcGapTick() {
     for (final n in _npcs) {
+      if (n.loop.isEmpty) continue;
       for (final t in _tiles) {
         for (final b in _boxes) {
           if (!b.solid || b.y0 > 1.2) continue;
@@ -3315,6 +3381,7 @@ class VillageFirstPerson {
     for (var i = 0; i < _npcs.length; i++) {
       for (var j = i + 1; j < _npcs.length; j++) {
         final a = _npcs[i], b = _npcs[j];
+        if (a.loop.isEmpty || b.loop.isEmpty) continue;
         final d = math.sqrt(math.pow(a.x - b.x, 2) + math.pow(a.z - b.z, 2));
         final key = '$i:$j';
         if (d < 0.45) {
@@ -3329,6 +3396,7 @@ class VillageFirstPerson {
         }
       }
     }
+    _renderGaps();
   }
 
   /// Consecutive overlap ticks per NPC pair — crossings that resolve
@@ -3801,6 +3869,7 @@ class VillageFirstPerson {
   void _drawNpcs(CanvasRenderingContext2D ctx, double w, double h, double t) {
     for (var i = 0; i < _npcs.length; i++) {
       final n = _npcs[i];
+      if (n.loop.isEmpty) continue;
       final wx = n.x + _offX, wz = n.z + _offZ;
       if (_occluded(wx, wz)) continue;
       final bobY = n.moving ? math.sin(n.bob) * 0.06 : 0.0;
@@ -4511,21 +4580,31 @@ class _AvatarTrack {
 
 class _Npc {
   _Npc(this.name, this.speed, this.loop,
-      {this.waitScale = 1.0, this.phaseOffset})
-      : waits = List.generate(
-            loop.length,
-            (i) =>
-                waitScale *
-                (1.5 + ((name.hashCode + i * 31).abs() % 30) / 10.0)),
+      {this.waitScale = 1.0, this.phaseOffset,
+       this.explorer = false, this.explorerWest = false,
+       this.explorerSpiral = false})
+      : waits = waitsFor(name, loop.length, waitScale),
         phase = phaseOffset ?? (name.hashCode.abs() % 97) * 0.37;
+
+  /// Pause schedule for a loop of [count] nodes — shared by the
+  /// constructor and explorer route rebuilds.
+  static List<double> waitsFor(String name, int count, double waitScale) =>
+      List.generate(
+          count,
+          (i) =>
+              waitScale *
+              (1.5 + ((name.hashCode + i * 31).abs() % 30) / 10.0));
+
   final String name;
   final double speed;
 
   /// Closed waypoint loop; legs connect node i → i+1 (last → first).
-  final List<(double, double)> loop;
+  /// Explorer NPCs regenerate theirs from the walkable grid whenever
+  /// the obstacle signature changes.
+  List<(double, double)> loop;
 
   /// Pause at each node, derived from the name for determinism.
-  final List<double> waits;
+  List<double> waits;
 
   /// Multiplies node pauses — squirrels dart, villagers stroll.
   final double waitScale;
@@ -4535,6 +4614,16 @@ class _Npc {
 
   /// Offset into the patrol cycle so villagers don't move in lockstep.
   final double phase;
+
+  /// Explorer NPCs get their waypoint loop generated from the walkable
+  /// patrol grid ([_explorerLoop]) instead of a fixed route.
+  final bool explorer;
+  final bool explorerWest;
+  final bool explorerSpiral;
+
+  /// Sweep progress through the current patrol cycle (0–1), shown in
+  /// the gaps panel as per-character coverage.
+  double sweepProgress = 0;
 
   // Per-frame pose, written by _poseNpcs.
   double x = 0, z = 0, bob = 0;
