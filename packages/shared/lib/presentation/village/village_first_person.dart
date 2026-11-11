@@ -223,6 +223,9 @@ class VillageFirstPerson {
   /// Atmospheric-perspective color distant geometry fades toward —
   /// set per frame from the active tile's sky palette.
   int _hazeRgb = 0xBFD8E8;
+  int _sunWarmRgb = 0xFFDCA8;
+  int _sunCoolRgb = 0x9CC0E8;
+  int _sunGlowRgb = 0xFFECAA;
 
   // Presence — dead-reckoning tracks. Each poll records position +
   // smoothed velocity so remote avatars glide between polls instead of
@@ -2216,6 +2219,9 @@ class VillageFirstPerson {
     // Aerial-perspective haze: sky-bottom lifted toward pale blue-white.
     final skyBottomRgb = parseHexColor(viewTheme.skyBottom) ?? 0xBFD8E8;
     _hazeRgb = blendRgb(skyBottomRgb, 0xEAF2F8, 0.3);
+    _sunWarmRgb = viewTheme.sunWarm;
+    _sunCoolRgb = viewTheme.sunCool;
+    _sunGlowRgb = viewTheme.sunGlowRgb;
 
     // Sky gradient + sun.
     final sky = ctx.createLinearGradient(0, 0, 0, horizon);
@@ -2230,12 +2236,13 @@ class VillageFirstPerson {
     final glowR = (h * 0.22).clamp(40.0, 180.0);
     final sunGlow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY,
         glowR);
-    sunGlow.addColorStop(0, 'rgba(255,244,200,0.55)');
-    sunGlow.addColorStop(0.35, 'rgba(255,236,170,0.22)');
-    sunGlow.addColorStop(1, 'rgba(255,236,170,0)');
+    sunGlow.addColorStop(0, _cssA(_sunGlowRgb, 1.0, 0.55));
+    sunGlow.addColorStop(0.35, _cssA(_sunGlowRgb, 1.0, 0.22));
+    sunGlow.addColorStop(1, _cssA(_sunGlowRgb, 1.0, 0.0));
     ctx.fillStyle = sunGlow;
     ctx.fillRect(sunX - glowR, sunY - glowR, glowR * 2, glowR * 2);
-    _circle(ctx, sunX, sunY, (h * 0.045).clamp(10.0, 42.0), '#fff6c8');
+    _circle(ctx, sunX, sunY, (h * 0.045).clamp(10.0, 42.0),
+        _css(_sunGlowRgb));
 
     // Ground fill + haze toward the horizon.
     final ground = ctx.createLinearGradient(0, horizon, 0, h);
@@ -2757,17 +2764,40 @@ class VillageFirstPerson {
 
     if (!b.detailed) return;
 
+    // Stone foundation — a masonry skirting around the base of every
+    // inhabited building, proud of the plaster walls.
+    const foundH = 0.42;
+    final stoneBase = _shade(0x9A9484, 0.9);
+    for (final e in [
+      [x0 - 0.04, z0 - 0.04, x1 + 0.04, z0 - 0.04], // north
+      [x1 + 0.04, z0 - 0.04, x1 + 0.04, z1 + 0.04], // east
+      [x1 + 0.04, z1 + 0.04, x0 - 0.04, z1 + 0.04], // south
+      [x0 - 0.04, z1 + 0.04, x0 - 0.04, z0 - 0.04], // west
+    ]) {
+      out.add(_Face([
+        [e[0], y0, e[1]],
+        [e[2], y0, e[3]],
+        [e[2], y0 + foundH, e[3]],
+        [e[0], y0 + foundH, e[1]],
+      ], stoneBase, tex: 'stone'));
+    }
+
     final roof = _shade(base, 1.55);
     // Crystal-spire villages roof every detailed building as a spire.
     final shape = th.crystalSpires ? 'spire' : b.shape;
     if (shape == 'hip') {
-      // Pyramid roof — reads as a cottage/commons.
-      _coneFaces(b.x, b.z, y1, y1 + math.min(1.3, b.h * 0.5) * b.roofScale,
+      // Pyramid roof with an eave skirt — the flared base reads as
+      // the roof's overhang shadow line.
+      _coneFaces(b.x, b.z, y1, y1 + 0.22, math.max(b.w, b.d) * 0.62 + 0.42,
+          _shade(roof, 0.62), out, sides: 4, tex: 'shingle');
+      _coneFaces(b.x, b.z, y1 + 0.2, y1 + math.min(1.3, b.h * 0.5) * b.roofScale,
           math.max(b.w, b.d) * 0.62, roof, out,
           sides: 4, tex: 'shingle');
     } else if (shape == 'spire') {
-      // Tall cone — guild hall tower silhouette.
-      _coneFaces(b.x, b.z, y1, y1 + math.min(2.4, b.h * 0.7) * b.roofScale,
+      // Tall cone — guild hall tower silhouette, same eave skirt.
+      _coneFaces(b.x, b.z, y1, y1 + 0.24, math.min(b.w, b.d) * 0.55 + 0.4,
+          _shade(roof, 0.6), out, tex: 'shingle');
+      _coneFaces(b.x, b.z, y1 + 0.22, y1 + math.min(2.4, b.h * 0.7) * b.roofScale,
           math.min(b.w, b.d) * 0.55, roof, out, tex: 'shingle');
     } else {
       _gableRoof(b, x0, x1, z0, z1, y1, (z0 + z1) / 2, roof, out);
@@ -2777,12 +2807,37 @@ class VillageFirstPerson {
     // sit a hair proud of the wall so they read as applied surfaces.
     const eps = 0.03;
     final doorW = math.min(0.9, b.w * 0.3);
+    final doorH = math.min(1.7, y1 * 0.7);
+    // Door frame — two posts and a lintel in dark timber around the
+    // plank door, plus a brass knob.
+    final frameC = 0x5A3E22;
+    for (final fx in [b.x - doorW / 2 - 0.09, b.x + doorW / 2 + 0.01]) {
+      details.add(_Face([
+        [fx, 0, z1 + eps],
+        [fx + 0.08, 0, z1 + eps],
+        [fx + 0.08, doorH + 0.12, z1 + eps],
+        [fx, doorH + 0.12, z1 + eps],
+      ], frameC, tex: 'wood'));
+    }
+    details.add(_Face([
+      [b.x - doorW / 2 - 0.1, doorH + 0.04, z1 + eps],
+      [b.x + doorW / 2 + 0.1, doorH + 0.04, z1 + eps],
+      [b.x + doorW / 2 + 0.1, doorH + 0.14, z1 + eps],
+      [b.x - doorW / 2 - 0.1, doorH + 0.14, z1 + eps],
+    ], frameC, tex: 'wood'));
     details.add(_Face([
       [b.x - doorW / 2, 0, z1 + eps],
       [b.x + doorW / 2, 0, z1 + eps],
-      [b.x + doorW / 2, math.min(1.7, y1 * 0.7), z1 + eps],
-      [b.x - doorW / 2, math.min(1.7, y1 * 0.7), z1 + eps],
+      [b.x + doorW / 2, doorH, z1 + eps],
+      [b.x - doorW / 2, doorH, z1 + eps],
     ], 0x4A2E1A, tex: 'plank'));
+    // Door knob.
+    details.add(_Face([
+      [b.x + doorW / 2 - 0.12, doorH * 0.48, z1 + eps + 0.02],
+      [b.x + doorW / 2 - 0.04, doorH * 0.48, z1 + eps + 0.02],
+      [b.x + doorW / 2 - 0.04, doorH * 0.56, z1 + eps + 0.02],
+      [b.x + doorW / 2 - 0.12, doorH * 0.56, z1 + eps + 0.02],
+    ], 0xC8A83A));
     // Stone step at the door threshold.
     final stepW = doorW + 0.35;
     out.add(_Face([
@@ -2806,6 +2861,16 @@ class VillageFirstPerson {
         [wx, winY + winS / 2, z1 - b.d * 0.2],
         [wx, winY + winS / 2, z0 + b.d * 0.2],
       ], 0xBFE3F5, tex: 'window'));
+      // Sill ledge under the window — protrudes off the wall and
+      // runs wider than the glass.
+      final outDir = wx == x0 - eps ? -0.09 : 0.09;
+      final sillY = winY - winS / 2 - 0.08;
+      details.add(_Face([
+        [wx + outDir, sillY, z0 + b.d * 0.14],
+        [wx + outDir, sillY, z1 - b.d * 0.14],
+        [wx, sillY + 0.07, z1 - b.d * 0.14],
+        [wx, sillY + 0.07, z0 + b.d * 0.14],
+      ], 0xE8E0CC, tex: 'stone'));
       // Flower box tucked under the sill.
       final boxY = winY - winS / 2 - 0.28;
       details.add(_Face([
@@ -2817,28 +2882,71 @@ class VillageFirstPerson {
     }
   }
 
-  /// Gable roof: two sloped quads + triangular gables at each end.
-  /// Face normals feed [_lit] so the slopes respond to the sun.
+  /// Gable roof: two sloped quads + triangular gables at each end,
+  /// with eave overhang, fascia boards and a ridge cap. Face normals
+  /// feed [_lit] so the slopes respond to the sun.
   void _gableRoof(_Box b, double x0, double x1, double z0, double z1,
       double y1, double zm, int roof, List<_Face> out) {
+    // Overhang — eaves project past the walls on all sides.
+    const ov = 0.34;
+    final ex0 = x0 - ov, ex1 = x1 + ov;
+    final ez0 = z0 - ov, ez1 = z1 + ov;
     final yr = y1 + math.min(1.4, b.h * 0.45) * b.roofScale;
     final rise = yr - y1;
     // Slope normals: (0, ±run, ±rise) normalized — run is half-depth.
-    final runS = z1 - zm, runN = zm - z0;
+    final runS = ez1 - zm, runN = zm - ez0;
     final slS = math.sqrt(runS * runS + rise * rise);
     final slN = math.sqrt(runN * runN + rise * rise);
     out.add(_Face([
-      [x0, y1, z1], [x1, y1, z1], [x1, yr, zm], [x0, yr, zm]
+      [ex0, y1, ez1], [ex1, y1, ez1], [ex1, yr, zm], [ex0, yr, zm]
     ], _lit(roof, 0, runS / slS, rise / slS), tex: 'shingle')); // south
     out.add(_Face([
-      [x1, y1, z0], [x0, y1, z0], [x0, yr, zm], [x1, yr, zm]
+      [ex1, y1, ez0], [ex0, y1, ez0], [ex0, yr, zm], [ex1, yr, zm]
     ], _lit(roof, 0, runN / slN, -rise / slN), tex: 'shingle')); // north
     out.add(_Face([
-      [x0, y1, z0], [x0, y1, z1], [x0, yr, zm]
+      [ex0, y1, ez0], [ex0, y1, ez1], [ex0, yr, zm]
     ], _lit(roof, -1, 0, 0), tex: 'shingle')); // west gable
     out.add(_Face([
-      [x1, y1, z1], [x1, y1, z0], [x1, yr, zm]
+      [ex1, y1, ez1], [ex1, y1, ez0], [ex1, yr, zm]
     ], _lit(roof, 1, 0, 0), tex: 'shingle')); // east gable
+
+    // Fascia — the vertical board closing each eave edge.
+    final fascia = _shade(roof, 0.55);
+    for (final ez in [ez0, ez1]) {
+      final yEdge = y1 + 0.02;
+      out.add(_Face([
+        [ex0, yEdge - 0.22, ez], [ex1, yEdge - 0.22, ez],
+        [ex1, yEdge, ez], [ex0, yEdge, ez],
+      ], fascia));
+    }
+    // Ridge cap — a rounded-ish cap along the peak.
+    final cap = _shade(roof, 0.45);
+    out.add(_Face([
+      [ex0, yr + 0.02, zm - 0.1], [ex1, yr + 0.02, zm - 0.1],
+      [ex1, yr + 0.02, zm + 0.1], [ex0, yr + 0.02, zm + 0.1],
+    ], cap));
+    out.add(_Face([
+      [ex0, yr + 0.1, zm - 0.1], [ex0, yr + 0.1, zm + 0.1],
+      [ex0, yr + 0.02, zm + 0.1], [ex0, yr + 0.02, zm - 0.1],
+    ], _shade(cap, 0.8)));
+    out.add(_Face([
+      [ex1, yr + 0.1, zm + 0.1], [ex1, yr + 0.1, zm - 0.1],
+      [ex1, yr + 0.02, zm - 0.1], [ex1, yr + 0.02, zm + 0.1],
+    ], _shade(cap, 0.8)));
+    // Bargeboards — thin trim along the gable-end rake edges.
+    final trim = _shade(roof, 0.7);
+    for (final ex in [ex0, ex1]) {
+      for (final zs in [ez0 < zm ? ez0 : ez1, ez0 < zm ? ez1 : ez0]) {
+        // Sloped rake from eave to ridge at each gable end.
+        final ze = zs, zr = zm;
+        final yE = y1, yR = yr;
+        out.add(_Face([
+          [ex, yE, ze], [ex + (ex == ex0 ? -0.05 : 0.05), yE, ze],
+          [ex + (ex == ex0 ? -0.05 : 0.05), yR, zr],
+          [ex, yR, zr],
+        ], trim));
+      }
+    }
   }
 
   /// Fairy tree species — distinct silhouettes per kind.
@@ -4626,6 +4734,8 @@ class VillageFirstPerson {
           math.sin(t * 0.7 + i * 2.1) * 6;
       final flap = math.sin(t * 7 + i * 1.7) * 0.35 + 0.65;
       final r = (h * 0.012).clamp(4.0, 9.0);
+      // Tiny body between the wings — reads as a bird, not a dart.
+      _ellipse(ctx, bx, by, r * 0.55, r * 0.3, 'rgba(45,55,66,0.6)');
       ctx.beginPath();
       ctx.moveTo(bx - r, by);
       ctx.quadraticCurveTo(bx - r * 0.4, by - r * flap, bx, by);
@@ -4653,23 +4763,50 @@ class VillageFirstPerson {
       final r = (0.11 / depth) * (h / _fov);
       if (r < 1.0) continue;
       final bodyY = s.$2 - r * 0.4;
-      _ellipse(ctx, s.$1, bodyY, r * 1.5, r * 0.9, 'rgba(90,80,95,0.9)');
-      // Head + beak; dips forward when pecking.
+      // Body — back darker, belly lighter, with a soft underside.
+      _ellipse(ctx, s.$1, bodyY, r * 1.5, r * 0.9, 'rgba(96,86,102,0.95)');
+      _ellipse(ctx, s.$1 + r * 0.15, bodyY + r * 0.35, r * 1.1, r * 0.5,
+          'rgba(150,138,158,0.85)');
+      // Folded wing — a darker teardrop along the flank.
+      ctx.beginPath();
+      ctx.ellipse(s.$1 - r * 0.3, bodyY - r * 0.15, r * 0.85, r * 0.5,
+          -0.35, 0, math.pi * 2);
+      ctx.fillStyle = 'rgba(70,60,80,0.9)'.toJS;
+      ctx.fill();
+      // Legs — two thin strokes to the ground when not pecking low.
+      ctx.strokeStyle = 'rgba(210,160,80,0.9)'.toJS;
+      ctx.lineWidth = math.max(0.6, r * 0.1);
+      for (final lx in [-0.3, 0.3]) {
+        ctx.beginPath();
+        ctx.moveTo(s.$1 + r * lx, bodyY + r * 0.75);
+        ctx.lineTo(s.$1 + r * lx, s.$2 + r * 0.15);
+        ctx.stroke();
+      }
+      // Head + beak; dips forward when pecking. Eye catches the light.
       final headX = s.$1 + r * 1.2, headY = bodyY - r * (0.9 - peck * 0.5);
-      _circle(ctx, headX, headY, r * 0.55, 'rgba(90,80,95,0.9)');
+      _circle(ctx, headX, headY, r * 0.55, 'rgba(96,86,102,0.95)');
+      _circle(ctx, headX + r * 0.15, headY - r * 0.18, r * 0.14,
+          '#f0e8d8');
+      _circle(ctx, headX + r * 0.18, headY - r * 0.18, r * 0.08,
+          '#2a2018');
       ctx.beginPath();
       ctx.moveTo(headX + r * 0.4, headY);
       ctx.lineTo(headX + r * 1.1, headY + r * 0.25 + peck * r * 0.8);
       ctx.strokeStyle = 'rgba(230,180,80,0.9)'.toJS;
       ctx.lineWidth = math.max(0.8, r * 0.18);
       ctx.stroke();
-      // Tail flick.
-      ctx.beginPath();
-      ctx.moveTo(s.$1 - r * 1.3, bodyY);
-      ctx.lineTo(s.$1 - r * 2.1, bodyY - r * 0.3);
-      ctx.strokeStyle = 'rgba(90,80,95,0.9)'.toJS;
-      ctx.lineWidth = math.max(0.8, r * 0.22);
-      ctx.stroke();
+      // Tail — three graduated feathers fanned slightly.
+      for (var i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(s.$1 - r * 1.3, bodyY + i * r * 0.15);
+        ctx.lineTo(s.$1 - r * (2.0 + i.abs() * 0.15),
+            bodyY - r * 0.3 + i * r * 0.35);
+        ctx.strokeStyle = i == 0
+            ? 'rgba(96,86,102,0.9)'.toJS
+            : 'rgba(70,60,80,0.85)'.toJS;
+        ctx.lineWidth = math.max(0.8, r * (0.2 - i.abs() * 0.04));
+        ctx.stroke();
+      }
     }
   }
 
@@ -4950,16 +5087,26 @@ class VillageFirstPerson {
         _ellipse(ctx, sh.$1, sh.$2 + r * 0.5, r * 1.1, r * 0.4,
             'rgba(0,0,0,0.22)');
       }
-      // Curled tail (big arc behind the body).
+      // Curled tail (big arc behind the body) with a pale tip.
       ctx.beginPath();
       ctx.arc(s3.$1 - r * 0.7, s3.$2 - r * 0.2, r * 0.75, -0.6, 2.4);
       ctx.strokeStyle = '#a0522d'.toJS;
       ctx.lineWidth = r * 0.55;
       ctx.stroke();
-      // Body.
+      ctx.beginPath();
+      ctx.arc(s3.$1 - r * 0.7, s3.$2 - r * 0.2, r * 0.75, 1.6, 2.4);
+      ctx.strokeStyle = '#d8a878'.toJS;
+      ctx.lineWidth = r * 0.3;
+      ctx.stroke();
+      // Body — warm brown with a cream belly.
       _ellipse(ctx, s3.$1, s3.$2 - r * 0.35, r * 0.85, r * 0.6, '#b5651d');
-      // Head.
+      _ellipse(ctx, s3.$1 + r * 0.15, s3.$2 - r * 0.15, r * 0.55, r * 0.35,
+          '#e8c898');
+      // Head with a lighter muzzle + dark eye.
       _circle(ctx, s3.$1 + r * 0.75, s3.$2 - r * 0.75, r * 0.45, '#c97b3d');
+      _ellipse(ctx, s3.$1 + r * 0.95, s3.$2 - r * 0.62, r * 0.22, r * 0.16,
+          '#e8c898');
+      _circle(ctx, s3.$1 + r * 0.72, s3.$2 - r * 0.85, r * 0.07, '#1c1410');
       // Ear twitch while paused.
       if (!s.moving) {
         _circle(ctx, s3.$1 + r * 0.85, s3.$2 - r * 1.15, r * 0.18, '#8a4a1d');
@@ -5331,16 +5478,18 @@ class VillageFirstPerson {
   }
 
   /// Sun-consistent directional light. [nx,ny,nz] is the (unit) face
-  /// normal; returns [rgb] scaled by wrap-diffuse lighting plus a
-  /// warm/cool tint — sun-facing planes warm, shaded planes cool.
-  static int _lit(int rgb, double nx, double ny, double nz) {
+  /// normal; returns [rgb] scaled by wrap-diffuse lighting, then tinted
+  /// toward the viewing theme's [sunWarm]/[sunCool] — sun-facing planes
+  /// take the color of the sunlight, shaded planes the ambient bounce.
+  int _lit(int rgb, double nx, double ny, double nz) {
     final l = (nx * _sunX + ny * _sunY + nz * _sunZ).clamp(-1.0, 1.0);
     final f = 0.5 + 0.4 * (l * 0.5 + 0.5);
     int ch(int v, double m) => (v * m).round().clamp(0, 255);
     final r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
-    return (ch(r, f * (1 + 0.08 * l)) << 16) |
-        (ch(g, f) << 8) |
-        ch(b, f * (1 - 0.07 * l));
+    final lit = (ch(r, f) << 16) | (ch(g, f) << 8) | ch(b, f);
+    return l > 0
+        ? blendRgb(lit, _sunWarmRgb, l * 0.38)
+        : blendRgb(lit, _sunCoolRgb, -l * 0.32);
   }
 
   void _circle(
@@ -5404,6 +5553,9 @@ class VillageTheme {
     this.crystalSpires = false,
     this.npcPalette = const [],
     this.avatarPalette = const [],
+    this.sunWarm = 0xFFDCA8,
+    this.sunCool = 0x9CC0E8,
+    this.sunGlowRgb = 0xFFECAA,
   });
 
   final String id;
@@ -5431,6 +5583,16 @@ class VillageTheme {
 
   /// Remote-avatar body colors, hashed by presence key.
   final List<String> avatarPalette;
+
+  /// Tint blended into sun-facing faces — the color of this village's
+  /// sunlight (warm afternoon, ember dusk, pale polar noon…).
+  final int sunWarm;
+
+  /// Tint blended into shaded faces — the bounce/ambient color.
+  final int sunCool;
+
+  /// RGB for the sky sun-glow gradient.
+  final int sunGlowRgb;
 
   /// The original meadow palette — the default for unthemed villages.
   static const meadow = VillageTheme(
@@ -5484,6 +5646,9 @@ class VillageTheme {
     avatarPalette: [
       '#f2a0c0', '#a8d8b9', '#c9a8ff', '#f7c9a0', '#9ad0e8', '#e8b4f0',
     ],
+    sunWarm: 0xFFD0C0,
+    sunCool: 0xA8B0E0,
+    sunGlowRgb: 0xFFD8EC,
   );
 
   /// Twilight village — ember sky, mauve dusk light, warm lantern glow
@@ -5515,6 +5680,9 @@ class VillageTheme {
     avatarPalette: [
       '#c96a4a', '#7a6ab5', '#b59a4a', '#5a8a6a', '#b54a8f', '#8a7a5a',
     ],
+    sunWarm: 0xFF9A50,
+    sunCool: 0x7A5A9A,
+    sunGlowRgb: 0xFF8A4A,
   );
 
   /// Frost village — pale polar sky, snow ground, ice-blue accents.
@@ -5545,6 +5713,9 @@ class VillageTheme {
     avatarPalette: [
       '#5a8ab5', '#7a5ab5', '#4ab5a0', '#b5a04a', '#b54a7a', '#6a8a5a',
     ],
+    sunWarm: 0xFFF4FA,
+    sunCool: 0xA8C8E0,
+    sunGlowRgb: 0xF0F8FF,
   );
 
   /// Atlantis — crystal-spired home of the High Elves. Deep indigo
@@ -5588,6 +5759,9 @@ class VillageTheme {
     avatarPalette: [
       '#b8c8e8', '#a8d8d0', '#c8a8e0', '#e0d8f0', '#9ad0c8', '#d8b8e8',
     ],
+    sunWarm: 0xD8C0FF,
+    sunCool: 0x5A6AC8,
+    sunGlowRgb: 0xC8B0F0,
   );
 
   static VillageTheme byName(String? name) => switch (name) {
