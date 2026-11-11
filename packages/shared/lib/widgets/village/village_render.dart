@@ -857,6 +857,39 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         body.append(row);
       }
 
+      // Material stockpiles — extraction-fed, not survival needs, so
+      // no "low" warning styling.
+      for (final (key, label) in [
+        ('lumber', 'Lumber'),
+        ('stone', 'Stone'),
+      ]) {
+        if (!v.containsKey(key)) continue;
+        final val = ((v[key] as num?)?.toDouble() ?? 0).clamp(0, 100);
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-vital';
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-vital-label'
+          ..textContent = label);
+        final bar = document.createElement('div') as HTMLDivElement
+          ..className = 'village-vital-bar';
+        bar.append(document.createElement('div') as HTMLDivElement
+          ..className = 'village-vital-fill'
+          ..style.cssText = 'width:${val.round()}%');
+        row.append(bar);
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-vital-val'
+          ..textContent = '${val.round()}');
+        body.append(row);
+      }
+      final ext = v['extractable'];
+      if (ext is Map && ((ext['lumber'] as num?) ?? 0) +
+              ((ext['stone'] as num?) ?? 0) == 0) {
+        body.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..textContent =
+              'No forest or stone within reach — lumber and stone must be traded for.');
+      }
+
       // Struggle warning — surface critical needs before they become
       // a death spiral.
       final lows = [
