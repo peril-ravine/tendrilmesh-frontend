@@ -762,6 +762,7 @@ class CompiledApp {
       _10325: (x0,x1) => { x0.minHeight = x1 },
       _10331: (x0,x1) => { x0.minWidth = x1 },
       _10343: (x0,x1) => { x0.objectFit = x1 },
+      _10361: (x0,x1) => { x0.opacity = x1 },
       _10377: (x0,x1) => { x0.overflow = x1 },
       _10425: (x0,x1) => { x0.padding = x1 },
       _10433: (x0,x1) => { x0.paddingBottom = x1 },

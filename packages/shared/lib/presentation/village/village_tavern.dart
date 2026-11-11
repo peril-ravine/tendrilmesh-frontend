@@ -152,6 +152,8 @@ class VillageTavern {
     onWidgetRemoved(host, dispose);
   }
 
+  Map<String, dynamic>? _overview;
+
   Future<void> _load() async {
     try {
       final data = await api.getJson('/village/tavern$_qs');
@@ -159,6 +161,12 @@ class VillageTavern {
       _renderPanel();
       await _pollVitals();
       await _pollPresence();
+      // Public world digest — the "server-less" face of the mesh.
+      try {
+        _overview = (await api.getJson('/village/overview$_qs'))
+            .cast<String, dynamic>();
+        _renderPanel();
+      } catch (_) {}
     } catch (_) {
       _tavern = null;
       _renderPanel();
@@ -231,6 +239,22 @@ class VillageTavern {
         ..href = '$address/village'
         ..textContent = 'Travel to $name →';
       _panel.append(a);
+    }
+
+    // The wider world beyond this taproom — public digest for
+    // visitors who haven't joined a village yet.
+    final o = _overview;
+    if (o != null) {
+      final totals = (o['totals'] as Map?)?.cast<String, dynamic>() ?? {};
+      final mapLink = web.document.createElement('a') as web.HTMLAnchorElement
+        ..className = 'village-journal-go'
+        ..href = '/map'
+        ..textContent = 'The village world: '
+            '${totals['villages'] ?? 0} villages · '
+            '${totals['members'] ?? 0} members · '
+            '${o['roads_completed'] ?? 0}/${(o['roads'] as List? ?? const []).length} roads — chart the atlas →';
+      _panel.append(web.document.createTextNode(' '));
+      _panel.append(mapLink);
     }
   }
 

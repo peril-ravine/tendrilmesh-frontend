@@ -60,6 +60,12 @@ class _VillageMap {
   /// Hub-consolidated avatar position reports.
   List<Map<String, dynamic>> _positions = const [];
 
+  /// Public village-world digest (`/village/overview`) for the
+  /// visitor-facing card — no auth required server-side.
+  Map<String, dynamic>? _overview;
+  late final HTMLDivElement _overviewCard;
+  bool _overviewOpen = true;
+
   /// Camera: zoom multiplier over the cover-fit, and pan offset in
   /// map-world units added to the fitted centre.
   double _zoom = 1.0;
@@ -88,6 +94,9 @@ class _VillageMap {
       ..className = 'village-map-canvas';
     _wrap.appendChild(_canvas);
     _addMapControls();
+    _overviewCard = _buildOverviewCard();
+    _renderOverview();
+    _wrap.appendChild(_overviewCard);
     _bindCamera();
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is web.CanvasRenderingContext2D ? rawCtx : null;
@@ -108,6 +117,84 @@ class _VillageMap {
       _posTimer?.cancel();
     });
     return _wrap;
+  }
+
+  /// Visitor-facing "village world" card — the public face of the
+  /// mesh: who's out there, the roads, and what's being built.
+  HTMLDivElement _buildOverviewCard() {
+    final card = document.createElement('div') as HTMLDivElement
+      ..className = 'village-map-overview'
+      ..style.cssText =
+          'position:absolute;top:8px;left:8px;z-index:2;max-width:230px;'
+          'background:rgba(18,26,20,0.88);border:1px solid rgba(240,230,200,0.18);'
+          'border-radius:8px;color:#efe6cc;font-size:11px;line-height:1.45;'
+          'padding:8px 10px;backdrop-filter:blur(3px)';
+    return card;
+  }
+
+  void _renderOverview() {
+    final card = _overviewCard;
+    final o = _overview;
+    card.textContent = '';
+
+    final head = document.createElement('div') as HTMLDivElement
+      ..style.cssText = 'display:flex;justify-content:space-between;'
+          'align-items:center;cursor:pointer;user-select:none';
+    head.appendChild(document.createElement('span') as HTMLSpanElement
+      ..textContent = 'The village world'
+      ..style.fontWeight = '600');
+    final toggle = document.createElement('span') as HTMLSpanElement
+      ..textContent = _overviewOpen ? '–' : '+';
+    head.appendChild(toggle);
+    head.onClick.listen((_) {
+      _overviewOpen = !_overviewOpen;
+      _renderOverview();
+    });
+    card.appendChild(head);
+    if (!_overviewOpen) return;
+
+    if (o == null) {
+      card.appendChild((document.createElement('div') as HTMLDivElement)
+        ..textContent = 'Asking the villages…'
+        ..style.opacity = '0.6');
+      return;
+    }
+
+    final totals = (o['totals'] as Map?)?.cast<String, dynamic>() ?? {};
+    final stats = document.createElement('div') as HTMLDivElement
+      ..textContent =
+          '${totals['villages'] ?? 0} villages · ${totals['members'] ?? 0} members · '
+          '${totals['people_now'] ?? 0} about now · '
+          '${o['roads_completed'] ?? 0}/${(o['roads'] as List? ?? const []).length} roads'
+      ..style.cssText = 'opacity:0.85;margin:2px 0 6px';
+    card.appendChild(stats);
+
+    final list = document.createElement('div') as HTMLDivElement
+      ..style.cssText = 'max-height:120px;overflow-y:auto';
+    for (final v in (o['villages'] as List? ?? const [])) {
+      if (v is! Map) continue;
+      final m = v.cast<String, dynamic>();
+      final construction = (m['construction'] as List? ?? const [])
+          .map((c) => c.toString())
+          .join(', ');
+      final pop = m['population'];
+      final row = document.createElement('div') as HTMLDivElement
+        ..textContent =
+            '${m['name']} · ${m['theme']} · ${m['member_count']} members'
+            '${pop is num ? ' · ~$pop out' : ''}'
+            '${construction.isNotEmpty ? ' · raising: $construction' : ''}'
+        ..style.cssText = 'padding:1px 0;white-space:nowrap;overflow:hidden;'
+            'text-overflow:ellipsis';
+      list.appendChild(row);
+    }
+    card.appendChild(list);
+
+    final a = document.createElement('a') as HTMLAnchorElement
+      ..href = '/'
+      ..textContent = 'Enter the village →'
+      ..style.cssText = 'display:inline-block;margin-top:6px;color:#e8c86a;'
+          'text-decoration:none';
+    card.appendChild(a);
   }
 
   /// Zoom / pan / reset controls overlaid on the map.
@@ -239,6 +326,12 @@ class _VillageMap {
             .whereType<Map>()
             .map((n) => n.cast<String, dynamic>())
             .toList();
+      } catch (_) {}
+      // Public world digest for the visitor card.
+      try {
+        _overview = (await _client.getJson('/village/overview'))
+            .cast<String, dynamic>();
+        _renderOverview();
       } catch (_) {}
       // Fallback: atlas village bounds + margin.
       if (_terrain.isEmpty) {
