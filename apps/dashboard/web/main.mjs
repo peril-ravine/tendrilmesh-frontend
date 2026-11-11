@@ -886,6 +886,7 @@ class CompiledApp {
       _10824: (x0,x1) => { x0.whiteSpace = x1 },
       _10832: (x0,x1) => { x0.width = x1 },
       _10860: (x0,x1) => { x0.zIndex = x1 },
+      _11200: x0 => x0.name,
       _11537: x0 => x0.top,
       _11540: x0 => x0.left,
       _11547: x0 => x0.width,

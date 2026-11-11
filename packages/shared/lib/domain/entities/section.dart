@@ -121,6 +121,7 @@ enum SectionType {
   bioPage,
   villageScene,
   villageMap,
+  villageJournal,
   // System
   featureMatrix,
   statsCounter,

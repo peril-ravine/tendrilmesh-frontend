@@ -781,6 +781,7 @@ class CompiledApp {
       _10795: (x0,x1) => { x0.userSelect = x1 },
       _10839: (x0,x1) => { x0.width = x1 },
       _10867: (x0,x1) => { x0.zIndex = x1 },
+      _11207: x0 => x0.name,
       _11544: x0 => x0.top,
       _11547: x0 => x0.left,
       _11554: x0 => x0.width,

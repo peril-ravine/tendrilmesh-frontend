@@ -51,3 +51,4 @@ export 'sections/series_list_section.dart';
 export 'sections/bio_page_section.dart';
 export 'sections/village_map_section.dart';
 export 'sections/village_scene_section.dart';
+export 'sections/village_journal_section.dart';
