@@ -1458,6 +1458,116 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         }
       } catch (_) {}
 
+      // Trade policy per known village — reserves, mutual aid, aid
+      // threshold. Policies persist server-side; elder+ to save.
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-subhead'
+        ..textContent = 'Trade policy');
+      final known = <String, String>{}; // partner key -> label
+      for (final v in _atlasVillages) {
+        if (v['self'] == true) continue;
+        final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+        final key = v['slug']?.toString() ??
+            '${(geo['x'] as num?)?.toInt() ?? 0},${(geo['y'] as num?)?.toInt() ?? 0}';
+        known[key] = v['name']?.toString() ?? key;
+      }
+      if (known.isEmpty) {
+        box.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..textContent =
+              'No other villages known yet — explorers chart them.');
+      } else {
+        final policies = <String, Map<String, dynamic>>{};
+        try {
+          final res = await service.tradePolicyGet();
+          final partners = (res?['partners'] as Map?) ?? const {};
+          partners.forEach((k, v) {
+            if (v is Map) {
+              policies['$k'] = v.cast<String, dynamic>();
+            }
+          });
+        } catch (_) {}
+
+        final pick = document.createElement('select') as HTMLSelectElement
+          ..className = 'village-input';
+        for (final e in known.entries) {
+          pick.append(document.createElement('option') as HTMLOptionElement
+            ..value = e.key
+            ..textContent = e.value);
+        }
+        box.append(pick);
+
+        Map<String, dynamic> current() =>
+            policies[pick.value] ?? const {};
+        int num_(String k, int dflt) =>
+            (current()[k] as num?)?.toInt() ?? dflt;
+
+        final fields = <String, HTMLInputElement>{};
+        for (final (key, label, dflt) in [
+          ('reserve_food', 'Keep food', 0),
+          ('reserve_water', 'Keep water', 0),
+          ('reserve_coin', 'Keep coin', 0),
+          ('aid_threshold', 'Aid below vital', 30),
+        ]) {
+          final row = document.createElement('label') as HTMLLabelElement
+            ..className = 'village-body-row';
+          row.append(document.createElement('span') as HTMLSpanElement
+            ..className = 'village-hint'
+            ..textContent = '$label:');
+          final inp = document.createElement('input') as HTMLInputElement
+            ..className = 'village-input'
+            ..type = 'number'
+            ..min = '0'
+            ..value = '${num_(key, dflt)}';
+          fields[key] = inp;
+          row.append(inp);
+          box.append(row);
+        }
+        final aidRow = document.createElement('label') as HTMLLabelElement
+          ..className = 'village-toggle';
+        final aidCb = document.createElement('input') as HTMLInputElement
+          ..type = 'checkbox'
+          ..checked = current()['mutual_aid'] == true;
+        aidRow.append(aidCb);
+        aidRow.append(document.createElement('span') as HTMLSpanElement
+          ..textContent = ' Mutual aid with ${known[pick.value] ?? 'this village'}');
+        box.append(aidRow);
+
+        // Repopulate fields when the partner changes.
+        pick.onChange.listen((_) {
+          for (final e in fields.entries) {
+            e.value.value = '${num_(e.key, e.key == 'aid_threshold' ? 30 : 0)}';
+          }
+          aidCb.checked = current()['mutual_aid'] == true;
+        });
+
+        final save = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-btn'
+          ..type = 'button'
+          ..textContent = 'Save policy';
+        save.onClick.listen((_) async {
+          save.disabled = true;
+          final ok = await service.tradePolicySave(pick.value, {
+            'reserve_food': int.tryParse(fields['reserve_food']!.value) ?? 0,
+            'reserve_water': int.tryParse(fields['reserve_water']!.value) ?? 0,
+            'reserve_coin': int.tryParse(fields['reserve_coin']!.value) ?? 0,
+            'aid_threshold': int.tryParse(fields['aid_threshold']!.value) ?? 30,
+            'mutual_aid': aidCb.checked,
+          });
+          if (ok) {
+            policies[pick.value] = {
+              'reserve_food': int.tryParse(fields['reserve_food']!.value) ?? 0,
+              'reserve_water': int.tryParse(fields['reserve_water']!.value) ?? 0,
+              'reserve_coin': int.tryParse(fields['reserve_coin']!.value) ?? 0,
+              'aid_threshold': int.tryParse(fields['aid_threshold']!.value) ?? 30,
+              'mutual_aid': aidCb.checked,
+            };
+          }
+          save.disabled = false;
+        });
+        box.append(save);
+      }
+
       pane.append(box);
     }).catchError((_) {});
   }

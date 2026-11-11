@@ -221,6 +221,26 @@ class VillageService {
     }
   }
 
+  /// Per-partner trade policies (member-readable).
+  Future<Map<String, dynamic>?> tradePolicyGet() async {
+    try {
+      return await _apiClient.getJson('/village/trade-policy${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Upsert policy for one partner (elder+ server-side).
+  Future<bool> tradePolicySave(String partner, Map<String, dynamic> policy) async {
+    try {
+      await _apiClient.postJson('/village/trade-policy${_qs()}',
+          body: {'partner': partner, ...policy});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Guild entities: active guilds with members + my pending invites.
   Future<Map<String, dynamic>?> guildsGet() async {
     try {
