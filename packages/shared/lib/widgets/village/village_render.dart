@@ -992,10 +992,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         final row = document.createElement('div') as HTMLDivElement
           ..className = 'village-card village-vouch-row';
         final geo = (o['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+        final trustLevel = o['trust_level']?.toString();
         row.append(document.createElement('span') as HTMLSpanElement
           ..textContent =
-              '${o['village_name'] ?? o['village_slug']} discovered at '
+              '${o['village_name'] ?? o['name'] ?? o['village_slug'] ?? o['slug']} discovered at '
               '${geo['x']},${geo['y']} — $status'
+              '${trustLevel != null ? ' · trust: $trustLevel (${o['trust_score'] ?? 0})' : ''}'
               '${status == 'accepted' && o['road'] != null ? ' (road under construction)' : ''}');
         if (status == 'pending' && canDecide) {
           for (final (decision, label) in [
@@ -1649,6 +1651,34 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         box.append(sendBtn);
         box.append(aidHint);
       }
+
+      // Trust — derived standing per partner village.
+      try {
+        final trust = await service.trustGet();
+        if (!card.isConnected) return;
+        final partners = (trust?['partners'] as Map?) ?? const {};
+        if (partners.isNotEmpty) {
+          box.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-subhead'
+            ..textContent = 'Trust');
+          final entries = partners.entries.toList()
+            ..sort((a, b) => ((b.value as Map)['score'] as num? ?? 0)
+                .compareTo((a.value as Map)['score'] as num? ?? 0));
+          for (final e in entries.take(8)) {
+            final t = (e.value as Map).cast<String, dynamic>();
+            final label = known[e.key] ??
+                _atlasVillages
+                    .where((v) => v['slug']?.toString() == e.key)
+                    .map((v) => v['name']?.toString() ?? e.key)
+                    .firstOrNull ??
+                e.key;
+            box.append(document.createElement('p') as HTMLParagraphElement
+              ..className = 'village-hint'
+              ..textContent =
+                  '$label — ${t['level']} (${t['score']})');
+          }
+        }
+      } catch (_) {}
 
       pane.append(box);
     }).catchError((_) {});

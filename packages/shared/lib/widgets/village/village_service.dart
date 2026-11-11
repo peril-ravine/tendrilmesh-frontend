@@ -241,6 +241,15 @@ class VillageService {
     }
   }
 
+  /// Inter-village trust scores per partner (member-readable).
+  Future<Map<String, dynamic>?> trustGet() async {
+    try {
+      return await _apiClient.getJson('/village/trust${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Village aid shipments — sent/received log (member-readable).
   Future<Map<String, dynamic>?> aidGet() async {
     try {
