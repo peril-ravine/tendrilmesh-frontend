@@ -197,6 +197,11 @@ class VillageFirstPerson {
   /// hash biomes.
   Map<String, String> _terrain = {};
 
+  /// Harvest-eligible resource nodes ('gx,gy' → node record) from
+  /// /village/nodes — woodlots and quarries get wild cells and
+  /// dressing even beyond the village ring.
+  Map<String, Map<String, dynamic>> _nodes = {};
+
   // Camera state (absolute atlas coordinates).
   double _x = 0, _z = 10, _yaw = 0, _pitch = 0;
 
@@ -675,6 +680,17 @@ class VillageFirstPerson {
           };
         }
       } catch (_) {}
+      _nodes = {};
+      try {
+        final nd = await api.getJson('/village/nodes');
+        for (final n in (nd['nodes'] as List? ?? const [])) {
+          if (n is! Map || n['eligible'] != true) continue;
+          final nx = (n['x'] as num?)?.toInt(),
+              ny = (n['y'] as num?)?.toInt();
+          if (nx == null || ny == null) continue;
+          _nodes['$nx,$ny'] = n.cast<String, dynamic>();
+        }
+      } catch (_) {}
       _wild = _buildWildTiles();
       _wanderRouteCache = null;
       if (spawnX == null && spawnZ == null) {
@@ -800,6 +816,21 @@ class VillageFirstPerson {
           out.add(_wildCache.putIfAbsent(key, () => _buildWild(gx, gy, bio)));
         }
       }
+    }
+    // Resource nodes the village can work get real terrain cells even
+    // beyond the village ring — the quarry/woodlot is somewhere you
+    // can actually walk to.
+    for (final key in _nodes.keys) {
+      if (occupied.contains(key) || !seen.add(key)) continue;
+      final parts = key.split(',');
+      final gx = int.tryParse(parts[0]) ?? 0;
+      final gy = int.tryParse(parts[1]) ?? 0;
+      final terr = _terrain[key];
+      final bio = terr != null
+          ? (terrainToBiome(terr) ?? wildBiomeAt(gx, gy, occupied))
+          : wildBiomeAt(gx, gy, occupied);
+      if (bio == null) continue;
+      out.add(_wildCache.putIfAbsent(key, () => _buildWild(gx, gy, bio)));
     }
     return out;
   }
@@ -989,6 +1020,35 @@ class VillageFirstPerson {
         }
         spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 3,
             0.9 + rnd.nextDouble() * 0.7, 0x4E8F43));
+    }
+
+    // Resource-node dressing: a woodlot reads as felling stumps and
+    // stacked logs; a quarry as a worked rock face with rubble.
+    final node = _nodes['${w.gx},${w.gy}'];
+    if (node != null) {
+      if (node['kind'] == 'stone') {
+        spot((x, z) => hill(x, z, 4.5 + rnd.nextDouble() * 2.5,
+            1.8 + rnd.nextDouble() * 1.0, 0x7A7E86));
+        spot((x, z) => hill(x, z, 3.5 + rnd.nextDouble() * 2,
+            1.3 + rnd.nextDouble() * 0.7, 0x8A8E96));
+        for (var i = 0; i < 5; i++) {
+          spot((x, z) => rock(x, z, 0.5 + rnd.nextDouble() * 0.8));
+        }
+      } else {
+        for (var i = 0; i < 6; i++) {
+          spot((x, z) {
+            w.boxes.add(_Box('', '', x, z, 0.85, 0.85, 0.55, 0x6B4A2A,
+                detailed: false));
+            _quadFace(w.faces, x, z, 0.9, 0.9, 0xC8A068, y: 0.57);
+          });
+        }
+        spot((x, z) {
+          w.boxes.add(_Box('', '', x, z, 2.6, 0.8, 0.6, 0x8A6238,
+              detailed: false));
+          w.boxes.add(_Box('', '', x, z + 0.95, 2.2, 0.7, 0.5, 0x7A5230,
+              detailed: false));
+        });
+      }
     }
   }
 
