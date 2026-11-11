@@ -719,6 +719,7 @@ class CompiledApp {
       _1707: (x0,x1) => { x0.accept = x1 },
       _1714: x0 => x0.checked,
       _1715: (x0,x1) => { x0.checked = x1 },
+      _1719: (x0,x1) => { x0.disabled = x1 },
       _1721: x0 => x0.files,
       _1739: (x0,x1) => { x0.max = x1 },
       _1741: (x0,x1) => { x0.maxLength = x1 },

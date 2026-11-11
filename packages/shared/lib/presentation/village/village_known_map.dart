@@ -18,6 +18,7 @@ void drawKnownLandsMap(
   required Map<dynamic, dynamic> explored,
   required List<({int gx, int gz, String name})> villages,
   (int, int)? current,
+  List<Map<String, dynamic>> roads = const [],
 }) {
   ctx.clearRect(0, 0, width, height);
 
@@ -99,6 +100,32 @@ void drawKnownLandsMap(
     for (final c in cells)
       if (c.$3 == 'v') (c.$1, c.$2),
   };
+
+  // Trade roads under everything — dashed while crews work, solid
+  // once the road is complete.
+  for (final road in roads) {
+    final a = (road['a'] as Map?)?.cast<String, dynamic>() ?? {};
+    final b = (road['b'] as Map?)?.cast<String, dynamic>() ?? {};
+    final ax = (a['x'] as num?)?.toInt(), az = (a['y'] as num?)?.toInt();
+    final bx = (b['x'] as num?)?.toInt(), bz = (b['y'] as num?)?.toInt();
+    if (ax == null || az == null || bx == null || bz == null) continue;
+    final done = ((road['progress'] as num?)?.toDouble() ?? 1.0) >= 1.0;
+    ctx.save();
+    ctx.strokeStyle = (done
+            ? 'rgba(140,100,60,0.85)'
+            : 'rgba(150,110,70,0.55)')
+        .toJS;
+    ctx.lineWidth = math.max(1.0, hexR * 0.12);
+    if (!done) {
+      ctx.setLineDash([hexR * 0.45, hexR * 0.35].map((n) => n.toJS).toList().toJS);
+    }
+    ctx.beginPath();
+    ctx.moveTo(px(ax, az), pz(ax, az));
+    ctx.lineTo(px(bx, bz), pz(bx, bz));
+    ctx.stroke();
+    ctx.setLineDash(<JSNumber>[].toJS);
+    ctx.restore();
+  }
 
   // Faint boundary for every cell in the viewport.
   for (var gz = minY; gz <= maxY; gz++) {

@@ -4748,6 +4748,7 @@ class VillageFirstPerson {
       villages: [
         for (final t in _tiles) (gx: t.gx, gz: t.gy, name: t.name),
       ],
+      roads: _roads,
       current: (
         ((_x + _tileHalf) / _tilePitch).floor(),
         ((_z + _tileHalf) / _tilePitch).floor(),

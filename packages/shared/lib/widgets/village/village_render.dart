@@ -2246,16 +2246,15 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     try {
       role = locator.get<AuthService>().userRole?.name;
     } catch (_) {}
+    // Village management is node-admin only — whoever hosts the
+    // village (the admin who flipped the switch) is its mayor.
+    final isAdmin = role == 'admin' ||
+        role == 'superAdmin' ||
+        role == 'superadmin';
+    if (!isAdmin) return;
+
     service.me().then((res) async {
-      final vRole = res['member']?['role']?.toString() ?? '';
-      final rank = (res['role_rank'] as num?)?.toInt() ?? 0;
-      final isAdmin = vRole == 'reeve' ||
-          vRole == 'mayor' ||
-          vRole == 'elder' ||
-          role == 'admin' ||
-          role == 'superAdmin' ||
-          role == 'superadmin';
-      if (!isAdmin || !card.isConnected) return;
+      if (!card.isConnected) return;
 
       final box = document.createElement('div') as HTMLDivElement
         ..className = 'village-avatar-settings';
@@ -2263,51 +2262,139 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..className = 'village-subhead'
         ..textContent = 'Village control');
 
-      // Autopilot sub-toggles, kept in avatar behaviour prefs so they
-      // sync to the node like the other toggles.
-      var ctrlPrefs = VillagePrefs.load();
-      final behaviour =
-          (ctrlPrefs['behaviour'] as Map?)?.cast<String, dynamic>() ?? {};
-      for (final (key, label, hint) in [
-        ('auto_trade', 'Auto trade',
-            'Accept pending trade offers automatically'),
-        ('auto_mutual_aid', 'Auto mutual aid',
-            'Ship surplus to partners in need each vitals tick'),
-      ]) {
+      // Server state: hosting flag + vitals autopilot toggles.
+      final host = await service.hostState();
+      final vit = await service.vitals(
+          buildings: _civicUnlocked(_memberCount));
+      final v = ((vit?['vitals'] as Map?)?.cast<String, dynamic>() ??
+              vit?.cast<String, dynamic>() ??
+              const <String, dynamic>{});
+      bool flag(String k) => v[k] == true;
+
+      void addToggle(String label, String hint, bool checked,
+          Future<bool> Function(bool) setter, {bool dangerous = false}) {
         final row = document.createElement('label') as HTMLLabelElement
           ..className = 'village-toggle';
         final cb = document.createElement('input') as HTMLInputElement
           ..type = 'checkbox'
-          ..checked = behaviour[key] == true;
+          ..checked = checked;
         cb.onChange.listen((_) async {
-          ctrlPrefs =
-              VillagePrefs.withBehaviour(ctrlPrefs, key, cb.checked);
-          await service.savePrefs(ctrlPrefs);
-          if (key == 'auto_mutual_aid') {
-            unawaited(service.vitalsAutoAid(cb.checked));
-          }
+          cb.disabled = true;
+          final ok = await setter(cb.checked);
+          cb.disabled = false;
+          if (!ok) cb.checked = !cb.checked;
         });
         row.append(cb);
         row.append(document.createElement('span') as HTMLSpanElement
-          ..textContent = ' $label');
+          ..textContent = ' $label'
+          ..style.color = dangerous ? '#e0a0a0' : '');
         box.append(row);
         box.append(document.createElement('p') as HTMLParagraphElement
           ..className = 'village-hint'
           ..textContent = hint);
       }
 
-      // Auto trade: when enabled and the caller can decide offers,
-      // accept every pending one — roads start without a click.
-      if (behaviour['auto_trade'] == true && rank >= 4) {
-        final offers = await service.tradeGet();
-        final pending = ((offers?['offers'] as List?) ?? const [])
-            .whereType<Map>()
-            .where((o) => o['status']?.toString() == 'pending');
-        for (final o in pending) {
-          final id = int.tryParse('${o['id']}') ?? 0;
-          if (id > 0) await service.tradeResolve(id, 'accept');
+      // Hosting master switch — creates/dissolves the settlement.
+      addToggle(
+        'Host village',
+        'Run the settlement: workers, explorers, trade and mutual aid. '
+            'Turning it off dissolves memberships — everyone becomes a stranger.',
+        host?['hosted'] == true,
+        (on) async {
+          final ok = await service.hostVillage(on);
+          if (ok) await reload();
+          return ok;
+        },
+        dangerous: true,
+      );
+
+      // Management autopilots — all default on for a hosted village.
+      addToggle('Autopilot',
+          'Manage workers and explorers, and spend coin on the neediest vital.',
+          flag('autopilot'), service.vitalsAutopilot);
+      addToggle('Auto trade',
+          'Accept pending trade offers each vitals tick — roads and caravans run themselves.',
+          flag('autoTrade') || flag('auto_trade'), service.vitalsAutoTrade);
+      addToggle('Auto mutual aid',
+          'Ship surplus to partners in need each vitals tick.',
+          flag('autoAid') || flag('auto_aid'), service.vitalsAutoAid);
+
+      // Invite a stranger straight to membership (elder+ server-side).
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-subhead'
+        ..textContent = 'Invite a stranger');
+      final inviteRow = document.createElement('div') as HTMLDivElement
+        ..style.display = 'flex'
+        ..style.gap = '6px';
+      final inviteInput = document.createElement('input') as HTMLInputElement
+        ..type = 'email'
+        ..placeholder = 'user@example.com'
+        ..style.flex = '1'
+        ..style.minWidth = '0';
+      final inviteBtn = document.createElement('button') as HTMLButtonElement
+        ..type = 'button'
+        ..className = 'village-btn'
+        ..textContent = 'Invite';
+      inviteBtn.onClick.listen((_) async {
+        final email = inviteInput.value.trim();
+        if (email.isEmpty) return;
+        inviteBtn.disabled = true;
+        final ok = await service.invite(email);
+        inviteBtn.disabled = false;
+        inviteInput.value = '';
+        if (!ok) {
+          inviteBtn.textContent = 'No such user';
+          Timer(const Duration(seconds: 2),
+              () => inviteBtn.textContent = 'Invite');
+        } else {
+          await reload();
         }
-      }
+      });
+      inviteRow.append(inviteInput);
+      inviteRow.append(inviteBtn);
+      box.append(inviteRow);
+
+      // Pending join petitions — approve or deny from management;
+      // they also appear on the hall notice wall.
+      try {
+        final pet = await service.petitions();
+        if (!card.isConnected) return;
+        final pending = ((pet['petitions'] as List?) ?? const [])
+            .whereType<Map>()
+            .toList();
+        if (pending.isNotEmpty) {
+          box.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-subhead'
+            ..textContent = 'Petitions (${pending.length})');
+          for (final p in pending) {
+            final pid = int.tryParse('${p['id']}') ?? 0;
+            if (pid == 0) continue;
+            final row = document.createElement('div') as HTMLDivElement
+              ..className = 'village-petition-row'
+              ..style.display = 'flex'
+              ..style.alignItems = 'center'
+              ..style.gap = '6px'
+              ..style.marginBottom = '4px';
+            row.append(document.createElement('span') as HTMLSpanElement
+              ..textContent =
+                  '${p['user_name'] ?? p['name'] ?? 'Petitioner'}'
+              ..style.flex = '1');
+            for (final (action, label) in [('approve', '✓'), ('deny', '✗')]) {
+              final b = document.createElement('button') as HTMLButtonElement
+                ..type = 'button'
+                ..className = 'village-btn'
+                ..textContent = label;
+              b.onClick.listen((_) async {
+                b.disabled = true;
+                await service.resolvePetition(pid, action);
+                await reload();
+              });
+              row.append(b);
+            }
+            box.append(row);
+          }
+        }
+      } catch (_) {}
 
       // Discovered map — the village's cumulative explored cells
       // (union of member + NPC charting) with atlas villages marked.
@@ -2333,6 +2420,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             .toList();
         final ctx = mapCanvas.getContext('2d');
         if (ctx is CanvasRenderingContext2D) {
+          final rd = await service.roads();
           drawKnownLandsMap(
             ctx,
             width: mapCanvas.width.toDouble(),
@@ -2346,6 +2434,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
                   name: v['name']?.toString() ?? 'Village',
                 ),
             ],
+            roads: (rd?['roads'] as List? ?? const [])
+                .whereType<Map>()
+                .map((r) => r.cast<String, dynamic>())
+                .toList(),
           );
         }
       } catch (_) {}

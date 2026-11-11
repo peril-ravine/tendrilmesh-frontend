@@ -330,6 +330,50 @@ class VillageService {
     }
   }
 
+  /// Village hosting state — `{village, hosted}` (admin-only).
+  Future<Map<String, dynamic>?> hostState() async {
+    try {
+      return await _apiClient.getJson('/village/host${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Toggle village hosting — creates/dissolves the settlement
+  /// (admin-only). Enabling makes the caller mayor.
+  Future<bool> hostVillage(bool hosted) async {
+    try {
+      await _apiClient.post('/village/host${_qs()}',
+          body: {'hosted': hosted});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Invite a stranger into the village by account email (elder+).
+  Future<bool> invite(String email) async {
+    try {
+      await _apiClient.post('/village/invite${_qs()}',
+          body: {'email': email});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Toggle the auto-trade autopilot — the vitals tick accepts
+  /// pending trade offers and dispatches caravans.
+  Future<bool> vitalsAutoTrade(bool on) async {
+    try {
+      await _apiClient.post('/village/vitals${_qs()}',
+          body: {'auto_trade': on});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Toggle the auto mutual-aid autopilot — the vitals tick ships
   /// surplus to partners below their aid threshold.
   Future<bool> vitalsAutoAid(bool on) async {
