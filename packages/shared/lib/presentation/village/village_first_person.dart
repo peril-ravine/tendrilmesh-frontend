@@ -971,17 +971,38 @@ class VillageFirstPerson {
 
     // Dirt tracks: from every village-adjacent edge to a wandering
     // center point, plus one onward lane to a random outer edge —
-    // lanes that make sense between settlements.
+    // lanes that make sense between settlements. Tracks wind: each
+    // leg is subdivided with seeded perpendicular jitter (endpoints
+    // stay exact so lanes still connect the villages).
     final occupied = {for (final t in _tiles) '${t.gx},${t.gy}'};
     final center = (cx + (rnd.nextDouble() - 0.5) * 7,
         cz + (rnd.nextDouble() - 0.5) * 7);
+    void track(double x1, double z1, double x2, double z2) {
+      final dx = x2 - x1, dz = z2 - z1;
+      final l = math.sqrt(dx * dx + dz * dz);
+      if (l < 1) {
+        w.paths.add((x1, z1, x2, z2));
+        return;
+      }
+      final nx = -dz / l, nz = dx / l;
+      var px = x1, pz = z1;
+      for (var i = 1; i <= 3; i++) {
+        final f = i / 3;
+        final j = i == 3 ? 0.0 : (rnd.nextDouble() - 0.5) * l * 0.3;
+        final mx = x1 + dx * f + nx * j, mz = z1 + dz * f + nz * j;
+        w.paths.add((px, pz, mx, mz));
+        px = mx;
+        pz = mz;
+      }
+    }
+
     for (var dy = -1; dy <= 1; dy++) {
       for (var dx = -1; dx <= 1; dx++) {
         if (dx == 0 && dy == 0) continue;
         if (!occupied.contains('${gx + dx},${gy + dy}')) continue;
         final ex = cx + (dx != 0 ? dx * 21.0 : 0);
         final ez = cz + (dy != 0 ? dy * 21.0 : 0);
-        w.paths.add((ex, ez, center.$1, center.$2));
+        track(ex, ez, center.$1, center.$2);
       }
     }
     // Onward lane through the tile to a random edge midpoint.
@@ -992,11 +1013,30 @@ class VillageFirstPerson {
       2 => (cx + (rnd.nextDouble() - 0.5) * 40, cz + 21.0),
       _ => (cx + (rnd.nextDouble() - 0.5) * 40, cz - 21.0),
     };
-    w.paths.add((center.$1, center.$2, ox2, oz2));
+    track(center.$1, center.$2, ox2, oz2);
 
-    _wildProps(w, rnd);
+    // Water before props — scattered dressing must stay out of it.
     _wildWater(w, rnd);
+    _wildProps(w, rnd);
     return w;
+  }
+
+  /// A point beside a random dirt track on [w] — used to site farms
+  /// (and anything else that belongs on the lane). Returns null when
+  /// the tile has no tracks.
+  (double, double)? _wildPathSide(_Wild w, math.Random rnd) {
+    if (w.paths.isEmpty) return null;
+    final p = w.paths[rnd.nextInt(w.paths.length)];
+    final dx = p.$3 - p.$1, dz = p.$4 - p.$2;
+    final l = math.sqrt(dx * dx + dz * dz);
+    if (l < 0.01) return null;
+    final f = 0.25 + rnd.nextDouble() * 0.5;
+    final side = rnd.nextBool() ? 1.0 : -1.0;
+    final off = 3.6 + rnd.nextDouble() * 2.4;
+    return (
+      p.$1 + dx * f + (-dz / l) * off * side,
+      p.$2 + dz * f + (dx / l) * off * side,
+    );
   }
 
   /// True when [x]/[z] (world coords) sits on [w]'s dirt tracks.
@@ -1083,6 +1123,7 @@ class VillageFirstPerson {
         final z = w.oz + (rnd.nextDouble() - 0.5) * 38;
         if ((x - w.ox).abs() > 19 || (z - w.oz).abs() > 19) continue;
         if (_onWildPath(w, x, z)) continue;
+        if (_wildWaterAt(w, x, z)) continue;
         // Sub-cell clustering: glade plots reject most scatter so
         // woodland/fields break into thickets and clearings instead
         // of dusting the tile uniformly.
@@ -1114,9 +1155,24 @@ class VillageFirstPerson {
         spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 2,
             0.9 + rnd.nextDouble() * 0.6, 0x4E8F43));
       case 'farm':
-        // Barn + crop fields with tilled rows.
-        final bx = w.ox + (rnd.nextDouble() - 0.5) * 10;
-        final bz = w.oz + (rnd.nextDouble() - 0.5) * 10;
+        // Barn + crop fields with tilled rows. The barn sits beside a
+        // dirt track where the lane allows — farms grow on the road.
+        (double, double)? barnPos;
+        for (var tries = 0; tries < 20 && barnPos == null; tries++) {
+          final p = _wildPathSide(w, rnd);
+          if (p == null) break;
+          if ((p.$1 - w.ox).abs() > 16 || (p.$2 - w.oz).abs() > 16) {
+            continue;
+          }
+          if (_wildWaterAt(w, p.$1, p.$2)) continue;
+          barnPos = p;
+        }
+        barnPos ??= (
+          w.ox + (rnd.nextDouble() - 0.5) * 10,
+          w.oz + (rnd.nextDouble() - 0.5) * 10,
+        );
+        final bx = barnPos.$1;
+        final bz = barnPos.$2;
         final barn = _Box('barn', 'Barn', bx, bz, 4.2, 3.2, 2.6, 0x9A4A3A,
             shape: 'gable', roofScale: 0.8);
         w.boxes.add(barn);
@@ -1238,19 +1294,24 @@ class VillageFirstPerson {
   }
 
   /// Water features: swamp pools everywhere it applies, plus a
-  /// meandering stream crossing meadow/forest/farm tiles.
+  /// meandering stream crossing meadow/forest/farm tiles. Every feature
+  /// is also recorded on [w] so pathing and movement treat water as
+  /// unwalkable.
   void _wildWater(_Wild w, math.Random rnd) {
     if (w.biome == 'river') {
       // Sunlit channel down the middle of the water tile.
       _quadFace(w.faces, w.ox, w.oz, 40, 3.2, 0x7FB4CC, y: 0.04);
+      w.channels.add((w.ox - 20, w.oz, w.ox + 20, w.oz, 1.7));
       return;
     }
     if (w.biome == 'swamp') {
       for (var i = 0; i < 3; i++) {
         final px = w.ox + (rnd.nextDouble() - 0.5) * 26;
         final pz = w.oz + (rnd.nextDouble() - 0.5) * 26;
-        _quadFace(w.faces, px, pz, 5 + rnd.nextDouble() * 4,
-            3.5 + rnd.nextDouble() * 3, 0x4E7E8E);
+        final pw = 5 + rnd.nextDouble() * 4;
+        final pd = 3.5 + rnd.nextDouble() * 3;
+        _quadFace(w.faces, px, pz, pw, pd, 0x4E7E8E);
+        w.pools.add((px, pz, math.max(pw, pd) / 2));
       }
       return;
     }
@@ -1273,10 +1334,41 @@ class VillageFirstPerson {
       final f = i / 8;
       final nx = sx + (ex - sx) * f + (rnd.nextDouble() - 0.5) * 5;
       final nz = sz + (ez - sz) * f + (rnd.nextDouble() - 0.5) * 5;
-      if (prev != null) _streamSeg(w.faces, prev.$1, prev.$2, nx, nz);
+      if (prev != null) {
+        _streamSeg(w.faces, prev.$1, prev.$2, nx, nz);
+        w.channels.add((prev.$1, prev.$2, nx, nz, 0.85));
+      }
       prev = (nx, nz);
     }
-    _streamSeg(w.faces, prev!.$1, prev.$2, ex, ez);
+    final last = prev ?? (sx, sz);
+    _streamSeg(w.faces, last.$1, last.$2, ex, ez);
+    w.channels.add((last.$1, last.$2, ex, ez, 0.85));
+  }
+
+  /// True when world point [x]/[z] sits in [w]'s recorded water —
+  /// pools (circles) or channels (segments with a half-width).
+  bool _wildWaterAt(_Wild w, double x, double z) {
+    for (final p in w.pools) {
+      final dx = x - p.$1, dz = z - p.$2;
+      final r = p.$3 + 0.3;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    for (final c in w.channels) {
+      if (_segDistToPoint(c.$1, c.$2, c.$3, c.$4, x, z) < c.$5 + 0.3) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// True when world point [x]/[z] is in any known wild tile's water.
+  /// Quick-rejects tiles whose 44-unit footprint can't contain it.
+  bool _inWater(double x, double z) {
+    for (final w in _wild) {
+      if ((x - w.ox).abs() > 23 || (z - w.oz).abs() > 23) continue;
+      if (_wildWaterAt(w, x, z)) return true;
+    }
+    return false;
   }
 
   /// One stream segment as a flat quad, [width] across the flow.
@@ -1308,35 +1400,141 @@ class VillageFirstPerson {
   }
 
   /// Per-village street-grid direction — seeded so each settlement's
-  /// cross roads are oriented differently.
+  /// main street runs a different bearing.
   double _pathAngle(_Tile t) => (wildHash(t.gx, t.gy, 53) % 6283) / 1000.0;
 
-  /// Deterministic street-frontage slots: candidate house positions
-  /// along both dirt roads (at [_pathAngle]), offset perpendicular so
-  /// buildings face the lane instead of dotting the fields at random.
-  /// Ordered shuffled — callers take the first slots that fit.
-  List<(double, double)> _streetSlots(_Tile t, math.Random rnd) {
-    final th = _pathAngle(t);
-    final ux = math.cos(th), uz = math.sin(th);
+  /// Cache key covering everything the street plan depends on: atlas
+  /// position, population (domiciles + civic unlocks) and the home
+  /// village's housing/construction state (cottages + pending sites).
+  String _layoutKey(_Tile t) =>
+      '${t.gx},${t.gy}:${t.members}:'
+      '${t.self ? '$_cottageCount:${_constructionSig}' : ''}';
+
+  /// Estimated building count used to decide whether the cross street
+  /// has been warranted yet — domiciles + unlocked civic tiers + NPC
+  /// cottages/sites. Deliberately does NOT call [_civicFor]/
+  /// [_domicilesFor] (they consume [_streetSlots], which consumes the
+  /// plan — calling them here would recurse).
+  int _estBuildingCount(_Tile t) {
+    var n = math.min(t.members, 10); // domiciles
+    for (final tier in _civicTiers) {
+      if (t.members >= tier.$1) n++;
+    }
+    if (t.self) {
+      n += _cottageCount;
+      for (final id in _constructionProgress.keys) {
+        if (id.replaceAll(RegExp(r'-\d+$'), '') == 'cottage' &&
+            (_constructionProgress[id] ?? 1.0) < 1.0) {
+          n++;
+        }
+      }
+    }
+    return n;
+  }
+
+  final Map<String, List<List<(double, double)>>> _planCache = {};
+
+  /// A village's street plan as tile-local polylines. Every village
+  /// starts with a single main street — a seeded curve that winds
+  /// through the plaza (and the well beside it) edge to edge. Once the
+  /// settlement has more than eight buildings a second street joins,
+  /// roughly perpendicular, so the lane network grows with the town.
+  List<List<(double, double)>> _streetPlan(_Tile t) {
+    return _planCache.putIfAbsent(_layoutKey(t), () {
+      final streets = <List<(double, double)>>[
+        _streetCurve(t.gx, t.gy, 61, _pathAngle(t)),
+      ];
+      if (_estBuildingCount(t) > 8) {
+        // Cross street — perpendicular bearing with a seeded skew so
+        // it crosses the main lane at the plaza at a village-specific
+        // angle rather than always a perfect grid.
+        final skew = _pathAngle(t) +
+            math.pi / 2 +
+            ((wildHash(t.gx, t.gy, 67) % 628) / 1000.0 - 0.314);
+        streets.add(_streetCurve(t.gx, t.gy, 67, skew));
+      }
+      return streets;
+    });
+  }
+
+  /// One curving street: a smooth harmonic bow along bearing [ang],
+  /// sampled edge to edge. All bows vanish at the tile center so the
+  /// lane always crosses the town square instead of missing it.
+  List<(double, double)> _streetCurve(
+      int gx, int gy, int salt, double ang) {
+    final ux = math.cos(ang), uz = math.sin(ang);
     final vx = -uz, vz = ux;
+    final b1 = ((wildHash(gx, gy, salt) % 2000) / 1000.0 - 1.0) * 4.6;
+    final b2 = ((wildHash(gx, gy, salt + 1) % 2000) / 1000.0 - 1.0) * 2.2;
+    final b3 = ((wildHash(gx, gy, salt + 2) % 2000) / 1000.0 - 1.0) * 1.1;
+    const l = 30.0;
+    final pts = <(double, double)>[];
+    for (var i = 0; i <= 12; i++) {
+      final f = -1.0 + 2.0 * i / 12; // -1..1 along the street
+      final off = b1 * math.sin(f * math.pi) +
+          b2 * math.sin(f * 2 * math.pi) +
+          b3 * math.sin(f * 3 * math.pi);
+      pts.add((ux * f * l + vx * off, uz * f * l + vz * off));
+    }
+    return pts;
+  }
+
+  /// Deterministic street-frontage slots sampled along the village's
+  /// street plan — stations every ~3 units on both sides of each lane,
+  /// offset perpendicular so buildings face the road. Ordered shuffled
+  /// — callers take the first slots that fit.
+  List<(double, double)> _streetSlots(_Tile t, math.Random rnd) {
     final out = <(double, double)>[];
-    for (var axis = 0; axis < 2; axis++) {
-      final dx = axis == 0 ? ux : vx;
-      final dz = axis == 0 ? uz : vz;
-      final sx = axis == 0 ? vx : ux;
-      final sz = axis == 0 ? vz : uz;
-      final stations = <double>[-19, -15, -11, -8, 8, 11, 15, 19]
-        ..shuffle(rnd);
-      for (final st in stations) {
-        final side = (rnd.nextDouble() < 0.5 ? -1.0 : 1.0) *
-            (4.0 + rnd.nextDouble() * 1.4);
-        final x = st * dx + side * sx;
-        final z = st * dz + side * sz;
-        if (x.abs() <= 19.5 && z.abs() <= 19.5) out.add((x, z));
+    for (final line in _streetPlan(t)) {
+      var dist = 0.0;
+      var px = line.first.$1, pz = line.first.$2;
+      var side = 1.0;
+      for (var i = 1; i < line.length; i++) {
+        final q = line[i];
+        final dx = q.$1 - px, dz = q.$2 - pz;
+        final l = math.sqrt(dx * dx + dz * dz);
+        if (l < 0.01) {
+          px = q.$1;
+          pz = q.$2;
+          continue;
+        }
+        final tx = dx / l, tz = dz / l;
+        final nx = -tz, nz = tx;
+        var d = 3.0 - (dist % 3.0);
+        while (d <= l) {
+          final sx = px + tx * d, sz = pz + tz * d;
+          final off = 4.4 + rnd.nextDouble() * 1.4;
+          final jx = (rnd.nextDouble() - 0.5) * 1.4;
+          final jz = (rnd.nextDouble() - 0.5) * 1.4;
+          for (final s in [side, -side]) {
+            final x = sx + nx * off * s + jx;
+            final z = sz + nz * off * s + jz;
+            if (x.abs() <= 20.5 && z.abs() <= 20.5) out.add((x, z));
+          }
+          side = -side;
+          d += 3.0;
+        }
+        dist += l;
+        px = q.$1;
+        pz = q.$2;
       }
     }
     out.shuffle(rnd);
     return out;
+  }
+
+  /// Distance from a tile-local point to the nearest street segment —
+  /// used to keep ground scatter off the lanes.
+  double _distToStreets(_Tile t, double lx, double lz) {
+    var best = double.infinity;
+    for (final line in _streetPlan(t)) {
+      for (var i = 1; i < line.length; i++) {
+        final d = _segDistToPoint(
+            line[i - 1].$1, line[i - 1].$2, line[i].$1, line[i].$2, lx, lz);
+        if (d < best) best = d;
+      }
+    }
+    return best;
   }
 
   /// Domicile cottages grown per village member — deterministic
@@ -1345,7 +1543,7 @@ class VillageFirstPerson {
   final Map<String, List<_Box>> _domCache = {};
 
   List<_Box> _domicilesFor(_Tile t) {
-    return _domCache.putIfAbsent('${t.gx},${t.gy}:${t.members}', () {
+    return _domCache.putIfAbsent(_layoutKey(t), () {
       final out = <_Box>[];
       if (t.members <= 0) return out;
       final rnd = math.Random(wildHash(t.gx, t.gy, 29));
@@ -1400,7 +1598,7 @@ class VillageFirstPerson {
   List<_Box> _npcCottagesFor(_Tile t, List<_Box> avoid) {
     if (!t.self) return const [];
     final n = _cottageCount;
-    return _npcHomeCache.putIfAbsent('${t.gx},${t.gy}:$n', () {
+    return _npcHomeCache.putIfAbsent('${_layoutKey(t)}:$n', () {
       final out = <_Box>[];
       final rnd = math.Random(wildHash(t.gx, t.gy, 53));
       const palette = [
@@ -1611,7 +1809,7 @@ class VillageFirstPerson {
   final Map<String, List<_Box>> _civicCache = {};
 
   List<_Box> _civicFor(_Tile t) {
-    return _civicCache.putIfAbsent('${t.gx},${t.gy}:${t.members}', () {
+    return _civicCache.putIfAbsent(_layoutKey(t), () {
       final out = <_Box>[];
       final doms = _domicilesFor(t);
       final rnd = math.Random(wildHash(t.gx, t.gy, 41));
@@ -2103,6 +2301,9 @@ class VillageFirstPerson {
   bool _wanderCollides(double x, double z) {
     final ignore = _wanderIgnore;
     const r = 0.35;
+    // Nobody wanders into water — villagers give streams and pools
+    // a wide berth when routing.
+    if (_inWater(x, z)) return true;
     for (var ti = 0; ti < _tiles.length; ti++) {
       final t = _tiles[ti];
       for (var bi = 0; bi < _boxes.length; bi++) {
@@ -2141,6 +2342,7 @@ class VillageFirstPerson {
   /// roofs and sign boards pass over the player.
   bool _collides(double x, double z) {
     const r = 0.35;
+    if (_inWater(x, z)) return true;
     for (final t in _tiles) {
       for (final b in _boxes) {
         if (_coreHidden(t, b.id)) continue;
@@ -2354,25 +2556,38 @@ class VillageFirstPerson {
       _groundSeg(ctx, g, b.$3, g, b.$4, theme.gridRgb, 0.30, w, h, 1);
       _groundSeg(ctx, b.$1, g, b.$2, g, theme.gridRgb, 0.30, w, h, 1);
     }
-    // Dirt paths along both axes through each village's plaza — each
-    // tile uses its own theme's path color. Tracks run to the tile
-    // edge so they visually continue into the surrounding countryside.
+    // Dirt streets along each village's plan — a single curving main
+    // lane through the plaza, plus a cross street once the settlement
+    // has outgrown eight buildings. Each tile uses its own theme's
+    // path color; lanes run past the tile edge into the countryside.
     for (final t in _tiles) {
       final prgb = t.style.pathRgb;
-      // Street grid rotated per village — each settlement orients its
-      // cross roads differently. Length 30 reaches the tile edges.
-      final th = _pathAngle(t);
-      final ux = math.cos(th), uz = math.sin(th);
-      final vx = -uz, vz = ux;
-      _groundSeg(ctx, t.ox - ux * 30, t.oz - uz * 30,
-          t.ox + ux * 30, t.oz + uz * 30, prgb, 0.45, w, h, 7);
-      _groundSeg(ctx, t.ox - vx * 30, t.oz - vz * 30,
-          t.ox + vx * 30, t.oz + vz * 30, prgb, 0.45, w, h, 7);
+      for (final line in _streetPlan(t)) {
+        for (var i = 1; i < line.length; i++) {
+          _groundSeg(ctx, t.ox + line[i - 1].$1, t.oz + line[i - 1].$2,
+              t.ox + line[i].$1, t.oz + line[i].$2, prgb, 0.45, w, h, 7);
+        }
+      }
       // Rural tracks on neighboring wild tiles share the same dirt.
       for (final wld in _wild) {
         for (final p in wld.paths) {
           _groundSeg(ctx, p.$1, p.$2, p.$3, p.$4, prgb, 0.4, w, h, 7);
         }
+      }
+    }
+    // Inter-village trade roads — winding curves between atlas cells.
+    // The built prefix reads solid; the unbuilt remainder stays faint
+    // so a road under construction shows where it's heading.
+    for (final road in _roads) {
+      final curve = _roadCurve(road);
+      if (curve.length < 2) continue;
+      final prog =
+          ((road['progress'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0);
+      final doneIdx = (prog * (curve.length - 1)).round();
+      for (var i = 1; i < curve.length; i++) {
+        _groundSeg(ctx, curve[i - 1].$1, curve[i - 1].$2, curve[i].$1,
+            curve[i].$2, theme.pathRgb, i <= doneIdx ? 0.5 : 0.13, w, h,
+            6);
       }
     }
     _drawSteppingStones(ctx, w, h);
@@ -2529,22 +2744,91 @@ class VillageFirstPerson {
     }
   }
 
-  /// Flat stones spaced along both dirt paths — sells the walkway.
-  /// Follows the per-village street-grid angle.
+  /// Flat stones spaced along the street-plan lanes — sells the
+  /// walkway. Follows each street's curve, alternating sides.
   void _drawSteppingStones(CanvasRenderingContext2D ctx, double w, double h) {
     for (final t in _tiles) {
-      final th = _pathAngle(t);
-      final ux = math.cos(th), uz = math.sin(th);
-      final vx = -uz, vz = ux;
-      for (var d = -16.5; d <= 16.5; d += 3.3) {
-        final side = d % 6.6 < 3.3 ? 0.9 : -0.9;
-        // Alternate stones either side of each path centerline.
-        _stone(ctx, t.ox + d * ux - side * uz, t.oz + d * uz + side * ux,
-            w, h, t.style);
-        _stone(ctx, t.ox + d * vx + side * ux, t.oz + d * vz + side * uz,
-            w, h, t.style);
+      for (final line in _streetPlan(t)) {
+        var dist = 0.0, nextStone = 1.6;
+        var side = 1.0;
+        var px = line.first.$1, pz = line.first.$2;
+        for (var i = 1; i < line.length; i++) {
+          final q = line[i];
+          final dx = q.$1 - px, dz = q.$2 - pz;
+          final l = math.sqrt(dx * dx + dz * dz);
+          if (l < 0.01) {
+            px = q.$1;
+            pz = q.$2;
+            continue;
+          }
+          final tx = dx / l, tz = dz / l;
+          while (dist + l >= nextStone) {
+            final f = (nextStone - dist) / l;
+            final sx = px + dx * f, sz = pz + dz * f;
+            _stone(ctx, t.ox + sx - tz * side * 0.9,
+                t.oz + sz + tx * side * 0.9, w, h, t.style);
+            side = -side;
+            nextStone += 3.3;
+          }
+          dist += l;
+          px = q.$1;
+          pz = q.$2;
+        }
       }
     }
+  }
+
+  /// World-space polyline for an inter-village trade road: a cubic
+  /// curve between the two atlas-cell centers with seeded perpendicular
+  /// bows, so roads wind across the countryside instead of ruling
+  /// straight lines. Cached per endpoint pair — deterministic on
+  /// every client.
+  final Map<String, List<(double, double)>> _roadCurveCache = {};
+
+  List<(double, double)> _roadCurve(Map<String, dynamic> road) {
+    final ra = (road['a'] as Map?)?.cast<String, dynamic>() ?? {};
+    final rb = (road['b'] as Map?)?.cast<String, dynamic>() ?? {};
+    final ax = (ra['x'] as num?)?.toInt(), ay = (ra['y'] as num?)?.toInt();
+    final bx = (rb['x'] as num?)?.toInt(), by = (rb['y'] as num?)?.toInt();
+    if (ax == null || ay == null || bx == null || by == null) {
+      return const [];
+    }
+    return _roadCurveCache.putIfAbsent('$ax,$ay>$bx,$by', () {
+      final x1 = ax * _tilePitch, z1 = ay * _tilePitch;
+      final x2 = bx * _tilePitch, z2 = by * _tilePitch;
+      final dx = x2 - x1, dz = z2 - z1;
+      final dist = math.sqrt(dx * dx + dz * dz);
+      if (dist < 1) return [(x1, z1)];
+      final ux = dx / dist, uz = dz / dist;
+      final vx = -uz, vz = ux;
+      final bow = math.min(15.0, dist * 0.2);
+      final rsalt = (bx * 31 + by) * 100;
+      final o1 =
+          (((wildHash(ax, ay, rsalt + 71) % 2000) / 1000.0) - 1.0) * bow;
+      final o2 =
+          (((wildHash(ax, ay, rsalt + 72) % 2000) / 1000.0) - 1.0) * bow;
+      // Cubic bezier: P0 → C1 → C2 → P3, controls pushed off the
+      // straight line on alternating sides for a lazy S-wind.
+      final c1x = x1 + ux * dist / 3 + vx * o1;
+      final c1z = z1 + uz * dist / 3 + vz * o1;
+      final c2x = x2 - ux * dist / 3 + vx * o2;
+      final c2z = z2 - uz * dist / 3 + vz * o2;
+      final pts = <(double, double)>[];
+      for (var i = 0; i <= 14; i++) {
+        final s = i / 14.0, m = 1 - s;
+        pts.add((
+          m * m * m * x1 +
+              3 * m * m * s * c1x +
+              3 * m * s * s * c2x +
+              s * s * s * x2,
+          m * m * m * z1 +
+              3 * m * m * s * c1z +
+              3 * m * s * s * c2z +
+              s * s * s * z2,
+        ));
+      }
+      return pts;
+    });
   }
 
   void _stone(CanvasRenderingContext2D ctx, double x, double z, double w,
@@ -3209,8 +3493,8 @@ class VillageFirstPerson {
       final lz = (hz % 3000) / 100 - 15;
       final gx = lx + tile.ox, gz = lz + tile.oz;
       hx = (hx * 1103515245 + 12345) & 0x7fffffff;
-      // Keep clear of the dirt paths and building footprints.
-      if (lx.abs() < 1.4 || lz.abs() < 1.4) continue;
+      // Keep clear of the street lanes and building footprints.
+      if (_distToStreets(tile, lx, lz) < 1.3) continue;
       var blocked = false;
       for (final b in _boxes) {
         if (_coreHidden(tile, b.id)) continue;
@@ -3510,8 +3794,11 @@ class VillageFirstPerson {
         }
         final nid = ex + ez * nx;
         if (closed[nid]) continue;
-        final ng = g[cur] +
-            math.sqrt(d.$1 * d.$1 + d.$2 * d.$2);
+        // Off-road cells cost ~80% more — routes prefer lanes, tracks
+        // and trade roads when one runs near the way.
+        final stepLen = math.sqrt(d.$1 * d.$1 + d.$2 * d.$2);
+        final onRoad = _roadCells.contains(_roadCellKey(wx(ex), wz(ez)));
+        final ng = g[cur] + stepLen * (onRoad ? 1.0 : 1.8);
         if (ng < g[nid]) {
           g[nid] = ng;
           from[nid] = cur;
@@ -3793,6 +4080,14 @@ class VillageFirstPerson {
   /// changes (same signature inputs as [_ensureNpcPaths]).
   int _wanderSig = -1;
 
+  /// World cells (1-unit floor grid, offset-keyed) within ~2 units of
+  /// any lane, track or trade road — rebuilt with the wanderer routes
+  /// so the A* below can prefer roads over open country.
+  final Set<int> _roadCells = {};
+
+  static int _roadCellKey(double x, double z) =>
+      (x.floor() + 4096) * 8192 + (z.floor() + 4096);
+
   void _ensureWandererPaths() {
     final openRoads = _roads
         .where((r) =>
@@ -3805,6 +4100,47 @@ class VillageFirstPerson {
     sig = sig * 131 + _constructionBits + _paceBucket * 17;
     if (sig == _wanderSig) return;
     _wanderSig = sig;
+
+    // Rasterize the road network: village street plans, wild-tile dirt
+    // tracks and inter-village trade-road curves. Workers and traders
+    // then route via the lanes — a farm or cottage beside a road gets
+    // visited by the road, not across the fields.
+    _roadCells.clear();
+    void markLine(List<(double, double)> pts) {
+      for (var i = 1; i < pts.length; i++) {
+        final ax = pts[i - 1].$1, az = pts[i - 1].$2;
+        final bx = pts[i].$1, bz = pts[i].$2;
+        final l = math.sqrt(math.pow(bx - ax, 2) + math.pow(bz - az, 2));
+        if (l < 0.01) continue;
+        final steps = (l / 1.0).ceil();
+        for (var s = 0; s <= steps; s++) {
+          final f = s / steps;
+          final cx = (ax + (bx - ax) * f).floor();
+          final cz = (az + (bz - az) * f).floor();
+          for (var ox = -1; ox <= 1; ox++) {
+            for (var oz = -1; oz <= 1; oz++) {
+              _roadCells.add((cx + ox + 4096) * 8192 + (cz + oz + 4096));
+            }
+          }
+        }
+      }
+    }
+
+    for (final t in _tiles) {
+      for (final line in _streetPlan(t)) {
+        markLine([
+          for (final p in line) (t.ox + p.$1, t.oz + p.$2),
+        ]);
+      }
+    }
+    for (final wld in _wild) {
+      for (final p in wld.paths) {
+        markLine([(p.$1, p.$2), (p.$3, p.$4)]);
+      }
+    }
+    for (final road in _roads) {
+      markLine(_roadCurve(road));
+    }
 
     final home = _tiles.firstWhere((t) => t.self,
         orElse: () => _tiles.isEmpty ? _Tile(0, 0, '', true) : _tiles.first);
@@ -3996,7 +4332,24 @@ class VillageFirstPerson {
           final a = worldOf(tour[i]), b = worldOf(tour[(i + 1) % tour.length]);
           final pa = a.split(',').map(double.parse).toList();
           final pb = b.split(',').map(double.parse).toList();
-          final p = _findPathWorld(pa[0], pa[1], pb[0], pb[1]);
+          // Walk the trade road itself when one links these cells —
+          // traders ride the lanes the crews built, winding curve and
+          // all. Otherwise fall back to open-country A*.
+          List<(double, double)>? roadPts;
+          final next = tour[(i + 1) % tour.length];
+          for (final road in _roads) {
+            final e = roadEnds(road);
+            if (e == null) continue;
+            final linked = (e.$1 == tour[i] && e.$2 == next) ||
+                (e.$1 == next && e.$2 == tour[i]);
+            if (!linked) continue;
+            final prog =
+                (road['progress'] as num?)?.toDouble() ?? 1.0;
+            if (prog >= 0.99) roadPts = _roadCurve(road);
+            break;
+          }
+          final p = roadPts ??
+              _findPathWorld(pa[0], pa[1], pb[0], pb[1]);
           var l = 0.0;
           for (var j = 1; j < p.length; j++) {
             l += math.sqrt(math.pow(p[j].$1 - p[j - 1].$1, 2) +
@@ -5939,6 +6292,12 @@ class _Wild {
   final List<_Box> boxes = [];
   final List<_Face> faces = [];
   final List<(double, double, double, double)> paths = [];
+
+  /// Recorded water: [pools] are (x, z, radius) circles, [channels]
+  /// are (x1, z1, x2, z2, halfWidth) segments — populated by
+  /// [_wildWater] so walkers can treat water as unwalkable.
+  final List<(double, double, double)> pools = [];
+  final List<(double, double, double, double, double)> channels = [];
 }
 
 /// An inspectable ground object seeded beside an explorer's sweep
