@@ -81,6 +81,15 @@ int? parseHexColor(String css) {
   return v == null ? null : v;
 }
 
+/// Multiply an 0xRRGGBB color's channels by [f] (1.0 = unchanged) —
+/// used for sub-cell ground tinting (glades, thicket floors, jitter).
+int shadeRgb(int c, double f) {
+  int ch(int v) => (v * f).round().clamp(0, 255);
+  return (ch((c >> 16) & 0xff) << 16) |
+      (ch((c >> 8) & 0xff) << 8) |
+      ch(c & 0xff);
+}
+
 /// Linear blend of two 0xRRGGBB colors — [t] 0 keeps [a], 1 gives [b].
 int blendRgb(int a, int b, double t) {
   int ch(int x, int y) =>

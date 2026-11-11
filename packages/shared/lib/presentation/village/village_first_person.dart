@@ -916,6 +916,41 @@ class VillageFirstPerson {
     return false;
   }
 
+  /// Sub-cell granularity: each wild atlas cell is conceptually a
+  /// 3×3 grid of plots. [wildSubIndex] maps a point to its plot and
+  /// [wildSubRoll] gives that plot a deterministic roll — glades stay
+  /// clear, thickets stay dense, everything else jitters the tint.
+  static const int _wildSubN = 3;
+
+  /// Plot indices (0..2 per axis) containing world point [x]/[z]
+  /// inside wild tile [w].
+  static (int, int) _wildSubIndex(_Wild w, double x, double z) {
+    final sx = (((x - w.ox + 22) / 44) * _wildSubN)
+        .floor()
+        .clamp(0, _wildSubN - 1);
+    final sz = (((z - w.oz + 22) / 44) * _wildSubN)
+        .floor()
+        .clamp(0, _wildSubN - 1);
+    return (sx, sz);
+  }
+
+  /// Deterministic roll for one sub-cell plot of [w].
+  static int _wildSubRoll(_Wild w, int sx, int sz) =>
+      wildHash(w.gx, w.gy, 700 + sx * _wildSubN + sz);
+
+  /// Ground tint for one sub-cell plot: mostly the biome color with a
+  /// small hash jitter; ~10% of plots read as pale glades, ~10% as
+  /// darker thicket floor.
+  static int _wildSubColor(_Wild w, int sx, int sz) {
+    final base = wildGroundColor(w.biome);
+    final roll = _wildSubRoll(w, sx, sz);
+    final r = roll % 10;
+    if (r == 0) return shadeRgb(base, 1.14); // glade
+    if (r == 1) return shadeRgb(base, 0.8); // thicket floor
+    final j = ((roll >> 4) % 9) - 4; // ±4% luminance jitter
+    return shadeRgb(base, 1 + j * 0.01);
+  }
+
   /// Scatter solid props + flat ground details per biome. Positions
   /// keep clear of the dirt tracks and tile edges.
   void _wildProps(_Wild w, math.Random rnd) {
@@ -941,6 +976,13 @@ class VillageFirstPerson {
         final z = w.oz + (rnd.nextDouble() - 0.5) * 38;
         if ((x - w.ox).abs() > 19 || (z - w.oz).abs() > 19) continue;
         if (_onWildPath(w, x, z)) continue;
+        // Sub-cell clustering: glade plots reject most scatter so
+        // woodland/fields break into thickets and clearings instead
+        // of dusting the tile uniformly.
+        final (sx, sz) = _wildSubIndex(w, x, z);
+        if (_wildSubRoll(w, sx, sz) % 5 == 0 && rnd.nextInt(10) < 7) {
+          continue;
+        }
         place(x, z);
         return;
       }
@@ -2076,24 +2118,36 @@ class VillageFirstPerson {
   /// replaces the flat gradient wherever countryside is visible.
   void _drawWildGround(
       CanvasRenderingContext2D ctx, double w, double h) {
+    const n = _wildSubN;
+    const half = 22.0, step = 44.0 / n;
     for (final wld in _wild) {
       if ((wld.ox - _x).abs() > 160 || (wld.oz - _z).abs() > 160) continue;
-      final pts = <(double, double)>[];
-      var ok = true;
-      for (final v in [
-        [wld.ox - 22.0, 0.02, wld.oz - 22.0],
-        [wld.ox + 22.0, 0.02, wld.oz - 22.0],
-        [wld.ox + 22.0, 0.02, wld.oz + 22.0],
-        [wld.ox - 22.0, 0.02, wld.oz + 22.0],
-      ]) {
-        final p = _project(v, w, h);
-        if (p == null) {
-          ok = false;
-          break;
+      // 3×3 sub-cell plots — glades, thickets and tint jitter break
+      // the flat biome fill into readable terrain patches.
+      for (var sz = 0; sz < n; sz++) {
+        for (var sx = 0; sx < n; sx++) {
+          final x0 = wld.ox - half + sx * step;
+          final z0 = wld.oz - half + sz * step;
+          final pts = <(double, double)>[];
+          var ok = true;
+          for (final v in [
+            [x0, 0.02, z0],
+            [x0 + step, 0.02, z0],
+            [x0 + step, 0.02, z0 + step],
+            [x0, 0.02, z0 + step],
+          ]) {
+            final p = _project(v, w, h);
+            if (p == null) {
+              ok = false;
+              break;
+            }
+            pts.add(p);
+          }
+          if (ok) {
+            _poly(ctx, pts, _wildSubColor(wld, sx, sz));
+          }
         }
-        pts.add(p);
       }
-      if (ok) _poly(ctx, pts, wildGroundColor(wld.biome));
     }
   }
 
