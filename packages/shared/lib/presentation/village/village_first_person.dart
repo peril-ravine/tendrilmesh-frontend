@@ -542,6 +542,21 @@ class VillageFirstPerson {
     return s.clamp(0.0, 1.0);
   }
 
+  /// Want shows on the land: 0 for a thriving or unknown village,
+  /// rising to 1 as any survival vital (food/water/shelter) drops
+  /// below 30. Self tiles read the live vitals poll; peer tiles read
+  /// the sanitized vitals riding their atlas entry.
+  double _tileStress(_Tile t) {
+    final v = t.self ? _vitals : t.vitals;
+    if (v == null || v.isEmpty) return 0;
+    var s = 0.0;
+    for (final k in ['food', 'water', 'shelter']) {
+      final val = (v[k] as num?)?.toDouble() ?? 60;
+      if (val < 30) s = math.max(s, (30 - val) / 30);
+    }
+    return s.clamp(0.0, 1.0);
+  }
+
   /// Morale pace multiplier for every roamer — 1.0 at morale ≥ 60,
   /// easing down to 0.55 at 0. Workers and traders slow too: a
   /// miserable village works sluggishly.
@@ -634,6 +649,9 @@ class VillageFirstPerson {
           theme: m['theme']?.toString() ?? 'meadow',
           members: (m['member_count'] as num?)?.toInt() ?? 0,
           guilds: (m['guild_count'] as num?)?.toInt() ?? 0,
+          vitals: m['vitals'] is Map
+              ? (m['vitals'] as Map).cast<String, dynamic>()
+              : null,
         ));
       }
       if (tiles.isEmpty || !host.isConnected) return;
@@ -2018,6 +2036,10 @@ class VillageFirstPerson {
       // Flat base: theme ground lifted 35% toward the terrain color.
       var base = parseHexColor(t.style.groundTop) ?? t.style.gridRgb;
       if (edge != null) base = blendRgb(base, edge, 0.35);
+      // Hunger dulls the village green toward dust — visible want on
+      // any tile whose reported vitals are running low.
+      final stress = _tileStress(t);
+      if (stress > 0) base = blendRgb(base, 0x8A7F6A, stress * 0.45);
       _poly(ctx, pts, base);
       if (edge == null) continue;
       // Feather: clip to the quad and radial-gradient the rim into the
@@ -4450,7 +4472,39 @@ class VillageFirstPerson {
     await _sendPresence();
     await _refreshRoads();
     await _refreshConstruction();
+    await _refreshPeerVitals();
     await _reportNpcExplored();
+  }
+
+  int _peerVitalsFetchedAt = 0;
+
+  /// Peer vitals refresh (throttled ~60s): atlas entries carry
+  /// sanitized vitals from each village's geo reports — adopt them
+  /// onto existing tiles so want shows on neighboring villages
+  /// without a full atlas/terrain rebuild.
+  Future<void> _refreshPeerVitals() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _peerVitalsFetchedAt < 60000) return;
+    _peerVitalsFetchedAt = now;
+    try {
+      final data = await api.getJson('/village/atlas');
+      final list = data['villages'] as List? ?? const [];
+      for (final t in _tiles) {
+        if (t.self) continue;
+        for (final v in list) {
+          if (v is! Map) continue;
+          final m = v.cast<String, dynamic>();
+          final geo = (m['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+          if ((geo['x'] as num?)?.toInt() == t.gx &&
+              (geo['y'] as num?)?.toInt() == t.gy) {
+            t.vitals = m['vitals'] is Map
+                ? (m['vitals'] as Map).cast<String, dynamic>()
+                : null;
+            break;
+          }
+        }
+      }
+    } catch (_) {}
   }
 
   int _npcExploredFetchedAt = 0;
@@ -4976,12 +5030,19 @@ abstract class VillageFpApi {
 
 /// One village's slot on the shared atlas grid.
 class _Tile {
-  const _Tile(this.gx, this.gy, this.name, this.self,
-      {this.slug, this.theme = 'meadow', this.members = 0, this.guilds = 0});
+  _Tile(this.gx, this.gy, this.name, this.self,
+      {this.slug, this.theme = 'meadow', this.members = 0, this.guilds = 0,
+      this.vitals});
   final int gx, gy;
   final String name;
   final bool self;
   final String? slug;
+
+  /// Sanitized peer vitals riding the atlas/geo-report entry
+  /// (food/water/shelter/coin/morale, 0–100) — null when unknown.
+  /// Self tiles use the live vitals poll instead. Refreshed by the
+  /// throttled peer-vitals poll; mutable for that reason.
+  Map<String, dynamic>? vitals;
 
   /// Village theme id ('fairy', 'meadow', …) — drives species rendering.
   final String theme;
