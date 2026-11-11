@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
 
+import '../../application/services/realtime_service.dart';
+import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
@@ -26,6 +28,7 @@ class _VillageJournal {
   final Section section;
   late final ApiClient _client;
   Timer? _timer;
+  StreamSubscription<Map<String, dynamic>>? _liveSub;
 
   late final HTMLDivElement _wrap;
   late final HTMLDivElement _list;
@@ -59,8 +62,40 @@ class _VillageJournal {
     unawaited(_refresh());
     _timer =
         Timer.periodic(const Duration(seconds: 30), (_) => _refresh());
-    onWidgetRemoved(_wrap, () => _timer?.cancel());
+    _connectLive();
+    onWidgetRemoved(_wrap, () {
+      _timer?.cancel();
+      unawaited(_liveSub?.cancel() ?? Future.value());
+    });
     return _wrap;
+  }
+
+  /// Live push: nodes broadcast `village-updated` (kind 'news') the
+  /// moment recordNews writes — refetch instantly instead of waiting
+  /// for the 30s poll. Polling remains the no-socket fallback.
+  void _connectLive() {
+    try {
+      final realtime = locator.get<RealtimeService>();
+      if (!realtime.isLive) return;
+      final domainMeta = document
+          .querySelector('meta[name="domain"]') as HTMLMetaElement?;
+      final host = domainMeta?.content ?? window.location.hostname;
+      realtime.subscribe('village-updates.$host');
+      _liveSub = realtime.events.listen((event) {
+        if (!_wrap.isConnected) return;
+        final name =
+            (event['event'] ?? event['type'])?.toString() ?? '';
+        if (name != 'village-updated') return;
+        final data = event['data'];
+        final kind = data is Map ? data['kind']?.toString() : null;
+        // News items are the journal's content; other kinds don't
+        // change the feed. An unclassifiable payload still refetches —
+        // village events are rare and the GET is cheap.
+        if (kind == null || kind == 'news') unawaited(_refresh());
+      });
+    } catch (_) {
+      // No realtime service — the poll below covers it.
+    }
   }
 
   Future<void> _refresh() async {
