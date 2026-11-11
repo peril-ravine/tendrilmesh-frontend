@@ -48,6 +48,7 @@ class _VillageMap {
   Timer? _posTimer;
   List<Map<String, dynamic>> _villages = const [];
   List<Map<String, dynamic>> _roads = const [];
+  List<Map<String, dynamic>> _nodes = const [];
 
   /// Hub world-map terrain ('gx,gy' → terrain id); empty → local
   /// hash biomes.
@@ -228,6 +229,15 @@ class _VillageMap {
         _roads = (rd['roads'] as List? ?? const [])
             .whereType<Map>()
             .map((r) => r.cast<String, dynamic>())
+            .toList();
+      } catch (_) {}
+      // Resource nodes the home village can work — woodlots and
+      // quarries with hub-tracked stock.
+      try {
+        final nd = await _client.getJson('/village/nodes');
+        _nodes = (nd['nodes'] as List? ?? const [])
+            .whereType<Map>()
+            .map((n) => n.cast<String, dynamic>())
             .toList();
       } catch (_) {}
       // Fallback: atlas village bounds + margin.
@@ -565,6 +575,47 @@ class _VillageMap {
         ctx.stroke();
       }
       ctx.restore();
+    }
+
+    // Resource nodes the home village can work — a pine glyph for
+    // woodlots, a rock for quarries, faded as hub-tracked stock runs
+    // down. Unexplored far nodes stay hidden until charted.
+    for (final n in _nodes) {
+      if (n['eligible'] != true) continue;
+      final nx = (n['x'] as num?)?.toDouble(),
+          nz = (n['y'] as num?)?.toDouble();
+      if (nx == null || nz == null) continue;
+      final wn = geoWorld(nx, nz);
+      final mx = px(wn.$1), my = pz(wn.$2);
+      if (mx < -rh || my < -rh || mx > w + rh || my > h + rh) continue;
+      final stock =
+          (((n['stock'] as num?)?.toDouble() ?? 100) / 100).clamp(0.0, 1.0);
+      final alpha = 0.35 + 0.65 * stock;
+      final s = math.max(2.5, rh * 0.17);
+      if (n['kind'] == 'lumber') {
+        ctx.fillStyle = 'rgba(46,107,46,${alpha.toStringAsFixed(2)})'.toJS;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - s);
+        ctx.lineTo(mx - s * 0.62, my + s * 0.55);
+        ctx.lineTo(mx + s * 0.62, my + s * 0.55);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(20,50,20,${alpha.toStringAsFixed(2)})'.toJS;
+        ctx.lineWidth = math.max(0.6, rh * 0.03);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(140,145,152,${alpha.toStringAsFixed(2)})'.toJS;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - s * 0.7);
+        ctx.lineTo(mx + s * 0.7, my);
+        ctx.lineTo(mx, my + s * 0.7);
+        ctx.lineTo(mx - s * 0.7, my);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(60,64,70,${alpha.toStringAsFixed(2)})'.toJS;
+        ctx.lineWidth = math.max(0.6, rh * 0.03);
+        ctx.stroke();
+      }
     }
 
     // Village hexes.
