@@ -210,11 +210,15 @@ class VillageService {
     }
   }
 
-  /// Mayor/elder decision on a trade offer — accept builds a road.
-  Future<bool> tradeResolve(int id, String decision) async {
+  /// Mayor/elder decision on a trade offer — accept builds a road and
+  /// can dispatch a goods caravan when [goods] is provided.
+  Future<bool> tradeResolve(int id, String decision,
+      {Map<String, num>? goods}) async {
     try {
       await _apiClient.postJson('/village/trade/$id/$decision${_qs()}',
-          body: const {});
+          body: goods == null || goods.isEmpty
+              ? const {}
+              : {'goods': goods});
       return true;
     } catch (_) {
       return false;

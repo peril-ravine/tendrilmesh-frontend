@@ -1026,15 +1026,42 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           ..className = 'village-card village-vouch-row';
         final geo = (o['geo'] as Map?)?.cast<String, dynamic>() ?? {};
         final trustLevel = o['trust_level']?.toString();
+        final goods = (o['goods'] as Map?)?.cast<String, dynamic>() ?? {};
+        final goodsText = goods.isEmpty
+            ? ''
+            : ' · caravan: '
+                '${goods.entries.map((e) => '${e.value} ${e.key}').join(', ')}';
         row.append(document.createElement('span') as HTMLSpanElement
           ..textContent =
               '${o['village_name'] ?? o['name'] ?? o['village_slug'] ?? o['slug']} discovered at '
               '${geo['x']},${geo['y']} — $status'
               '${trustLevel != null ? ' · trust: $trustLevel (${o['trust_score'] ?? 0})' : ''}'
-              '${status == 'accepted' && o['road'] != null ? ' (road under construction)' : ''}');
+              '${status == 'accepted' && o['road'] != null ? ' (road under construction)' : ''}'
+              '$goodsText');
         if (status == 'pending' && canDecide) {
+          // Caravan manifest — units per resource; zero means leave it.
+          final inputs = <String, HTMLInputElement>{};
+          final goodsRow = document.createElement('div') as HTMLDivElement
+            ..className = 'village-card village-vouch-row';
+          goodsRow.append(document.createElement('span') as HTMLSpanElement
+            ..textContent = 'Caravan:');
+          for (final res in ['food', 'water', 'coin', 'lumber', 'stone']) {
+            final input = document.createElement('input') as HTMLInputElement
+              ..type = 'number'
+              ..min = '0'
+              ..max = '200'
+              ..value = '0'
+              ..className = 'village-input'
+              ..style.width = '3.2rem';
+            inputs[res] = input;
+            goodsRow.append(document.createElement('span') as HTMLSpanElement
+              ..textContent = ' $res ');
+            goodsRow.append(input);
+          }
+          row.append(goodsRow);
           for (final (decision, label) in [
             ('accept', 'Accept trade'),
+            ('accept', 'Accept + caravan'),
             ('decline', 'Decline'),
           ]) {
             final btn = document.createElement('button') as HTMLButtonElement
@@ -1044,7 +1071,19 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             btn.onClick.listen((_) async {
               btn.disabled = true;
               final id = int.tryParse('${o['id']}') ?? 0;
-              if (await service.tradeResolve(id, decision)) {
+              Map<String, num>? goods;
+              if (label == 'Accept + caravan') {
+                goods = {
+                  for (final e in inputs.entries)
+                    if ((num.tryParse(e.value.value) ?? 0) > 0)
+                      e.key: num.tryParse(e.value.value) ?? 0,
+                };
+                if (goods.isEmpty) {
+                  btn.disabled = false;
+                  return;
+                }
+              }
+              if (await service.tradeResolve(id, decision, goods: goods)) {
                 await reload();
               } else {
                 btn.disabled = false;
