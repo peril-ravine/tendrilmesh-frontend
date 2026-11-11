@@ -799,6 +799,10 @@ class VillageFirstPerson {
         for (final p in _civicProps(b)) {
           _boxFaces(p, local, det, tile.style);
         }
+        // House-level lot: a packed-earth pad under each finished
+        // building marks its plot within the village's sub-cells.
+        _quadFace(local, b.x, b.z, b.w + 1.7, b.d + 1.7, 0x9A7B58,
+            y: 0.045);
       }
       // Tent camp — resident NPCs canvas-shelter on the verge while
       // cottages are built; size tracks the vitals-reported npcs.
@@ -949,6 +953,20 @@ class VillageFirstPerson {
     if (r == 1) return shadeRgb(base, 0.8); // thicket floor
     final j = ((roll >> 4) % 9) - 4; // ±4% luminance jitter
     return shadeRgb(base, 1 + j * 0.01);
+  }
+
+  /// Ground tint for one sub-cell plot of a village tile: the center
+  /// plot reads as packed-earth plaza, the rest jitter between lit
+  /// and shaded yard greens. Same deterministic roll scheme as wild
+  /// plots (different salt so villages never mirror wild terrain).
+  static int _tileSubColor(_Tile t, int base, int sx, int sz) {
+    if (sx == 1 && sz == 1) return blendRgb(base, 0x8A6F4D, 0.42);
+    final roll = wildHash(t.gx, t.gy, 900 + sx * _wildSubN + sz);
+    final r = roll % 10;
+    if (r == 0) return shadeRgb(base, 1.1); // bright yard
+    if (r == 1) return shadeRgb(base, 0.86); // shaded yard
+    final j = ((roll >> 4) % 9) - 4;
+    return shadeRgb(base, 1 + j * 0.012);
   }
 
   /// Scatter solid props + flat ground details per biome. Positions
@@ -2190,7 +2208,34 @@ class VillageFirstPerson {
       // any tile whose reported vitals are running low.
       final stress = _tileStress(t);
       if (stress > 0) base = blendRgb(base, 0x8A7F6A, stress * 0.45);
-      _poly(ctx, pts, base);
+      // 3×3 sub-cell plots — packed-earth plaza at the center, yard
+      // tint jitter in the surrounding plots (same scheme as wilds).
+      const n = _wildSubN;
+      const half = 22.0, step = 44.0 / n;
+      for (var sz = 0; sz < n; sz++) {
+        for (var sx = 0; sx < n; sx++) {
+          final x0 = t.ox - half + sx * step;
+          final z0 = t.oz - half + sz * step;
+          final spts = <(double, double)>[];
+          var sok = true;
+          for (final v in [
+            [x0, 0.02, z0],
+            [x0 + step, 0.02, z0],
+            [x0 + step, 0.02, z0 + step],
+            [x0, 0.02, z0 + step],
+          ]) {
+            final p = _project(v, w, h);
+            if (p == null) {
+              sok = false;
+              break;
+            }
+            spts.add(p);
+          }
+          if (sok) {
+            _poly(ctx, spts, _tileSubColor(t, base, sx, sz));
+          }
+        }
+      }
       if (edge == null) continue;
       // Feather: clip to the quad and radial-gradient the rim into the
       // terrain color, matching the /map cell-edge blend.
