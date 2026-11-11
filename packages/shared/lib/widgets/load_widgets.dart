@@ -139,6 +139,21 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeVillageRenderer(config);
     }
   },
+  'village_avatar': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeVillageRenderer(config);
+    }
+  },
+  'village_control': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeVillageRenderer(config);
+    }
+  },
+  'village_widget': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeVillageRenderer(config);
+    }
+  },
   'village_admin': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVillageAdminRenderer(config);

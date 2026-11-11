@@ -202,6 +202,9 @@ class _VillageScene {
     }
     fp.dispose();
     _scene.innerHTML = ''.toJS;
+    // The panel mirrors the space you're standing in — its board
+    // stays visible while you're inside.
+    _activeSpace = space;
     final kind = spec['kind']?.toString() ?? 'generic';
     final theme = fp.theme;
     if (kind == 'tavern') {
@@ -224,6 +227,7 @@ class _VillageScene {
       _interior = room;
       room.mount(_scene);
     }
+    renderPanel();
   }
 
   void _exitInterior() {
@@ -236,6 +240,7 @@ class _VillageScene {
     _interior = null;
     _scene.innerHTML = ''.toJS;
     _mountFirstPerson(_fpContent);
+    renderPanel();
   }
 
   // ------------------------------------------------------------------
@@ -392,6 +397,7 @@ class _VillageScene {
     final roster = document.createElement('div') as HTMLDivElement;
     _panel.appendChild(roster);
     _renderMembers(roster);
+    _renderSpaceBoard(_panel);
   }
 
   /// Tavern view panel — village identity + petition/visit actions are
@@ -479,6 +485,128 @@ class _VillageScene {
             '${member['role']} · ${(member['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} rep');
     }
     _panel.appendChild(bar);
+  }
+
+  /// Civic spaces that carry a shared board — same endpoints the
+  /// dashboard widget's Village board uses.
+  static const _boardSpaces = {
+    'bulletin_board': ('Board', '/village/posts', 'posts'),
+    'hall': ('Hall', '/village/events', 'events'),
+    'commons': ('Commons', '/village/resources', 'resources'),
+    'guild_hall': ('Guild Hall', '/village/guild', 'listings'),
+  };
+
+  /// Space content for the active civic building — walking to the
+  /// board/hall/commons/guild hall and pressing E (or clicking the
+  /// building in top-down) surfaces its notices in the panel.
+  void _renderSpaceBoard(HTMLDivElement parent) {
+    final space = _boardSpaces[_activeSpace];
+    if (space == null) return;
+    final (label, ep, key) = space;
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board';
+    box.appendChild(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = '$label notices'
+      ..style.marginTop = '12px');
+    final list = document.createElement('div') as HTMLDivElement
+      ..className = 'village-list'
+      ..textContent = 'Loading…';
+    box.appendChild(list);
+
+    // Compose — same role gates as the dashboard board; the server
+    // enforces, we surface its refusal.
+    final form = document.createElement('form') as HTMLFormElement
+      ..className = 'village-compose';
+    final titleInput = document.createElement('input') as HTMLInputElement
+      ..className = 'village-input'
+      ..placeholder = 'Title'
+      ..required = true;
+    final bodyInput = document.createElement('textarea') as HTMLTextAreaElement
+      ..className = 'village-input'
+      ..placeholder = 'Share with the village…'
+      ..rows = 2;
+    final submit = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-btn'
+      ..type = 'submit'
+      ..textContent = 'Post';
+    final status = document.createElement('p') as HTMLParagraphElement
+      ..className = 'village-status';
+    form.append(titleInput);
+    form.append(bodyInput);
+    form.append(submit);
+    form.append(status);
+    box.appendChild(form);
+    parent.appendChild(box);
+
+    void load() {
+      getJson('$ep${qs()}').then((data) {
+        if (!list.isConnected) return;
+        list.textContent = '';
+        final items = (data?[key] as List? ?? const [])
+            .whereType<Map>()
+            .toList();
+        if (items.isEmpty) {
+          list.appendChild(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-empty'
+            ..textContent = 'Nothing here yet — be the first to share.');
+        }
+        for (final item in items) {
+          list.appendChild(_boardCard(item.cast<String, dynamic>()));
+        }
+      });
+    }
+
+    form.onSubmit.listen((event) async {
+      event.preventDefault();
+      submit.disabled = true;
+      status.textContent = '';
+      final ok = await postJson('$ep${qs()}', {
+        'title': titleInput.value,
+        'body': bodyInput.value,
+        if (_activeSpace == 'commons') 'kind': 'note',
+        if (_activeSpace == 'guild_hall') 'kind': 'showcase',
+      });
+      status.textContent = ok
+          ? ''
+          : switch (_activeSpace) {
+              'guild_hall' => 'Guild Hall requires denizen or higher.',
+              'hall' => 'The Hall requires steward or higher.',
+              _ => 'Requires sojourner or higher — or sign in.',
+            };
+      if (ok) {
+        form.reset();
+        load();
+      }
+      submit.disabled = false;
+    });
+
+    load();
+  }
+
+  HTMLDivElement _boardCard(Map<String, dynamic> m) {
+    final cardEl = document.createElement('div') as HTMLDivElement
+      ..className = 'village-card';
+    cardEl.appendChild(document.createElement('strong') as HTMLElement
+      ..textContent = (m['title'] ?? '').toString());
+    final created = (m['created_at'] ?? '').toString();
+    final meta = <String>[
+      if ((m['author_name'] ?? m['name']) != null)
+        (m['author_name'] ?? m['name']).toString(),
+      if (created.length >= 10) created.substring(0, 10),
+    ];
+    if (meta.isNotEmpty) {
+      cardEl.appendChild(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-card-meta'
+        ..textContent = meta.join(' · '));
+    }
+    final bodyText = (m['body'] ?? m['description'] ?? '').toString();
+    if (bodyText.isNotEmpty) {
+      cardEl.appendChild(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-card-body'
+        ..textContent = bodyText);
+    }
+    return cardEl;
   }
 
   void _renderMembers(HTMLDivElement body) {

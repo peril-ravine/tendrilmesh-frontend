@@ -27,6 +27,20 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       styleResolver.resolveStyles(config['styles'] as Map<String, dynamic>?);
   final styleClassName = styleResolver.generateClassName(resolvedStyles);
 
+  // Dashboard view — 'overview' renders every section (the original
+  // all-in-one widget); the trio views carve it into dedicated apps:
+  //   avatar  — avatar prefs + stats + known-lands map
+  //   control — village settings + control + stats + trade offers
+  //   widget  — standing, vouches, board, guilds, news, journal
+  final view = config['view']?.toString() ?? 'overview';
+  const viewSections = {
+    'avatar': {'avatar', 'stats'},
+    'control': {'config', 'control', 'stats', 'trade'},
+    'widget': {'standing', 'vouches', 'board', 'guilds', 'news', 'journal'},
+  };
+  bool show(String s) =>
+      view == 'overview' || (viewSections[view]?.contains(s) ?? false);
+
   // Avatar prefs + dashboard wander-mode presence poster + journal.
   var prefs = VillagePrefs.load();
   final agent = VillageAvatarAgent(service: service);
@@ -805,7 +819,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         if (members >= 10) 'chapel',
       ];
 
-  void renderManagement() {
+  /// [actions] renders the autopilot toggle and spend buttons — stats-
+  /// only views (the avatar widget) pass false.
+  void renderManagement({bool actions = true}) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -915,6 +931,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..textContent = prod.isEmpty
             ? 'Only the tavern stands — grow the village to unlock producers.'
             : 'Producers: ${prod.join(', ')}.');
+
+      if (!actions) return;
 
       // Autopilot toggle + last auto-action notice.
       final auto = v['autopilot'] == true;
@@ -2060,17 +2078,17 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         }
       } catch (_) {}
 
-      renderStanding(load);
-      renderVouches(load);
-      renderAvatarSettings();
-      renderBoard();
-      renderManagement();
-      renderTrade(load);
-      renderGuilds(load);
-      renderNews();
-      renderVillageConfig(load);
-      renderVillageControl(load);
-      renderJournal();
+      if (show('standing')) renderStanding(load);
+      if (show('vouches')) renderVouches(load);
+      if (show('avatar')) renderAvatarSettings();
+      if (show('board')) renderBoard();
+      if (show('stats')) renderManagement(actions: view != 'avatar');
+      if (show('trade')) renderTrade(load);
+      if (show('guilds')) renderGuilds(load);
+      if (show('news')) renderNews();
+      if (show('config')) renderVillageConfig(load);
+      if (show('control')) renderVillageControl(load);
+      if (show('journal')) renderJournal();
       _restoreDrafts();
       pane.scrollTop = savedScroll;
       // Async sections (standing, vouches, trade…) append after this
