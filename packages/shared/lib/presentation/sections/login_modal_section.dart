@@ -287,6 +287,16 @@ void _closeModal(Element modalOverlay) {
   modalOverlay.remove();
 }
 
+/// Post-auth landing: `?next=/path` wins (same-origin paths only),
+/// otherwise the dashboard — preserves every existing site's flow
+/// while letting village pages send new villagers to their domicile.
+String _postAuthRedirect() {
+  final next = Uri.base.queryParameters['next'];
+  return next != null && next.startsWith('/') && !next.startsWith('//')
+      ? next
+      : '/dashboard';
+}
+
 /// Handle login
 void _handleLogin(
     String email, String password, Element errorMessage, bool isFullPage) {
@@ -315,8 +325,8 @@ void _handleLogin(
         _closeModal(document.getElementById('login-modal')!);
       }
 
-      // Redirect to dashboard
-      window.location.href = '/dashboard';
+      // Redirect to dashboard (or ?next= target)
+      window.location.href = _postAuthRedirect();
     } else {
       errorMessage.textContent = (data['message'] as String?) ?? 'Login failed';
       (errorMessage as HTMLElement).style.display = 'block';
@@ -364,8 +374,8 @@ void _handleRegistration(String name, String email, String password,
         _closeModal(document.getElementById('login-modal')!);
       }
 
-      // Redirect to dashboard
-      window.location.href = '/dashboard';
+      // Redirect to dashboard (or ?next= target)
+      window.location.href = _postAuthRedirect();
     } else {
       errorMessage.textContent =
           (data['message'] as String?) ?? 'Registration failed';

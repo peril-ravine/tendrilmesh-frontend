@@ -402,13 +402,53 @@ class _VillageScene {
     final member = _me?['member'] as Map?;
     if (member == null) {
       final petition = _me?['petition'] as Map?;
+      final status = petition?['status']?.toString();
+      final actionable = petition == null || status == 'denied';
       bar.appendChild(document.createElement('span') as HTMLSpanElement
         ..className = 'village-hint'
-        ..textContent = petition?['status'] == 'pending'
+        ..textContent = status == 'pending'
             ? 'Petition pending — the elders will decide.'
-            : petition?['status'] == 'denied'
-                ? 'Not a villager (last petition denied).'
-                : 'Sign in and petition the tavern keeper to join this village.');
+            : actionable
+                ? (_client.token != null
+                    ? 'Signed in — petition the tavern keeper to join.'
+                    : 'Create an account or sign in to petition the tavern keeper.')
+                : 'Not a villager (last petition denied).');
+      if (actionable) {
+        final actions = document.createElement('div') as HTMLDivElement
+          ..className = 'village-tabs';
+        if (_client.token != null) {
+          final btn = document.createElement('button') as HTMLButtonElement
+            ..className = 'village-btn'
+            ..type = 'button'
+            ..textContent = 'Petition to join';
+          btn.onClick.listen((_) async {
+            btn.disabled = true;
+            final ok = await postJson(
+                '/village/join${qs()}', {'message': 'Petitioned at the tavern.'});
+            if (ok) {
+              await refreshMe();
+              if (_container.isConnected) renderPanel();
+            } else {
+              btn.disabled = false;
+            }
+          });
+          actions.appendChild(btn);
+        } else {
+          // ?next= carries the post-auth landing through the shared
+          // login modal — new villagers land in their domicile.
+          final link = document.createElement('a') as HTMLAnchorElement
+            ..className = 'village-btn'
+            ..href = '/?next=/domicile'
+            ..textContent = 'Create account';
+          actions.appendChild(link);
+          final signin = document.createElement('a') as HTMLAnchorElement
+            ..className = 'village-btn'
+            ..href = '/?next=/domicile'
+            ..textContent = 'Sign in';
+          actions.appendChild(signin);
+        }
+        bar.appendChild(actions);
+      }
     } else {
       bar.appendChild(document.createElement('span') as HTMLSpanElement
         ..className = 'village-role'
