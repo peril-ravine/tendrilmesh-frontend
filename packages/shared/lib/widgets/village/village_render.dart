@@ -1105,6 +1105,112 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }).catchError((_) {});
   }
 
+  /// Fund balances, quest progress, and contribute/post forms for one
+  /// guild card. [fv] is the guild-fund GET payload.
+  void _guildFundRows(HTMLDivElement card, int gid,
+      Map<String, dynamic> fv, Future<void> Function() reload) {
+    final fund = (fv['fund'] as Map?)?.cast<String, dynamic>() ?? {};
+    final role = fv['role']?.toString();
+    final quests = (fv['quests'] as List? ?? const [])
+        .whereType<Map>()
+        .map((q) => q.cast<String, dynamic>())
+        .toList();
+
+    if (fund.isNotEmpty) {
+      card.append(document.createElement('div') as HTMLDivElement
+        ..className = 'village-sub'
+        ..textContent =
+            'Fund: ${fund.entries.map((e) => '${e.value} ${e.key}').join(', ')}');
+    }
+    for (final q in quests) {
+      final pct = (((q['progress'] as num?) ?? 0) * 100).round();
+      card.append(document.createElement('div') as HTMLDivElement
+        ..className = 'village-sub'
+        ..textContent =
+            '⚔ ${q['label']} — $pct% ${q['status'] == 'done' ? '(complete)' : 'of ${q['target']} ${q['resource']}'}');
+    }
+
+    HTMLSelectElement resourcePick() {
+      final pick = document.createElement('select') as HTMLSelectElement
+        ..className = 'village-input';
+      for (final r in ['food', 'water', 'coin', 'lumber', 'stone']) {
+        pick.append((document.createElement('option') as HTMLOptionElement)
+          ..value = r
+          ..text = r);
+      }
+      return pick;
+    }
+
+    // Contribute — any guild member.
+    if (role != null) {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'village-vouch-row';
+      final pick = resourcePick();
+      final amount = document.createElement('input') as HTMLInputElement
+        ..className = 'village-input'
+        ..type = 'number'
+        ..min = '1'
+        ..max = '200'
+        ..value = '10'
+        ..style.width = '3.2rem';
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = 'Give to fund';
+      btn.onClick.listen((_) async {
+        btn.disabled = true;
+        final n = num.tryParse(amount.value) ?? 0;
+        if (n > 0 && await service.guildFundGive(gid, pick.value, n)) {
+          await reload();
+        } else {
+          btn.disabled = false;
+        }
+      });
+      row.append(pick);
+      row.append(amount);
+      row.append(btn);
+      card.append(row);
+    }
+
+    // Post a quest — founders and officers.
+    if (role == 'founder' || role == 'officer') {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'village-vouch-row';
+      final pick = resourcePick();
+      final target = document.createElement('input') as HTMLInputElement
+        ..className = 'village-input'
+        ..type = 'number'
+        ..min = '5'
+        ..max = '500'
+        ..value = '20'
+        ..style.width = '3.2rem';
+      final label = document.createElement('input') as HTMLInputElement
+        ..className = 'village-input'
+        ..type = 'text'
+        ..placeholder = 'quest label'
+        ..style.width = '7rem';
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = 'Post quest';
+      btn.onClick.listen((_) async {
+        btn.disabled = true;
+        final n = num.tryParse(target.value) ?? 0;
+        if (n >= 5 &&
+            await service.guildQuestPost(gid, pick.value, n, label.value)) {
+          await reload();
+        } else {
+          btn.disabled = false;
+        }
+      });
+      row.append(pick);
+      row.append(target);
+      row.append(label);
+      row.append(btn);
+      card.append(row);
+    }
+  }
+
   /// Village happenings — joins, petitions, trade, construction, road
   /// completions and vitals events, newest first.
   void renderNews() {
@@ -1199,9 +1305,18 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             .where((m) => m['status'] == 'joined')
             .map((m) => '${m['user_name'] ?? 'member'}${m['role'] == 'founder' ? ' ★' : ''}')
             .join(', ');
-        pane.append(document.createElement('div') as HTMLDivElement
-          ..className = 'village-card'
+        final card = document.createElement('div') as HTMLDivElement
+          ..className = 'village-card';
+        card.append(document.createElement('span') as HTMLSpanElement
           ..textContent = '${g['name']} — $members');
+        final gid = int.tryParse('${g['id']}') ?? 0;
+        if (gid > 0) {
+          final fv = await service.guildFundGet(gid);
+          if (fv != null) {
+            _guildFundRows(card, gid, fv, reload);
+          }
+        }
+        pane.append(card);
       }
 
       // Found-a-guild form: name + invitee picked from the member list.

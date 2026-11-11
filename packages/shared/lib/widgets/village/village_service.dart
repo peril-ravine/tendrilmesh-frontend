@@ -317,6 +317,44 @@ class VillageService {
     }
   }
 
+  /// Guild fund balances + quests + caller's role (member-readable).
+  Future<Map<String, dynamic>?> guildFundGet(int guildId) async {
+    try {
+      final q = '${_qs()}${_qs().isEmpty ? '?' : '&'}guild=$guildId';
+      return await _apiClient.getJson('/village/guild-fund$q');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Contribute vitals resources to the guild fund (guild members).
+  Future<bool> guildFundGive(int guildId, String resource, num amount) async {
+    try {
+      await _apiClient.postJson('/village/guild-fund${_qs()}',
+          body: {'guild': guildId, 'resource': resource, 'amount': amount});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Post a collective quest (founders/officers only).
+  Future<bool> guildQuestPost(int guildId, String resource, num target,
+      String label) async {
+    try {
+      await _apiClient.postJson('/village/guild-quest${_qs()}',
+          body: {
+            'guild': guildId,
+            'resource': resource,
+            'target': target,
+            'label': label,
+          });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Village happenings feed — joins, petitions, trade, construction,
   /// roads and vitals events, newest first. Members only.
   Future<Map<String, dynamic>?> newsGet() async {
