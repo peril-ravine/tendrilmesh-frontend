@@ -7,6 +7,7 @@ import 'package:web/web.dart';
 import 'dart:convert';
 import 'dart:js_interop';
 
+import '../../presentation/village/village_known_map.dart';
 import 'village_avatar_agent.dart';
 import 'village_prefs.dart';
 
@@ -1321,7 +1322,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..setAttribute('data-draft', 'village-name');
       final themeSelect = document.createElement('select') as HTMLSelectElement
         ..className = 'village-input';
-      for (final t in ['meadow', 'fairy']) {
+      for (final t in ['meadow', 'fairy', 'dusk', 'frost', 'atlantis']) {
         final opt = document.createElement('option') as HTMLOptionElement
           ..value = t
           ..textContent = t;
@@ -1343,6 +1344,120 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       box.append(nameInput);
       box.append(themeSelect);
       box.append(save);
+      pane.append(box);
+    }).catchError((_) {});
+  }
+
+  /// Village Control — role-gated settlement policy: autopilot
+  /// sub-toggles (auto trade, auto mutual aid) and the village's
+  /// cumulative discovered map. Per-partner trade settings land with
+  /// the trust-economy backend.
+  void renderVillageControl(Future<void> Function() reload) {
+    String? role;
+    try {
+      role = locator.get<AuthService>().userRole?.name;
+    } catch (_) {}
+    service.me().then((res) async {
+      final vRole = res['member']?['role']?.toString() ?? '';
+      final rank = (res['role_rank'] as num?)?.toInt() ?? 0;
+      final isAdmin = vRole == 'reeve' ||
+          vRole == 'mayor' ||
+          vRole == 'elder' ||
+          role == 'admin' ||
+          role == 'superAdmin' ||
+          role == 'superadmin';
+      if (!isAdmin || !card.isConnected) return;
+
+      final box = document.createElement('div') as HTMLDivElement
+        ..className = 'village-avatar-settings';
+      box.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Village control');
+
+      // Autopilot sub-toggles, kept in avatar behaviour prefs so they
+      // sync to the node like the other toggles.
+      var ctrlPrefs = VillagePrefs.load();
+      final behaviour =
+          (ctrlPrefs['behaviour'] as Map?)?.cast<String, dynamic>() ?? {};
+      for (final (key, label, hint) in [
+        ('auto_trade', 'Auto trade',
+            'Accept pending trade offers automatically'),
+        ('auto_mutual_aid', 'Auto mutual aid',
+            'Send/receive aid — policy stored, aid engine pending'),
+      ]) {
+        final row = document.createElement('label') as HTMLLabelElement
+          ..className = 'village-toggle';
+        final cb = document.createElement('input') as HTMLInputElement
+          ..type = 'checkbox'
+          ..checked = behaviour[key] == true;
+        cb.onChange.listen((_) async {
+          ctrlPrefs =
+              VillagePrefs.withBehaviour(ctrlPrefs, key, cb.checked);
+          await service.savePrefs(ctrlPrefs);
+        });
+        row.append(cb);
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..textContent = ' $label');
+        box.append(row);
+        box.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..textContent = hint);
+      }
+
+      // Auto trade: when enabled and the caller can decide offers,
+      // accept every pending one — roads start without a click.
+      if (behaviour['auto_trade'] == true && rank >= 4) {
+        final offers = await service.tradeGet();
+        final pending = ((offers?['offers'] as List?) ?? const [])
+            .whereType<Map>()
+            .where((o) => o['status']?.toString() == 'pending');
+        for (final o in pending) {
+          final id = int.tryParse('${o['id']}') ?? 0;
+          if (id > 0) await service.tradeResolve(id, 'accept');
+        }
+      }
+
+      // Discovered map — the village's cumulative explored cells
+      // (union of member + NPC charting) with atlas villages marked.
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-subhead'
+        ..textContent = 'Discovered map');
+      final mapCanvas = document.createElement('canvas') as HTMLCanvasElement
+        ..className = 'village-known-map'
+        ..width = 320
+        ..height = 150
+        ..style.width = '100%'
+        ..style.height = '140px'
+        ..style.display = 'block'
+        ..style.borderRadius = '6px'
+        ..style.background = '#141d16';
+      box.append(mapCanvas);
+      try {
+        final exp = await service.exploredGet();
+        if (!card.isConnected) return;
+        final cells = (exp?['cells'] as List? ?? const [])
+            .map((c) => '$c')
+            .where((c) => c.contains(','))
+            .toList();
+        final ctx = mapCanvas.getContext('2d');
+        if (ctx is CanvasRenderingContext2D) {
+          drawKnownLandsMap(
+            ctx,
+            width: mapCanvas.width.toDouble(),
+            height: mapCanvas.height.toDouble(),
+            explored: {for (final c in cells) c: ''},
+            villages: [
+              for (final v in _atlasVillages)
+                (
+                  gx: ((v['geo'] as Map?)?['x'] as num?)?.toInt() ?? 0,
+                  gz: ((v['geo'] as Map?)?['y'] as num?)?.toInt() ?? 0,
+                  name: v['name']?.toString() ?? 'Village',
+                ),
+            ],
+          );
+        }
+      } catch (_) {}
+
       pane.append(box);
     }).catchError((_) {});
   }
@@ -1535,6 +1650,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       renderGuilds(load);
       renderNews();
       renderVillageConfig(load);
+      renderVillageControl(load);
       renderJournal();
       _restoreDrafts();
       pane.scrollTop = savedScroll;
