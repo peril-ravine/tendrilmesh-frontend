@@ -215,6 +215,15 @@ class VillageFirstPerson {
   double _bob = 0;
   double _dragX = 0, _dragY = 0;
 
+  /// Direction toward the sun in world space (east-south, fairly high).
+  /// Baked into face colors at build time via [_lit] — light stays
+  /// fixed to the world, not the camera.
+  static const double _sunX = 0.52, _sunY = 0.47, _sunZ = 0.71;
+
+  /// Atmospheric-perspective color distant geometry fades toward —
+  /// set per frame from the active tile's sky palette.
+  int _hazeRgb = 0xBFD8E8;
+
   // Presence — dead-reckoning tracks. Each poll records position +
   // smoothed velocity so remote avatars glide between polls instead of
   // teleporting every 5s.
@@ -818,7 +827,7 @@ class VillageFirstPerson {
     }
     _coneFaces(0, -2, 1.15, 2.0, 1.25, 0xA0522D, faces, sides: 4);
     faces.addAll(details);
-    return _templates[th.id] = faces;
+    return _templates[key] = faces;
   }
 
   /// Template faces translated into [tile]'s world position (cached).
@@ -834,6 +843,7 @@ class VillageFirstPerson {
               .toList(),
           f.color,
           tex: f.tex,
+          alpha: f.alpha,
         ));
       }
       // Grown domiciles + civic buildings — per-village, per-member-count.
@@ -873,6 +883,7 @@ class VillageFirstPerson {
               .toList(),
           f.color,
           tex: f.tex,
+          alpha: f.alpha,
         ));
       }
       return out;
@@ -2061,6 +2072,10 @@ class VillageFirstPerson {
     final horizon =
         (h / 2 + (h / _fov) * math.tan(_pitch)).clamp(h * 0.15, h * 0.9);
 
+    // Aerial-perspective haze: sky-bottom lifted toward pale blue-white.
+    final skyBottomRgb = parseHexColor(viewTheme.skyBottom) ?? 0xBFD8E8;
+    _hazeRgb = blendRgb(skyBottomRgb, 0xEAF2F8, 0.3);
+
     // Sky gradient + sun.
     final sky = ctx.createLinearGradient(0, 0, 0, horizon);
     sky.addColorStop(0, viewTheme.skyTop);
@@ -2069,11 +2084,17 @@ class VillageFirstPerson {
     ctx.fillRect(0, 0, w, horizon);
     _drawClouds(ctx, w, h, t, horizon);
     _drawBirds(ctx, w, h, t, horizon);
-    // Sun glow + disc, fixed near the horizon.
-    _circle(ctx, w * 0.78, horizon * 0.45, (h * 0.09).clamp(20.0, 90.0),
-        'rgba(255,240,170,0.35)');
-    _circle(ctx, w * 0.78, horizon * 0.45, (h * 0.045).clamp(10.0, 42.0),
-        '#fff3b0');
+    // Sun: soft radial glow + hot core, fixed near the horizon.
+    final sunX = w * 0.78, sunY = horizon * 0.45;
+    final glowR = (h * 0.22).clamp(40.0, 180.0);
+    final sunGlow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY,
+        glowR);
+    sunGlow.addColorStop(0, 'rgba(255,244,200,0.55)');
+    sunGlow.addColorStop(0.35, 'rgba(255,236,170,0.22)');
+    sunGlow.addColorStop(1, 'rgba(255,236,170,0)');
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(sunX - glowR, sunY - glowR, glowR * 2, glowR * 2);
+    _circle(ctx, sunX, sunY, (h * 0.045).clamp(10.0, 42.0), '#fff6c8');
 
     // Ground fill + haze toward the horizon.
     final ground = ctx.createLinearGradient(0, horizon, 0, h);
@@ -2081,6 +2102,15 @@ class VillageFirstPerson {
     ground.addColorStop(1, viewTheme.groundBottom);
     ctx.fillStyle = ground;
     ctx.fillRect(0, horizon, w, h - horizon);
+
+    // Horizon haze band — melts the sky/ground seam like real air.
+    final haze = ctx.createLinearGradient(
+        0, horizon - h * 0.09, 0, horizon + h * 0.12);
+    haze.addColorStop(0, _cssA(_hazeRgb, 1.0, 0.0));
+    haze.addColorStop(0.55, _cssA(_hazeRgb, 1.0, 0.30));
+    haze.addColorStop(1, _cssA(_hazeRgb, 1.0, 0.0));
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, horizon - h * 0.09, w, h * 0.21);
 
     // Rural ground fills first so grid lines and dirt tracks paint on top.
     _drawWildGround(ctx, w, h);
@@ -2121,8 +2151,15 @@ class VillageFirstPerson {
         pts.add(p);
       }
       if (!ok) continue;
-      _poly(ctx, pts, f.color);
-      _drawTex(ctx, pts, f.tex, f.color);
+      // Aerial perspective — distant faces dissolve into the haze.
+      final fog = _fogFor(f.depth);
+      final col = fog > 0.004 ? blendRgb(f.color, _hazeRgb, fog) : f.color;
+      if (f.alpha < 0.999) {
+        _polyA(ctx, pts, col, f.alpha);
+      } else {
+        _poly(ctx, pts, col);
+      }
+      if (f.tex != null) _drawTex(ctx, pts, f.tex, col);
     }
 
     _drawSmoke(ctx, w, h, t);
@@ -2223,7 +2260,11 @@ class VillageFirstPerson {
             pts.add(p);
           }
           if (ok) {
-            _poly(ctx, pts, _wildSubColor(wld, sx, sz));
+            var col = _wildSubColor(wld, sx, sz);
+            final fog = _fogFor(_depthAt(
+                x0 + step / 2, 0.02, z0 + step / 2));
+            if (fog > 0.004) col = blendRgb(col, _hazeRgb, fog);
+            _poly(ctx, pts, col);
           }
         }
       }
@@ -2293,7 +2334,11 @@ class VillageFirstPerson {
             spts.add(p);
           }
           if (sok) {
-            _poly(ctx, spts, _tileSubColor(t, base, sx, sz));
+            var col = _tileSubColor(t, base, sx, sz);
+            final fog = _fogFor(
+                _depthAt(x0 + step / 2, 0.02, z0 + step / 2));
+            if (fog > 0.004) col = blendRgb(col, _hazeRgb, fog);
+            _poly(ctx, spts, col);
           }
         }
       }
@@ -2535,22 +2580,43 @@ class VillageFirstPerson {
       _ when b.detailed => 'plaster',
       _ => null,
     };
+    // Contact shadow — a soft skirt cast opposite the sun grounds the
+    // building on its lot. Only finished buildings cast one.
+    if (b.detailed && b.y0 <= 0.01) {
+      final len = (b.h * 0.3).clamp(0.5, 2.0);
+      final hl = math.sqrt(_sunX * _sunX + _sunZ * _sunZ);
+      final ox = -_sunX / hl * len, oz = -_sunZ / hl * len;
+      const sy = 0.015;
+      for (final e in [
+        [x0, z0, x1, z0],
+        [x1, z0, x1, z1],
+        [x1, z1, x0, z1],
+        [x0, z1, x0, z0],
+      ]) {
+        out.add(_Face([
+          [e[0], sy, e[1]],
+          [e[2], sy, e[3]],
+          [e[2] + ox, sy, e[3] + oz],
+          [e[0] + ox, sy, e[1] + oz],
+        ], 0x14181C, alpha: 0.16));
+      }
+    }
     out.add(_Face([
       [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]
-    ], _shade(base, 0.8), tex: wallTex)); // north
+    ], _lit(base, 0, 0, -1), tex: wallTex)); // north
     out.add(_Face([
       [x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]
-    ], _shade(base, 0.62), tex: wallTex)); // east
+    ], _lit(base, 1, 0, 0), tex: wallTex)); // east
     out.add(_Face([
       [x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]
-    ], _shade(base, 0.7), tex: wallTex)); // south
+    ], _lit(base, 0, 0, 1), tex: wallTex)); // south
     out.add(_Face([
       [x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]
-    ], _shade(base, 0.5), tex: wallTex)); // west
+    ], _lit(base, -1, 0, 0), tex: wallTex)); // west
 
     if (!b.detailed) return;
 
-    final roof = _shade(base, 1.45);
+    final roof = _shade(base, 1.55);
     // Crystal-spire villages roof every detailed building as a spire.
     final shape = th.crystalSpires ? 'spire' : b.shape;
     if (shape == 'hip') {
@@ -2611,21 +2677,27 @@ class VillageFirstPerson {
   }
 
   /// Gable roof: two sloped quads + triangular gables at each end.
+  /// Face normals feed [_lit] so the slopes respond to the sun.
   void _gableRoof(_Box b, double x0, double x1, double z0, double z1,
       double y1, double zm, int roof, List<_Face> out) {
     final yr = y1 + math.min(1.4, b.h * 0.45) * b.roofScale;
+    final rise = yr - y1;
+    // Slope normals: (0, ±run, ±rise) normalized — run is half-depth.
+    final runS = z1 - zm, runN = zm - z0;
+    final slS = math.sqrt(runS * runS + rise * rise);
+    final slN = math.sqrt(runN * runN + rise * rise);
     out.add(_Face([
       [x0, y1, z1], [x1, y1, z1], [x1, yr, zm], [x0, yr, zm]
-    ], _shade(roof, 1.0), tex: 'shingle')); // south slope
+    ], _lit(roof, 0, runS / slS, rise / slS), tex: 'shingle')); // south
     out.add(_Face([
       [x1, y1, z0], [x0, y1, z0], [x0, yr, zm], [x1, yr, zm]
-    ], _shade(roof, 0.8), tex: 'shingle')); // north slope
+    ], _lit(roof, 0, runN / slN, -rise / slN), tex: 'shingle')); // north
     out.add(_Face([
       [x0, y1, z0], [x0, y1, z1], [x0, yr, zm]
-    ], _shade(roof, 0.65), tex: 'shingle')); // west gable
+    ], _lit(roof, -1, 0, 0), tex: 'shingle')); // west gable
     out.add(_Face([
       [x1, y1, z1], [x1, y1, z0], [x1, yr, zm]
-    ], _shade(roof, 0.75), tex: 'shingle')); // east gable
+    ], _lit(roof, 1, 0, 0), tex: 'shingle')); // east gable
   }
 
   /// Fairy tree species — distinct silhouettes per kind.
@@ -2708,8 +2780,29 @@ class VillageFirstPerson {
     final apex = [cx, y1, cz];
     for (var i = 0; i < n; i++) {
       final j = (i + 1) % n;
+      // Geometric normal per facet → sun-consistent lighting instead
+      // of the old alternating parity shade.
+      final e1x = base[j][0] - apex[0],
+          e1y = base[j][1] - apex[1],
+          e1z = base[j][2] - apex[2];
+      final e2x = base[i][0] - apex[0],
+          e2y = base[i][1] - apex[1],
+          e2z = base[i][2] - apex[2];
+      var nx = e1y * e2z - e1z * e2y;
+      var ny = e1z * e2x - e1x * e2z;
+      var nz = e1x * e2y - e1y * e2x;
+      // Outward = away from the cone axis.
+      final mx = (base[i][0] + base[j][0]) / 2 - cx;
+      final mz = (base[i][2] + base[j][2]) / 2 - cz;
+      if (nx * mx + nz * mz < 0) {
+        nx = -nx;
+        ny = -ny;
+        nz = -nz;
+      }
+      final nl = math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (nl < 1e-9) continue;
       out.add(_Face([apex, base[j], base[i]],
-          _shade(rgb, 0.75 + 0.1 * (i % 2)), tex: tex));
+          _lit(rgb, nx / nl, ny / nl, nz / nl), tex: tex));
     }
   }
 
@@ -5068,6 +5161,47 @@ class VillageFirstPerson {
     ctx.fill();
   }
 
+  /// Translucent variant of [_poly] — used for contact shadows.
+  void _polyA(CanvasRenderingContext2D ctx, List<(double, double)> pts,
+      int rgb, double alpha) {
+    if (pts.length < 3) return;
+    ctx.beginPath();
+    ctx.moveTo(pts.first.$1, pts.first.$2);
+    for (var i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].$1, pts[i].$2);
+    }
+    ctx.closePath();
+    ctx.fillStyle = _cssA(rgb, 1.0, alpha).toJS;
+    ctx.fill();
+  }
+
+  /// View-space depth of a world point (component along the view axis).
+  double _depthAt(double x, double y, double z) {
+    return (x - _x) * _fx + (y - _eye) * _fy + (z - _z) * _fz;
+  }
+
+  /// Aerial-perspective fog factor for a view depth — 0 nearby, ~0.7 at
+  /// the edge of the visible atlas. Smoothstepped so mid-range stays clear.
+  double _fogFor(double depth) {
+    if (depth <= 14) return 0;
+    final f = ((depth - 14) / 120).clamp(0.0, 1.0);
+    final s = f * f * (3 - 2 * f);
+    return s * 0.72;
+  }
+
+  /// Sun-consistent directional light. [nx,ny,nz] is the (unit) face
+  /// normal; returns [rgb] scaled by wrap-diffuse lighting plus a
+  /// warm/cool tint — sun-facing planes warm, shaded planes cool.
+  static int _lit(int rgb, double nx, double ny, double nz) {
+    final l = (nx * _sunX + ny * _sunY + nz * _sunZ).clamp(-1.0, 1.0);
+    final f = 0.5 + 0.4 * (l * 0.5 + 0.5);
+    int ch(int v, double m) => (v * m).round().clamp(0, 255);
+    final r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
+    return (ch(r, f * (1 + 0.08 * l)) << 16) |
+        (ch(g, f) << 8) |
+        ch(b, f * (1 - 0.07 * l));
+  }
+
   void _circle(
       CanvasRenderingContext2D ctx, double x, double y, double r, String color) {
     ctx.beginPath();
@@ -5502,10 +5636,11 @@ class _GroundObject {
 }
 
 class _Face {
-  _Face(this.verts, this.color, {this.tex});
+  _Face(this.verts, this.color, {this.tex, this.alpha = 1.0});
   final List<List<double>> verts;
   final int color;
   final String? tex;
+  final double alpha;
   double depth = 0;
 }
 
