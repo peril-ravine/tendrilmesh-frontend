@@ -326,6 +326,8 @@ class VillageFirstPerson {
   double _wanderWait = 0;
   bool _sleepwalk = false;
   late HTMLButtonElement _wanderBtn;
+  late HTMLButtonElement _avatarBtn;
+  late HTMLDivElement _avatarPanel;
 
   String get _qs => villageSlug == null || villageSlug!.isEmpty
       ? ''
@@ -362,6 +364,16 @@ class VillageFirstPerson {
       ..type = 'button';
     _wanderBtn.onClick.listen((_) => _toggleWander());
     host.appendChild(_wanderBtn);
+    _avatarBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-wander-btn village-avatar-btn'
+      ..type = 'button'
+      ..textContent = 'Avatar';
+    _avatarBtn.onClick.listen((_) => _toggleAvatarPanel());
+    host.appendChild(_avatarBtn);
+    _avatarPanel = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-avatar';
+    _buildAvatarPanel();
+    host.appendChild(_avatarPanel);
     _syncWanderUi();
     _auditWorld();
     _gapTimer =
@@ -1328,6 +1340,150 @@ class VillageFirstPerson {
     _hint.textContent = _wander
         ? 'Wandering — drag to look · V or button to take over'
         : 'Drag to look · WASD to walk · arrows turn · E enters · V wander';
+  }
+
+  // ------------------------------------------------------------------
+  // Avatar settings — the domicile's in-world avatar editor. Mirrors
+  // the dashboard widget's controls; saves locally and posts the
+  // canonical sections to /village/prefs so presence picks them up.
+  // ------------------------------------------------------------------
+
+  void _toggleAvatarPanel() {
+    final open = _avatarPanel.classList.toggle('open');
+    _avatarBtn.classList.toggle('active', open);
+  }
+
+  /// Persist avatar prefs locally + to the node, then nudge presence
+  /// so other clients see the new look/name on the next heartbeat.
+  Future<void> _saveAvatarPrefs() async {
+    final prefs = VillagePrefs.load();
+    try {
+      await api.post('/village/prefs$_qs', body: {
+        'name': prefs['name']?.toString() ?? '',
+        'appearance': prefs['appearance'],
+        'behaviour': prefs['behaviour'],
+      });
+    } catch (_) {}
+    unawaited(_sendPresence());
+  }
+
+  void _buildAvatarPanel() {
+    final box = _avatarPanel;
+    box.textContent = '';
+    box.append(document.createElement('div') as HTMLDivElement
+      ..className = 'village-subhead'
+      ..textContent = 'Your avatar');
+    final prefs = VillagePrefs.load();
+    final appearance =
+        (prefs['appearance'] as Map?)?.cast<String, dynamic>() ?? {};
+    final behaviour =
+        (prefs['behaviour'] as Map?)?.cast<String, dynamic>() ?? {};
+
+    // Name — blank falls back to the theme random name.
+    final nameRow = document.createElement('div') as HTMLDivElement
+      ..className = 'village-body-row';
+    nameRow.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'village-hint'
+      ..textContent = 'Name:');
+    final nameInput = document.createElement('input') as HTMLInputElement
+      ..className = 'village-input'
+      ..type = 'text'
+      ..maxLength = 24
+      ..placeholder = 'auto'
+      ..value = prefs['name']?.toString() ?? '';
+    nameInput.onChange.listen((_) async {
+      VillagePrefs.withName(VillagePrefs.load(), nameInput.value);
+      await _saveAvatarPrefs();
+    });
+    nameRow.append(nameInput);
+    final dice = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-btn'
+      ..type = 'button'
+      ..textContent = '⚄';
+    dice.title = 'Random name';
+    dice.onClick.listen((_) async {
+      var p = VillagePrefs.load();
+      p = VillagePrefs.withName(p, '');
+      p = VillagePrefs.withName(p, VillagePrefs.avatarName(theme.id));
+      nameInput.value = p['name']?.toString() ?? '';
+      await _saveAvatarPrefs();
+    });
+    nameRow.append(dice);
+    box.append(nameRow);
+
+    // Coat swatches.
+    final coatRow = document.createElement('div') as HTMLDivElement
+      ..className = 'village-coats';
+    for (final color in VillagePrefs.coatColors) {
+      final swatch = document.createElement('button') as HTMLButtonElement
+        ..className =
+            'village-swatch${appearance['coat'] == color ? ' active' : ''}'
+        ..type = 'button'
+        ..style.backgroundColor = color;
+      swatch.title = color;
+      swatch.onClick.listen((_) async {
+        final p = VillagePrefs.load();
+        final app = (p['appearance'] as Map?)?.cast<String, dynamic>() ?? {};
+        VillagePrefs.withAppearance(
+            p, color, app['body']?.toString() ?? 'average');
+        _buildAvatarPanel();
+        await _saveAvatarPrefs();
+      });
+      coatRow.append(swatch);
+    }
+    box.append(coatRow);
+
+    // Body type.
+    final bodyRow = document.createElement('div') as HTMLDivElement
+      ..className = 'village-body-row';
+    bodyRow.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'village-hint'
+      ..textContent = 'Build:');
+    final select = document.createElement('select') as HTMLSelectElement
+      ..className = 'village-input';
+    for (final b in VillagePrefs.bodyTypes) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = b
+        ..textContent = b;
+      if (appearance['body'] == b) opt.selected = true;
+      select.append(opt);
+    }
+    select.onChange.listen((_) async {
+      final p = VillagePrefs.load();
+      final app = (p['appearance'] as Map?)?.cast<String, dynamic>() ?? {};
+      VillagePrefs.withAppearance(
+          p,
+          app['coat']?.toString() ?? VillagePrefs.coatColors.first,
+          select.value);
+      await _saveAvatarPrefs();
+    });
+    bodyRow.append(select);
+    box.append(bodyRow);
+
+    // Behaviour toggles — same prefs the wander button and dashboard
+    // widget write, so all three stay in sync.
+    for (final (key, label) in [
+      ('wander', 'Wander while away'),
+      ('sleepwalk', 'Sleepwalk mode'),
+    ]) {
+      final row = document.createElement('label') as HTMLLabelElement
+        ..className = 'village-toggle';
+      final cb = document.createElement('input') as HTMLInputElement
+        ..type = 'checkbox'
+        ..checked = behaviour[key] == true;
+      cb.onChange.listen((_) async {
+        VillagePrefs.withBehaviour(VillagePrefs.load(), key, cb.checked);
+        if (key == 'wander') {
+          _wander = cb.checked;
+          _syncWanderUi();
+        }
+        await _saveAvatarPrefs();
+      });
+      row.append(cb);
+      row.append(document.createElement('span') as HTMLSpanElement
+        ..textContent = ' $label');
+      box.append(row);
+    }
   }
 
   /// Wander tour cache — rebuilt when the atlas loads.

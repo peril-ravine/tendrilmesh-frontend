@@ -2483,6 +2483,41 @@ select option {
   border: 1px solid rgba(255, 255, 255, 0.12);
   pointer-events: none;
 }
+.village-avatar-btn {
+  top: 44px;
+}
+.village-fp-avatar {
+  position: absolute;
+  top: 76px;
+  right: 10px;
+  width: 230px;
+  max-height: 70%;
+  overflow-y: auto;
+  background: rgba(20, 28, 22, 0.92);
+  color: #f0e6c8;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.8em;
+  display: none;
+}
+.village-fp-avatar.open {
+  display: block;
+}
+.village-fp-avatar .village-subhead {
+  margin: 0 0 6px;
+  font-size: 0.95em;
+}
+.village-fp-avatar .village-hint {
+  color: #cbbfa4;
+}
+.village-fp-avatar .village-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+  color: #f0e6c8;
+}
 .village-fp-host {
   min-height: 420px;
   background: #87b5d9;
