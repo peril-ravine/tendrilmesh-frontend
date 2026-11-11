@@ -552,7 +552,12 @@ class VillageFirstPerson {
         : (
             bestId as String,
             bestLot == null ? bestLabel : '$bestLabel · lot $bestLot',
-            bestSpec);
+            bestSpec == null
+                ? null
+                : <String, dynamic>{
+                    ...bestSpec!,
+                    if (bestLot != null) 'lot': bestLot,
+                  });
   }
 
   _Box? _boxById(String id, _Tile t) {
@@ -754,7 +759,19 @@ class VillageFirstPerson {
       return;
     }
     if (hit == null) return;
-    onOpenSpace(hit.$1, hit.$3);
+    // Final presence while stepping inside — remote avatars see
+    // "in the cottage at lot …" instead of the avatar vanishing.
+    final spec = hit.$3;
+    unawaited(api.post('/village/presence$_qs', body: {
+      'x': _x,
+      'z': _z,
+      'ry': _yaw,
+      'name': VillagePrefs.avatarName(theme.id),
+      'theme': theme.id,
+      'space': hit.$1,
+      if (spec?['lot'] != null) 'lot': spec!['lot'],
+    }));
+    onOpenSpace(hit.$1, spec);
   }
 
   /// Fetch the village atlas and adopt self/peer tile positions.
