@@ -11,6 +11,7 @@ import '../../widgets/widget_lifecycle.dart';
 import '../village/village_first_person.dart'
     show VillageFpApi, VillageTheme;
 import 'village_figure.dart';
+import 'village_tavern_schedule.dart';
 
 /// The Gateway tavern — a first-person interior scene where visitors land
 /// from the public face. The node picks a connected village (weighted by
@@ -44,12 +45,25 @@ class VillageTavern {
   Timer? _presenceTimer;
   Timer? _frameTimer;
 
-  // Deterministic local patrons — waypoint loops inside the tavern.
+  // Deterministic local patrons — each keeps a patrol loop for off
+  // hours and holds a post (seat, bar, hearth) during their shift.
   static final List<_TavernNpc> _locals = [
-    _TavernNpc('Marta', 0.5, const [(-4, -1), (3, -1), (3, 2), (-4, 2)]),
-    _TavernNpc('Oswin', 0.4, const [(4, -2), (5.5, -2), (5.5, 1), (4, 1)]),
-    _TavernNpc('Petra', 0.45, const [(-5, 3), (-1, 3), (-1, 4), (-5, 4)]),
+    _TavernNpc('Marta', 'patron', 0.5,
+        const [(-4, -1), (3, -1), (3, 2), (-4, 2)],
+        seatIndex: 0, shifts: const [(17.0, 26.0)]),
+    _TavernNpc('Oswin', 'server', 0.4,
+        const [(4, -2), (5.5, -2), (5.5, 1), (4, 1)],
+        shifts: const [(16.0, 25.0)]),
+    _TavernNpc('Petra', 'patron', 0.45,
+        const [(-5, 3), (-1, 3), (-1, 4), (-5, 4)],
+        seatIndex: 8, shifts: const [(18.5, 27.5)]),
+    _TavernNpc('Wren', 'bard', 0.35,
+        const [(-1.5, -3.0), (-0.5, -2.0), (0.8, -2.8)],
+        shifts: const [(17.0, 25.5)]),
   ];
+
+  static const _barSpot = (5.2, -3.4);
+  static const _hearthSpot = (-2.6, -3.3);
 
   late HTMLCanvasElement _canvas;
   late HTMLDivElement _hint;
@@ -61,6 +75,29 @@ class VillageTavern {
   String get _qs => villageSlug == null || villageSlug!.isEmpty
       ? ''
       : '?village=${Uri.encodeQueryComponent(villageSlug!)}';
+
+  /// Local wall-clock hour (fractional) — drives the tavern's daily
+  /// rhythm: staff on shift, patrons seated, overflow waiting.
+  double get _hourNow {
+    final n = DateTime.now();
+    return n.hour + n.minute / 60.0;
+  }
+
+  /// Whether [n] is on shift at the current wall-clock hour.
+  bool _onShift(_TavernNpc n, double hour) =>
+      tavernShiftActive(hour, n.shifts);
+
+  /// Table-seat indices claimed by local patrons currently on shift.
+  Set<int> get _claimedSeats {
+    final hour = _hourNow;
+    return {
+      for (final n in _locals)
+        if (n.role == 'patron' &&
+            n.seatIndex != null &&
+            _onShift(n, hour))
+          n.seatIndex!,
+    };
+  }
 
   void mount(HTMLDivElement host) {
     host.classList.add('village-fp');
@@ -137,9 +174,16 @@ class VillageTavern {
     final pop = t['population'] ?? 0;
     final self = t['self'] == true;
     final address = t['address']?.toString() ?? '';
+    final hour = _hourNow;
+    final crowd = _patrons.length +
+        _locals
+            .where((n) => n.role == 'patron' && _onShift(n, hour))
+            .length;
+    final filled = crowd < tavernCapacity ? crowd : tavernCapacity;
     _panel.textContent = '';
     _panel.append(web.document.createTextNode(
-        'The tavern of $name — $pop patrons inside. '));
+        'The tavern of $name — $pop patrons inside, '
+        '$filled/$tavernCapacity spots filled. '));
     if (self) {
       // Petitioning moved to the HUD village widget.
       _panel.append(web.document.createTextNode(
@@ -579,40 +623,69 @@ class VillageTavern {
   }
 
   void _poseLocals(double t) {
+    final hour = _hourNow;
     for (final n in _locals) {
-      final count = n.loop.length;
-      var total = 0.0;
-      for (var i = 0; i < count; i++) {
-        total += n.waits[i];
-        final a = n.loop[i], b = n.loop[(i + 1) % count];
-        total += math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
-            n.speed;
+      if (!_onShift(n, hour)) {
+        _poseLoop(n, t);
+        continue;
       }
-      var tt = (t + n.phase) % total;
-      var placed = false;
-      for (var i = 0; i < count && !placed; i++) {
-        if (tt < n.waits[i]) {
-          n.x = n.loop[i].$1;
-          n.z = n.loop[i].$2;
-          n.moving = false;
-          placed = true;
-          break;
-        }
-        tt -= n.waits[i];
-        final a = n.loop[i], b = n.loop[(i + 1) % count];
-        final leg = math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
-            n.speed;
-        if (tt < leg) {
-          final f = tt / leg;
-          n.x = a.$1 + (b.$1 - a.$1) * f;
-          n.z = a.$2 + (b.$2 - a.$2) * f;
-          n.moving = true;
-          n.bob = tt * n.speed * 7;
-          placed = true;
-          break;
-        }
-        tt -= leg;
+      // On shift: staff hold their posts, patrons take their seats.
+      // Ease toward the post so shift changes read as walking over,
+      // not teleporting.
+      final (tx, tz) = switch (n.role) {
+        'server' => _barSpot,
+        'bard' => _hearthSpot,
+        'patron' when n.seatIndex != null => tavernSeatSpots[n.seatIndex!],
+        _ => n.loop.first,
+      };
+      final dx = tx - n.x, dz = tz - n.z;
+      final dist = math.sqrt(dx * dx + dz * dz);
+      if (dist > 0.03) {
+        final step = math.min(dist, n.speed * 0.09);
+        n.x += dx / dist * step;
+        n.z += dz / dist * step;
+        n.moving = true;
+        n.bob = t * n.speed * 7;
+      } else {
+        n.moving = false;
       }
+    }
+  }
+
+  /// Off-shift patrol: deterministic waypoint loop with dwell pauses.
+  void _poseLoop(_TavernNpc n, double t) {
+    final count = n.loop.length;
+    var total = 0.0;
+    for (var i = 0; i < count; i++) {
+      total += n.waits[i];
+      final a = n.loop[i], b = n.loop[(i + 1) % count];
+      total += math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
+          n.speed;
+    }
+    var tt = (t + n.phase) % total;
+    var placed = false;
+    for (var i = 0; i < count && !placed; i++) {
+      if (tt < n.waits[i]) {
+        n.x = n.loop[i].$1;
+        n.z = n.loop[i].$2;
+        n.moving = false;
+        placed = true;
+        break;
+      }
+      tt -= n.waits[i];
+      final a = n.loop[i], b = n.loop[(i + 1) % count];
+      final leg = math.sqrt(math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2)) /
+          n.speed;
+      if (tt < leg) {
+        final f = tt / leg;
+        n.x = a.$1 + (b.$1 - a.$1) * f;
+        n.z = a.$2 + (b.$2 - a.$2) * f;
+        n.moving = true;
+        n.bob = tt * n.speed * 7;
+        placed = true;
+        break;
+      }
+      tt -= leg;
     }
   }
 
@@ -647,17 +720,10 @@ class VillageTavern {
     }
   }
 
-  /// Seat assignment: remote patrons get deterministic seats around the
-  /// tables — tavern-local, independent of their world coordinates.
-  (double, double) _seatFor(int index) {
-    const seats = <(double, double)>[
-      (-4.4, -2.4), (-2.6, -2.4), (-4.4, -0.6), (-2.6, -0.6),
-      (1.4, -0.3), (3.6, -0.3), (1.4, 1.3), (3.6, 1.3),
-      (-1.5, 2.3), (0.5, 2.3), (-1.5, 3.7), (0.5, 3.7),
-      (-5.8, 1.5), (5.8, -1.5), (-5.8, -3.0), (5.5, 2.8),
-    ];
-    return seats[index % seats.length];
-  }
+  /// Spots for [count] remote patrons — free table seats in order,
+  /// overflow waiting at the standing spots.
+  List<(double, double)> _patronSpots(int count) =>
+      tavernPatronSpots(count, _claimedSeats);
 
   void _drawPatrons(
       web.CanvasRenderingContext2D ctx, double w, double h, double t,
@@ -700,9 +766,10 @@ class VillageTavern {
       drawPerson(n.x, n.z, n.name, _localCoats[i % _localCoats.length],
           moving: n.moving, seed: 'local$i', species: tavernSpecies);
     }
+    final patronSpots = _patronSpots(_patrons.length);
     for (var i = 0; i < _patrons.length; i++) {
       final p = _patrons[i];
-      final seat = _seatFor(i + _locals.length);
+      final seat = patronSpots[i];
       // Gentle idle sway while seated.
       final sway = math.sin(t * 0.8 + i * 1.3) * 0.08;
       final appearance =
@@ -761,14 +828,22 @@ class VillageTavern {
 }
 
 class _TavernNpc {
-  _TavernNpc(this.name, this.speed, this.loop)
+  _TavernNpc(this.name, this.role, this.speed, this.loop,
+      {this.seatIndex, this.shifts = const [(0.0, 24.0)]})
       : waits = List.generate(
             loop.length,
             (i) => 2.0 + ((name.hashCode + i * 31).abs() % 30) / 10.0),
         phase = (name.hashCode.abs() % 97) * 0.37;
   final String name;
+
+  /// 'patron' sits at [seatIndex] on shift, 'server'/'bard' hold posts.
+  final String role;
   final double speed;
   final List<(double, double)> loop;
+  final int? seatIndex;
+
+  /// On-shift windows as (startHour, endHour); end > 24 wraps midnight.
+  final List<(double, double)> shifts;
   final List<double> waits;
   final double phase;
   double x = 0, z = 0, bob = 0;
