@@ -39,7 +39,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   final view = config['view']?.toString() ?? 'overview';
   const viewSections = {
     'avatar': {'avatar', 'stats'},
-    'control': {'config', 'control', 'stats', 'trade'},
+    'control': {'config', 'control', 'stats', 'status', 'trade'},
     'widget': {'scene'},
   };
   bool show(String s) =>
@@ -1172,7 +1172,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     service.vitals(buildings: buildings).then((data) {
       if (!card.isConnected || !body.isConnected) return;
       body.textContent = '';
-      final v = (data?['vitals'] as Map?)?.cast<String, dynamic>() ?? {};
+      // The API returns vitals fields at the top level; tolerate a
+      // nested 'vitals' envelope too.
+      final v = ((data?['vitals'] as Map?)?.cast<String, dynamic>() ??
+              data?.cast<String, dynamic>()) ??
+          const {};
       if (v.isEmpty) {
         body.append(document.createElement('p') as HTMLParagraphElement
           ..className = 'village-empty'
@@ -1324,6 +1328,168 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         acts.append(btn);
       }
       body.append(acts);
+    }).catchError((_) {});
+  }
+
+  /// Village status — the settlement at a glance: who lives here and
+  /// what they do, which buildings stand vs rise, the tent camp, and
+  /// the recent shipment log (trade caravans + mutual aid, both
+  /// directions with cargo).
+  void renderVillageStatus() {
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board';
+    box.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Village status');
+    final body = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board-body';
+    body.textContent = 'Loading…';
+    box.append(body);
+    pane.append(box);
+
+    String ago(num? ts) {
+      if (ts == null) return '';
+      final s = (DateTime.now().millisecondsSinceEpoch ~/ 1000) - ts.toInt();
+      if (s < 60) return 'just now';
+      if (s < 3600) return '${s ~/ 60}m ago';
+      if (s < 86400) return '${s ~/ 3600}h ago';
+      return '${s ~/ 86400}d ago';
+    }
+
+    String partnerName(String slug) {
+      for (final v in _atlasVillages) {
+        if (v['slug']?.toString() == slug) {
+          return v['name']?.toString() ?? slug;
+        }
+      }
+      return slug.replaceAll('-', ' ').replaceAll('_', ' ');
+    }
+
+    const civicLabels = {
+      'smithy': 'Smithy', 'mill': 'Windmill', 'school': 'Schoolhouse',
+      'market': 'Market', 'shop': 'Shop', 'watchtower': 'Watchtower',
+      'chapel': 'Chapel',
+    };
+
+    Future.wait([
+      service.vitals(buildings: _civicUnlocked(_memberCount)),
+      service.aidGet().catchError((_) => null),
+    ]).then((results) {
+      if (!card.isConnected || !body.isConnected) return;
+      body.textContent = '';
+      final v = results[0] ?? const <String, dynamic>{};
+      final aid = results[1];
+
+      // Population + jobs.
+      final npcs = (v['npcs'] as num?)?.toInt() ?? 0;
+      final pop = (v['population'] as num?)?.toInt() ??
+          _memberCount + npcs;
+      final roles = (v['npc_roles'] as Map?)?.cast<String, dynamic>() ?? {};
+      final providers = (roles['providers'] as num?)?.toInt() ?? 0;
+      final workers = (roles['workers'] as num?)?.toInt() ?? 0;
+      body.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = 'Population $pop — $_memberCount members, '
+            '$npcs villagers (${providers} providers, $workers workers)');
+
+      // Buildings: civic done vs rising, plus the tent camp.
+      final construction = v['construction'];
+      var done = 1; // the tavern always stands
+      var rising = <String>[];
+      if (construction is Map) {
+        construction.forEach((id, rec) {
+          final m = rec is Map ? rec.cast<String, dynamic>() : const {};
+          if (m['done'] == true) {
+            done++;
+          } else {
+            final pct = (((m['progress'] as num?) ?? 0) * 100).round();
+            rising.add('${civicLabels['$id'] ?? '$id'} $pct%');
+          }
+        });
+      }
+      final tents = npcs.clamp(0, 12);
+      body.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = 'Buildings: $done standing'
+            '${rising.isEmpty ? '' : ', raising: ${rising.join(', ')}'}'
+            ' · tents: $tents');
+
+      // Work: what the NPC economy is doing right now.
+      final work = <String>[];
+      if (providers > 0) work.add('$providers homesteading (food/water)');
+      if (workers > 0) work.add('$workers working trades (coin)');
+      for (final e in (v['extractable'] as Map? ?? const {}).entries) {
+        if (((e.value as num?) ?? 0) > 0) {
+          work.add('nodes in reach: ${e.key}');
+        }
+      }
+      if (rising.isNotEmpty) work.add('crews on ${rising.length} site(s)');
+      body.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = work.isEmpty
+            ? 'No NPC labour yet — the tavern staff keep the fires lit.'
+            : 'Work: ${work.join(' · ')}.');
+
+      // Shipments — caravans and mutual aid, sent and received.
+      final ships = ((aid?['shipments'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((s) => s.cast<String, dynamic>())
+          .take(8)
+          .toList();
+      body.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-subhead'
+        ..textContent = 'Trade & aid');
+      if (ships.isEmpty) {
+        body.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..textContent = aid == null
+              ? 'Shipment log unavailable.'
+              : 'No shipments yet — accept a trade offer or a partner '
+                  'in need will draw a caravan.');
+      } else {
+        for (final s in ships) {
+          final sent = s['direction']?.toString() != 'received';
+          final partner = s['partner']?.toString() ??
+              s['to']?.toString() ??
+              s['from']?.toString() ??
+              'a neighbor';
+          final kind = s['kind']?.toString() == 'caravan'
+              ? 'caravan'
+              : 'aid';
+          final cargo = '${s['amount'] ?? 0} ${s['resource'] ?? ''}'.trim();
+          final row = document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-hint'
+            ..textContent = '${sent ? '→' : '←'} '
+                '${partnerName(partner)} — $cargo ($kind) · '
+                '${ago(s['ts'] as num?)}';
+          body.append(row);
+        }
+      }
+
+      // Aid requests — what the village has asked neighboring
+      // villages for, and whether help actually shipped.
+      final reqs = ((aid?['requests'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((r) => r.cast<String, dynamic>())
+          .take(6)
+          .toList();
+      if (reqs.isNotEmpty) {
+        for (final r in reqs) {
+          final status = r['status']?.toString() ?? 'open';
+          final res = r['resource']?.toString() ?? 'goods';
+          final line = switch (status) {
+            'answered' =>
+              'answered by ${partnerName('${r['answered_by']}')} — '
+                  '${r['amount'] ?? 0} $res received',
+            'ignored' => 'no help came — request ignored',
+            _ => 'awaiting aid — partners can reply with a wagon',
+          };
+          body.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-hint'
+            ..textContent = 'Aid request: $res — $line · '
+                '${ago(r['ts'] as num?)}');
+        }
+      }
     }).catchError((_) {});
   }
 
@@ -2425,6 +2591,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       if (show('avatar')) renderAvatarSettings();
       if (show('board')) renderBoard();
       if (show('stats')) renderManagement(actions: view != 'avatar');
+      if (show('status')) renderVillageStatus();
       if (show('trade')) renderTrade(load);
       if (show('guilds')) renderGuilds(load);
       if (show('config')) renderVillageConfig(load);
