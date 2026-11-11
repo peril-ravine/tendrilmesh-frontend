@@ -514,6 +514,7 @@ class VillageFirstPerson {
     final lx = _x - t.ox, lz = _z - t.oz;
     String? bestId;
     var bestLabel = '';
+    String? bestLot;
     Map<String, dynamic>? bestSpec;
     var bestD = 6.0;
     void consider(String id, String label, Map<String, dynamic>? spec) {
@@ -525,6 +526,7 @@ class VillageFirstPerson {
         bestD = d;
         bestId = id;
         bestLabel = label;
+        bestLot = b.lot;
         bestSpec = spec;
       }
     }
@@ -547,7 +549,10 @@ class VillageFirstPerson {
     }
     return bestId == null
         ? null
-        : (bestId as String, bestLabel, bestSpec);
+        : (
+            bestId as String,
+            bestLot == null ? bestLabel : '$bestLabel · lot $bestLot',
+            bestSpec);
   }
 
   _Box? _boxById(String id, _Tile t) {
@@ -1582,7 +1587,8 @@ class VillageFirstPerson {
         out.add(_Box('domicile_$i', 'Cottage', x, z,
             1.9 + rnd.nextDouble() * 0.7, 1.7 + rnd.nextDouble() * 0.5,
             1.6 + rnd.nextDouble() * 0.5, palette[i % palette.length],
-            shape: 'gable', roofScale: 0.7));
+            shape: 'gable', roofScale: 0.7,
+            lot: _lotId(t.gx, t.gy, x, z)));
       }
       return out;
     });
@@ -1644,7 +1650,8 @@ class VillageFirstPerson {
         out.add(_Box('npc_home_$i', 'Cottage', x, z,
             1.8 + rnd.nextDouble() * 0.6, 1.6 + rnd.nextDouble() * 0.5,
             1.5 + rnd.nextDouble() * 0.4, palette[i % palette.length],
-            shape: 'gable', roofScale: 0.65));
+            shape: 'gable', roofScale: 0.65,
+            lot: _lotId(t.gx, t.gy, x, z)));
       }
       return out;
     });
@@ -1696,7 +1703,8 @@ class VillageFirstPerson {
         }
         if (bad) continue;
         out.add(_Box(id, 'Cottage', x, z, 2.0, 1.8, 1.5, 0x9A7B58,
-            shape: 'gable', roofScale: 0.65));
+            shape: 'gable', roofScale: 0.65,
+            lot: _lotId(t.gx, t.gy, x, z)));
         placed = true;
       }
       if (!placed) break;
@@ -1856,7 +1864,8 @@ class VillageFirstPerson {
           if (bad) continue;
           out.add(_Box(tier.$2, tier.$3, x, z, tier.$4, tier.$5, tier.$6,
               tier.$7,
-              shape: tier.$8, roofScale: tier.$9));
+              shape: tier.$8, roofScale: tier.$9,
+              lot: _lotId(t.gx, t.gy, x, z)));
           placed = true;
         }
       }
@@ -2585,9 +2594,27 @@ class VillageFirstPerson {
           ((road['progress'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0);
       final doneIdx = (prog * (curve.length - 1)).round();
       for (var i = 1; i < curve.length; i++) {
-        _groundSeg(ctx, curve[i - 1].$1, curve[i - 1].$2, curve[i].$1,
-            curve[i].$2, theme.pathRgb, i <= doneIdx ? 0.5 : 0.13, w, h,
-            6);
+        final ax = curve[i - 1].$1, az = curve[i - 1].$2;
+        final bx = curve[i].$1, bz = curve[i].$2;
+        final built = i <= doneIdx;
+        // Bridge decks: where the route crosses water the road rides
+        // a wooden span — wider plank deck plus two rail lines.
+        final wet = _roadCellWater((ax + bx) / 2, (az + bz) / 2);
+        if (wet) {
+          final alpha = built ? 0.6 : 0.15;
+          _groundSeg(ctx, ax, az, bx, bz, 0x8A6238, alpha, w, h, 8.5);
+          final dx = bx - ax, dz = bz - az;
+          final len = math.sqrt(dx * dx + dz * dz);
+          if (len > 0.01) {
+            final nx = -dz / len * 1.6, nz = dx / len * 1.6;
+            _groundSeg(ctx, ax + nx, az + nz, bx + nx, bz + nz,
+                0x5E4028, alpha * 0.9, w, h, 0.9);
+            _groundSeg(ctx, ax - nx, az - nz, bx - nx, bz - nz,
+                0x5E4028, alpha * 0.9, w, h, 0.9);
+          }
+        }
+        _groundSeg(ctx, ax, az, bx, bz, theme.pathRgb,
+            built ? 0.5 : 0.13, w, h, 6);
       }
     }
     _drawSteppingStones(ctx, w, h);
@@ -2846,6 +2873,31 @@ class VillageFirstPerson {
 
   /// Project a ground-plane (y=0) segment with near-plane clipping.
   /// [rgb] is 0xRRGGBB; [alpha] fades toward the horizon.
+  /// House-level lot address for a building at tile-local [x],[z]:
+  /// the atlas cell plus an 8×8 sub-cell index (5.5 world units per
+  /// lot — about a cottage footprint). Stable across clients because
+  /// placement is deterministic.
+  static String _lotId(int gx, int gy, double x, double z) {
+    int lot(double v) => (((v + 22) / 5.5).floor()).clamp(0, 7);
+    return '$gx,$gy.${lot(x)}.${lot(z)}';
+  }
+
+  /// Whether a world position sits on water terrain — hub terrain
+  /// wins, wild-tile biome is the fallback (same rule as terrain
+  /// rendering). Used to lay bridge decks along trade roads.
+  bool _roadCellWater(double x, double z) {
+    final gx = ((x + 22) / _tilePitch).floor();
+    final gz = ((z + 22) / _tilePitch).floor();
+    final terr = _terrain['$gx,$gz'];
+    if (terr != null) return terr == 'river' || terr == 'marsh';
+    for (final wld in _wild) {
+      if (wld.gx == gx && wld.gy == gz) {
+        return wld.biome == 'river' || wld.biome == 'swamp';
+      }
+    }
+    return false;
+  }
+
   void _groundSeg(CanvasRenderingContext2D ctx, double ax, double az,
       double bx, double bz, int rgb, double alpha, double w, double h,
       double width) {
@@ -4362,6 +4414,55 @@ class VillageFirstPerson {
         tr.cycle = total;
         _workers.add(tr);
       }
+    }
+
+    // Gatherers: one hauler per reachable resource node walking a
+    // home↔node loop — woodcutters work the woodlot, quarry hands the
+    // rock face. They idle at the node (the work) and at the village
+    // (the unload), so labour is visible across the atlas.
+    for (final e in _nodes.entries) {
+      final parts = e.key.split(',');
+      final nx = int.tryParse(parts[0]), ny = int.tryParse(parts[1]);
+      if (nx == null || ny == null || _tiles.isEmpty) continue;
+      // Home base: nearest village tile centre to the node.
+      var best = _tiles.first, bestD = double.infinity;
+      for (final t in _tiles) {
+        final d = ((t.gx - nx) * (t.gx - nx) +
+                (t.gy - ny) * (t.gy - ny))
+            .toDouble();
+        if (d < bestD) {
+          bestD = d;
+          best = t;
+        }
+      }
+      final nodeX = nx * _tilePitch, nodeZ = ny * _tilePitch;
+      // Jitter the work spot inside the node cell so hands spread out.
+      final jx = (wildHash(nx, ny, 31) % 1600) / 100.0 - 8;
+      final jz = (wildHash(nx, ny, 32) % 1600) / 100.0 - 8;
+      final wx = nodeX + jx, wz = nodeZ + jz;
+      final hx = best.ox, hz = best.oz;
+      final g = _Wanderer(
+          e.value['kind'] == 'stone' ? 'Quarry hand' : 'Woodcutter', 0.9,
+          (wildHash(nx, ny, 41) % 89) / 89.0);
+      final there = _findPathWorld(hx, hz, wx, wz);
+      final back = _findPathWorld(wx, wz, hx, hz);
+      if (there.length < 2 || back.length < 2) continue;
+      g.legs = [there, back];
+      g.legLens = [];
+      g.waits = [9.0, 5.0]; // work the node, then unload in the village
+      var total = 0.0;
+      for (final leg in g.legs) {
+        var l = 0.0;
+        for (var j = 1; j < leg.length; j++) {
+          l += math.sqrt(math.pow(leg[j].$1 - leg[j - 1].$1, 2) +
+              math.pow(leg[j].$2 - leg[j - 1].$2, 2));
+        }
+        g.legLens.add(l);
+        total += l / (g.speed * _moralePace);
+      }
+      total += g.waits.fold<double>(0.0, (a, b) => a + b);
+      g.cycle = total;
+      _workers.add(g);
     }
   }
 
@@ -6182,9 +6283,16 @@ class _Box {
       this.y0 = 0.0,
       this.solid = true,
       this.shape = 'gable',
-      this.roofScale = 1.0});
+      this.roofScale = 1.0,
+      this.lot});
   final String id;
   final String label;
+
+  /// House-level address — 'gx,gy.sx.sz' on an 8×8 sub-cell grid
+  /// inside the atlas cell. Deterministic from position, so every
+  /// client (and any journal/commons reference) resolves the same
+  /// lot. Null for props and unplaced dressing.
+  final String? lot;
   final double x, z, w, d, h;
   final int color;
   final bool detailed;
