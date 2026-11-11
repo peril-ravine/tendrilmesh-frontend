@@ -36,7 +36,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   const viewSections = {
     'avatar': {'avatar', 'stats'},
     'control': {'config', 'control', 'stats', 'trade'},
-    'widget': {'standing', 'vouches', 'board', 'guilds', 'news', 'journal'},
+    'widget': {'walkthrough', 'journal', 'news'},
   };
   bool show(String s) =>
       view == 'overview' || (viewSections[view]?.contains(s) ?? false);
@@ -45,6 +45,14 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   var prefs = VillagePrefs.load();
   final agent = VillageAvatarAgent(service: service);
   HTMLCanvasElement? knownMapCanvas;
+
+  // Walkthrough view — live top-down tile render of wherever the
+  // wandering avatar currently is.
+  HTMLCanvasElement? walkCanvas;
+  HTMLDivElement? walkLabel;
+  Timer? walkTimer;
+  List<Map<String, dynamic>> walkPositions = const [];
+  bool walkPosFetching = false;
 
   // Journal: narrative of what the wandering avatar did, persisted per
   // village slug in localStorage.
@@ -287,6 +295,209 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   }
 
   void startWander() => agent.sync();
+
+  // ------------------------------------------------------------------
+  // Walkthrough — the dashboard avatar rendered live: a top-down view
+  // of whichever atlas tile the wanderer is currently standing on,
+  // with the avatar (and reported villagers) as moving dots.
+  // ------------------------------------------------------------------
+
+  /// Tile-local buildings — mirrors village_map_section's layout.
+  const _walkBuildings =
+      <(double, double, double, double, int, String)>[
+    (-6, -10, 3.2, 2.4, 0xE8C86A, 'Board'),
+    (0, -11, 5.0, 3.6, 0xC87A4A, 'Hall'),
+    (-10, 1, 3.0, 3.0, 0x7AB86A, 'Commons'),
+    (10, 1, 3.4, 3.0, 0x9A7AC8, 'Guild'),
+  ];
+  const _walkTrees = <(double, double)>[
+    (-14, -6), (-13, 7), (-4, -14), (5, -14),
+    (14, -8), (15, 9), (-15, 11), (8, 13),
+  ];
+  const _walkWell = (0.0, -2.0);
+
+  /// Theme ground color — mirrors the atlas tile palettes.
+  String _walkGround(String theme) => switch (theme) {
+        'fairy' => '#3d2f52',
+        'frost' => '#4a5f7d',
+        'dusk' => '#332a44',
+        'atlantis' => '#3a3468',
+        _ => '#2c4028',
+      };
+
+  const _walkTreeDots = ['#3f7d3a', '#4a8a42', '#35703a', '#559a48'];
+
+  String agentName() =>
+      prefs['name']?.toString() ??
+      VillagePrefs.avatarName(agent.theme);
+
+  void _drawWalkthrough() {
+    final canvas = walkCanvas;
+    if (canvas == null || !canvas.isConnected) return;
+    final ctx = canvas.getContext('2d');
+    if (ctx is! CanvasRenderingContext2D) return;
+
+    // Refresh reported villager positions at most every few seconds.
+    if (!walkPosFetching) {
+      walkPosFetching = true;
+      unawaited(service.positions().then((res) {
+        walkPosFetching = false;
+        final list = res['positions'] as List? ?? const [];
+        walkPositions = list
+            .whereType<Map>()
+            .map((p) => p.cast<String, dynamic>())
+            .toList();
+      }).catchError((_) {
+        walkPosFetching = false;
+      }));
+    }
+
+    final w = canvas.width.toDouble(), h = canvas.height.toDouble();
+    final gx = ((agent.absX + 22) / VillageAvatarAgent.tilePitch).floor();
+    final gz = ((agent.absZ + 22) / VillageAvatarAgent.tilePitch).floor();
+    // Tile-local coords: tile spans [gx*44-22, gx*44+22).
+    final cx = agent.absX - gx * VillageAvatarAgent.tilePitch;
+    final cz = agent.absZ - gz * VillageAvatarAgent.tilePitch;
+
+    final village = agent.villages
+        .where((v) =>
+            ((v['geo'] as Map?)?['x'] as num?)?.toInt() == gx &&
+            ((v['geo'] as Map?)?['y'] as num?)?.toInt() == gz)
+        .firstOrNull;
+    final theme = village?['theme']?.toString() ?? 'meadow';
+    final vName = village?['name']?.toString();
+
+    // Ground.
+    ctx.fillStyle = (village == null ? '#26331f' : _walkGround(theme)).toJS;
+    ctx.fillRect(0, 0, w, h);
+
+    final s = math.min(w, h) / 44.0;
+    double sx(double x) => w / 2 + x * s;
+    double sz(double z) => h / 2 + z * s;
+
+    if (village == null) {
+      // Wilds — sparse deterministic scrub.
+      final rnd = math.Random(gx * 73856093 ^ gz * 19349663);
+      ctx.fillStyle = 'rgba(90,120,70,0.5)'.toJS;
+      for (var i = 0; i < 24; i++) {
+        final dx = (rnd.nextDouble() - 0.5) * 42;
+        final dz = (rnd.nextDouble() - 0.5) * 42;
+        ctx.beginPath();
+        ctx.arc(sx(dx), sz(dz), 1.2 + rnd.nextDouble() * 1.6, 0,
+            math.pi * 2);
+        ctx.fill();
+      }
+    } else {
+      // Dirt cross-paths through the plaza.
+      ctx.fillStyle = 'rgba(138,111,77,0.35)'.toJS;
+      ctx.fillRect(sx(-22), sz(-1.2), w, 2.4 * s);
+      ctx.fillRect(sx(-1.2), sz(-22), 2.4 * s, h);
+
+      // Trees.
+      for (final t in _walkTrees) {
+        ctx.fillStyle =
+            _walkTreeDots[(t.$1.abs() + t.$2.abs()).floor() %
+                    _walkTreeDots.length]
+                .toJS;
+        ctx.beginPath();
+        ctx.arc(sx(t.$1), sz(t.$2), 2.6 * s / 7.27, 0, math.pi * 2);
+        ctx.fill();
+      }
+
+      // Buildings — Hall needs 2+ members, Guild Hall needs a guild.
+      final mc = (village['member_count'] as num?)?.toInt() ?? 0;
+      final gc = (village['guild_count'] as num?)?.toInt() ?? 0;
+      for (final b in _walkBuildings) {
+        if (b.$6 == 'Hall' && mc < 2) continue;
+        if (b.$6 == 'Guild' && gc <= 0) continue;
+        final bx = sx(b.$1 - b.$3 / 2), bz = sz(b.$2 - b.$4 / 2);
+        final bw = b.$3 * s, bh = b.$4 * s;
+        final rgb = b.$5;
+        ctx.fillStyle =
+            'rgb(${(rgb >> 16) & 0xff},${(rgb >> 8) & 0xff},${rgb & 0xff})'
+                .toJS;
+        ctx.fillRect(bx, bz, bw, bh);
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)'.toJS;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, bz, bw, bh);
+        if (bw > 16) {
+          ctx.fillStyle = 'rgba(255,255,255,0.9)'.toJS;
+          ctx.font = '10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(b.$6, bx + bw / 2, bz + bh / 2 + 3);
+        }
+      }
+
+      // Well.
+      ctx.fillStyle = '#8A8A96'.toJS;
+      ctx.beginPath();
+      ctx.arc(sx(_walkWell.$1), sz(_walkWell.$2), 3.2, 0, math.pi * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#6B4A2A'.toJS;
+      ctx.stroke();
+    }
+
+    // Reported villagers on this tile.
+    for (final p in walkPositions) {
+      final px = (p['x'] as num?)?.toDouble();
+      final pz = (p['z'] as num?)?.toDouble();
+      if (px == null || pz == null) continue;
+      final pgx = ((px + 22) / VillageAvatarAgent.tilePitch).floor();
+      final pgz = ((pz + 22) / VillageAvatarAgent.tilePitch).floor();
+      if (pgx != gx || pgz != gz) continue;
+      final name = p['name']?.toString() ?? '?';
+      if (name == agentName()) continue;
+      final hue = (name.codeUnits.fold(0, (a, c) => a + c) * 47) % 360;
+      ctx.fillStyle = 'hsl($hue,45%,60%)'.toJS;
+      ctx.beginPath();
+      ctx.arc(sx(px - gx * VillageAvatarAgent.tilePitch),
+          sz(pz - gz * VillageAvatarAgent.tilePitch), 3, 0, math.pi * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)'.toJS;
+      ctx.stroke();
+    }
+
+    // The wanderer — coat-colored with a bright ring.
+    final coat = (prefs['appearance'] as Map?)?['coat']?.toString() ??
+        VillagePrefs.coatColors.first;
+    ctx.fillStyle = coat.toJS;
+    ctx.beginPath();
+    ctx.arc(sx(cx), sz(cz), 5, 0, math.pi * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'.toJS;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    walkLabel?.textContent = village == null
+        ? 'Uncharted wilds at $gx,$gz — the avatar ranges the whole map.'
+        : '${vName ?? 'Village'} · ${theme} · at ${cx.toStringAsFixed(0)},${cz.toStringAsFixed(0)}';
+  }
+
+
+  void renderWalkthrough() {
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board';
+    box.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Village walkthrough');
+    walkCanvas = document.createElement('canvas') as HTMLCanvasElement
+      ..className = 'village-walkthrough'
+      ..width = 480
+      ..height = 480
+      ..style.width = '100%'
+      ..style.height = 'auto'
+      ..style.display = 'block'
+      ..style.borderRadius = '6px';
+    walkLabel = document.createElement('div') as HTMLDivElement
+      ..className = 'village-known';
+    box.append(walkCanvas!);
+    box.append(walkLabel!);
+    pane.append(box);
+    _drawWalkthrough();
+    walkTimer ??= Timer.periodic(
+        const Duration(milliseconds: 700), (_) => _drawWalkthrough());
+  }
+
 
   // ------------------------------------------------------------------
   // Avatar journal — narrative of the wandering avatar's exploits
@@ -2085,10 +2296,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       if (show('stats')) renderManagement(actions: view != 'avatar');
       if (show('trade')) renderTrade(load);
       if (show('guilds')) renderGuilds(load);
-      if (show('news')) renderNews();
       if (show('config')) renderVillageConfig(load);
       if (show('control')) renderVillageControl(load);
+      if (show('walkthrough')) renderWalkthrough();
       if (show('journal')) renderJournal();
+      if (show('news')) renderNews();
       _restoreDrafts();
       pane.scrollTop = savedScroll;
       // Async sections (standing, vouches, trade…) append after this
@@ -2128,6 +2340,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     agent.stop();
     journalTimer?.cancel();
     _mapTimer?.cancel();
+    walkTimer?.cancel();
     _liveDebounce?.cancel();
     unawaited(_liveSub?.cancel() ?? Future.value());
   });
