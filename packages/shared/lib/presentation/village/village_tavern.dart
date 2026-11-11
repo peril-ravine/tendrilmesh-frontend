@@ -44,6 +44,11 @@ class VillageTavern {
   final List<Map<String, dynamic>> _patrons = [];
   Timer? _presenceTimer;
   Timer? _frameTimer;
+  Timer? _vitalsTimer;
+
+  /// Village hardship (0–1) from the vitals poll — dims the lamps and
+  /// keeps patrons home on the worst nights.
+  double _strain = 0;
 
   // Deterministic local patrons — each keeps a patrol loop for off
   // hours and holds a post (seat, bar, hearth) during their shift.
@@ -84,8 +89,21 @@ class VillageTavern {
   }
 
   /// Whether [n] is on shift at the current wall-clock hour.
-  bool _onShift(_TavernNpc n, double hour) =>
-      tavernShiftActive(hour, n.shifts);
+  bool _onShift(_TavernNpc n, double hour) {
+    if (!tavernShiftActive(hour, n.shifts)) return false;
+    // Hard times keep patrons home — a deterministic per-day roll so
+    // the room thins out smoothly instead of flickering. Staff always
+    // report: the kettle still boils even in a lean season.
+    if (n.role == 'patron' && _strain > 0.15) {
+      final day = DateTime.now().millisecondsSinceEpoch ~/ 86400000;
+      final roll = n.name.codeUnits
+              .fold<int>(day, (a, c) => a + c) %
+          100 /
+          100;
+      if (roll < _strain * 0.7) return false;
+    }
+    return true;
+  }
 
   /// Table-seat indices claimed by local patrons currently on shift.
   Set<int> get _claimedSeats {
@@ -127,6 +145,8 @@ class VillageTavern {
     _bindInput(host);
     _presenceTimer =
         Timer.periodic(const Duration(seconds: 5), (_) => _pollPresence());
+    _vitalsTimer =
+        Timer.periodic(const Duration(seconds: 60), (_) => _pollVitals());
     _frameTimer =
         Timer.periodic(const Duration(milliseconds: 33), (_) => _frame());
     onWidgetRemoved(host, dispose);
@@ -137,11 +157,27 @@ class VillageTavern {
       final data = await api.getJson('/village/tavern$_qs');
       _tavern = (data['tavern'] as Map?)?.cast<String, dynamic>();
       _renderPanel();
+      await _pollVitals();
       await _pollPresence();
     } catch (_) {
       _tavern = null;
       _renderPanel();
     }
+  }
+
+  /// Vitals → ambience: food, water and morale below 40 each add to
+  /// the strain that dims lamps and empties stools.
+  Future<void> _pollVitals() async {
+    try {
+      final v = await api.getJson('/village/vitals$_qs');
+      var s = 0.0;
+      for (final k in ['food', 'water', 'morale']) {
+        final val = (v[k] as num?)?.toDouble() ?? 60;
+        s += ((40 - val) / 40).clamp(0.0, 1.0);
+      }
+      _strain = s / 3;
+      _renderPanel();
+    } catch (_) {}
   }
 
   Future<void> _pollPresence() async {
@@ -183,7 +219,8 @@ class VillageTavern {
     _panel.textContent = '';
     _panel.append(web.document.createTextNode(
         'The tavern of $name — $pop patrons inside, '
-        '$filled/$tavernCapacity spots filled. '));
+        '$filled/$tavernCapacity spots filled. '
+        '${_strain > 0.4 ? 'Hard times — the lamps burn low and the regulars keep close to home. ' : ''}'));
     if (self) {
       // Petitioning moved to the HUD village widget.
       _panel.append(web.document.createTextNode(
@@ -271,6 +308,7 @@ class VillageTavern {
 
   void dispose() {
     _presenceTimer?.cancel();
+    _vitalsTimer?.cancel();
     _frameTimer?.cancel();
   }
 
@@ -573,10 +611,11 @@ class VillageTavern {
       final r = (0.05 / depth) * (h / _fov);
       if (r < 0.8) continue;
       final flick = 0.6 + 0.4 * math.sin(t * 8 + i * 2.1);
+      final dim = 1.0 - 0.45 * _strain;
       _ellipse(ctx, p.$1, p.$2, r * 0.6, r * 1.5,
-          'rgba(255,190,80,${(0.55 + flick * 0.3).toStringAsFixed(2)})');
+          'rgba(255,190,80,${((0.55 + flick * 0.3) * dim).toStringAsFixed(2)})');
       _ellipse(ctx, p.$1, p.$2 + r * 0.5, r * 0.35, r * 0.7,
-          'rgba(255,120,30,${(0.4 + flick * 0.2).toStringAsFixed(2)})');
+          'rgba(255,120,30,${((0.4 + flick * 0.2) * dim).toStringAsFixed(2)})');
     }
   }
 
@@ -593,11 +632,12 @@ class VillageTavern {
       final rad = math.max(w, h) * 0.85;
       final flick =
           0.85 + 0.15 * math.sin(t * 11.0) * math.sin(t * 5.3);
+      final dim = 1.0 - 0.4 * _strain;
       final g = ctx.createRadialGradient(
           fireP.$1, fireP.$2, 0, fireP.$1, fireP.$2, rad);
-      g.addColorStop(0, 'rgba(255,150,60,${(0.20 * flick).toStringAsFixed(3)})');
+      g.addColorStop(0, 'rgba(255,150,60,${(0.20 * flick * dim).toStringAsFixed(3)})');
       g.addColorStop(
-          0.45, 'rgba(255,120,40,${(0.08 * flick).toStringAsFixed(3)})');
+          0.45, 'rgba(255,120,40,${(0.08 * flick * dim).toStringAsFixed(3)})');
       g.addColorStop(1, 'rgba(255,120,40,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
@@ -617,7 +657,8 @@ class VillageTavern {
     final vg = ctx.createRadialGradient(w / 2, h / 2,
         math.min(w, h) * 0.35, w / 2, h / 2, math.max(w, h) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.38)');
+    vg.addColorStop(1,
+        'rgba(0,0,0,${(0.38 + 0.25 * _strain).toStringAsFixed(3)})');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, w, h);
   }
