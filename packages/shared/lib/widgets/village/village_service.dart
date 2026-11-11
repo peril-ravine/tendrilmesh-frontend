@@ -144,6 +144,62 @@ class VillageService {
     }
   }
 
+  /// Village commons — the sharing shelf (`village_resources`).
+  /// Members see published + claimed listings; anonymous callers only
+  /// see the open shelf. Returns null on transport failure.
+  Future<List<Map<String, dynamic>>?> commonsList() async {
+    try {
+      final data = await _apiClient.getJson('/village/resources${_qs()}');
+      final raw = data['resources'];
+      if (raw is List) {
+        return raw
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+      }
+      return const [];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Share an item on the commons — real-world goods/services or game
+  /// resources. [kind] is free-form (goods, service, skill, file…).
+  /// [scope] 'global' posts to the world commons, otherwise village.
+  Future<bool> commonsShare({
+    required String title,
+    String kind = 'goods',
+    String? description,
+    String? url,
+    String scope = 'village',
+  }) async {
+    try {
+      await _apiClient.postJson('/village/resources${_qs()}', body: {
+        'title': title,
+        'kind': kind,
+        if (description != null && description.isNotEmpty)
+          'description': description,
+        if (url != null && url.isNotEmpty) 'url': url,
+        'scope': scope,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Commons lifecycle: claim | release | remove.
+  Future<bool> commonsAction(int id, String action) async {
+    try {
+      await _apiClient.postJson(
+          '/village/resources/$id/$action${_qs()}',
+          body: const {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Village vitals — settlement needs (food/water/shelter/coin/morale).
   /// [buildings] is the list of unlocked civic ids (member-count derived).
   Future<Map<String, dynamic>?> vitals(

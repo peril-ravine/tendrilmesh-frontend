@@ -531,7 +531,12 @@ class VillageFirstPerson {
       consider(b.id, b.label,
           b.id == 'bulletin_board' ? null : _coreSpec(b.id, b.label));
     }
-    for (final b in [..._civicFor(t), ..._domicilesFor(t)]) {
+    for (final b in [
+      ..._civicFor(t),
+      ..._domicilesFor(t),
+      ..._npcCottagesFor(t, [..._civicFor(t), ..._domicilesFor(t)]),
+      ..._pendingCottageSites(t, const []),
+    ]) {
       if (!_grownDone(t, b)) continue;
       final spec = _grownSpec(b.id, t);
       if (spec == null) continue;
@@ -550,7 +555,12 @@ class VillageFirstPerson {
   }
 
   _Box? _grownById(String id, _Tile t) {
-    for (final b in [..._civicFor(t), ..._domicilesFor(t)]) {
+    for (final b in [
+      ..._civicFor(t),
+      ..._domicilesFor(t),
+      ..._npcCottagesFor(t, [..._civicFor(t), ..._domicilesFor(t)]),
+      ..._pendingCottageSites(t, const []),
+    ]) {
       if (b.id == id) return b;
     }
     return null;
@@ -635,14 +645,21 @@ class VillageFirstPerson {
   /// rebuild only when the pace bucket changes, not every tick.
   int get _paceBucket => (_moralePace * 20).floor();
 
-  /// Tent-camp size from the vitals poll — resident NPCs camp on the
-  /// village verge while housing is built. The backend caps shelter
-  /// relief at 12 spots; before the first poll lands we show the
-  /// tavern's two staff so the camp never pops in empty.
+  /// Tent-camp size from the vitals poll — NPCs beyond cottage
+  /// capacity canvas-shelter on the verge. Before the first poll
+  /// lands the founding roster is fully housed, so no tents.
   int get _tentCount {
-    final n = (_vitals['npcs'] as num?)?.toInt();
-    return n == null ? 2 : n.clamp(0, 12);
+    final n = (_vitals['tents'] as num?)?.toInt();
+    if (n != null) return n.clamp(0, 12);
+    final npcs = (_vitals['npcs'] as num?)?.toInt();
+    return npcs == null ? 0 : npcs.clamp(0, 12);
   }
+
+  /// Finished NPC cottages reported by vitals — the founding roster's
+  /// homes plus worker-raised cottages. Pending sites ride the
+  /// construction map instead.
+  int get _cottageCount =>
+      ((_vitals['cottages'] as num?)?.toInt() ?? 6).clamp(0, 40);
 
   /// Tent-camp positions for a village tile — a seeded cluster on the
   /// south-east verge in loose rows, like a real canvas town. Cached
@@ -675,7 +692,9 @@ class VillageFirstPerson {
 
   /// Interior spec for a grown civic building or domicile.
   Map<String, dynamic>? _grownSpec(String id, _Tile t) {
-    if (id.startsWith('domicile')) {
+    if (id.startsWith('domicile') ||
+        id.startsWith('npc_home') ||
+        id.replaceAll(RegExp(r'-\d+$'), '') == 'cottage') {
       return {'kind': 'cottage', 'title': 'Cottage', 'worker': 'Resident'};
     }
     if (id == 'watchtower') return null; // ladder tower — no interior
@@ -834,7 +853,7 @@ class VillageFirstPerson {
   List<_Face> _facesFor(_Tile tile) {
     return _tileFaces.putIfAbsent(
         '${tile.gx},${tile.gy}:${tile.members}:${tile.guilds}'
-        '${tile.self ? ':${_constructionSig}:t$_tentCount' : ''}', () {
+        '${tile.self ? ':${_constructionSig}:t$_tentCount:c$_cottageCount' : ''}', () {
       final out = <_Face>[];
       for (final f in _ensureTemplate(tile.style, tile)) {
         out.add(_Face(
@@ -846,10 +865,16 @@ class VillageFirstPerson {
           alpha: f.alpha,
         ));
       }
-      // Grown domiciles + civic buildings — per-village, per-member-count.
+      // Grown domiciles + civic buildings + NPC cottages —
+      // per-village, per-member-count.
       final local = <_Face>[];
       final det = <_Face>[];
-      for (final b in [..._domicilesFor(tile), ..._civicFor(tile)]) {
+      final doms = _domicilesFor(tile);
+      final civics = _civicFor(tile);
+      final npcHomes = _npcCottagesFor(tile, [...doms, ...civics]);
+      final pendingHomes =
+          _pendingCottageSites(tile, [...doms, ...civics, ...npcHomes]);
+      for (final b in [...doms, ...civics, ...npcHomes, ...pendingHomes]) {
         if (!_grownDone(tile, b)) {
           _siteFaces(b, local, det, tile.style,
               tile.self ? (_constructionProgress[b.id] ?? 0.0) : 0.0);
@@ -1360,6 +1385,122 @@ class VillageFirstPerson {
       }
       return out;
     });
+  }
+
+  /// NPC cottages — homes for the founding roster (tavern pair,
+  /// workers, explorer) plus worker-raised cottages for newcomers.
+  /// Count comes from the vitals poll; slots are deterministic
+  /// street frontage seeded apart from member domiciles. Only the
+  /// home village reports vitals, so peer tiles show none.
+  final Map<String, List<_Box>> _npcHomeCache = {};
+
+  List<_Box> _npcCottagesFor(_Tile t, List<_Box> avoid) {
+    if (!t.self) return const [];
+    final n = _cottageCount;
+    return _npcHomeCache.putIfAbsent('${t.gx},${t.gy}:$n', () {
+      final out = <_Box>[];
+      final rnd = math.Random(wildHash(t.gx, t.gy, 53));
+      const palette = [
+        0xB08A5A, 0xA89070, 0xC0A080, 0x98886A, 0xB89A68, 0xA89878,
+      ];
+      for (final (x, z) in _streetSlots(t, rnd)) {
+        if (out.length >= n) break;
+        var bad = false;
+        for (final b in _boxes) {
+          if (b.solid &&
+              b.y0 <= 1.2 &&
+              (x - b.x).abs() < b.w / 2 + 1.1 &&
+              (z - b.z).abs() < b.d / 2 + 1.1) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        for (final tr in _trees) {
+          final dx = x - tr.$1, dz = z - tr.$2;
+          if (dx * dx + dz * dz < 5.5) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        for (final d in avoid) {
+          if ((x - d.x).abs() < d.w / 2 + 1.2 &&
+              (z - d.z).abs() < d.d / 2 + 1.2) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        for (final d in out) {
+          if ((x - d.x).abs() < 3.4 && (z - d.z).abs() < 3.4) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        final i = out.length;
+        out.add(_Box('npc_home_$i', 'Cottage', x, z,
+            1.8 + rnd.nextDouble() * 0.6, 1.6 + rnd.nextDouble() * 0.5,
+            1.5 + rnd.nextDouble() * 0.4, palette[i % palette.length],
+            shape: 'gable', roofScale: 0.65));
+      }
+      return out;
+    });
+  }
+
+  /// Cottage sites the worker crew is raising — construction-map
+  /// entries whose id is a cottage variant and not yet done. They
+  /// keep their backend ids so progress lookups line up.
+  List<_Box> _pendingCottageSites(_Tile t, List<_Box> avoid) {
+    if (!t.self || !_constructionLoaded) return const [];
+    final ids = _constructionProgress.keys
+        .where((id) =>
+            id.replaceAll(RegExp(r'-\d+$'), '') == 'cottage' &&
+            (_constructionProgress[id] ?? 1.0) < 1.0)
+        .toList()
+      ..sort();
+    if (ids.isEmpty) return const [];
+    final rnd = math.Random(wildHash(t.gx, t.gy, 59));
+    final slots = _streetSlots(t, rnd);
+    final out = <_Box>[];
+    var si = 0;
+    for (final id in ids) {
+      var placed = false;
+      while (si < slots.length && !placed) {
+        final (x, z) = slots[si++];
+        var bad = false;
+        for (final b in _boxes) {
+          if (b.solid &&
+              (x - b.x).abs() < b.w / 2 + 1.2 &&
+              (z - b.z).abs() < b.d / 2 + 1.2) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        for (final d in avoid) {
+          if ((x - d.x).abs() < d.w / 2 + 1.3 &&
+              (z - d.z).abs() < d.d / 2 + 1.3) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        for (final d in out) {
+          if ((x - d.x).abs() < 3.4 && (z - d.z).abs() < 3.4) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        out.add(_Box(id, 'Cottage', x, z, 2.0, 1.8, 1.5, 0x9A7B58,
+            shape: 'gable', roofScale: 0.65));
+        placed = true;
+      }
+      if (!placed) break;
+    }
+    return out;
   }
 
   /// Civic buildings unlocked as a village grows — deterministic seeded

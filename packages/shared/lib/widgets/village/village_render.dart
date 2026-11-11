@@ -39,7 +39,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   final view = config['view']?.toString() ?? 'overview';
   const viewSections = {
     'avatar': {'avatar', 'stats'},
-    'control': {'config', 'control', 'stats', 'status', 'trade'},
+    'control': {'config', 'control', 'stats', 'status', 'trade', 'commons'},
     'widget': {'scene'},
   };
   bool show(String s) =>
@@ -1368,7 +1368,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     const civicLabels = {
       'smithy': 'Smithy', 'mill': 'Windmill', 'school': 'Schoolhouse',
       'market': 'Market', 'shop': 'Shop', 'watchtower': 'Watchtower',
-      'chapel': 'Chapel',
+      'chapel': 'Chapel', 'cottage': 'Cottage',
     };
 
     Future.wait([
@@ -1392,38 +1392,47 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..textContent = 'Population $pop — $_memberCount members, '
             '$npcs villagers (${providers} providers, $workers workers)');
 
-      // Buildings: civic done vs rising, plus the tent camp.
+      // Buildings: civic done vs rising, worker cottages, tent camp.
       final construction = v['construction'];
       var done = 1; // the tavern always stands
+      var cottages = (v['cottages'] as num?)?.toInt() ?? 0;
       var rising = <String>[];
       if (construction is Map) {
         construction.forEach((id, rec) {
           final m = rec is Map ? rec.cast<String, dynamic>() : const {};
+          final key = '$id'.replaceAll(RegExp(r'-\d+$'), '');
+          if (key == 'cottage') return; // counted via cottages/tents
           if (m['done'] == true) {
             done++;
           } else {
             final pct = (((m['progress'] as num?) ?? 0) * 100).round();
-            rising.add('${civicLabels['$id'] ?? '$id'} $pct%');
+            rising.add('${civicLabels[key] ?? key} $pct%');
           }
         });
       }
-      final tents = npcs.clamp(0, 12);
+      final tents = (v['tents'] as num?)?.toInt() ?? npcs.clamp(0, 12);
       body.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-hint'
         ..textContent = 'Buildings: $done standing'
             '${rising.isEmpty ? '' : ', raising: ${rising.join(', ')}'}'
-            ' · tents: $tents');
+            ' · cottages: $cottages · tents: $tents');
 
-      // Work: what the NPC economy is doing right now.
-      final work = <String>[];
-      if (providers > 0) work.add('$providers homesteading (food/water)');
-      if (workers > 0) work.add('$workers working trades (coin)');
-      for (final e in (v['extractable'] as Map? ?? const {}).entries) {
-        if (((e.value as num?) ?? 0) > 0) {
-          work.add('nodes in reach: ${e.key}');
-        }
-      }
-      if (rising.isNotEmpty) work.add('crews on ${rising.length} site(s)');
+      // Work: the founding roster plus whatever the economy implied.
+      final crew = (v['work'] as Map?)?.cast<String, dynamic>() ?? {};
+      final work = <String>[
+        if (((crew['scouting'] as num?) ?? 0) > 0)
+          '${crew['scouting']} scouting',
+        if (((crew['tending'] as num?) ?? 0) > 0)
+          '${crew['tending']} tending the tavern',
+        if (((crew['felling'] as num?) ?? 0) > 0)
+          '${crew['felling']} felling timber',
+        if (((crew['quarrying'] as num?) ?? 0) > 0)
+          '${crew['quarrying']} quarrying stone',
+        if (((crew['building'] as num?) ?? 0) > 0)
+          '${crew['building']} site(s) under construction',
+      ];
+      if (providers > 0) work.add('$providers homesteading');
+      if (workers > 0) work.add('$workers on trade labour');
       body.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-hint'
         ..textContent = work.isEmpty
@@ -1491,6 +1500,168 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         }
       }
     }).catchError((_) {});
+  }
+
+  /// Village commons — the sharing shelf: real-world goods and
+  /// services (and game resources) villagers post for each other.
+  /// Listings move published → claimed → released/removed.
+  void renderCommons() {
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board';
+    box.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Village commons');
+    final body = document.createElement('div') as HTMLDivElement
+      ..className = 'village-board-body';
+    box.append(body);
+    pane.append(box);
+
+    void paint() {
+      body.textContent = '';
+      // Share form — what is offered to the village (or the world).
+      final form = document.createElement('div') as HTMLDivElement;
+      form.style.display = 'flex';
+      form.style.flexDirection = 'column';
+      form.style.gap = '6px';
+      form.style.marginBottom = '10px';
+
+      final titleIn = document.createElement('input') as HTMLInputElement
+        ..className = 'form-input'
+        ..placeholder = 'What are you sharing? (e.g. Fresh eggs, Rides to market)';
+      final kindSel = document.createElement('select') as HTMLSelectElement
+        ..className = 'form-select';
+      for (final k in const [
+        'goods', 'service', 'skill', 'file', 'game', 'note'
+      ]) {
+        final o = document.createElement('option') as HTMLOptionElement
+          ..value = k
+          ..text = k;
+        kindSel.appendChild(o);
+      }
+      final descIn = document.createElement('input') as HTMLInputElement
+        ..className = 'form-input'
+        ..placeholder = 'Details (optional)';
+      final scopeSel = document.createElement('select') as HTMLSelectElement
+        ..className = 'form-select';
+      for (final s in const ['village', 'global']) {
+        final o = document.createElement('option') as HTMLOptionElement
+          ..value = s
+          ..text = s == 'village' ? 'this village' : 'the whole world';
+        scopeSel.appendChild(o);
+      }
+      final shareBtn = document.createElement('button') as HTMLButtonElement
+        ..className = 'btn-primary'
+        ..textContent = 'Share';
+      shareBtn.addEventListener('click', ((Event e) {
+        final title = titleIn.value.trim();
+        if (title.isEmpty) return;
+        shareBtn.disabled = true;
+        service
+            .commonsShare(
+                title: title,
+                kind: kindSel.value,
+                description: descIn.value.trim(),
+                scope: scopeSel.value)
+            .then((ok) {
+          shareBtn.disabled = false;
+          if (ok) {
+            titleIn.value = '';
+            descIn.value = '';
+            paint();
+          }
+        });
+      }).toJS);
+      form.append(titleIn);
+      form.append(kindSel);
+      form.append(descIn);
+      form.append(scopeSel);
+      form.append(shareBtn);
+      body.append(form);
+
+      unawaited(service.commonsList().then((items) {
+        if (!body.isConnected) return;
+        if (items == null) {
+          body.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-hint'
+            ..textContent = 'The commons shelf is unavailable.');
+          return;
+        }
+        if (items.isEmpty) {
+          body.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-hint'
+            ..textContent = 'Nothing on the shelf yet — share the first thing.');
+          return;
+        }
+        for (final r in items) {
+          final id = (r['id'] as num?)?.toInt() ?? 0;
+          final status = r['status']?.toString() ?? 'published';
+          if (status == 'removed') continue;
+          final isAuthor =
+              (r['author_user_id'] as num?)?.toInt() == _myUserId;
+          final claimedBy =
+              (r['claimed_by_user_id'] as num?)?.toInt();
+          final mine = claimedBy != null && claimedBy == _myUserId;
+
+          final row = document.createElement('div') as HTMLDivElement
+            ..className = 'village-hint';
+          row.style.marginBottom = '6px';
+          final head = document.createElement('strong') as HTMLElement
+            ..textContent = '${r['title'] ?? '(untitled)'}';
+          row.append(head);
+          row.append(document.createTextNode(
+              ' — ${r['kind'] ?? 'note'}'
+              '${r['author_name'] != null ? ' · by ${r['author_name']}' : ''}'));
+          final state = switch (status) {
+            'claimed' =>
+              'claimed by ${r['claimed_by_name'] ?? 'someone'}',
+            _ => 'open',
+          };
+          row.append(document.createElement('span') as HTMLSpanElement
+            ..className = 'village-hint'
+            ..textContent = ' · $state');
+          final desc = r['description']?.toString() ?? '';
+          if (desc.isNotEmpty) {
+            row.append(document.createElement('div') as HTMLDivElement
+              ..className = 'village-hint'
+              ..textContent = desc);
+          }
+
+          final acts = document.createElement('div') as HTMLDivElement;
+          acts.style.display = 'flex';
+          acts.style.gap = '6px';
+          acts.style.marginTop = '4px';
+          var hasAct = false;
+          void act(String a, String label) {
+            hasAct = true;
+            final b = document.createElement('button') as HTMLButtonElement
+              ..className = 'btn-small'
+              ..textContent = label;
+            b.addEventListener('click', ((Event e) {
+              b.disabled = true;
+              service.commonsAction(id, a).then((ok) {
+                b.disabled = false;
+                if (ok) paint();
+              });
+            }).toJS);
+            acts.append(b);
+          }
+
+          if (status == 'published' && !isAuthor && _myUserId != null) {
+            act('claim', 'Claim');
+          }
+          if (status == 'claimed' && (mine || isAuthor)) {
+            act('release', 'Release');
+          }
+          if (isAuthor || _myRoleRank != null && _myRoleRank! >= 4) {
+            act('remove', 'Remove');
+          }
+          if (hasAct) row.append(acts);
+          body.append(row);
+        }
+      }));
+    }
+
+    paint();
   }
 
   void renderBoard() {
@@ -2592,6 +2763,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       if (show('board')) renderBoard();
       if (show('stats')) renderManagement(actions: view != 'avatar');
       if (show('status')) renderVillageStatus();
+      if (show('commons')) renderCommons();
       if (show('trade')) renderTrade(load);
       if (show('guilds')) renderGuilds(load);
       if (show('config')) renderVillageConfig(load);
