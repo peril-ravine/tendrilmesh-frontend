@@ -1383,7 +1383,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ('auto_trade', 'Auto trade',
             'Accept pending trade offers automatically'),
         ('auto_mutual_aid', 'Auto mutual aid',
-            'Send/receive aid — policy stored, aid engine pending'),
+            'Ship surplus to partners in need each vitals tick'),
       ]) {
         final row = document.createElement('label') as HTMLLabelElement
           ..className = 'village-toggle';
@@ -1394,6 +1394,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           ctrlPrefs =
               VillagePrefs.withBehaviour(ctrlPrefs, key, cb.checked);
           await service.savePrefs(ctrlPrefs);
+          if (key == 'auto_mutual_aid') {
+            unawaited(service.vitalsAutoAid(cb.checked));
+          }
         });
         row.append(cb);
         row.append(document.createElement('span') as HTMLSpanElement
@@ -1566,6 +1569,85 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           save.disabled = false;
         });
         box.append(save);
+      }
+
+      // Mutual aid — recent shipments plus a manual send form.
+      // Reserves and thresholds come from the trade policies above.
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-subhead'
+        ..textContent = 'Mutual aid');
+      try {
+        final aid = await service.aidGet();
+        if (!card.isConnected) return;
+        final ships = (aid?['shipments'] as List? ?? const [])
+            .whereType<Map>()
+            .take(5);
+        var any = false;
+        for (final s in ships) {
+          any = true;
+          final sent = s['direction']?.toString() == 'sent';
+          final who = sent
+              ? (s['to'] ?? s['partner'] ?? 'partner')
+              : (s['from'] ?? s['partner'] ?? 'neighbor');
+          box.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-hint'
+            ..textContent =
+                '${sent ? '→' : '←'} $who — ${s['amount']} ${s['resource']}');
+        }
+        if (!any) {
+          box.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-hint'
+            ..textContent = 'No aid shipments yet.');
+        }
+      } catch (_) {}
+
+      if (known.isNotEmpty) {
+        final aidPick = document.createElement('select') as HTMLSelectElement
+          ..className = 'village-input';
+        for (final e in known.entries) {
+          aidPick.append(document.createElement('option') as HTMLOptionElement
+            ..value = e.key
+            ..textContent = e.value);
+        }
+        box.append(aidPick);
+        final resPick = document.createElement('select') as HTMLSelectElement
+          ..className = 'village-input';
+        for (final r in ['food', 'water', 'coin']) {
+          resPick.append(document.createElement('option') as HTMLOptionElement
+            ..value = r
+            ..textContent = r);
+        }
+        box.append(resPick);
+        final amt = document.createElement('input') as HTMLInputElement
+          ..className = 'village-input'
+          ..type = 'number'
+          ..min = '1'
+          ..max = '200'
+          ..value = '10';
+        box.append(amt);
+        final sendBtn = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-btn'
+          ..type = 'button'
+          ..textContent = 'Send aid';
+        final aidHint = document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint';
+        sendBtn.onClick.listen((_) async {
+          sendBtn.disabled = true;
+          aidHint.textContent = '';
+          final ok = await service.aidSend(
+              aidPick.value, resPick.value,
+              num.tryParse(amt.value) ?? 10);
+          if (ok) {
+            aidHint.textContent = 'Aid shipped — surplus above reserve sent.';
+            unawaited(reload());
+          } else {
+            aidHint.textContent =
+                'Could not send — check reserves and partner.';
+            sendBtn.disabled = false;
+          }
+        });
+        box.append(sendBtn);
+        box.append(aidHint);
       }
 
       pane.append(box);

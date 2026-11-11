@@ -241,6 +241,38 @@ class VillageService {
     }
   }
 
+  /// Village aid shipments — sent/received log (member-readable).
+  Future<Map<String, dynamic>?> aidGet() async {
+    try {
+      return await _apiClient.getJson('/village/aid${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Ship aid to a trade partner (elder+ server-side; reserves apply).
+  Future<bool> aidSend(String partner, String resource, num amount) async {
+    try {
+      await _apiClient.postJson('/village/aid${_qs()}',
+          body: {'partner': partner, 'resource': resource, 'amount': amount});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Toggle the auto mutual-aid autopilot — the vitals tick ships
+  /// surplus to partners below their aid threshold.
+  Future<bool> vitalsAutoAid(bool on) async {
+    try {
+      await _apiClient.post('/village/vitals${_qs()}',
+          body: {'auto_aid': on});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Guild entities: active guilds with members + my pending invites.
   Future<Map<String, dynamic>?> guildsGet() async {
     try {
