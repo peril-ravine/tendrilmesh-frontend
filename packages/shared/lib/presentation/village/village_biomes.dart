@@ -71,6 +71,25 @@ int wildLeafColor(String biome) => switch (biome) {
       _ => 0x55A83E,
     };
 
+/// Parse a '#rrggbb' (or bare 'rrggbb') CSS color to 0xRRGGBB.
+/// Returns null for anything else.
+int? parseHexColor(String css) {
+  var s = css.trim();
+  if (s.startsWith('#')) s = s.substring(1);
+  if (s.length != 6) return null;
+  final v = int.tryParse(s, radix: 16);
+  return v == null ? null : v;
+}
+
+/// Linear blend of two 0xRRGGBB colors — [t] 0 keeps [a], 1 gives [b].
+int blendRgb(int a, int b, double t) {
+  int ch(int x, int y) =>
+      (x + (y - x) * t).round().clamp(0, 255);
+  return (ch((a >> 16) & 0xff, (b >> 16) & 0xff) << 16) |
+      (ch((a >> 8) & 0xff, (b >> 8) & 0xff) << 8) |
+      ch(a & 0xff, b & 0xff);
+}
+
 /// Domicile wall palette shared by the 3D village and the atlas map —
 /// keeps map house glyphs the same colours as the cottages they mark.
 const villageDomicilePalette = [

@@ -1643,6 +1643,7 @@ class VillageFirstPerson {
 
     // Rural ground fills first so grid lines and dirt tracks paint on top.
     _drawWildGround(ctx, w, h);
+    _drawVillageGround(ctx, w, h);
     // Perspective ground grid + dirt paths — grounds the buildings.
     _drawGround(ctx, w, h);
     _drawGroundDetails(ctx, w, h);
@@ -1773,6 +1774,81 @@ class VillageFirstPerson {
         pts.add(p);
       }
       if (ok) _poly(ctx, pts, wildGroundColor(wld.biome));
+    }
+  }
+
+  /// Village-tile ground quads — each settlement's themed ground lifted
+  /// toward the hub terrain/biome color under it, with a radial feather
+  /// at the rim so villages sit in the landscape rather than floating
+  /// on a flat themed fill.
+  void _drawVillageGround(
+      CanvasRenderingContext2D ctx, double w, double h) {
+    final occupied = {for (final t in _tiles) '${t.gx},${t.gy}'};
+    for (final t in _tiles) {
+      if ((t.ox - _x).abs() > 160 || (t.oz - _z).abs() > 160) continue;
+      // Underlying terrain biome for this cell — hub terrain wins,
+      // seeded local biome is the fallback (same rule as /map).
+      final terr = _terrain['${t.gx},${t.gy}'];
+      final bio = terr != null
+          ? (terrainToBiome(terr) ?? wildBiomeAt(t.gx, t.gy, occupied))
+          : wildBiomeAt(t.gx, t.gy, occupied);
+      final edge = bio == null ? null : wildGroundColor(bio);
+      final pts = <(double, double)>[];
+      var ok = true;
+      for (final v in [
+        [t.ox - 22.0, 0.02, t.oz - 22.0],
+        [t.ox + 22.0, 0.02, t.oz - 22.0],
+        [t.ox + 22.0, 0.02, t.oz + 22.0],
+        [t.ox - 22.0, 0.02, t.oz + 22.0],
+      ]) {
+        final p = _project(v, w, h);
+        if (p == null) {
+          ok = false;
+          break;
+        }
+        pts.add(p);
+      }
+      if (!ok) continue;
+      // Flat base: theme ground lifted 35% toward the terrain color.
+      var base = parseHexColor(t.style.groundTop) ?? t.style.gridRgb;
+      if (edge != null) base = blendRgb(base, edge, 0.35);
+      _poly(ctx, pts, base);
+      if (edge == null) continue;
+      // Feather: clip to the quad and radial-gradient the rim into the
+      // terrain color, matching the /map cell-edge blend.
+      var minX = pts[0].$1, maxX = pts[0].$1;
+      var minY = pts[0].$2, maxY = pts[0].$2;
+      var cx = 0.0, cy = 0.0, rad = 0.0;
+      for (final p in pts) {
+        cx += p.$1;
+        cy += p.$2;
+        if (p.$1 < minX) minX = p.$1;
+        if (p.$1 > maxX) maxX = p.$1;
+        if (p.$2 < minY) minY = p.$2;
+        if (p.$2 > maxY) maxY = p.$2;
+      }
+      cx /= pts.length;
+      cy /= pts.length;
+      for (final p in pts) {
+        final d =
+            math.sqrt(math.pow(p.$1 - cx, 2) + math.pow(p.$2 - cy, 2));
+        if (d > rad) rad = d;
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pts[0].$1, pts[0].$2);
+      for (var i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].$1, pts[i].$2);
+      }
+      ctx.closePath();
+      ctx.clip();
+      final g = ctx.createRadialGradient(cx, cy, rad * 0.3, cx, cy,
+          rad * 1.05);
+      g.addColorStop(0, _cssA(edge, 1.0, 0.0));
+      g.addColorStop(1, _cssA(edge, 1.0, 0.55));
+      ctx.fillStyle = g;
+      ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+      ctx.restore();
     }
   }
 
