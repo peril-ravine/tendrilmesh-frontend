@@ -7,7 +7,10 @@ import 'package:web/web.dart';
 import 'dart:convert';
 import 'dart:js_interop';
 
+import '../../presentation/village/village_first_person.dart';
+import '../../presentation/village/village_interior.dart';
 import '../../presentation/village/village_known_map.dart';
+import '../../presentation/village/village_tavern.dart';
 import 'village_avatar_agent.dart';
 import 'village_prefs.dart';
 
@@ -31,12 +34,13 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   // all-in-one widget); the trio views carve it into dedicated apps:
   //   avatar  — avatar prefs + stats + known-lands map
   //   control — village settings + control + stats + trade offers
-  //   widget  — standing, vouches, board, guilds, news, journal
+  //   widget  — the first-person village scene (same renderer as
+  //             /village's firstPerson mode)
   final view = config['view']?.toString() ?? 'overview';
   const viewSections = {
     'avatar': {'avatar', 'stats'},
     'control': {'config', 'control', 'stats', 'trade'},
-    'widget': {'walkthrough', 'journal', 'news'},
+    'widget': {'scene'},
   };
   bool show(String s) =>
       view == 'overview' || (viewSections[view]?.contains(s) ?? false);
@@ -80,6 +84,18 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   final Map<String, String> _drafts = {};
   HTMLDivElement? _journalBox;
 
+  // First-person scene (widget view) — mounted once, theme-refreshed
+  // on later loads so polls never reset the camera.
+  HTMLDivElement? _sceneHost;
+  VillageFirstPerson? _fpScene;
+  VillageTheme _fpTheme = VillageTheme.meadow;
+  Object? _fpInterior;
+
+  // Interior leave-callback indirection — Dart local functions aren't
+  // hoisted, so _fpOpenSpace/_fpExitSpace would be a forward-reference
+  // cycle without it. Assigned before the first mount below.
+  late void Function() _fpExitSpaceRef;
+
   final card = document.createElement('div') as HTMLDivElement;
   card.className = 'trellis-widget-card village-overview $styleClassName';
   card.style.width = w;
@@ -103,6 +119,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   pane.style.flex = '1';
   pane.style.overflowY = 'auto';
   pane.style.padding = '16px';
+  if (view == 'widget') {
+    // The scene fills the card — no scrolling pane.
+    pane.style.display = 'flex';
+    pane.style.flexDirection = 'column';
+    pane.style.overflow = 'hidden';
+  }
   card.append(pane);
 
   String _journalKey() =>
@@ -496,6 +518,108 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     _drawWalkthrough();
     walkTimer ??= Timer.periodic(
         const Duration(milliseconds: 700), (_) => _drawWalkthrough());
+  }
+
+  // ------------------------------------------------------------------
+  // First-person scene — the widget view embeds the same renderer as
+  // /village's firstPerson mode: WASD walk, drag-look, E to enter
+  // civic buildings and domiciles, live presence, atlas surroundings.
+  // ------------------------------------------------------------------
+
+  /// E-key enter: civic buildings and domiciles swap the outdoor view
+  /// for a furnished interior, same as the /village page. The bulletin
+  /// board (null spec) stays outdoors — its board lives in other widgets.
+  void _fpOpenSpace(String space, Map<String, dynamic>? spec) {
+    final fp = _fpScene;
+    final host = _sceneHost;
+    if (fp == null || host == null || !host.isConnected || spec == null) {
+      return;
+    }
+    fp.dispose();
+    _fpScene = null;
+    host.innerHTML = ''.toJS;
+    final api = _WidgetFpApi();
+    if (spec['kind']?.toString() == 'tavern') {
+      final tavern = VillageTavern(
+        api: api,
+        villageSlug: service.villageSlug,
+        theme: _fpTheme,
+        onLeave: _fpExitSpaceRef,
+      );
+      _fpInterior = tavern;
+      tavern.mount(host);
+    } else {
+      final room = VillageInterior(
+        title: spec['title']?.toString() ?? 'Building',
+        kind: spec['kind']?.toString() ?? 'generic',
+        theme: _fpTheme,
+        workerName: spec['worker']?.toString(),
+        onLeave: _fpExitSpaceRef,
+      );
+      _fpInterior = room;
+      room.mount(host);
+    }
+  }
+
+  void _fpExitSpace() {
+    final interior = _fpInterior;
+    if (interior is VillageTavern) {
+      interior.dispose();
+    } else if (interior is VillageInterior) {
+      interior.dispose();
+    }
+    _fpInterior = null;
+    final host = _sceneHost;
+    if (host == null || !host.isConnected) return;
+    host.innerHTML = ''.toJS;
+    _fpScene = VillageFirstPerson(
+      api: _WidgetFpApi(),
+      villageSlug: service.villageSlug,
+      theme: _fpTheme,
+      onOpenSpace: _fpOpenSpace,
+    );
+    _fpScene!.mount(host);
+  }
+
+  void _disposeScene() {
+    _fpScene?.dispose();
+    _fpScene = null;
+    final interior = _fpInterior;
+    if (interior is VillageTavern) {
+      interior.dispose();
+    } else if (interior is VillageInterior) {
+      interior.dispose();
+    }
+    _fpInterior = null;
+    _sceneHost = null;
+  }
+
+  /// Mount the scene once; later loads only refresh the theme so the
+  /// 30s poll never resets the camera or position.
+  void _loadSceneView(Map<String, dynamic> info) {
+    final theme = VillageTheme.byName(info['theme']?.toString());
+    _fpTheme = theme;
+    final host = _sceneHost;
+    if (host != null && host.isConnected) {
+      _fpScene?.theme = theme;
+      return;
+    }
+    _disposeScene();
+    final el = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-scene'
+      ..style.flex = '1'
+      ..style.minHeight = '0'
+      ..style.display = 'flex'
+      ..style.flexDirection = 'column';
+    pane.append(el);
+    _sceneHost = el;
+    _fpScene = VillageFirstPerson(
+      api: _WidgetFpApi(),
+      villageSlug: service.villageSlug,
+      theme: theme,
+      onOpenSpace: _fpOpenSpace,
+    );
+    _fpScene!.mount(el);
   }
 
 
@@ -2213,11 +2337,6 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   Future<void> load() async {
     _snapshotDrafts();
-    // Preserve scroll — wiping the pane collapses its height and the
-    // browser clamps scrollTop to 0, which is what caused the violent
-    // jump-to-top on every refresh.
-    final savedScroll = pane.scrollTop;
-    pane.textContent = '';
     try {
       final info = await service.info();
       if (!card.isConnected) return;
@@ -2226,6 +2345,18 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       service.villageSlug = journalSlug;
       _connectLive();
       _journalLoad();
+      if (view == 'widget') {
+        // The widget view IS the first-person scene — mount it once
+        // and let later polls refresh only the theme; wiping the pane
+        // here would reset the camera and position every refresh.
+        _loadSceneView(info);
+        return;
+      }
+      // Preserve scroll — wiping the pane collapses its height and the
+      // browser clamps scrollTop to 0, which is what caused the violent
+      // jump-to-top on every refresh.
+      final savedScroll = pane.scrollTop;
+      pane.textContent = '';
       pane.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-hint'
         ..textContent =
@@ -2299,6 +2430,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       if (show('config')) renderVillageConfig(load);
       if (show('control')) renderVillageControl(load);
       if (show('walkthrough')) renderWalkthrough();
+      if (show('scene')) _loadSceneView(info);
       if (show('journal')) renderJournal();
       if (show('news')) renderNews();
       _restoreDrafts();
@@ -2319,6 +2451,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   _reloadCallback = load;
   refresh.onClick.listen((_) => load());
+  _fpExitSpaceRef = _fpExitSpace;
   load();
   startWander();
   journalTimer ??= Timer.periodic(
@@ -2342,6 +2475,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     _mapTimer?.cancel();
     walkTimer?.cancel();
     _liveDebounce?.cancel();
+    _disposeScene();
     unawaited(_liveSub?.cancel() ?? Future.value());
   });
 
@@ -2354,4 +2488,27 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   });
 
   return card;
+}
+
+/// [VillageFpApi] over the widget's shared [ApiClient] — the same
+/// `/api/village/*` surface the /village first-person section uses.
+/// Failures degrade to empty maps so the scene renders offline.
+class _WidgetFpApi implements VillageFpApi {
+  ApiClient get _client => locator.get<ApiClient>();
+
+  @override
+  Future<Map<String, dynamic>> getJson(String path) async {
+    try {
+      return await _client.getJson(path);
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
+  @override
+  Future<void> post(String path, {Map<String, dynamic>? body}) async {
+    try {
+      await _client.post(path, body: body ?? const {});
+    } catch (_) {}
+  }
 }
