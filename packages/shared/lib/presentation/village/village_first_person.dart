@@ -629,8 +629,44 @@ class VillageFirstPerson {
     };
   }
 
+  /// Nearest uninspected ground object within arm's reach of the
+  /// avatar — explorer-seeded objects plus the ambient loose set.
+  /// Returns (object, distance); null when nothing is close enough.
+  (_GroundObject, double)? _nearestInspectable() {
+    _GroundObject? best;
+    var bestD = 2.0;
+    void consider(_GroundObject o) {
+      if (o.inspected) return;
+      final dx = o.x + _offX - _x, dz = o.z + _offZ - _z;
+      final d = math.sqrt(dx * dx + dz * dz);
+      if (d < bestD) {
+        bestD = d;
+        best = o;
+      }
+    }
+
+    for (final o in _looseObjects) {
+      consider(o);
+    }
+    for (final n in _npcs) {
+      for (final o in n.objects) {
+        consider(o);
+      }
+    }
+    return best == null ? null : (best as _GroundObject, bestD);
+  }
+
   void _enterNearest() {
+    final spot = _nearestInspectable();
     final hit = _nearestEnterable();
+    // Picking over a find beats entering a doorway when the avatar
+    // is practically on top of it; a building still wins at range.
+    if (spot != null && (hit == null ? spot.$2 < 2.0 : spot.$2 < 1.8)) {
+      spot.$1.inspected = true;
+      final name = VillagePrefs.load()['name']?.toString() ?? '';
+      _noteFind('${name.isEmpty ? 'You' : name} found ${spot.$1.label}');
+      return;
+    }
     if (hit == null) return;
     onOpenSpace(hit.$1, hit.$3);
   }
@@ -3051,6 +3087,7 @@ class VillageFirstPerson {
         _tiles.length, (a, t) => a + t.members);
     if (sig == _pathsSig) return;
     _pathsSig = sig;
+    _seedLooseObjects();
     for (final n in [..._npcs, ..._forageBirds]) {
       if (n.explorer) {
         // Frontier coverage: regenerate the sweep route against the
@@ -3137,19 +3174,46 @@ class VillageFirstPerson {
     ];
   }
 
+  /// Inspectable ground-object catalogue — shared by explorer sweep
+  /// seeds and the ambient set the avatar can pick over.
+  static const _groundKinds =
+      ['herbs', 'berries', 'crate', 'notice', 'mushrooms'];
+  static const _groundLabels = {
+    'herbs': 'a patch of moonbell herbs',
+    'berries': 'a brambleberry cluster',
+    'crate': 'an old supply crate',
+    'notice': 'a weathered notice',
+    'mushrooms': 'a ring of puffball mushrooms',
+  };
+
+  /// Ambient inspectables scattered over the home tile's walkable
+  /// ground — seeded deterministically on the same rebuild signature
+  /// as NPC paths so every client agrees on what's lying around.
+  final List<_GroundObject> _looseObjects = [];
+
+  /// Scatter inspectable ground objects over the home tile's walkable
+  /// cells — about one per nine sampled cells, kind and jitter picked
+  /// by hash so every client seeds the identical set.
+  void _seedLooseObjects() {
+    _looseObjects.clear();
+    for (var i = 0; i < _pathN; i += 3) {
+      for (var j = 0; j < _pathN; j += 3) {
+        final h = wildHash(i, j, 991);
+        if (h % 9 != 0) continue;
+        final ox = _cellX(i) + (((h >> 4) % 5) - 2) * 0.08;
+        final oz = _cellZ(j) + (((h >> 9) % 5) - 2) * 0.08;
+        if (! _walkableLocal(ox, oz)) continue;
+        final kind = _groundKinds[(h >> 12) % _groundKinds.length];
+        _looseObjects.add(_GroundObject(ox, oz, kind, _groundLabels[kind]!));
+      }
+    }
+  }
+
   /// A ground object for explorer node [i] of [n]'s loop: placed just
   /// off the path on whichever side is walkable, kind picked
   /// deterministically from the node index. Null when neither side is
   /// clear (the sweep simply skips that beat).
   _GroundObject? _groundObjectFor(_Npc n, int i) {
-    const kinds = ['herbs', 'berries', 'crate', 'notice', 'mushrooms'];
-    const labels = {
-      'herbs': 'a patch of moonbell herbs',
-      'berries': 'a brambleberry cluster',
-      'crate': 'an old supply crate',
-      'notice': 'a weathered notice',
-      'mushrooms': 'a ring of puffball mushrooms',
-    };
     final len = n.loop.length;
     final ax = n.loop[(i - 1 + len) % len].$1;
     final az = n.loop[(i - 1 + len) % len].$2;
@@ -3164,8 +3228,9 @@ class VillageFirstPerson {
       final ox = w.$1 + ux * side * 1.4;
       final oz = w.$2 + uz * side * 1.4;
       if (!_walkableLocal(ox, oz)) continue;
-      final kind = kinds[(i * 7 + n.name.hashCode.abs()) % kinds.length];
-      return _GroundObject(ox, oz, kind, labels[kind]!);
+      final kind =
+          _groundKinds[(i * 7 + n.name.hashCode.abs()) % _groundKinds.length];
+      return _GroundObject(ox, oz, kind, _groundLabels[kind]!);
     }
     return null;
   }
@@ -3742,6 +3807,15 @@ class VillageFirstPerson {
   final Set<String> _findSet = {};
   final List<String> _finds = [];
 
+  /// Avatar finds stay local — they narrate in Field notes but don't
+  /// go to the node's gap-report channel (that's for world defects).
+  void _noteFind(String msg) {
+    if (_findSet.add(msg)) {
+      _finds.add(msg);
+      _renderGaps();
+    }
+  }
+
   void _reportFind(String msg, {String? finder}) {
     if (finder != null) {
       _finderCounts[finder] = (_finderCounts[finder] ?? 0) + 1;
@@ -4210,8 +4284,11 @@ class VillageFirstPerson {
   /// Drawn as small ground props; inspected ones fade to show they've
   /// been picked over this visit.
   void _drawGroundObjects(CanvasRenderingContext2D ctx, double w, double h) {
+    final objects = <_GroundObject>[..._looseObjects];
     for (final n in _npcs) {
-      for (final o in n.objects) {
+      objects.addAll(n.objects);
+    }
+    for (final o in objects) {
         final wx = o.x + _offX, wz = o.z + _offZ;
         if (_occluded(wx, wz)) continue;
         final p = _project([wx, 0.1, wz], w, h);
@@ -4256,7 +4333,6 @@ class VillageFirstPerson {
                   r * 0.28, r * 0.22, 'rgba(150,90,70,$fade)');
             }
         }
-      }
     }
   }
 
@@ -4503,12 +4579,17 @@ class VillageFirstPerson {
   }
 
   void _updateHint() {
+    final spot = _nearestInspectable();
     final hit = _nearestEnterable();
-    _hint.textContent = hit == null
-        ? (_wander
-            ? 'Drag to look · WASD · E enters · V wander'
-            : 'Drag to look · WASD to walk · arrows turn · E enters')
-        : 'Near: ${hit.$2} — press E to enter';
+    final inspect = spot != null &&
+        (hit == null ? spot.$2 < 2.0 : spot.$2 < 1.8);
+    _hint.textContent = inspect
+        ? 'Spot: ${spot.$1.label} — press E to inspect'
+        : hit == null
+            ? (_wander
+                ? 'Drag to look · WASD · E enters · V wander'
+                : 'Drag to look · WASD to walk · arrows turn · E enters')
+            : 'Near: ${hit.$2} — press E to enter';
   }
 
   void _resize() {
