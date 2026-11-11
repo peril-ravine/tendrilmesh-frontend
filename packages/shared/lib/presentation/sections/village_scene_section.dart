@@ -281,6 +281,7 @@ class _VillageScene {
     final info = await getJson('/village/info${qs()}');
     if (info == null || !_container.isConnected) return;
     final v = info['village'] as Map? ?? {};
+    _memberCount = (info['member_count'] as num?)?.toInt() ?? 0;
     _subtitle.textContent =
         '${v['name'] ?? 'The Village'} · ${info['member_count'] ?? 0} villagers';
     // Server-configured theme (node admin setting) overrides site content.
@@ -394,10 +395,122 @@ class _VillageScene {
     // Petition/join, village chat and space sharing live in the HUD
     // village widget — the public page only shows standing + roster.
     _renderMembershipBar();
+    _renderPetitionQueue();
     final roster = document.createElement('div') as HTMLDivElement;
     _panel.appendChild(roster);
     _renderMembers(roster);
     _renderSpaceBoard(_panel);
+    _renderVitals();
+  }
+
+  int _memberCount = 0;
+
+  /// Elder/reeve queue: pending join petitions awaiting a decision —
+  /// same surface as the dashboard widget's petition queue.
+  void _renderPetitionQueue() {
+    if (_myRank() < _roleRank['elder']!) return;
+    getJson('/village/petitions${qs()}').then((data) {
+      if (!_container.isConnected) return;
+      final list = (data?['petitions'] as List? ?? const [])
+          .whereType<Map>()
+          .where((p) => p['status']?.toString() == 'pending')
+          .toList();
+      if (list.isEmpty) return;
+      final box = document.createElement('div') as HTMLDivElement
+        ..className = 'village-board';
+      box.appendChild(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Petition queue');
+      for (final p in list) {
+        final m = p.cast<String, dynamic>();
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-card village-petition';
+        final who = m['user_name']?.toString() ?? 'a visitor';
+        final msg = m['message']?.toString() ?? '';
+        row.appendChild(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-hint'
+          ..textContent = msg.isEmpty ? who : '$who — "$msg"');
+        for (final (decision, label) in [
+          ('approve', 'Approve'),
+          ('deny', 'Deny'),
+        ]) {
+          final btn = document.createElement('button') as HTMLButtonElement
+            ..className = 'village-btn'
+            ..type = 'button'
+            ..textContent = label;
+          btn.onClick.listen((_) async {
+            btn.disabled = true;
+            final ok = await postJson(
+                '/village/petitions/${m['id']}/$decision${qs()}', {});
+            if (ok) {
+              renderPanel();
+            } else {
+              btn.disabled = false;
+            }
+          });
+          row.appendChild(btn);
+        }
+        box.appendChild(row);
+      }
+      _panel.appendChild(box);
+    });
+  }
+
+  /// Vitals bars — the settlement's needs ticking server-side. Civic
+  /// unlocks mirror the dashboard widget's member-count thresholds.
+  void _renderVitals() {
+    final buildings = <String>[
+      'tavern',
+      if (_memberCount >= 2) 'smithy',
+      if (_memberCount >= 3) 'mill',
+      if (_memberCount >= 4) 'school',
+      if (_memberCount >= 5) 'market',
+      if (_memberCount >= 6) 'shop',
+      if (_memberCount >= 8) 'watchtower',
+      if (_memberCount >= 10) 'chapel',
+    ];
+    getJson('/village/vitals${qs({'buildings': buildings.join(',')})}').then((data) {
+      if (!_container.isConnected) return;
+      final v = (data?['vitals'] as Map?)?.cast<String, dynamic>() ?? {};
+      if (v.isEmpty) return;
+      final box = document.createElement('div') as HTMLDivElement
+        ..className = 'village-board';
+      box.appendChild(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Village vitals');
+      for (final (key, label) in [
+        ('food', 'Food'),
+        ('water', 'Water'),
+        ('shelter', 'Shelter'),
+        ('coin', 'Coin'),
+        ('morale', 'Morale'),
+      ]) {
+        final val = ((v[key] as num?)?.toDouble() ?? 0).clamp(0, 100);
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-vital';
+        row.appendChild(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-vital-label'
+          ..textContent = label);
+        final bar = document.createElement('div') as HTMLDivElement
+          ..className = 'village-vital-bar';
+        final fill = document.createElement('div') as HTMLDivElement
+          ..className = 'village-vital-fill${val < 30 ? ' low' : ''}'
+          ..style.width = '${val.round()}%';
+        bar.appendChild(fill);
+        row.appendChild(bar);
+        row.appendChild(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-vital-val'
+          ..textContent = '${val.round()}');
+        box.appendChild(row);
+      }
+      final npcs = (v['npcs'] as num?)?.toInt();
+      if (npcs != null) {
+        box.appendChild(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..textContent = '$npcs villagers make their living here.');
+      }
+      _panel.appendChild(box);
+    });
   }
 
   /// Tavern view panel — village identity + petition/visit actions are
