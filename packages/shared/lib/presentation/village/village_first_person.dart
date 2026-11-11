@@ -320,7 +320,10 @@ class VillageFirstPerson {
   late HTMLCanvasElement _canvas;
   late HTMLDivElement _hint;
   CanvasRenderingContext2D? _ctx;
-  Timer? _frameTimer;
+  /// Render loop — requestAnimationFrame for vsync-paced frames. The
+  /// old 33ms Timer drifted under browser throttling and juddered.
+  int? _rafId;
+  bool _disposed = false;
   Timer? _presenceTimer;
   double _lastT = 0;
 
@@ -342,6 +345,25 @@ class VillageFirstPerson {
   void mount(HTMLDivElement host) {
     if (spawnX != null) _x = spawnX!;
     if (spawnZ != null) _z = spawnZ!;
+    // Resume where the avatar left off (building interiors remount the
+    // scene — without this, stepping outside teleports to spawn). An
+    // explicit ?at=/spawn override always wins.
+    if (spawnX == null && spawnZ == null) {
+      final saved = VillagePrefs.load()[_posKey];
+      if (saved is Map) {
+        final sx = (saved['x'] as num?)?.toDouble();
+        final sz = (saved['z'] as num?)?.toDouble();
+        if (sx != null &&
+            sz != null &&
+            sx.isFinite &&
+            sz.isFinite) {
+          _x = sx;
+          _z = sz;
+          _yaw = (saved['yaw'] as num?)?.toDouble() ?? _yaw;
+          _pitch = (saved['pitch'] as num?)?.toDouble() ?? _pitch;
+        }
+      }
+    }
     host.classList.add('village-fp');
     host.tabIndex = 0;
 
@@ -394,14 +416,42 @@ class VillageFirstPerson {
     _bindInput(host);
     _presenceTimer =
         Timer.periodic(const Duration(seconds: 5), (_) => _presenceTick());
-    _frameTimer =
-        Timer.periodic(const Duration(milliseconds: 33), (_) => _frame());
+    _startFrameLoop();
     unawaited(_presenceTick());
     onWidgetRemoved(host, dispose);
   }
 
+  String get _posKey => 'pos.${villageSlug ?? 'home'}';
+
+  /// Persist camera position per village — restored on the next mount
+  /// (interior exit, widget reload, page revisit).
+  void _savePos() {
+    try {
+      final prefs = VillagePrefs.load();
+      prefs[_posKey] = {
+        'x': _x,
+        'z': _z,
+        'yaw': _yaw,
+        'pitch': _pitch,
+      };
+      VillagePrefs.save(prefs);
+    } catch (_) {}
+  }
+
+  void _startFrameLoop() {
+    void tick(num _) {
+      if (_disposed) return;
+      _frame();
+      _rafId = window.requestAnimationFrame(tick.toJS);
+    }
+
+    _rafId = window.requestAnimationFrame(tick.toJS);
+  }
+
   void dispose() {
-    _frameTimer?.cancel();
+    _disposed = true;
+    if (_rafId != null) window.cancelAnimationFrame(_rafId!);
+    _savePos();
     _presenceTimer?.cancel();
     _gapTimer?.cancel();
     _gapFlushTimer?.cancel();
@@ -1525,10 +1575,16 @@ class VillageFirstPerson {
       final dx = (mx / len) * _moveSpeed * dt;
       final dz = (mz / len) * _moveSpeed * dt;
       // Axis-separated collision: slide along walls instead of sticking.
+      // Before the atlas loads the bounds are infinite — skip the
+      // clamp entirely rather than feeding clamp() an inverted range
+      // (which threw every frame and froze the renderer).
       final b = _atlasBounds;
-      final nx = (_x + dx).clamp(b.$1 + 0.4, b.$2 - 0.4);
+      final bounded = b.$1.isFinite && b.$2.isFinite;
+      final nx =
+          bounded ? (_x + dx).clamp(b.$1 + 0.4, b.$2 - 0.4) : _x + dx;
       if (!_collides(nx, _z)) _x = nx;
-      final nz = (_z + dz).clamp(b.$3 + 0.4, b.$4 - 0.4);
+      final nz =
+          bounded ? (_z + dz).clamp(b.$3 + 0.4, b.$4 - 0.4) : _z + dz;
       if (!_collides(_x, nz)) _z = nz;
       _bob += dt * 9;
     }
@@ -1800,9 +1856,14 @@ class VillageFirstPerson {
     _yaw += diff * math.min(1.0, dt * 4);
     final step = (_sleepwalk ? 0.8 : 1.7) * dt;
     final b = _atlasBounds;
-    final nx = (_x + dx / d * step).clamp(b.$1 + 0.4, b.$2 - 0.4);
+    final bounded = b.$1.isFinite && b.$2.isFinite;
+    final nx = bounded
+        ? (_x + dx / d * step).clamp(b.$1 + 0.4, b.$2 - 0.4)
+        : _x + dx / d * step;
     if (!_wanderCollides(nx, _z)) _x = nx;
-    final nz = (_z + dz / d * step).clamp(b.$3 + 0.4, b.$4 - 0.4);
+    final nz = bounded
+        ? (_z + dz / d * step).clamp(b.$3 + 0.4, b.$4 - 0.4)
+        : _z + dz / d * step;
     if (!_wanderCollides(_x, nz)) _z = nz;
     _moving = true;
     _bob += dt * 9;
@@ -4708,6 +4769,7 @@ class VillageFirstPerson {
   // ------------------------------------------------------------------
 
   Future<void> _presenceTick() async {
+    _savePos();
     await _refreshPresence();
     await _sendPresence();
     await _refreshRoads();
