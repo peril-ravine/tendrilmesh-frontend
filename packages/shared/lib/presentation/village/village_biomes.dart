@@ -71,6 +71,12 @@ int wildLeafColor(String biome) => switch (biome) {
       _ => 0x55A83E,
     };
 
+/// Domicile wall palette shared by the 3D village and the atlas map —
+/// keeps map house glyphs the same colours as the cottages they mark.
+const villageDomicilePalette = [
+  0xC8A06A, 0xB8895A, 0xA8B088, 0xC8B090, 0x9A8AB8, 0xB08A6A,
+];
+
 /// Display label for the atlas map.
 String wildLabel(String biome) => switch (biome) {
       'forest' => 'Forest',

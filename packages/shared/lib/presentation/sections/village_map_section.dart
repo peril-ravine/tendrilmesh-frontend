@@ -748,18 +748,30 @@ class _VillageMap {
         }
         slot++;
       }
-      // Domicile dots — one per member, capped so huge villages stay
-      // readable; clustered on a tighter seeded ring.
+      // Domicile house lots — one per member, capped so huge villages
+      // stay readable; clustered on a tighter seeded ring. Each gets
+      // its own plated sub-tile with a gabled house glyph, so houses
+      // read as individual lots rather than dots.
       final doms = mcG.clamp(0, 24);
       for (var i = 0; i < doms; i++) {
         final hsh = wildHash(gx, gz, 97 + i * 13);
         final ang = (hsh % 6283) / 1000.0;
         final rad = 8.0 + (hsh % 400) / 100.0;
         final bx = lx(rad * math.cos(ang)), bz = lz(rad * math.sin(ang));
-        ctx.fillStyle = 'rgba(240,230,200,0.55)'.toJS;
-        ctx.beginPath();
-        ctx.arc(bx, bz, math.max(1.2, u * 0.3), 0, math.pi * 2);
-        ctx.fill();
+        final hs = math.max(2.6, u * 0.85);
+        // Lot plate.
+        ctx.fillStyle = 'rgba(226,205,160,0.35)'.toJS;
+        ctx.fillRect(bx - hs * 1.2, bz - hs * 1.2, hs * 2.4, hs * 2.4);
+        ctx.strokeStyle = 'rgba(120,100,70,0.45)'.toJS;
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(bx - hs * 1.2, bz - hs * 1.2, hs * 2.4, hs * 2.4);
+        // House body + roof.
+        ctx.fillStyle =
+            hexOf(villageDomicilePalette[i % villageDomicilePalette.length])
+                .toJS;
+        ctx.fillRect(bx - hs * 0.8, bz - hs * 0.55, hs * 1.6, hs * 1.3);
+        ctx.fillStyle = 'rgba(74,52,34,0.85)'.toJS;
+        ctx.fillRect(bx - hs * 0.5, bz - hs * 0.85, hs, hs * 0.4);
       }
       ctx.restore();
 
