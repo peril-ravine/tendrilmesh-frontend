@@ -1684,6 +1684,7 @@ class VillageFirstPerson {
     _drawAvatars(ctx, w, h, t);
     _drawSquirrels(ctx, w, h);
     _drawForageBirds(ctx, w, h);
+    _drawGroundObjects(ctx, w, h);
     _drawPerchedBirds(ctx, w, h, t);
     for (final tile in _tiles) {
       if (tile.style.fairyProps) _drawFairyProps(ctx, w, h, t, tile);
@@ -2688,10 +2689,24 @@ class VillageFirstPerson {
         // path and audit every leg.
         n.loop = _explorerLoop(n);
         n.waits = _Npc.waitsFor(n.name, n.loop.length, n.waitScale);
+        n.inspects.clear();
+        n.objects.clear();
+        n.reportedInspects.clear();
         if (n.loop.isEmpty) {
           _reportGap('${n.name} found no explorable ground',
               finder: n.name);
           continue;
+        }
+        // Seed inspectable ground objects beside the sweep — roughly
+        // one per dozen waypoints — and stretch those nodes' pauses
+        // into inspect beats.
+        final stride = (n.loop.length / 8).ceil();
+        for (var i = 0; i < n.loop.length; i += stride) {
+          final obj = _groundObjectFor(n, i);
+          if (obj == null) continue;
+          n.inspects[i] = obj;
+          n.objects.add(obj);
+          n.waits[i] = 3.2 + ((i * 37) % 10) / 5.0;
         }
       }
       if (n.loop.isEmpty) continue;
@@ -2753,6 +2768,39 @@ class VillageFirstPerson {
     ];
   }
 
+  /// A ground object for explorer node [i] of [n]'s loop: placed just
+  /// off the path on whichever side is walkable, kind picked
+  /// deterministically from the node index. Null when neither side is
+  /// clear (the sweep simply skips that beat).
+  _GroundObject? _groundObjectFor(_Npc n, int i) {
+    const kinds = ['herbs', 'berries', 'crate', 'notice', 'mushrooms'];
+    const labels = {
+      'herbs': 'a patch of moonbell herbs',
+      'berries': 'a brambleberry cluster',
+      'crate': 'an old supply crate',
+      'notice': 'a weathered notice',
+      'mushrooms': 'a ring of puffball mushrooms',
+    };
+    final len = n.loop.length;
+    final ax = n.loop[(i - 1 + len) % len].$1;
+    final az = n.loop[(i - 1 + len) % len].$2;
+    final bx = n.loop[(i + 1) % len].$1;
+    final bz = n.loop[(i + 1) % len].$2;
+    final dx = bx - ax, dz = bz - az;
+    final dl = math.sqrt(dx * dx + dz * dz);
+    if (dl < 0.001) return null;
+    final ux = -dz / dl, uz = dx / dl; // perpendicular to travel
+    final w = n.loop[i];
+    for (final side in [1.0, -1.0]) {
+      final ox = w.$1 + ux * side * 1.4;
+      final oz = w.$2 + uz * side * 1.4;
+      if (!_walkableLocal(ox, oz)) continue;
+      final kind = kinds[(i * 7 + n.name.hashCode.abs()) % kinds.length];
+      return _GroundObject(ox, oz, kind, labels[kind]!);
+    }
+    return null;
+  }
+
   /// waypoint loop at [speed], pause at each node for a deterministic
   /// interval, repeat. Legs follow precomputed A* routes around
   /// obstacles. Identical on every client — no integration drift.
@@ -2769,6 +2817,13 @@ class VillageFirstPerson {
           n.z = n.loop[i].$2;
           n.moving = false;
           n.bob = 0;
+          // Inspect beat: the first pause at an object node reports
+          // the find once per mount.
+          final obj = n.inspects[i];
+          if (obj != null && n.reportedInspects.add(i)) {
+            obj.inspected = true;
+            _reportFind('${n.name} found ${obj.label}', finder: n.name);
+          }
           placed = true;
           break;
         }
@@ -3316,6 +3371,22 @@ class VillageFirstPerson {
     _renderGaps();
   }
 
+  /// Field notes — finds reported by searching NPCs, kept separate
+  /// from world gaps but flushed through the same report channel.
+  final Set<String> _findSet = {};
+  final List<String> _finds = [];
+
+  void _reportFind(String msg, {String? finder}) {
+    if (finder != null) {
+      _finderCounts[finder] = (_finderCounts[finder] ?? 0) + 1;
+    }
+    if (_findSet.add(msg)) {
+      _finds.add(msg);
+      _unreported.add(msg);
+      _renderGaps();
+    }
+  }
+
   void _reportGap(String msg, {String? finder}) {
     if (finder != null) _finderCounts[finder] = (_finderCounts[finder] ?? 0) + 1;
     if (_gapSet.add(msg)) {
@@ -3348,8 +3419,14 @@ class VillageFirstPerson {
     ];
     final surveyLine =
         survey.isEmpty ? '' : 'Survey: ${survey.join(' · ')}';
+    final findsLine = _finds.isEmpty
+        ? ''
+        : 'Field notes (${_finds.length}):\n'
+            '${_finds.reversed.take(4).toList().reversed.join('\n')}';
     if (_gapSet.isEmpty) {
-      _gaps.textContent = surveyLine;
+      _gaps.textContent = [surveyLine, findsLine]
+          .where((s) => s.isNotEmpty)
+          .join('\n');
       return;
     }
     final top = _finderCounts.entries.toList()
@@ -3357,9 +3434,11 @@ class VillageFirstPerson {
     final finderLine = top.isEmpty
         ? ''
         : '\nTop finders: ${top.take(3).map((e) => '${e.key} (${e.value})').join(', ')}';
-    _gaps.textContent =
-        'World gaps (${_gapSet.length}):$finderLine\n${_gapSet.join('\n')}'
-        '${surveyLine.isEmpty ? '' : '\n$surveyLine'}';
+    _gaps.textContent = [
+      'World gaps (${_gapSet.length}):$finderLine\n${_gapSet.join('\n')}',
+      surveyLine,
+      findsLine,
+    ].where((s) => s.isNotEmpty).join('\n');
   }
 
   /// Live probe: every ~400ms check whether any NPC has ended up inside
@@ -3705,6 +3784,61 @@ class VillageFirstPerson {
       ctx.strokeStyle = 'rgba(90,80,95,0.9)'.toJS;
       ctx.lineWidth = math.max(0.8, r * 0.22);
       ctx.stroke();
+    }
+  }
+
+  /// Inspectable ground objects seeded beside explorer sweep routes —
+  /// herb patches, berry clusters, crates, notices, mushroom rings.
+  /// Drawn as small ground props; inspected ones fade to show they've
+  /// been picked over this visit.
+  void _drawGroundObjects(CanvasRenderingContext2D ctx, double w, double h) {
+    for (final n in _npcs) {
+      for (final o in n.objects) {
+        final wx = o.x + _offX, wz = o.z + _offZ;
+        if (_occluded(wx, wz)) continue;
+        final p = _project([wx, 0.1, wz], w, h);
+        if (p == null) continue;
+        final dx = wx - _x, dz = wz - _z;
+        final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
+        final r = (0.16 / depth) * (h / _fov);
+        if (r < 1.2) continue;
+        final fade = o.inspected ? '55' : 'cc'; // hex alpha suffix
+        switch (o.kind) {
+          case 'herbs':
+            for (var i = -1; i <= 1; i++) {
+              _ellipse(ctx, p.$1 + i * r * 0.7, p.$2 - r * 0.3,
+                  r * 0.45, r * 0.9, 'rgba(78,154,68,$fade)');
+            }
+          case 'berries':
+            for (var i = 0; i < 3; i++) {
+              _circle(ctx, p.$1 + (i - 1) * r * 0.8,
+                  p.$2 - r * (0.4 + (i % 2) * 0.3), r * 0.4,
+                  'rgba(176,58,74,$fade)');
+            }
+          case 'crate':
+            ctx.fillStyle = 'rgba(138,111,77,$fade)'.toJS;
+            ctx.fillRect(p.$1 - r, p.$2 - r * 0.8, r * 2, r * 1.4);
+            ctx.strokeStyle = 'rgba(90,70,45,$fade)'.toJS;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(p.$1 - r, p.$2 - r * 0.8, r * 2, r * 1.4);
+          case 'notice':
+            ctx.strokeStyle = 'rgba(120,95,60,$fade)'.toJS;
+            ctx.lineWidth = math.max(1.0, r * 0.15);
+            ctx.beginPath();
+            ctx.moveTo(p.$1, p.$2);
+            ctx.lineTo(p.$1, p.$2 - r * 1.6);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(200,176,136,$fade)'.toJS;
+            ctx.fillRect(p.$1 - r * 0.7, p.$2 - r * 1.9, r * 1.4, r * 0.9);
+          default: // mushrooms
+            for (var i = 0; i < 3; i++) {
+              _ellipse(ctx, p.$1 + (i - 1) * r * 0.8, p.$2 - r * 0.35,
+                  r * 0.5, r * 0.4, 'rgba(216,200,160,$fade)');
+              _ellipse(ctx, p.$1 + (i - 1) * r * 0.8, p.$2 - r * 0.75,
+                  r * 0.28, r * 0.22, 'rgba(150,90,70,$fade)');
+            }
+        }
+      }
     }
   }
 
@@ -4625,6 +4759,13 @@ class _Npc {
   /// the gaps panel as per-character coverage.
   double sweepProgress = 0;
 
+  /// Ground objects this NPC inspects: loop-node index → object.
+  /// Explorer routes seed these in [_ensureNpcPaths]; the node's pause
+  /// becomes the inspect beat and the find reports once per mount.
+  final Map<int, _GroundObject> inspects = {};
+  final List<_GroundObject> objects = [];
+  final Set<int> reportedInspects = {};
+
   // Per-frame pose, written by _poseNpcs.
   double x = 0, z = 0, bob = 0;
   bool moving = false;
@@ -4650,6 +4791,15 @@ class _Wild {
   final List<_Box> boxes = [];
   final List<_Face> faces = [];
   final List<(double, double, double, double)> paths = [];
+}
+
+/// An inspectable ground object seeded beside an explorer's sweep
+/// route — position is tile-local, [kind] picks the prop/look.
+class _GroundObject {
+  _GroundObject(this.x, this.z, this.kind, this.label);
+  final double x, z;
+  final String kind, label;
+  bool inspected = false;
 }
 
 class _Face {
