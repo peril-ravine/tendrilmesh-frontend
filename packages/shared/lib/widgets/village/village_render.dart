@@ -1073,6 +1073,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         'member': '🏡', 'petition': '📜', 'trade': '🤝',
         'construction': '🔨', 'roads': '🛤️', 'vitals': '🌾',
         'aid': '🆘', 'role': '🎖️', 'trust': '⭐', 'tavern': '🍺',
+        'explore': '🧭',
       };
       pane.append(document.createElement('h4') as HTMLHeadingElement
         ..className = 'village-subhead'
