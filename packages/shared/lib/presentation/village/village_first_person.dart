@@ -556,6 +556,34 @@ class VillageFirstPerson {
   /// rebuild only when the pace bucket changes, not every tick.
   int get _paceBucket => (_moralePace * 20).floor();
 
+  /// Tent-camp size from the vitals poll — resident NPCs camp on the
+  /// village verge while housing is built. The backend caps shelter
+  /// relief at 12 spots; before the first poll lands we show the
+  /// tavern's two staff so the camp never pops in empty.
+  int get _tentCount {
+    final n = (_vitals['npcs'] as num?)?.toInt();
+    return n == null ? 2 : n.clamp(0, 12);
+  }
+
+  /// Tent-camp positions for a village tile — a seeded cluster on the
+  /// south-east verge in loose rows, like a real canvas town. Cached
+  /// per tile via the face-cache signature (count changes rebuild).
+  List<(double, double)> _tentSpots(_Tile t) {
+    final rnd = math.Random(wildHash(t.gx, t.gy, 77));
+    final cx = 13.0 + rnd.nextDouble() * 5 - 2.5;
+    final cz = 13.0 + rnd.nextDouble() * 5 - 2.5;
+    final out = <(double, double)>[];
+    for (var r = 0; r < 3; r++) {
+      for (var c = 0; c < 4; c++) {
+        out.add((
+          cx + (c - 1.5) * 2.6 + (rnd.nextDouble() - 0.5),
+          cz + (r - 1) * 2.4 + (rnd.nextDouble() - 0.5),
+        ));
+      }
+    }
+    return out;
+  }
+
   /// Cache-key fragment for construction state (self tile only).
   String get _constructionSig {
     if (!_constructionLoaded) return '';
@@ -677,7 +705,7 @@ class VillageFirstPerson {
   List<_Face> _facesFor(_Tile tile) {
     return _tileFaces.putIfAbsent(
         '${tile.gx},${tile.gy}:${tile.members}:${tile.guilds}'
-        '${tile.self ? ':$_constructionSig' : ''}', () {
+        '${tile.self ? ':${_constructionSig}:t$_tentCount' : ''}', () {
       final out = <_Face>[];
       for (final f in _ensureTemplate(tile.style, tile)) {
         out.add(_Face(
@@ -700,6 +728,17 @@ class VillageFirstPerson {
         _boxFaces(b, local, det, tile.style);
         for (final p in _civicProps(b)) {
           _boxFaces(p, local, det, tile.style);
+        }
+      }
+      // Tent camp — resident NPCs canvas-shelter on the verge while
+      // cottages are built; size tracks the vitals-reported npcs.
+      if (tile.self) {
+        const canvas = [0xC8B08A, 0xBFA87E, 0xD2B894, 0xB7A074];
+        final spots = _tentSpots(tile);
+        for (var i = 0; i < _tentCount && i < spots.length; i++) {
+          final (tx, tz) = spots[i];
+          _coneFaces(tx, tz, 0, 1.3 + (i % 3) * 0.15, 1.0,
+              canvas[i % canvas.length], local, sides: 3);
         }
       }
       local.addAll(det);
