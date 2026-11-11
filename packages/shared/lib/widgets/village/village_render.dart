@@ -1031,13 +1031,18 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             ? ''
             : ' · caravan: '
                 '${goods.entries.map((e) => '${e.value} ${e.key}').join(', ')}';
+        final terms = (o['terms'] as Map?)?.cast<String, dynamic>() ?? {};
+        final termsText = terms.isEmpty
+            ? ''
+            : ' · terms: '
+                '${terms.entries.map((e) => '${e.value} ${e.key}').join(', ')}';
         row.append(document.createElement('span') as HTMLSpanElement
           ..textContent =
               '${o['village_name'] ?? o['name'] ?? o['village_slug'] ?? o['slug']} discovered at '
               '${geo['x']},${geo['y']} — $status'
               '${trustLevel != null ? ' · trust: $trustLevel (${o['trust_score'] ?? 0})' : ''}'
               '${status == 'accepted' && o['road'] != null ? ' (road under construction)' : ''}'
-              '$goodsText');
+              '$goodsText$termsText');
         if (status == 'pending' && canDecide) {
           // Caravan manifest — units per resource; zero means leave it.
           final inputs = <String, HTMLInputElement>{};
@@ -1046,11 +1051,14 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           goodsRow.append(document.createElement('span') as HTMLSpanElement
             ..textContent = 'Caravan:');
           for (final res in ['food', 'water', 'coin', 'lumber', 'stone']) {
+            // Trust terms prefill the manifest — the elder can trim
+            // or top up before sending.
+            final term = (terms[res] as num?)?.toInt() ?? 0;
             final input = document.createElement('input') as HTMLInputElement
               ..type = 'number'
               ..min = '0'
               ..max = '200'
-              ..value = '0'
+              ..value = '$term'
               ..className = 'village-input'
               ..style.width = '3.2rem';
             inputs[res] = input;
