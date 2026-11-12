@@ -122,6 +122,11 @@ enum SectionType {
   villageScene,
   villageMap,
   villageJournal,
+  villageGateway,
+  villageStats,
+  nodeShowcase,
+  networkStats,
+  bookingPicker,
   // System
   featureMatrix,
   statsCounter,

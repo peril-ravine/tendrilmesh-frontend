@@ -25,6 +25,7 @@ class VillageTavern {
     this.villageSlug,
     this.theme = VillageTheme.meadow,
     this.onLeave,
+    this.atlasHref = '/map',
   });
 
   final VillageFpApi api;
@@ -33,6 +34,10 @@ class VillageTavern {
 
   /// Called when the visitor leaves the tavern (Q / Escape / button).
   final void Function()? onLeave;
+
+  /// Where the "chart the atlas" link points — `/map` on village sites,
+  /// an in-page anchor when the atlas is embedded alongside the tavern.
+  final String atlasHref;
 
   // Camera state — spawn facing the fireplace/back wall (yaw π looks -z).
   double _x = 0, _z = 3.5, _yaw = math.pi, _pitch = 0;
@@ -125,18 +130,22 @@ class VillageTavern {
       ..className = 'village-fp-canvas';
     _hint = web.document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint'
-      ..textContent = 'Drag to look · WASD to walk · Q leave';
+      ..textContent = onLeave == null
+          ? 'Drag to look · WASD to walk'
+          : 'Drag to look · WASD to walk · Q leave';
     _panel = web.document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint village-tavern-panel';
-    final leave = web.document.createElement('button') as HTMLButtonElement
-      ..className = 'village-leave-btn'
-      ..textContent = '← Leave';
-    leave.addEventListener(
-        'click', ((web.MouseEvent _) => onLeave?.call()).toJS);
     host.appendChild(_canvas);
     host.appendChild(_hint);
     host.appendChild(_panel);
-    host.appendChild(leave);
+    if (onLeave != null) {
+      final leave = web.document.createElement('button') as HTMLButtonElement
+        ..className = 'village-leave-btn'
+        ..textContent = '← Leave';
+      leave.addEventListener(
+          'click', ((web.MouseEvent _) => onLeave?.call()).toJS);
+      host.appendChild(leave);
+    }
 
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is web.CanvasRenderingContext2D ? rawCtx : null;
@@ -248,7 +257,7 @@ class VillageTavern {
       final totals = (o['totals'] as Map?)?.cast<String, dynamic>() ?? {};
       final mapLink = web.document.createElement('a') as web.HTMLAnchorElement
         ..className = 'village-journal-go'
-        ..href = '/map'
+        ..href = atlasHref
         ..textContent = 'The village world: '
             '${totals['villages'] ?? 0} villages · '
             '${totals['members'] ?? 0} members · '
