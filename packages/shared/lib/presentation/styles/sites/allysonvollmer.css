@@ -167,13 +167,14 @@ select:focus {
   color: var(--color-textLight, #5A615B);
 }
 
-/* ---- Hero: CTA rests near the bottom edge ---- */
+/* ---- Hero: CTA rests near the top edge ---- */
 .hero-section {
-  align-items: flex-end;
+  align-items: flex-start;
 }
 
 .hero-text {
-  margin-bottom: 9vh;
+  margin-top: 12vh;
+  margin-bottom: 0;
 }
 
 /* ---- Brand: image-only mark in the nav ---- */
