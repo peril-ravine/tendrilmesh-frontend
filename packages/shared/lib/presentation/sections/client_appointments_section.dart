@@ -99,8 +99,24 @@ HTMLElement _row(Map<String, dynamic> a, ApiClient client,
   row.appendChild(main);
 
   final status = a['status'] as String? ?? '';
-  final canCancel = upcoming && (status == 'booked' || status == 'confirmed');
-  if (canCancel) {
+  final canAct = upcoming && (status == 'booked' || status == 'confirmed');
+  if (canAct) {
+    final actions = document.createElement('div') as HTMLElement;
+    actions.className = 'portal-row-actions';
+
+    final reschedBtn = document.createElement('button') as HTMLButtonElement;
+    reschedBtn.className = 'portal-btn';
+    reschedBtn.textContent = content['rescheduleText'] as String? ?? 'Reschedule';
+    reschedBtn.onClick.listen((event) {
+      final existing = row.querySelector('.portal-reschedule');
+      if (existing != null) {
+        existing.remove();
+        return;
+      }
+      row.appendChild(_reschedulePicker(a, client, onChanged));
+    });
+    actions.appendChild(reschedBtn);
+
     final btn = document.createElement('button') as HTMLButtonElement;
     btn.className = 'portal-btn portal-btn-danger';
     btn.textContent = content['cancelText'] as String? ?? 'Cancel';
@@ -114,7 +130,114 @@ HTMLElement _row(Map<String, dynamic> a, ApiClient client,
         btn.disabled = false;
       }
     });
-    row.appendChild(btn);
+    actions.appendChild(btn);
+    row.appendChild(actions);
   }
   return row;
+}
+
+/// Inline day/time picker for moving an appointment, backed by the public
+/// availability endpoint + the client reschedule PATCH.
+HTMLElement _reschedulePicker(Map<String, dynamic> a, ApiClient client,
+    Future<void> Function() onChanged) {
+  final box = document.createElement('div') as HTMLElement;
+  box.className = 'portal-reschedule';
+  box.appendChild(portalEl('p', 'portal-note', 'Loading availability…'));
+
+  final providerId = a['provider_id'];
+  final serviceId = a['service_id'];
+  final apptStart = DateTime.tryParse(a['starts_at'] as String? ?? '');
+  final apptEnd = DateTime.tryParse(a['ends_at'] as String? ?? '');
+  final durationMin = (apptStart != null && apptEnd != null)
+      ? apptEnd.difference(apptStart).inMinutes
+      : 60;
+
+  () async {
+    if (providerId == null) {
+      box.textContent = 'Rescheduling is unavailable for this appointment.';
+      return;
+    }
+    final now = DateTime.now();
+    final from = now.toIso8601String().substring(0, 10);
+    final to = now.add(const Duration(days: 14)).toIso8601String().substring(0, 10);
+    var url = '/booking/availability?provider_id=$providerId&from=$from&to=$to';
+    if (serviceId != null) url += '&service_id=$serviceId';
+    Map<String, dynamic> avail;
+    try {
+      avail = await client.getJson(url);
+    } catch (_) {
+      clearChildren(box);
+      box.appendChild(portalEl('p', 'portal-note',
+          'Could not load availability — please try again.'));
+      return;
+    }
+    clearChildren(box);
+    final dates = (avail['dates'] as List?) ?? const [];
+    var any = false;
+    for (final raw in dates) {
+      final d = (raw as Map).cast<String, dynamic>();
+      final windows = (d['windows'] as List?) ?? const [];
+      if (windows.isEmpty) continue;
+      any = true;
+      final dayBtn = document.createElement('button') as HTMLButtonElement;
+      dayBtn.className = 'portal-btn';
+      dayBtn.textContent = formatDayLabel(d['date'] as String);
+      dayBtn.onClick.listen((event) {
+        clearChildren(box);
+        box.appendChild(dayBtn);
+        _slotGrid(box, windows, durationMin, a, client, onChanged);
+      });
+      box.appendChild(dayBtn);
+    }
+    if (!any) {
+      box.appendChild(portalEl('p', 'portal-note',
+          'No openings in the next two weeks.'));
+    }
+  }();
+  return box;
+}
+
+void _slotGrid(HTMLElement box, List windows, int durationMin,
+    Map<String, dynamic> a, ApiClient client,
+    Future<void> Function() onChanged) {
+  final grid = document.createElement('div') as HTMLElement;
+  grid.className = 'portal-slots';
+  final note = portalEl('p', 'portal-note', '');
+  var count = 0;
+  for (final raw in windows) {
+    final w = (raw as Map).cast<String, dynamic>();
+    var cursor = DateTime.parse(w['start'] as String).toUtc();
+    final winEnd = DateTime.parse(w['end'] as String).toUtc();
+    while (!cursor.add(Duration(minutes: durationMin)).isAfter(winEnd)) {
+      count++;
+      final slotStart = cursor;
+      final slotEnd = cursor.add(Duration(minutes: durationMin));
+      final btn = document.createElement('button') as HTMLButtonElement;
+      btn.className = 'portal-btn portal-slot';
+      btn.textContent = formatTimeLabel(slotStart.toIso8601String());
+      btn.onClick.listen((event) async {
+        grid.style.display = 'none';
+        note.textContent = 'Moving appointment…';
+        try {
+          await client.patchJson(
+              '/booking/appointments/${a['id']}',
+              body: {
+                'starts_at': slotStart.toIso8601String(),
+                'ends_at': slotEnd.toIso8601String(),
+              });
+          await onChanged();
+        } catch (_) {
+          note.textContent = 'That time is no longer available — pick another.';
+          grid.style.display = '';
+        }
+      });
+      grid.appendChild(btn);
+      cursor = cursor.add(const Duration(minutes: 15));
+    }
+  }
+  if (count == 0) {
+    note.textContent = 'No times fit this appointment length.';
+  }
+  box.appendChild(note);
+  box.appendChild(grid);
 }

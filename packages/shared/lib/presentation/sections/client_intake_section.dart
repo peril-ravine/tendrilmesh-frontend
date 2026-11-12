@@ -147,8 +147,16 @@ Element renderClientIntakeSection(
     }
   });
 
+  final printBtn = document.createElement('button') as HTMLButtonElement;
+  printBtn.className = 'portal-btn portal-btn-quiet';
+  printBtn.textContent = content['printText'] as String? ?? 'Print / save as PDF';
+  printBtn.onClick.listen((event) {
+    window.print();
+  });
+
   btnRow.appendChild(saveBtn);
   btnRow.appendChild(submitBtn);
+  btnRow.appendChild(printBtn);
 
   // Load existing intake (draft or submitted).
   Future<void> load() async {

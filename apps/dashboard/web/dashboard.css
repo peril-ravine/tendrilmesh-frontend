@@ -26,9 +26,38 @@ body {
   line-height: 1.6;
 }
 
-/* Header section */
+/* Header/footer site sections rendered inside dashboard pages — restyle
+   the public chrome as admin chrome so it matches the neutral dashboard
+   palette instead of the public site's light/dark mix. */
 .header-section {
   background: var(--surface);
+  border-bottom-color: var(--border);
+}
+
+.header-section .header-logo h1 {
+  color: var(--text);
+}
+
+.header-section .nav-link {
+  color: var(--text-light);
+}
+
+.header-section .nav-link:hover {
+  color: var(--primary);
+}
+
+.footer-section {
+  background: var(--surface);
+  color: var(--text-light);
+  border-top-color: var(--border);
+}
+
+.footer-section a {
+  color: var(--text-light);
+}
+
+.footer-section a:hover {
+  color: var(--primary);
 }
 
 /* Login/Register Container */

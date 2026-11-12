@@ -2189,3 +2189,37 @@ a.node-card:hover {
   color: #b3261e;
   margin: 0.75rem 0 0;
 }
+.portal-row-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+.portal-reschedule {
+  flex-basis: 100%;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--border, rgba(0,0,0,0.15));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.portal-reschedule .portal-note { flex-basis: 100%; margin: 0; }
+.portal-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Printable intake: isolate the form when printing. */
+@media print {
+  body * { visibility: hidden; }
+  .client-intake, .client-intake * { visibility: visible; }
+  .client-intake {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    padding: 0;
+  }
+  .portal-actions, .portal-btn { display: none !important; }
+}
