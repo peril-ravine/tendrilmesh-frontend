@@ -30,12 +30,22 @@ Element renderServiceMenuSection(Section section, DesignTokens? designTokens) {
     final treatmentData = treatment as Map<String, dynamic>?;
     if (treatmentData == null) continue;
 
+    final name = treatmentData['name'] as String? ??
+        treatmentData['title'] as String? ??
+        '';
     final duration = treatmentData['duration'] as String? ?? '';
     final pricing = treatmentData['pricing'] as String? ?? '';
     final description = treatmentData['description'] as String? ?? '';
 
     final treatmentEl = document.createElement('div');
     treatmentEl.className = 'treatment-item';
+
+    if (name.isNotEmpty) {
+      final nameEl = document.createElement('h3');
+      nameEl.className = 'treatment-name';
+      nameEl.textContent = name;
+      treatmentEl.appendChild(nameEl);
+    }
 
     final header = document.createElement('div');
     header.className = 'treatment-header';
