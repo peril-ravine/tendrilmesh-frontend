@@ -2442,6 +2442,42 @@ select option {
   display: block;
   cursor: grab;
 }
+.village-fp-compass {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(10, 16, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  z-index: 6;
+  pointer-events: none;
+}
+.village-fp-compass-needle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ff6b5e;
+  font-size: 20px;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  will-change: transform;
+}
+.village-fp-compass-n {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #f0e6c8;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
 .village-fp-hint {
   position: absolute;
   left: 50%;

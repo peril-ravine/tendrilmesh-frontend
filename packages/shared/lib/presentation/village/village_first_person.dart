@@ -349,6 +349,8 @@ class VillageFirstPerson {
   late HTMLButtonElement _avatarBtn;
   late HTMLButtonElement _joinBtn;
   late HTMLDivElement _controls;
+  late HTMLDivElement _compassNeedle;
+  double _lastCompassDeg = -999;
   late HTMLDivElement _avatarPanel;
 
   String get _qs => villageSlug == null || villageSlug!.isEmpty
@@ -421,6 +423,16 @@ class VillageFirstPerson {
     _joinBtn.onClick.listen((_) => _requestJoin());
     _controls.appendChild(_joinBtn);
     host.appendChild(_controls);
+    final compass = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-compass';
+    _compassNeedle = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-compass-needle'
+      ..textContent = '▲';
+    compass.appendChild(_compassNeedle);
+    compass.appendChild(document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-compass-n'
+      ..textContent = 'N');
+    host.appendChild(compass);
     _avatarPanel = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-avatar';
     _buildAvatarPanel();
@@ -2447,6 +2459,11 @@ class VillageFirstPerson {
     _lastT = t;
     _resize();
     _move(dt);
+    final compassDeg = _yaw * 180 / math.pi;
+    if ((compassDeg - _lastCompassDeg).abs() > 0.4) {
+      _lastCompassDeg = compassDeg;
+      _compassNeedle.style.transform = 'rotate(${compassDeg}deg)';
+    }
     _poseNpcs(t);
     _poseSquirrels(t);
     _poseWanderers(t);
