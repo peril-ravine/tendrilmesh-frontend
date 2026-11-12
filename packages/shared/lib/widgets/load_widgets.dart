@@ -95,6 +95,21 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeDocumentsRenderer(config);
     }
   },
+  'page_sections': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializePageSectionsRenderer(config);
+    }
+  },
+  'schedule_calendar': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeScheduleCalendarRenderer(config);
+    }
+  },
+  'availability_editor': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeAvailabilityEditorRenderer(config);
+    }
+  },
   'venues': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVenuesRenderer(config);
