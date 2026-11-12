@@ -1,0 +1,396 @@
+library trellis_shared.presentation.sections.booking_picker;
+
+import 'dart:async';
+
+import 'package:web/web.dart';
+import 'dart:js_interop';
+
+import '../../domain/entities/section.dart';
+import '../../domain/value_objects/design_tokens.dart';
+import '../../infrastructure/api_client.dart';
+
+/// Multi-step appointment booking: service → day → time → details → confirm.
+///
+/// Backed by the node's `/api/booking/*` endpoints. Requires an
+/// authenticated client — anonymous visitors get a sign-in prompt.
+/// Config: `providerId` (optional; defaults to the first active provider),
+/// `daysAhead` (default 14), `slotStepMin` (default 15).
+Element renderBookingPickerSection(Section section, DesignTokens? designTokens) {
+  final container = document.createElement('div') as HTMLElement;
+  container.className = 'booking-picker';
+
+  final content = section.content is Map
+      ? (section.content as Map).cast<String, dynamic>()
+      : <String, dynamic>{};
+  final config = section.config;
+
+  final meta = document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
+  if (meta == null) {
+    container.textContent = 'Booking is unavailable.';
+    return container;
+  }
+  final client = ApiClient(baseUrl: meta.content);
+  client.initializeFromStorage();
+
+  final state = <String, dynamic>{
+    'step': 'service',
+    'provider': null,
+    'service': null,
+    'date': null,
+    'start': null,
+    'end': null,
+    'notes': '',
+  };
+
+  void render() {
+    container.innerHTML = ''.toJS;
+    switch (state['step'] as String) {
+      case 'loading':
+        _el(container, 'p', 'booking-picker-note', 'Loading available appointments…');
+      case 'signin':
+        _signinPrompt(container, content);
+      case 'service':
+        _stepTitle(container, 'Choose a treatment');
+        _serviceStep(container, client, config, state, render);
+      case 'day':
+        _stepTitle(container, 'Pick a day');
+        _dayStep(container, client, state, render);
+      case 'time':
+        _stepTitle(container, 'Pick a time');
+        _timeStep(container, client, state, render);
+      case 'details':
+        _stepTitle(container, 'Confirm booking');
+        _detailsStep(container, client, state, render);
+      case 'done':
+        _doneStep(container, state);
+    }
+  }
+
+  state['step'] = 'loading';
+  render();
+  _boot(client, config, state, render);
+
+  return container;
+}
+
+Future<void> _boot(ApiClient client, Map<String, dynamic> config,
+    Map<String, dynamic> state, void Function() render) async {
+  // Sign-in required before booking.
+  if (client.token == null) {
+    state['step'] = 'signin';
+    render();
+    return;
+  }
+  try {
+    final providers = await client.getJsonList('/booking/providers');
+    if (providers.isEmpty) {
+      state['step'] = 'done';
+      state['doneMessage'] = 'Online booking is not available yet — please check back soon.';
+      render();
+      return;
+    }
+    var provider = providers.first as Map<String, dynamic>;
+    final wanted = config['providerId'];
+    if (wanted != null) {
+      for (final p in providers) {
+        if ((p as Map)['id'] == wanted) {
+          provider = p.cast<String, dynamic>();
+          break;
+        }
+      }
+    }
+    state['provider'] = provider;
+    state['step'] = 'service';
+  } catch (_) {
+    state['step'] = 'done';
+    state['doneMessage'] = 'Booking is temporarily unavailable.';
+  }
+  render();
+}
+
+void _signinPrompt(HTMLElement container, Map<String, dynamic> content) {
+  _stepTitle(container, content['signinTitle'] as String? ?? 'Book an appointment');
+  final box = document.createElement('div') as HTMLElement;
+  box.className = 'booking-picker-signin';
+  final p = document.createElement('p');
+  p.textContent = content['signinText'] as String? ??
+      'Please sign in or create an account to book an appointment.';
+  final link = document.createElement('a') as HTMLAnchorElement;
+  link.href = content['signinLink'] as String? ?? '/account';
+  link.className = 'cta-button';
+  link.textContent = content['signinButton'] as String? ?? 'Sign in / Create account';
+  box.appendChild(p);
+  box.appendChild(link);
+  container.appendChild(box);
+}
+
+void _stepTitle(HTMLElement container, String title) {
+  final h = document.createElement('h2') as HTMLElement;
+  h.className = 'booking-picker-title';
+  h.textContent = title;
+  container.appendChild(h);
+}
+
+void _backRow(HTMLElement container, Map<String, dynamic> state, void Function() render) {
+  final back = document.createElement('button') as HTMLButtonElement;
+  back.className = 'booking-picker-back';
+  back.textContent = '← Back';
+  back.onClick.listen((event) {
+    final order = ['service', 'day', 'time', 'details'];
+    final i = order.indexOf(state['step'] as String);
+    if (i > 0) {
+      state['step'] = order[i - 1];
+    }
+    render();
+  });
+  container.appendChild(back);
+}
+
+Future<void> _serviceStep(HTMLElement container, ApiClient client,
+    Map<String, dynamic> config, Map<String, dynamic> state, void Function() render) async {
+  final provider = state['provider'] as Map<String, dynamic>;
+  List<dynamic> services;
+  try {
+    services = await client.getJsonList(
+        '/booking/services?provider_id=${provider['id']}');
+  } catch (_) {
+    services = [];
+  }
+  if (services.isEmpty) {
+    _el(container, 'p', 'booking-picker-note',
+        'No treatments are available for online booking yet.');
+    return;
+  }
+  final grid = document.createElement('div') as HTMLElement;
+  grid.className = 'booking-picker-options';
+  for (final raw in services) {
+    final s = (raw as Map).cast<String, dynamic>();
+    final btn = document.createElement('button') as HTMLButtonElement;
+    btn.className = 'booking-picker-option';
+    final name = document.createElement('strong');
+    name.textContent = s['name'] as String? ?? '';
+    btn.appendChild(name);
+    final meta = document.createElement('span');
+    meta.className = 'booking-picker-option-meta';
+    final bits = <String>[
+      if ((s['duration_min'] as num?) != null) '${s['duration_min']} min',
+      if (s['price_cents'] != null)
+        '\$${((s['price_cents'] as num) / 100).toStringAsFixed(0)}',
+    ];
+    if (bits.isNotEmpty) meta.textContent = bits.join(' · ');
+    btn.appendChild(meta);
+    if ((s['description'] as String?)?.isNotEmpty ?? false) {
+      final d = document.createElement('small');
+      d.textContent = s['description'] as String;
+      btn.appendChild(d);
+    }
+    btn.onClick.listen((event) {
+      state['service'] = s;
+      state['step'] = 'day';
+      render();
+    });
+    grid.appendChild(btn);
+  }
+  container.appendChild(grid);
+}
+
+Future<void> _dayStep(HTMLElement container, ApiClient client,
+    Map<String, dynamic> state, void Function() render) async {
+  _backRow(container, state, render);
+  final note = _el(container, 'p', 'booking-picker-note', 'Checking availability…');
+  final provider = state['provider'] as Map<String, dynamic>;
+  final service = state['service'] as Map<String, dynamic>;
+  final now = DateTime.now();
+  final from = now.toIso8601String().substring(0, 10);
+  final to = now.add(const Duration(days: 14)).toIso8601String().substring(0, 10);
+  Map<String, dynamic> avail;
+  try {
+    avail = await client.getJson(
+        '/booking/availability?provider_id=${provider['id']}'
+        '&service_id=${service['id']}&from=$from&to=$to');
+  } catch (_) {
+    note.textContent = 'Could not load availability — please try again.';
+    return;
+  }
+  note.remove();
+  final dates = (avail['dates'] as List?) ?? [];
+  final grid = document.createElement('div') as HTMLElement;
+  grid.className = 'booking-picker-options booking-picker-days';
+  var any = false;
+  for (final raw in dates) {
+    final d = (raw as Map).cast<String, dynamic>();
+    final windows = (d['windows'] as List?) ?? [];
+    if (windows.isEmpty) continue;
+    any = true;
+    final btn = document.createElement('button') as HTMLButtonElement;
+    btn.className = 'booking-picker-option booking-picker-day';
+    btn.textContent = _formatDay(d['date'] as String);
+    final times = document.createElement('small');
+    times.textContent = '${windows.length} opening${windows.length == 1 ? '' : 's'}';
+    btn.appendChild(times);
+    btn.onClick.listen((event) {
+      state['date'] = d['date'];
+      state['windows'] = windows;
+      state['step'] = 'time';
+      render();
+    });
+    grid.appendChild(btn);
+  }
+  if (!any) {
+    _el(container, 'p', 'booking-picker-note',
+        'No openings in the next two weeks — please check back soon.');
+  }
+  container.appendChild(grid);
+}
+
+void _timeStep(HTMLElement container, ApiClient client,
+    Map<String, dynamic> state, void Function() render) {
+  _backRow(container, state, render);
+  final service = state['service'] as Map<String, dynamic>;
+  final duration = ((service['duration_min'] as num?) ?? 60).toInt();
+  final stepMin = 15;
+  final slots = <Map<String, String>>[];
+  for (final raw in (state['windows'] as List)) {
+    final w = (raw as Map).cast<String, dynamic>();
+    var cursor = DateTime.parse(w['start'] as String).toUtc();
+    final winEnd = DateTime.parse(w['end'] as String).toUtc();
+    while (!cursor.add(Duration(minutes: duration)).isAfter(winEnd)) {
+      slots.add({
+        'start': cursor.toIso8601String(),
+        'end': cursor.add(Duration(minutes: duration)).toIso8601String(),
+      });
+      cursor = cursor.add(Duration(minutes: stepMin));
+    }
+  }
+  if (slots.isEmpty) {
+    _el(container, 'p', 'booking-picker-note', 'No times fit this treatment length.');
+    return;
+  }
+  final grid = document.createElement('div') as HTMLElement;
+  grid.className = 'booking-picker-options booking-picker-times';
+  for (final slot in slots) {
+    final btn = document.createElement('button') as HTMLButtonElement;
+    btn.className = 'booking-picker-option booking-picker-time';
+    btn.textContent = _formatTime(slot['start']!);
+    btn.onClick.listen((event) {
+      state['start'] = slot['start'];
+      state['end'] = slot['end'];
+      state['step'] = 'details';
+      render();
+    });
+    grid.appendChild(btn);
+  }
+  container.appendChild(grid);
+}
+
+void _detailsStep(HTMLElement container, ApiClient client,
+    Map<String, dynamic> state, void Function() render) {
+  _backRow(container, state, render);
+  final provider = state['provider'] as Map<String, dynamic>;
+  final service = state['service'] as Map<String, dynamic>;
+
+  final summary = document.createElement('div') as HTMLElement;
+  summary.className = 'booking-picker-summary';
+  final serviceName = _esc(service['name'] as String? ?? '');
+  final dayLabel = _esc(_formatDay(state['date'] as String));
+  final timeLabel = _esc(_formatTime(state['start'] as String));
+  final priceLabel = service['price_cents'] != null
+      ? ' · \$${((service['price_cents'] as num) / 100).toStringAsFixed(0)}'
+      : '';
+  summary.innerHTML =
+      '<strong>$serviceName</strong><br>$dayLabel · $timeLabel$priceLabel'
+          .toJS;
+  container.appendChild(summary);
+
+  final label = document.createElement('label') as HTMLLabelElement;
+  label.className = 'booking-picker-field';
+  label.textContent = 'Notes for your practitioner (optional)';
+  final area = document.createElement('textarea') as HTMLTextAreaElement;
+  area.className = 'booking-picker-notes';
+  area.rows = 3;
+  area.placeholder = 'Anything we should know before your visit?';
+  label.appendChild(area);
+  container.appendChild(label);
+
+  final error = document.createElement('p') as HTMLElement;
+  error.className = 'booking-picker-error';
+  error.style.display = 'none';
+
+  final btn = document.createElement('button') as HTMLButtonElement;
+  btn.className = 'cta-button booking-picker-confirm';
+  btn.textContent = 'Confirm appointment';
+  btn.onClick.listen((event) async {
+    btn.disabled = true;
+    btn.textContent = 'Booking…';
+    error.style.display = 'none';
+    try {
+      await client.postJson('/booking/appointments', body: {
+        'provider_id': provider['id'],
+        'service_id': service['id'],
+        'starts_at': state['start'],
+        'ends_at': state['end'],
+        'notes': area.value,
+      });
+      state['step'] = 'done';
+      state['doneMessage'] =
+          'Appointment booked — see you soon! Manage it anytime under My Account.';
+      render();
+    } catch (e) {
+      error.textContent = e.toString().contains('409')
+          ? 'That time was just taken — please pick another.'
+          : 'Booking failed — please try again.';
+      error.style.display = '';
+      btn.disabled = false;
+      btn.textContent = 'Confirm appointment';
+    }
+  });
+  container.appendChild(btn);
+  container.appendChild(error);
+}
+
+void _doneStep(HTMLElement container, Map<String, dynamic> state) {
+  _el(container, 'p', 'booking-picker-note',
+      state['doneMessage'] as String? ?? 'Done.');
+  final link = document.createElement('a') as HTMLAnchorElement;
+  link.href = '/account';
+  link.className = 'cta-button';
+  link.textContent = 'Go to My Account';
+  container.appendChild(link);
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+HTMLElement _el(HTMLElement parent, String tag, String className, String text) {
+  final el = document.createElement(tag) as HTMLElement;
+  el.className = className;
+  el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+String _formatDay(String isoDate) {
+  final d = DateTime.parse('${isoDate}T00:00:00Z');
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  // 2026-11-20 is a Friday → index via DateTime.weekday (Mon=1)
+  return '${days[d.weekday - 1]} ${months[d.month - 1]} ${d.day}';
+}
+
+String _formatTime(String iso) {
+  final d = DateTime.parse(iso).toLocal();
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final m = d.minute.toString().padLeft(2, '0');
+  final ap = d.hour < 12 ? 'am' : 'pm';
+  return '$h:$m$ap';
+}
+
+String _esc(String s) => s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');

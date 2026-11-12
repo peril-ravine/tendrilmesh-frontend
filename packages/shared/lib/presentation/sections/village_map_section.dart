@@ -66,6 +66,13 @@ class _VillageMap {
   late final HTMLDivElement _overviewCard;
   bool _overviewOpen = true;
 
+  /// Set when the atlas poll fails — the overview card switches from
+  /// "asking…" to an offline note until the hub answers again.
+  bool _atlasFailed = false;
+  String _enterText = 'Enter the village →';
+  String _enterLink = '/';
+  String _offlineText = 'The Village is offline right now.';
+
   /// Camera: zoom multiplier over the cover-fit, and pan offset in
   /// map-world units added to the fitted centre.
   double _zoom = 1.0;
@@ -87,11 +94,30 @@ class _VillageMap {
     if (apiMeta == null) return document.createElement('div');
     _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
 
+    final content = section.content is Map
+        ? (section.content as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final anchorId = content['anchorId']?.toString();
+    final height = content['height']?.toString();
+    _enterText = content['enterText']?.toString() ?? _enterText;
+    _enterLink = content['enterLink']?.toString() ?? _enterLink;
+    _offlineText = content['offlineText']?.toString() ?? _offlineText;
+
     _wrap = document.createElement('div') as HTMLDivElement
       ..className = 'village-map trellis-widget-content'
       ..style.position = 'relative';
+    if (anchorId != null && anchorId.isNotEmpty) {
+      _wrap.id = anchorId;
+    }
+    if (height != null && height.isNotEmpty) {
+      _wrap.style.height = height;
+      _wrap.style.minHeight = '0px';
+    }
     _canvas = document.createElement('canvas') as HTMLCanvasElement
       ..className = 'village-map-canvas';
+    if (height != null && height.isNotEmpty) {
+      _canvas.style.height = '100%';
+    }
     _wrap.appendChild(_canvas);
     _addMapControls();
     _overviewCard = _buildOverviewCard();
@@ -155,7 +181,7 @@ class _VillageMap {
 
     if (o == null) {
       card.appendChild((document.createElement('div') as HTMLDivElement)
-        ..textContent = 'Asking the villages…'
+        ..textContent = _atlasFailed ? _offlineText : 'Asking the villages…'
         ..style.opacity = '0.6');
       return;
     }
@@ -190,8 +216,8 @@ class _VillageMap {
     card.appendChild(list);
 
     final a = document.createElement('a') as HTMLAnchorElement
-      ..href = '/'
-      ..textContent = 'Enter the village →'
+      ..href = _enterLink
+      ..textContent = _enterText
       ..style.cssText = 'display:inline-block;margin-top:6px;color:#e8c86a;'
           'text-decoration:none';
     card.appendChild(a);
@@ -343,7 +369,12 @@ class _VillageMap {
           _bMaxY = (wb['max_y'] as num?)?.toInt() ?? _bMaxY;
         }
       }
+      _atlasFailed = false;
+      _wrap.classList.remove('village-map-offline');
     } catch (e) {
+      _atlasFailed = true;
+      _wrap.classList.add('village-map-offline');
+      _renderOverview();
       TrellisLogger.debug('Village map atlas failed: $e');
     }
   }

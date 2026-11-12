@@ -75,6 +75,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeTimelineManagerRenderer(config);
     }
   },
+  'booking_manager': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeBookingManagerRenderer(config);
+    }
+  },
   'venues': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVenuesRenderer(config);

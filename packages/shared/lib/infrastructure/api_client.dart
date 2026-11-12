@@ -281,6 +281,19 @@ class ApiClient {
     }
   }
 
+  /// Generic PATCH request
+  Future<String> patch(String endpoint, {Map<String, dynamic>? body}) async {
+    final url = '$_baseUrl$endpoint';
+    TrellisLogger.apiRequest('PATCH', url);
+
+    try {
+      return await _makeRequest('PATCH', url, body: body);
+    } catch (e, stackTrace) {
+      TrellisLogger.error('PATCH request failed', e, stackTrace);
+      rethrow;
+    }
+  }
+
   /// Generic DELETE request
   Future<String> delete(String endpoint) async {
     final url = '$_baseUrl$endpoint';
@@ -405,6 +418,13 @@ class ApiClient {
   Future<Map<String, dynamic>> putJson(String endpoint,
       {Map<String, dynamic>? body}) async {
     final raw = await put(endpoint, body: body);
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+
+  /// PATCH returning a decoded JSON object.
+  Future<Map<String, dynamic>> patchJson(String endpoint,
+      {Map<String, dynamic>? body}) async {
+    final raw = await patch(endpoint, body: body);
     return jsonDecode(raw) as Map<String, dynamic>;
   }
 }
