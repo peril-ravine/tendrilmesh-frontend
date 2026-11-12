@@ -38,3 +38,5 @@ export 'widget_lifecycle.dart';
 export 'widget_smoke/widget_smoke_service.dart';
 export 'booking_manager/booking_manager_render.dart';
 export 'booking_manager/booking_manager_service.dart';
+export 'treatment_notes/treatment_notes_render.dart';
+export 'treatment_notes/treatment_notes_service.dart';

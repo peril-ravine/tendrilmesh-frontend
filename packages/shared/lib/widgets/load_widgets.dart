@@ -80,6 +80,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeBookingManagerRenderer(config);
     }
   },
+  'treatment_notes': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeTreatmentNotesRenderer(config);
+    }
+  },
   'venues': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVenuesRenderer(config);
