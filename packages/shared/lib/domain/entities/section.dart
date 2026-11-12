@@ -130,6 +130,8 @@ enum SectionType {
   clientAppointments,
   clientIntake,
   clientProfile,
+  clientNotifications,
+  clientDocuments,
   // System
   featureMatrix,
   statsCounter,

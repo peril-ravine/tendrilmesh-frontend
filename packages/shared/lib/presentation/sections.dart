@@ -61,3 +61,5 @@ export 'sections/client_portal_common.dart';
 export 'sections/client_appointments_section.dart';
 export 'sections/client_intake_section.dart';
 export 'sections/client_profile_section.dart';
+export 'sections/client_notifications_section.dart';
+export 'sections/client_documents_section.dart';

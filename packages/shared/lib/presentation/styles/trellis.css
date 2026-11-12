@@ -2223,3 +2223,20 @@ a.node-card:hover {
   }
   .portal-actions, .portal-btn { display: none !important; }
 }
+.client-notifications, .client-documents {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+}
+.portal-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+.portal-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}

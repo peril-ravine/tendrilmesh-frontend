@@ -149,8 +149,8 @@ Element _createLoginForm(bool isFullPage) {
 
   form.onSubmit.listen((event) {
     event.preventDefault();
-    _handleLogin(
-        emailInput.value, passwordInput.value, errorMessage, isFullPage);
+    _handleLogin(emailInput.value, passwordInput.value, errorMessage,
+        isFullPage, submitButton);
   });
 
   return form;
@@ -298,10 +298,11 @@ String _postAuthRedirect() {
 }
 
 /// Handle login
-void _handleLogin(
-    String email, String password, Element errorMessage, bool isFullPage) {
+void _handleLogin(String email, String password, Element errorMessage,
+    bool isFullPage, HTMLButtonElement submitButton) {
   TrellisLogger.userAction('login_attempt');
 
+  submitButton.disabled = true;
   final apiUrl =
       document.querySelector('meta[name="api-url"]') as HTMLMetaElement;
   final apiClient = ApiClient(baseUrl: apiUrl.content);
@@ -328,11 +329,16 @@ void _handleLogin(
       // Redirect to dashboard (or ?next= target)
       window.location.href = _postAuthRedirect();
     } else {
+      submitButton.disabled = false;
       errorMessage.textContent = (data['message'] as String?) ?? 'Login failed';
       (errorMessage as HTMLElement).style.display = 'block';
     }
   }).catchError((error) {
-    errorMessage.textContent = 'An error occurred. Please try again.';
+    submitButton.disabled = false;
+    final msg = error.toString();
+    errorMessage.textContent = msg.contains('429')
+        ? 'Too many attempts — please wait a minute and try again.'
+        : 'An error occurred. Please try again.';
     (errorMessage as HTMLElement).style.display = 'block';
     TrellisLogger.error('Login failed: $error');
   });
