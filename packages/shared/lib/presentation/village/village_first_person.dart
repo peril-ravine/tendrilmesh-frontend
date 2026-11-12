@@ -347,6 +347,8 @@ class VillageFirstPerson {
   bool _sleepwalk = false;
   late HTMLButtonElement _wanderBtn;
   late HTMLButtonElement _avatarBtn;
+  late HTMLButtonElement _joinBtn;
+  late HTMLDivElement _controls;
   late HTMLDivElement _avatarPanel;
 
   String get _qs => villageSlug == null || villageSlug!.isEmpty
@@ -398,22 +400,33 @@ class VillageFirstPerson {
         (VillagePrefs.load()['behaviour'] as Map?)?.cast<String, dynamic>();
     _wander = behaviour?['wander'] == true;
     _sleepwalk = behaviour?['sleepwalk'] == true;
+    _controls = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-controls';
     _wanderBtn = document.createElement('button') as HTMLButtonElement
       ..className = 'village-wander-btn'
       ..type = 'button';
     _wanderBtn.onClick.listen((_) => _toggleWander());
-    host.appendChild(_wanderBtn);
+    _controls.appendChild(_wanderBtn);
     _avatarBtn = document.createElement('button') as HTMLButtonElement
       ..className = 'village-wander-btn village-avatar-btn'
       ..type = 'button'
       ..textContent = 'Avatar';
     _avatarBtn.onClick.listen((_) => _toggleAvatarPanel());
-    host.appendChild(_avatarBtn);
+    _controls.appendChild(_avatarBtn);
+    _joinBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-wander-btn village-join-btn'
+      ..type = 'button'
+      ..textContent = 'Join';
+    _joinBtn.setAttribute('hidden', '');
+    _joinBtn.onClick.listen((_) => _requestJoin());
+    _controls.appendChild(_joinBtn);
+    host.appendChild(_controls);
     _avatarPanel = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-avatar';
     _buildAvatarPanel();
     host.appendChild(_avatarPanel);
     _syncWanderUi();
+    unawaited(_checkMembership());
     _auditWorld();
     _gapTimer =
         Timer.periodic(const Duration(milliseconds: 400), (_) => _npcGapTick());
@@ -1988,6 +2001,28 @@ class VillageFirstPerson {
     _hint.textContent = _wander
         ? 'Wandering — drag to look · V or button to take over'
         : 'Drag to look · WASD to walk · arrows turn · E enters · V wander';
+  }
+
+  /// Reveals the Join button when the signed-in viewer isn't a
+  /// village member yet — elders/reeves approve the petition.
+  Future<void> _checkMembership() async {
+    try {
+      final me = await api.getJson('/village/me');
+      if (!_joinBtn.isConnected) return;
+      if (me['member'] == null) _joinBtn.removeAttribute('hidden');
+    } catch (_) {}
+  }
+
+  /// Files a join petition with the home village.
+  Future<void> _requestJoin() async {
+    _joinBtn.disabled = true;
+    _joinBtn.textContent = 'Petition sent';
+    try {
+      await api.post('/village/join');
+    } catch (_) {
+      _joinBtn.disabled = false;
+      _joinBtn.textContent = 'Join';
+    }
   }
 
   // ------------------------------------------------------------------
@@ -4867,6 +4902,9 @@ class VillageFirstPerson {
         for (final t in _tiles) (gx: t.gx, gz: t.gy, name: t.name),
       ],
       roads: _roads,
+      terrain: _terrain,
+      nodes: [for (final n in _nodes.values) n],
+      heading: _yaw,
       current: (
         ((_x + _tileHalf) / _tilePitch).floor(),
         ((_z + _tileHalf) / _tilePitch).floor(),

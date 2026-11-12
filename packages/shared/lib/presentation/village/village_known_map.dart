@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:web/web.dart';
 
+import 'village_biomes.dart';
+
 /// Shared "known lands" mini-map: draws the avatar's explored atlas
 /// cells plus known villages as a hex grid, with an optional marker
 /// for the viewer's current cell. Used by the dashboard village
@@ -11,6 +13,13 @@ import 'package:web/web.dart';
 /// [explored] is the `VillagePrefs.explored` map ('v:gx,gy' /
 /// 'w:gx,gy' → display label). [villages] are the atlas settlements
 /// to mark. [current] is the viewer's geo cell, drawn as a ring.
+///
+/// Optional detail layers: [terrain] maps 'gx,gy' → hub terrain id
+/// (tints every cell in view by biome, explored cells brighter);
+/// [nodes] lists resource nodes ({x, y, kind}) drawn as glyphs;
+/// [heading] is the viewer's yaw in radians — a compass rose is
+/// drawn top-left and a heading arrow marks the current cell
+/// (yaw 0 faces north, matching the scene's forward vector).
 void drawKnownLandsMap(
   CanvasRenderingContext2D ctx, {
   required double width,
@@ -19,6 +28,9 @@ void drawKnownLandsMap(
   required List<({int gx, int gz, String name})> villages,
   (int, int)? current,
   List<Map<String, dynamic>> roads = const [],
+  Map<String, String>? terrain,
+  List<Map<String, dynamic>>? nodes,
+  double? heading,
 }) {
   ctx.clearRect(0, 0, width, height);
 
@@ -92,6 +104,13 @@ void drawKnownLandsMap(
     ctx.closePath();
   }
 
+  String cssColor(int rgb, [double alpha = 1.0]) {
+    final r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+    return alpha >= 1.0
+        ? 'rgb($r,$g,$b)'
+        : 'rgba($r,$g,$b,${alpha.toStringAsFixed(2)})';
+  }
+
   final exploredSet = <(int, int)>{
     for (final c in cells)
       if (c.$3 == 'e') (c.$1, c.$2),
@@ -101,8 +120,28 @@ void drawKnownLandsMap(
       if (c.$3 == 'v') (c.$1, c.$2),
   };
 
-  // Trade roads under everything — dashed while crews work, solid
-  // once the road is complete.
+  // Terrain wash — every cell in view gets its biome colour when the
+  // scene can supply terrain ids; unexplored cells stay dim, explored
+  // cells read at full strength. No grid lines are drawn.
+  if (terrain != null) {
+    for (var gz = minY; gz <= maxY; gz++) {
+      for (var gx = minX; gx <= maxX; gx++) {
+        final terr = terrain['$gx,$gz'];
+        final biome =
+            (terr == null ? null : terrainToBiome(terr)) ??
+                wildBiomeAt(gx, gz, const <String>{}) ??
+                'meadow';
+        final explored = exploredSet.contains((gx, gz));
+        hexPath(px(gx, gz), pz(gx, gz), hexR * 0.98);
+        ctx.fillStyle = cssColor(
+            wildGroundColor(biome), explored ? 0.85 : 0.4).toJS;
+        ctx.fill();
+      }
+    }
+  }
+
+  // Trade roads under the cell detail — dashed while crews work,
+  // solid once the road is complete.
   for (final road in roads) {
     final a = (road['a'] as Map?)?.cast<String, dynamic>() ?? {};
     final b = (road['b'] as Map?)?.cast<String, dynamic>() ?? {};
@@ -112,7 +151,7 @@ void drawKnownLandsMap(
     final done = ((road['progress'] as num?)?.toDouble() ?? 1.0) >= 1.0;
     ctx.save();
     ctx.strokeStyle = (done
-            ? 'rgba(140,100,60,0.85)'
+            ? 'rgba(140,100,60,0.9)'
             : 'rgba(150,110,70,0.55)')
         .toJS;
     ctx.lineWidth = math.max(1.0, hexR * 0.12);
@@ -127,46 +166,114 @@ void drawKnownLandsMap(
     ctx.restore();
   }
 
-  // Faint boundary for every cell in the viewport.
-  for (var gz = minY; gz <= maxY; gz++) {
-    for (var gx = minX; gx <= maxX; gx++) {
-      final inRow = (gx + gz) % 2 == 0 ? 0 : hexR * 0.0;
-      hexPath(px(gx, gz) + inRow, pz(gx, gz), hexR * 0.96);
-      ctx.fillStyle = 'rgba(255,255,255,0.03)'.toJS;
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.07)'.toJS;
-      ctx.lineWidth = 0.6;
-      ctx.stroke();
-    }
-  }
-
-  // Explored cells fill accent; villages get a brighter core.
+  // Explored cells get a soft green wash so known land reads over
+  // the terrain tint; villages get a bright core.
   for (final c in exploredSet) {
     hexPath(px(c.$1, c.$2), pz(c.$1, c.$2), hexR * 0.9);
-    ctx.fillStyle = 'rgba(120,200,120,0.5)'.toJS;
+    ctx.fillStyle = cssColor(0x7CCB7C, terrain == null ? 0.5 : 0.22).toJS;
     ctx.fill();
   }
   for (final c in villageSet) {
     hexPath(px(c.$1, c.$2), pz(c.$1, c.$2), hexR * 0.72);
-    ctx.fillStyle = 'rgba(255,220,140,0.85)'.toJS;
+    ctx.fillStyle = 'rgba(255,220,140,0.9)'.toJS;
     ctx.fill();
     ctx.strokeStyle = 'rgba(120,80,20,0.8)'.toJS;
     ctx.lineWidth = 0.8;
     ctx.stroke();
   }
 
-  // Current cell ring.
+  // Resource-node glyphs: woodlots as dark-green triangles, quarries
+  // as grey squares, centred on their atlas cell.
+  if (nodes != null) {
+    for (final n in nodes) {
+      final nx = (n['x'] as num?)?.toInt(), ny = (n['y'] as num?)?.toInt();
+      if (nx == null || ny == null) continue;
+      final cx = px(nx, ny), cy = pz(nx, ny);
+      final s = math.max(2.0, hexR * 0.32);
+      if (n['kind'] == 'stone') {
+        ctx.fillStyle = 'rgba(140,140,150,0.95)'.toJS;
+        ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s / 2);
+        ctx.lineTo(cx + s / 2, cy + s / 2);
+        ctx.lineTo(cx - s / 2, cy + s / 2);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(46,107,46,0.95)'.toJS;
+        ctx.fill();
+      }
+    }
+  }
+
+  // Compass rose, top-left — cardinal letters plus a needle that
+  // tracks the viewer's heading (yaw 0 = north = up on the map).
+  if (heading != null) {
+    final cx = 17.0, cy = 17.0, r = 14.0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, math.pi * 2);
+    ctx.fillStyle = 'rgba(10,16,12,0.72)'.toJS;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'.toJS;
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+    ctx.font = '7px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cardinals = [('N', 0.0), ('E', 1), ('S', 2), ('W', 3)];
+    for (final c in cardinals) {
+      final a = c.$2 * math.pi / 2;
+      ctx.fillStyle = 'rgba(240,235,215,0.85)'.toJS;
+      ctx.fillText(c.$1, cx + (r - 5) * math.sin(a),
+          cy - (r - 5) * math.cos(a));
+    }
+    // Needle: bearing measured clockwise from north.
+    final na = heading;
+    final nx = cx + (r - 3) * math.sin(na);
+    final ny = cy - (r - 3) * math.cos(na);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(nx, ny);
+    ctx.strokeStyle = '#ff6b5e'.toJS;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.6, 0, math.pi * 2);
+    ctx.fillStyle = '#ff6b5e'.toJS;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Current cell ring + heading arrow.
   if (current != null) {
-    hexPath(px(current.$1, current.$2), pz(current.$1, current.$2),
-        hexR * 0.98);
+    final cx = px(current.$1, current.$2), cy = pz(current.$1, current.$2);
+    hexPath(cx, cy, hexR * 0.98);
     ctx.strokeStyle = 'rgba(255,255,255,0.9)'.toJS;
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(px(current.$1, current.$2), pz(current.$1, current.$2),
-        math.max(1.5, hexR * 0.18), 0, math.pi * 2);
+    ctx.arc(cx, cy, math.max(1.5, hexR * 0.18), 0, math.pi * 2);
     ctx.fillStyle = '#ffffff'.toJS;
     ctx.fill();
+    if (heading != null) {
+      // Small triangle ahead of the dot, pointing where you face.
+      // Screen forward is (sin h, -cos h); perpendicular is its
+      // 90° rotation.
+      final na = heading;
+      final fx = math.sin(na), fy = -math.cos(na);
+      final bx = math.cos(na), by = math.sin(na);
+      final tipX = cx + fx * (hexR * 0.75 + 3);
+      final tipY = cy + fy * (hexR * 0.75 + 3);
+      final baseX = cx + fx * (hexR * 0.75 - 2);
+      final baseY = cy + fy * (hexR * 0.75 - 2);
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(baseX + bx * 3, baseY + by * 3);
+      ctx.lineTo(baseX - bx * 3, baseY - by * 3);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)'.toJS;
+      ctx.fill();
+    }
   }
 
   // Labels for named cells when the grid is sparse enough to read.
