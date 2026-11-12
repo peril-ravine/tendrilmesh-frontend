@@ -166,3 +166,37 @@ select:focus {
   line-height: 1.65;
   color: var(--color-textLight, #5A615B);
 }
+
+/* ---- Hero: CTA rests near the bottom edge ---- */
+.hero-section {
+  align-items: flex-end;
+}
+
+.hero-text {
+  margin-bottom: 9vh;
+}
+
+/* ---- Brand: image-only mark in the nav ---- */
+.header-brand {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.header-brand img {
+  height: 46px;
+  width: auto;
+  display: block;
+}
+
+/* ---- Inline links: warm and quiet ---- */
+a {
+  color: var(--color-primary, #4E564E);
+  text-decoration-color: color-mix(in srgb, var(--color-accent, #A68A7B) 60%, transparent);
+  text-underline-offset: 3px;
+  transition: color 0.2s ease;
+}
+
+a:hover {
+  color: var(--color-secondary, #3B423B);
+}

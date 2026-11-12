@@ -26,6 +26,12 @@ body {
   line-height: 1.6;
 }
 
+/* Unclassed links (inline content) pick up the theme primary; component
+   classes (nav-link, cta-button, auth-link) set their own colors. */
+a {
+  color: var(--primary);
+}
+
 /* Hero Section */
 .hero-section {
   display: flex;
