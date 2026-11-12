@@ -127,6 +127,9 @@ enum SectionType {
   nodeShowcase,
   networkStats,
   bookingPicker,
+  clientAppointments,
+  clientIntake,
+  clientProfile,
   // System
   featureMatrix,
   statsCounter,

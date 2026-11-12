@@ -1,0 +1,208 @@
+library trellis_shared.presentation.sections.client_intake;
+
+import 'package:web/web.dart';
+
+import '../../domain/entities/section.dart';
+import '../../domain/value_objects/design_tokens.dart';
+import '../../infrastructure/api_client.dart';
+import 'client_portal_common.dart';
+
+/// Client portal: intake form (draft + submit).
+/// Backed by /api/booking/intake/mine (GET/PUT/submit).
+///
+/// Fields are configured in content.fields:
+///   [{name, label, type: text|textarea|select|checkbox|date,
+///     required, options: [..], placeholder}]
+/// Values are stored as a flat JSON payload on the server.
+Element renderClientIntakeSection(
+    Section section, DesignTokens? designTokens) {
+  final container = document.createElement('div') as HTMLElement;
+  container.className = 'client-intake';
+  final content = portalContent(section);
+
+  final client = portalApiClient();
+  if (client == null) {
+    container.appendChild(portalEl('p', 'portal-note', 'Booking is unavailable.'));
+    return container;
+  }
+  if (client.token == null) {
+    container.appendChild(portalSignInPrompt(content));
+    return container;
+  }
+
+  container.appendChild(portalEl('h2', 'portal-section-title',
+      content['title'] as String? ?? 'Health intake form'));
+
+  final fields = (content['fields'] as List?) ?? const [];
+  if (fields.isEmpty) {
+    container.appendChild(portalEl('p', 'portal-note',
+        'No intake form is configured yet.'));
+    return container;
+  }
+
+  final statusLine = portalEl('p', 'portal-note', '');
+  final form = document.createElement('form') as HTMLFormElement;
+  form.className = 'portal-form';
+  final inputs = <String, Object>{}; // name -> input element
+
+  for (final raw in fields) {
+    if (raw is! Map) continue;
+    final f = raw.cast<String, dynamic>();
+    final name = f['name'] as String? ?? '';
+    if (name.isEmpty) continue;
+    final label = f['label'] as String? ?? name;
+    final type = f['type'] as String? ?? 'text';
+    final required = f['required'] == true;
+
+    final wrap = document.createElement('div') as HTMLElement;
+    wrap.className = 'portal-field';
+    final lab = document.createElement('label') as HTMLLabelElement;
+    lab.className = 'portal-field-label';
+    lab.textContent = required ? '$label *' : label;
+    wrap.appendChild(lab);
+
+    late HTMLElement input;
+    if (type == 'textarea') {
+      input = document.createElement('textarea') as HTMLTextAreaElement
+        ..className = 'portal-input'
+        ..rows = 4;
+    } else if (type == 'select') {
+      final sel = document.createElement('select') as HTMLSelectElement
+        ..className = 'portal-input';
+      sel.appendChild(document.createElement('option') as HTMLOptionElement
+        ..value = ''
+        ..textContent = '—');
+      for (final opt in (f['options'] as List?) ?? const []) {
+        sel.appendChild(document.createElement('option') as HTMLOptionElement
+          ..value = opt.toString()
+          ..textContent = opt.toString());
+      }
+      input = sel;
+    } else if (type == 'checkbox') {
+      final cb = document.createElement('input') as HTMLInputElement
+        ..type = 'checkbox'
+        ..className = 'portal-checkbox';
+      input = cb;
+    } else {
+      input = document.createElement('input') as HTMLInputElement
+        ..type = (type == 'date') ? 'date' : 'text'
+        ..className = 'portal-input';
+    }
+    final ph = f['placeholder'] as String?;
+    if (ph != null && input is HTMLInputElement) input.placeholder = ph;
+    if (ph != null && input is HTMLTextAreaElement) input.placeholder = ph;
+    inputs[name] = input;
+    wrap.appendChild(input);
+    form.appendChild(wrap);
+  }
+
+  final error = portalEl('p', 'portal-error', '');
+  error.style.display = 'none';
+
+  final btnRow = document.createElement('div') as HTMLElement;
+  btnRow.className = 'portal-actions';
+
+  final saveBtn = document.createElement('button') as HTMLButtonElement;
+  saveBtn.className = 'portal-btn';
+  saveBtn.textContent = 'Save draft';
+  final submitBtn = document.createElement('button') as HTMLButtonElement;
+  submitBtn.className = 'cta-button';
+  submitBtn.textContent = content['submitText'] as String? ?? 'Submit intake form';
+
+  Map<String, dynamic> collect() {
+    final payload = <String, dynamic>{};
+    inputs.forEach((name, input) {
+      if (input is HTMLInputElement && input.type == 'checkbox') {
+        payload[name] = input.checked;
+      } else if (input is HTMLInputElement) {
+        payload[name] = input.value;
+      } else if (input is HTMLTextAreaElement) {
+        payload[name] = input.value;
+      } else if (input is HTMLSelectElement) {
+        payload[name] = input.value;
+      }
+    });
+    return payload;
+  }
+
+  saveBtn.onClick.listen((event) async {
+    saveBtn.disabled = true;
+    final ok = await _save(client, collect(), submit: false);
+    saveBtn.disabled = false;
+    statusLine.textContent = ok ? 'Draft saved.' : 'Could not save — try again.';
+  });
+
+  submitBtn.onClick.listen((event) async {
+    submitBtn.disabled = true;
+    final ok = await _save(client, collect(), submit: true);
+    submitBtn.disabled = false;
+    if (ok) {
+      statusLine.textContent = 'Thank you — your intake form has been submitted.';
+      form.style.display = 'none';
+      submitBtn.style.display = 'none';
+      saveBtn.style.display = 'none';
+    } else {
+      error.textContent = 'Could not submit — please check required fields and try again.';
+      error.style.display = '';
+    }
+  });
+
+  btnRow.appendChild(saveBtn);
+  btnRow.appendChild(submitBtn);
+
+  // Load existing intake (draft or submitted).
+  Future<void> load() async {
+    try {
+      final data = await client.getJson('/booking/intake/mine');
+      final intake = data['intake'];
+      if (intake is Map && intake['status'] == 'submitted') {
+        statusLine.textContent = 'Your intake form was submitted'
+            '${intake['submitted_at'] != null ? ' on ${intake['submitted_at']}' : ''}.';
+        form.style.display = 'none';
+        btnRow.style.display = 'none';
+        return;
+      }
+      if (intake is Map && intake['payload'] is Map) {
+        final payload = (intake['payload'] as Map).cast<String, dynamic>();
+        inputs.forEach((name, input) {
+          final v = payload[name];
+          if (v == null) return;
+          if (input is HTMLInputElement && input.type == 'checkbox') {
+            input.checked = v == true;
+          } else if (input is HTMLInputElement ||
+              input is HTMLTextAreaElement ||
+              input is HTMLSelectElement) {
+            (input as dynamic).value = v.toString();
+          }
+        });
+        if (intake['status'] == 'draft') {
+          statusLine.textContent = 'You have a saved draft — review and submit when ready.';
+        }
+      }
+    } catch (_) {
+      statusLine.textContent = 'Could not load your intake form.';
+    }
+  }
+
+  container.appendChild(statusLine);
+  container.appendChild(form);
+  container.appendChild(error);
+  container.appendChild(btnRow);
+  load();
+  return container;
+}
+
+Future<bool> _save(ApiClient client, Map<String, dynamic> payload,
+    {required bool submit}) async {
+  try {
+    final body = {'payload': payload};
+    if (submit) {
+      await client.postJson('/booking/intake/mine/submit', body: body);
+    } else {
+      await client.putJson('/booking/intake/mine', body: body);
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
