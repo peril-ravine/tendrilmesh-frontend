@@ -66,9 +66,13 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
     (hero).style.backgroundPosition = 'center';
   }
 
-  // Apply height
+  // Apply height — an explicit height must also clear the class's
+  // min-height:100vh or the hero can't be shorter than the viewport.
   final height = config['height'] as String? ?? 'unset';
   (hero as HTMLElement).style.height = height;
+  if (height != 'unset') {
+    hero.style.minHeight = '0';
+  }
 
   // Apply overlay opacity
   final overlayOpacity = (config['overlayOpacity'] as num?)?.toDouble() ?? 0.3;
@@ -92,7 +96,8 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
   (textDiv as HTMLElement).style.position = 'relative';
   (textDiv).style.zIndex = '1';
   (textDiv).style.textAlign = 'center';
-  (textDiv).style.color = 'var(--color-textDark)';
+  (textDiv).style.color =
+      config['textColor'] as String? ?? 'var(--color-textDark)';
 
   // Add image
   final heroImage = content?['image'];
