@@ -85,6 +85,16 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeTreatmentNotesRenderer(config);
     }
   },
+  'client_manager': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeClientManagerRenderer(config);
+    }
+  },
+  'documents': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeDocumentsRenderer(config);
+    }
+  },
   'venues': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVenuesRenderer(config);

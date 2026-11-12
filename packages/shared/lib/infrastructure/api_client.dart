@@ -307,9 +307,11 @@ class ApiClient {
     }
   }
 
-  /// Upload file using FormData
+  /// Upload file using FormData. [fields] are appended as extra text
+  /// parts alongside the file (e.g. title, share flags).
   Future<String> uploadFile(
-      String endpoint, File file, String fieldName) async {
+      String endpoint, File file, String fieldName,
+      {Map<String, String>? fields}) async {
     final url = '$_baseUrl$endpoint';
     TrellisLogger.apiRequest('POST', url);
 
@@ -318,6 +320,9 @@ class ApiClient {
     final formData = FormData();
 
     formData.append(fieldName, file);
+    fields?.forEach((key, value) {
+      formData.append(key, value.toJS);
+    });
 
     xhr.open('POST', url);
     xhr.setRequestHeader('Accept', 'application/json');

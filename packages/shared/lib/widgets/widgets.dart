@@ -40,3 +40,7 @@ export 'booking_manager/booking_manager_render.dart';
 export 'booking_manager/booking_manager_service.dart';
 export 'treatment_notes/treatment_notes_render.dart';
 export 'treatment_notes/treatment_notes_service.dart';
+export 'client_manager/client_manager_render.dart';
+export 'client_manager/client_manager_service.dart';
+export 'documents/documents_render.dart';
+export 'documents/documents_service.dart';
