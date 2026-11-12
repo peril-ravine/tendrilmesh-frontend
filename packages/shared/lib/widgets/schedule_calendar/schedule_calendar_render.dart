@@ -210,9 +210,11 @@ HTMLElement _apptRow(
     ..style.cssText = 'min-width:52px;font-size:0.8rem;';
   row.appendChild(time);
 
+  final intake = a['intake_status'] as String? ?? 'none';
+  final intakeTag = intake == 'required' ? ' · intake pending' : '';
   final who = document.createElement('div') as HTMLDivElement
     ..textContent =
-        '${a['client_name'] ?? 'Client'} · ${a['service_name'] ?? 'Session'} (${a['status']})'
+        '${a['client_name'] ?? 'Client'} · ${a['service_name'] ?? 'Session'} (${a['status']}$intakeTag)'
     ..style.cssText = 'flex:1;font-size:0.8rem;';
   row.appendChild(who);
 

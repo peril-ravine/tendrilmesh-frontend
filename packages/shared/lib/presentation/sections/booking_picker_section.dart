@@ -324,7 +324,7 @@ void _detailsStep(HTMLElement container, ApiClient client,
     btn.textContent = 'Booking…';
     error.style.display = 'none';
     try {
-      await client.postJson('/booking/appointments', body: {
+      final res = await client.postJson('/booking/appointments', body: {
         'provider_id': provider['id'],
         'service_id': service['id'],
         'starts_at': state['start'],
@@ -332,8 +332,13 @@ void _detailsStep(HTMLElement container, ApiClient client,
         'notes': area.value,
       });
       state['step'] = 'done';
-      state['doneMessage'] =
-          'Appointment booked — see you soon! Manage it anytime under My Account.';
+      final appt = res['appointment'];
+      final needsIntake = appt is Map &&
+          appt['intake_status'] == 'required';
+      state['needsIntake'] = needsIntake;
+      state['doneMessage'] = needsIntake
+          ? 'Appointment booked! Since this is your first visit, please complete your health intake form — online now or printed and brought to your appointment.'
+          : 'Appointment booked — see you soon! Manage it anytime under My Account.';
       render();
     } catch (e) {
       error.textContent = e.toString().contains('409')
@@ -351,6 +356,13 @@ void _detailsStep(HTMLElement container, ApiClient client,
 void _doneStep(HTMLElement container, Map<String, dynamic> state) {
   _el(container, 'p', 'booking-picker-note',
       state['doneMessage'] as String? ?? 'Done.');
+  if (state['needsIntake'] == true) {
+    final intakeLink = document.createElement('a') as HTMLAnchorElement;
+    intakeLink.href = '/account';
+    intakeLink.className = 'cta-button';
+    intakeLink.textContent = 'Complete intake form';
+    container.appendChild(intakeLink);
+  }
   final link = document.createElement('a') as HTMLAnchorElement;
   link.href = '/account';
   link.className = 'cta-button';

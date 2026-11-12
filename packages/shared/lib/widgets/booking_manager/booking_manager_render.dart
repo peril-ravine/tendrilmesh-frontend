@@ -116,8 +116,14 @@ HTMLElement _appointmentRow(
         '${a['client_name'] ?? 'Client'} · ${a['service_name'] ?? 'Session'}';
   name.style.fontSize = '0.9rem';
   name.style.fontWeight = '600';
+  final intake = a['intake_status'] as String? ?? 'none';
+  final intakeLabel = intake == 'submitted' || intake == 'waived'
+      ? ' · intake ✓'
+      : intake == 'required'
+          ? ' · intake pending'
+          : '';
   final sub = document.createElement('div') as HTMLDivElement
-    ..textContent = '${a['status']}${a['intake_status'] == 'submitted' ? ' · intake ✓' : ''}';
+    ..textContent = '${a['status']}$intakeLabel';
   sub.style.fontSize = '0.72rem';
   sub.style.opacity = '0.65';
   who.appendChild(name);
