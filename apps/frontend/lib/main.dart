@@ -137,7 +137,7 @@ class TrellisFrontend {
 
   /// Register all available sections
   int _registerSections() {
-    return _sectionRegistry.registerAllSections('Frontend');
+    return _sectionRegistry.registerAllSections('Any');
   }
 
   /// Render the current page
