@@ -83,6 +83,11 @@ const List<OpaNavItem> opaAllNavItems = [
 /// config orders/filters tabs to match the site's purpose (e.g. Control
 /// leads with Network, The Village with Village); absent config shows the
 /// full registry.
+///
+/// Entries may be strings (built-in view ids) or objects:
+/// `{id, label?, icon?, widget?, config?}` — `widget` names a dashboard
+/// widget (booking_manager, treatment_notes, ...) rendered inside an
+/// [OpaWidgetView] tab for purpose-built tools.
 List<OpaNavItem> opaNavItems() {
   try {
     final dash = locator.get<ConfigService>().cachedConfig.dashboard;
@@ -90,13 +95,47 @@ List<OpaNavItem> opaNavItems() {
     final views = opa?['views'] as List?;
     if (views != null && views.isNotEmpty) {
       final byId = {for (final i in opaAllNavItems) i.id: i};
-      return [
-        for (final id in views)
-          if (byId[id.toString()] case final item?) item,
-      ];
+      final items = <OpaNavItem>[];
+      for (final v in views) {
+        if (v is String) {
+          final item = byId[v];
+          if (item != null) items.add(item);
+        } else if (v is Map) {
+          final id = v['id']?.toString() ?? '';
+          if (id.isEmpty) continue;
+          items.add(OpaNavItem(
+            id,
+            v['label']?.toString() ?? id,
+            v['icon']?.toString() ?? '🧩',
+          ));
+        }
+      }
+      return items;
     }
   } catch (_) {}
   return opaAllNavItems;
+}
+
+/// Widget backing a custom OPA tab, or null for built-in tabs.
+/// Returns `{widget: <id>, config: {...}}` from `site.dashboard.opa.views`.
+Map<String, dynamic>? opaWidgetTabConfig(String tab) {
+  try {
+    final dash = locator.get<ConfigService>().cachedConfig.dashboard;
+    final views = (dash['opa'] as Map?)?['views'] as List?;
+    if (views == null) return null;
+    for (final v in views) {
+      if (v is Map && v['id']?.toString() == tab) {
+        final widget = v['widget']?.toString();
+        if (widget == null || widget.isEmpty) return null;
+        final config = v['config'];
+        return {
+          'widget': widget,
+          'config': config is Map ? config.cast<String, dynamic>() : <String, dynamic>{},
+        };
+      }
+    }
+  } catch (_) {}
+  return null;
 }
 
 /// Default OPA tab — `site.dashboard.opa.default`, else 'overview'.

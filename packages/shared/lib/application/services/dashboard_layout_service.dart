@@ -6,6 +6,7 @@ import '../../domain/entities/section.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import 'auth_service.dart';
+import 'config_service.dart';
 import 'service_locator.dart';
 
 /// Widget-stage layout styles available for dashboard pages.
@@ -62,7 +63,12 @@ class DashboardLayoutService {
   /// Remote preferences map as last read from /api/profile.
   Map<String, dynamic> _remotePreferences = {};
 
-  DashboardLayout get layout => _layout;
+  /// Effective layout — coerced into [allowedLayouts] so a stale stored
+  /// preference can't select a layout the site doesn't offer.
+  DashboardLayout get layout {
+    final allowed = allowedLayouts();
+    return allowed.contains(_layout) ? _layout : allowed.first;
+  }
   Stream<DashboardLayout> get changes => _changes.stream;
 
   /// Load the stored preference, then sync from the user account when
@@ -118,7 +124,7 @@ class DashboardLayoutService {
   /// Switch layout, persist locally and to the user account, and notify
   /// listeners.
   void setLayout(DashboardLayout layout) {
-    if (layout == _layout) return;
+    if (layout == this.layout || !allowedLayouts().contains(layout)) return;
     _applyLocal(layout);
     unawaited(_persistRemote());
   }
@@ -147,13 +153,35 @@ class DashboardLayoutService {
       await api.put('/auth/profile', body: {
         'preferences': {
           ..._remotePreferences,
-          preferenceKey: _layout.name,
+          preferenceKey: layout.name,
         },
       });
-      _remotePreferences[preferenceKey] = _layout.name;
+      _remotePreferences[preferenceKey] = layout.name;
     } catch (e) {
       TrellisLogger.warn('Could not persist dashboard layout remotely: $e');
     }
+  }
+
+  /// Layouts this site allows, from `site.dashboard.layouts`. Absent
+  /// config means all layouts (backwards compatibility); standardized
+  /// nodes declare `["opa"]` to retire the widget-grid layouts.
+  List<DashboardLayout> allowedLayouts() {
+    try {
+      final dash = locator.get<ConfigService>().cachedConfig.dashboard;
+      final raw = dash['layouts'] as List?;
+      if (raw != null && raw.isNotEmpty) {
+        final allowed = <DashboardLayout>[
+          for (final name in raw)
+            if (DashboardLayout.values
+                    .where((l) => l.name == name.toString())
+                    .firstOrNull
+                case final l?)
+              l,
+        ];
+        if (allowed.isNotEmpty) return allowed;
+      }
+    } catch (_) {}
+    return DashboardLayout.values;
   }
 
   /// The layout a section type belongs to, or null for layout-agnostic
@@ -180,7 +208,7 @@ class DashboardLayoutService {
     return sections.where((section) {
       final affinity =
           sectionLayoutAffinity(section.type.toString());
-      return affinity == null || affinity == _layout.name;
+      return affinity == null || affinity == layout.name;
     }).toList();
   }
 

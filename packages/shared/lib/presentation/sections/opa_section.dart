@@ -24,6 +24,7 @@ import '../opa/views/site_view.dart';
 import '../opa/views/support_view.dart';
 import '../opa/views/village_view.dart';
 import '../opa/views/network_view.dart';
+import '../opa/views/widget_view.dart';
 
 /// Field set shared by the plain content tabs (title/slug/date/body/image).
 List<OpaFieldDef> _stdFields(String titleField) => [
@@ -250,9 +251,22 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     view.paint(host);
   }
 
+  /// Factory for a tab: built-in view, or a widget-backed custom tab
+  /// declared in `site.dashboard.opa.views`.
+  OpaView Function()? tabFactory(String tab) {
+    final builtIn = opaViewFactories[tab];
+    if (builtIn != null) return builtIn;
+    final widget = opaWidgetTabConfig(tab);
+    if (widget == null) return null;
+    return () => OpaWidgetView(
+        widget['widget'] as String,
+        (widget['config'] as Map?)?.cast<String, dynamic>() ??
+            <String, dynamic>{});
+  }
+
   void activate(String tab) {
     if (!_available(tab)) return;
-    final factory = opaViewFactories[tab];
+    final factory = tabFactory(tab);
     if (factory == null) return;
 
     final normalized = tab;
@@ -314,7 +328,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     final data = darted.cast<String, dynamic>();
     if (data['action']?.toString() == 'navigate') {
       final target = data['target']?.toString() ?? '';
-      if (opaViewFactories.containsKey(target) &&
+      if (tabFactory(target) != null &&
           target != activeTab &&
           _available(target)) {
         activate(target);
@@ -330,7 +344,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     if (nav == null) return;
     e.preventDefault();
     final dest = nav.getAttribute('data-target') ?? '';
-    if (opaViewFactories.containsKey(dest) && _available(dest)) {
+    if (tabFactory(dest) != null && _available(dest)) {
       activate(dest);
     }
   }).toJS);
@@ -365,6 +379,9 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
         final isConfig =
             name == 'config-updated' || name == 'page-changed';
         if (!isMutation && !isConfig) return;
+        // Widget-backed tabs manage their own refresh — skip the
+        // view-level reload so unrelated mutations don't remount them.
+        if (opaWidgetTabConfig(activeTab) != null) return;
         if (isMutation &&
             !liveEventMatches(event, opaViewLivePrefixes[activeTab])) {
           return;
@@ -392,7 +409,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
 
 String? _tabFromHash(String hash) {
   final tab = hash.replaceFirst('#', '').trim();
-  return opaViewFactories.containsKey(tab) ? tab : null;
+  return tab.isEmpty ? null : tab;
 }
 
 void _markActiveNav(String tab) {

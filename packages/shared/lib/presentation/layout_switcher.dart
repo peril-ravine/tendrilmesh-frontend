@@ -15,6 +15,10 @@ import 'widget_visibility_picker.dart';
 /// the active button.
 Element buildDashboardLayoutSwitcher(DashboardLayoutService? service) {
   final DashboardLayoutService? resolved = service ?? _serviceOrNull();
+  // Standardized sites declare a single layout (OPA) — no switcher needed.
+  if (resolved != null && resolved.allowedLayouts().length <= 1) {
+    return document.createElement('span') as HTMLElement;
+  }
   final active = resolved?.layout ?? DashboardLayoutService.defaultLayout;
 
   final wrap = document.createElement('div') as HTMLDivElement;
@@ -25,7 +29,7 @@ Element buildDashboardLayoutSwitcher(DashboardLayoutService? service) {
   label.textContent = 'Layout:';
   wrap.appendChild(label);
 
-  for (final layout in DashboardLayout.values) {
+  for (final layout in resolved?.allowedLayouts() ?? DashboardLayout.values) {
     final button = document.createElement('button') as HTMLButtonElement;
     button.className = 'layout-switch-btn${layout == active ? ' active' : ''}';
     button.dataset['layout'] = layout.name;
