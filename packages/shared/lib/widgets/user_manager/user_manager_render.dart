@@ -6,6 +6,14 @@ HTMLDivElement initializeUserManagerRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '1000px';
   final String h = config['height'] != null ? '${config['height']}px' : '600px';
 
+  // Assignable roles — nodes pass ["user","admin"] (superAdmin is a
+  // Trellis-Control network role); Control keeps the full list.
+  final roles = (config['roles'] as List?)
+          ?.map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList() ??
+      const ['user', 'admin', 'superAdmin'];
+
   final service = UserManagerService();
   service.initialize();
 
@@ -37,11 +45,9 @@ HTMLDivElement initializeUserManagerRenderer(Map<String, dynamic> config) {
 
   final roleFilter = document.createElement('select') as HTMLSelectElement
     ..className = 'form-select';
-  for (final entry in const [
+  for (final entry in [
     ['', 'All roles'],
-    ['user', 'user'],
-    ['admin', 'admin'],
-    ['superAdmin', 'superAdmin'],
+    for (final role in roles) [role, role],
   ]) {
     final opt = document.createElement('option') as HTMLOptionElement
       ..value = entry[0]
@@ -108,7 +114,7 @@ HTMLDivElement initializeUserManagerRenderer(Map<String, dynamic> config) {
       final roleCell = document.createElement('td') as HTMLTableCellElement;
       final roleSelect = document.createElement('select') as HTMLSelectElement
         ..className = 'form-select';
-      for (final role in const ['user', 'admin', 'superAdmin']) {
+      for (final role in roles) {
         final option = document.createElement('option') as HTMLOptionElement
           ..value = role
           ..text = role;
@@ -214,8 +220,8 @@ HTMLDivElement initializeUserManagerRenderer(Map<String, dynamic> config) {
         if (email == null || email.isEmpty) return;
         final password = window.prompt('Enter user password:');
         if (password == null || password.isEmpty) return;
-        final role =
-            window.prompt('Enter user role (user, admin, superAdmin):', 'user');
+        final role = window.prompt(
+            'Enter user role (${roles.join(', ')}):', roles.first);
 
         service
             .createUser(
