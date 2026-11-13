@@ -2950,11 +2950,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       if (show('news')) sec('news', (b) => renderNews(b));
       _restoreDrafts();
       unawaited(_journalTick());
-    } catch (e) {
+    } catch (e, st) {
       if (card.isConnected) {
-        pane.textContent = 'Village unavailable.';
+        pane.textContent = 'Village unavailable: $e';
       }
-      TrellisLogger.debug('Village widget load failed: $e');
+      TrellisLogger.error('Village widget load failed: $e', e, st);
     }
   }
 
