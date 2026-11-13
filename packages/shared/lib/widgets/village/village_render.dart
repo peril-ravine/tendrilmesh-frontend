@@ -83,6 +83,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   HTMLDivElement? _knownLabel;
   final Map<String, String> _drafts = {};
   HTMLDivElement? _journalBox;
+  HTMLDivElement? _journalHost;
+
+  // Persistent per-section containers + one-time chrome — reloads
+  // update sections in place instead of wiping the whole pane.
+  final Map<String, HTMLDivElement> _sectionBoxes = {};
+  bool _chromeBuilt = false;
 
   // First-person scene (widget view) — mounted once, theme-refreshed
   // on later loads so polls never reset the camera.
@@ -127,6 +133,17 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   }
   card.append(pane);
 
+  /// Persistent per-section container — created on first use, kept
+  /// across reloads so sections update in place.
+  HTMLDivElement _sectionBox(String key) =>
+      _sectionBoxes.putIfAbsent(key, () {
+        final b = document.createElement('div') as HTMLDivElement
+          ..className = 'village-section'
+          ..dataset['section'] = key;
+        pane.append(b);
+        return b;
+      });
+
   String _journalKey() =>
       'trellis.village.journal.${journalSlug ?? 'default'}';
 
@@ -161,7 +178,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// Non-member standing: petition status or the join button. Joining
   /// files a petition — an elder/reeve approves before membership.
   void renderPetitionState(
-      Map<String, dynamic> me, Future<void> Function() reload) {
+      HTMLDivElement pane, Map<String, dynamic> me, Future<void> Function() reload) {
     final petition = me['petition'] as Map?;
     final status = petition?['status']?.toString();
     final row = document.createElement('div') as HTMLDivElement
@@ -204,7 +221,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   }
 
   /// Elder/reeve queue: pending join petitions with approve/deny.
-  void renderPetitionQueue(Future<void> Function() reload) {
+  void renderPetitionQueue(HTMLDivElement pane, Future<void> Function() reload) {
     service.petitions().then((res) {
       if (!card.isConnected) return;
       final list = (res['petitions'] as List? ?? const [])
@@ -252,19 +269,19 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     });
   }
 
-  void renderStanding(Future<void> Function() reload) {
+  void renderStanding(HTMLDivElement pane, Future<void> Function() reload) {
     service.me().then((res) {
       if (!card.isConnected) return;
       final member = res['member'] as Map?;
       _myRoleRank = (res['role_rank'] as num?)?.toInt();
       _myUserId = (member?['user_id'] as num?)?.toInt();
       if (member == null) {
-        renderPetitionState(res, reload);
+        renderPetitionState(pane, res, reload);
         return;
       }
       // Elder/reeve queue: pending join petitions awaiting a decision.
       if (((res['role_rank'] as num?)?.toInt() ?? 0) >= 4) {
-        renderPetitionQueue(reload);
+        renderPetitionQueue(pane, reload);
       }
       final standing = document.createElement('div') as HTMLDivElement
         ..className = 'village-standing';
@@ -278,7 +295,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     });
   }
 
-  void renderVouches(Future<void> Function() reload) {
+  void renderVouches(HTMLDivElement pane, Future<void> Function() reload) {
     service.vouches().then((res) {
       if (!card.isConnected) return;
       final vouches = (res['vouches'] as List? ?? const [])
@@ -496,7 +513,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   }
 
 
-  void renderWalkthrough() {
+  void renderWalkthrough(HTMLDivElement pane) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -637,7 +654,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     ('the village well', 0, -2, 1.6),
   ];
 
-  void renderJournal() {
+  void renderJournal(HTMLDivElement pane) {
     // Find or create the journal container appended after settings.
     var box = _journalBox;
     if (box == null || !box.isConnected) {
@@ -647,6 +664,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..className = 'village-subhead'
         ..textContent = 'Avatar journal');
       _journalBox = box;
+      _journalHost = pane;
       pane.append(box);
     }
     box.textContent = '';
@@ -885,7 +903,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   }
 
 
-  void renderAvatarSettings() {
+  void renderAvatarSettings(HTMLDivElement pane) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-avatar-settings';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -944,7 +962,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         prefs = VillagePrefs.withAppearance(
             prefs, color, appearance['body']?.toString() ?? 'average');
         await service.savePrefs(prefs);
-        renderAvatarSettings();
+        pane.textContent = '';
+        renderAvatarSettings(pane);
       });
       coatRow.append(swatch);
     }
@@ -1156,7 +1175,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   /// [actions] renders the autopilot toggle and spend buttons — stats-
   /// only views (the avatar widget) pass false.
-  void renderManagement({bool actions = true}) {
+  void renderManagement(HTMLDivElement pane, {bool actions = true}) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -1284,7 +1303,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         unawaited(service.vitalsAutopilot(!auto).then((ok) {
           if (ok && card.isConnected) {
             body.textContent = '';
-            renderManagement();
+            pane.textContent = '';
+            renderManagement(pane, actions: actions);
           } else {
             autoBtn.disabled = false;
           }
@@ -1319,7 +1339,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           unawaited(service.vitalsAction(id, buildings: buildings).then((ok) {
             if (ok && card.isConnected) {
               body.textContent = '';
-              renderManagement();
+              pane.textContent = '';
+              renderManagement(pane, actions: actions);
             } else {
               btn.disabled = false;
             }
@@ -1335,7 +1356,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// what they do, which buildings stand vs rise, the tent camp, and
   /// the recent shipment log (trade caravans + mutual aid, both
   /// directions with cargo).
-  void renderVillageStatus() {
+  void renderVillageStatus(HTMLDivElement pane) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -1505,7 +1526,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// Village commons — the sharing shelf: real-world goods and
   /// services (and game resources) villagers post for each other.
   /// Listings move published → claimed → released/removed.
-  void renderCommons() {
+  void renderCommons(HTMLDivElement pane) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -1664,7 +1685,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     paint();
   }
 
-  void renderBoard() {
+  void renderBoard(HTMLDivElement pane) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -1697,7 +1718,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   /// Trade offers raised when an explorer discovers a new village.
   /// Elders/mayors (rank >= 4) can accept (starts a road) or decline.
-  void renderTrade(Future<void> Function() reload) {
+  void renderTrade(HTMLDivElement pane, Future<void> Function() reload) {
     service.tradeGet().then((res) {
       if (res == null || !card.isConnected) return;
       final offers = (res['offers'] as List? ?? const [])
@@ -1903,7 +1924,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   /// Village happenings — joins, petitions, trade, construction, road
   /// completions and vitals events, newest first.
-  void renderNews() {
+  void renderNews(HTMLDivElement pane) {
     service.newsGet().then((res) {
       if (res == null || !card.isConnected) return;
       final items = (res['news'] as List? ?? const [])
@@ -1944,7 +1965,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// Guilds — real guild entities formed by consenting villagers.
   /// Pending invitations get Accept/Decline; active guilds list their
   /// members; any villager can found one with a name + invitee.
-  void renderGuilds(Future<void> Function() reload) {
+  void renderGuilds(HTMLDivElement pane, Future<void> Function() reload) {
     service.guildsGet().then((res) async {
       if (res == null || !card.isConnected) return;
       final guilds = (res['guilds'] as List? ?? const [])
@@ -2182,10 +2203,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
 
     unawaited(_reportExplored());
-    if (card.isConnected) renderJournal();
+    if (card.isConnected) renderJournal(_journalHost ?? pane);
   }
 
-  void renderVillageConfig(Future<void> Function() reload) {
+  void renderVillageConfig(HTMLDivElement pane, Future<void> Function() reload) {
     // Node admins (and village elders/reeves) can rename + restyle.
     String? role;
     try {
@@ -2241,7 +2262,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// sub-toggles (auto trade, auto mutual aid) and the village's
   /// cumulative discovered map. Per-partner trade settings land with
   /// the trust-economy backend.
-  void renderVillageControl(Future<void> Function() reload) {
+  void renderVillageControl(HTMLDivElement pane, Future<void> Function() reload) {
     String? role;
     try {
       role = locator.get<AuthService>().userRole?.name;
@@ -2795,24 +2816,26 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         return;
       }
       _lastSig = sig;
-      // Preserve scroll — wiping the pane collapses its height and the
-      // browser clamps scrollTop to 0, which is what caused the violent
-      // jump-to-top on every refresh.
-      final savedScroll = pane.scrollTop;
-      pane.textContent = '';
-      pane.append(document.createElement('p') as HTMLParagraphElement
-        ..className = 'village-hint'
-        ..textContent =
-            '${village['name'] ?? 'The Village'} — ${info['member_count'] ?? 0} villagers');
       _memberCount = (info['member_count'] as num?)?.toInt() ?? 0;
 
-      // Enter-village link.
-      final enter = document.createElement('a') as HTMLAnchorElement
-        ..className = 'village-btn'
-        ..href = '/village'
-        ..textContent = 'Enter the village →';
-      pane.append(enter);
+      // Static chrome is built once — the pane is never wiped, so
+      // scroll position, focus and canvas state survive every reload.
+      if (!_chromeBuilt) {
+        _chromeBuilt = true;
+        pane.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..textContent =
+              '${village['name'] ?? 'The Village'} — ${info['member_count'] ?? 0} villagers');
+        final enter = document.createElement('a') as HTMLAnchorElement
+          ..className = 'village-btn'
+          ..href = '/village'
+          ..textContent = 'Enter the village →';
+        pane.append(enter);
+      }
 
+      // Role chips live in their own section box — cheap to rebuild.
+      final chipsBox = _sectionBox('stats');
+      chipsBox.textContent = '';
       final roles = info['roles'] as Map? ?? {};
       final chips = document.createElement('div') as HTMLDivElement
         ..className = 'village-stats';
@@ -2822,7 +2845,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           ..textContent = '${entry.key}: ${entry.value}';
         chips.append(chip);
       }
-      pane.append(chips);
+      chipsBox.append(chips);
 
       // Village atlas: position the agent's tile on the shared grid and
       // give it the peer list for commute excursions.
@@ -2863,28 +2886,33 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         }
       } catch (_) {}
 
-      if (show('standing')) renderStanding(forceReload);
-      if (show('vouches')) renderVouches(forceReload);
-      if (show('avatar')) renderAvatarSettings();
-      if (show('board')) renderBoard();
-      if (show('stats')) renderManagement(actions: view != 'avatar');
-      if (show('status')) renderVillageStatus();
-      if (show('commons')) renderCommons();
-      if (show('trade')) renderTrade(forceReload);
-      if (show('guilds')) renderGuilds(forceReload);
-      if (show('config')) renderVillageConfig(forceReload);
-      if (show('control')) renderVillageControl(forceReload);
-      if (show('walkthrough')) renderWalkthrough();
+      // Each section renders into its own persistent container — a
+      // reload updates only the sections whose data changed, and a
+      // section containing the focused element is left untouched so
+      // typing is never interrupted.
+      void sec(String key, void Function(HTMLDivElement box) render) {
+        final box = _sectionBox(key);
+        if (box.contains(document.activeElement)) return;
+        box.textContent = '';
+        render(box);
+      }
+
+      if (show('standing')) sec('standing', (b) => renderStanding(b, forceReload));
+      if (show('vouches')) sec('vouches', (b) => renderVouches(b, forceReload));
+      if (show('avatar')) sec('avatar', (b) => renderAvatarSettings(b));
+      if (show('board')) sec('board', (b) => renderBoard(b));
+      if (show('stats')) sec('management', (b) => renderManagement(b, actions: view != 'avatar'));
+      if (show('status')) sec('status', (b) => renderVillageStatus(b));
+      if (show('commons')) sec('commons', (b) => renderCommons(b));
+      if (show('trade')) sec('trade', (b) => renderTrade(b, forceReload));
+      if (show('guilds')) sec('guilds', (b) => renderGuilds(b, forceReload));
+      if (show('config')) sec('config', (b) => renderVillageConfig(b, forceReload));
+      if (show('control')) sec('control', (b) => renderVillageControl(b, forceReload));
+      if (show('walkthrough')) sec('walkthrough', (b) => renderWalkthrough(b));
       if (show('scene')) _loadSceneView(info);
-      if (show('journal')) renderJournal();
-      if (show('news')) renderNews();
+      if (show('journal')) sec('journal', (b) => renderJournal(b));
+      if (show('news')) sec('news', (b) => renderNews(b));
       _restoreDrafts();
-      pane.scrollTop = savedScroll;
-      // Async sections (standing, vouches, trade…) append after this
-      // returns — restore once more once they've landed.
-      Timer(const Duration(milliseconds: 400), () {
-        if (card.isConnected) pane.scrollTop = savedScroll;
-      });
       unawaited(_journalTick());
     } catch (e) {
       if (card.isConnected) {

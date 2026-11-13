@@ -856,7 +856,6 @@ class CompiledApp {
       _5580: (x0,x1) => { x0.id = x1 },
       _5582: (x0,x1) => { x0.className = x1 },
       _5583: x0 => x0.classList,
-      _5589: x0 => x0.scrollTop,
       _5590: (x0,x1) => { x0.scrollTop = x1 },
       _5594: x0 => x0.scrollHeight,
       _5597: x0 => x0.clientWidth,
