@@ -2271,7 +2271,17 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     final isAdmin = role == 'admin' ||
         role == 'superAdmin' ||
         role == 'superadmin';
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      // Say why the section is empty instead of rendering nothing —
+      // a silent gap looks like a missing feature.
+      final note = document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent =
+            'Village control is available to node admins only — '
+            'sign in with an admin account to manage hosting.';
+      pane.append(note);
+      return;
+    }
 
     // Renders straight from the snapshot — no me() gate, so the host
     // switch is always reachable for a node admin even before they
