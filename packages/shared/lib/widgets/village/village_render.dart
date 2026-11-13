@@ -26,8 +26,10 @@ Map<String, dynamic>? _asMap(Object? v) {
 /// caller's pending vouches with resolve actions.
 ///
 /// Mounts into the `village` dashboard category via `availableWidgets`
-/// (`village_overview` key). Polls `/api/village/*` through [VillageService];
-/// [autoRefreshWidget] keeps it fresh with the shared WidgetPoller.
+/// (`village_avatar` / `village_control` / `village_widget` keys, or any
+/// app passing `config.view`). Polls `/api/village/*` through
+/// [VillageService]; [autoRefreshWidget] keeps it fresh with the shared
+/// WidgetPoller.
 HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '720px';
   final String h = config['height'] != null ? '${config['height']}px' : '480px';
@@ -1048,6 +1050,53 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     box.append(knownMap);
     knownMapCanvas = knownMap;
     _drawKnownMap(knownMap);
+
+    // Village account — the node login tied to this village identity.
+    // Proxy shadow accounts (Control users acting on the hub) have no
+    // password yet; setting one lets them log in here directly.
+    final meMember = _asMap(_asMap(_snap.me)?['member']);
+    final accountEmail = meMember?['email']?.toString();
+    if (accountEmail != null && accountEmail.isNotEmpty) {
+      box.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..style.marginTop = '14px'
+        ..textContent = 'Village account');
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent =
+            'Signed in as $accountEmail. Set a password to log in to this village directly.');
+      final pwBtn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = 'Set login password';
+      pwBtn.onClick.listen((_) async {
+        final pw = window.prompt(
+            'New village login password (min 8 characters):');
+        if (pw == null || pw.length < 8) {
+          if (pw != null) {
+            window.alert('Password must be at least 8 characters.');
+          }
+          return;
+        }
+        final current = window.prompt(
+            'Current password — leave blank if this is your first village login:');
+        pwBtn.disabled = true;
+        final ok = await service.setPassword(pw,
+            currentPassword:
+                current == null || current.isEmpty ? null : current);
+        pwBtn.disabled = false;
+        if (ok) {
+          pwBtn.textContent = 'Password set';
+          Timer(const Duration(seconds: 3), () {
+            pwBtn.textContent = 'Set login password';
+          });
+        } else {
+          window.alert(
+              'Could not set password — check your current password and try again.');
+        }
+      });
+      box.append(pwBtn);
+    }
 
     pane.append(box);
   }

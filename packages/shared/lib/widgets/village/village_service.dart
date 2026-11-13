@@ -144,6 +144,23 @@ class VillageService {
     }
   }
 
+  /// Set the caller's node login password (`POST /village/password`).
+  /// Proxy shadow accounts have no password yet — `currentPassword` may
+  /// be omitted for them; real accounts must supply it.
+  Future<bool> setPassword(String password,
+      {String? currentPassword}) async {
+    try {
+      await _apiClient.post('/village/password', body: {
+        'password': password,
+        if (currentPassword != null && currentPassword.isNotEmpty)
+          'current_password': currentPassword,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Node-admin village configuration: `{name?, theme?}`.
   Future<bool> saveConfig({String? name, String? theme}) async {
     try {

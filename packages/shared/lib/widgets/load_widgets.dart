@@ -169,11 +169,6 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeOpaViewRenderer(config, 'support');
     }
   },
-  'village_overview': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeVillageRenderer(config);
-    }
-  },
   'village_avatar': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVillageRenderer(config);
@@ -187,11 +182,6 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
   'village_widget': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVillageRenderer(config);
-    }
-  },
-  'village_admin': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeVillageAdminRenderer(config);
     }
   },
   'remote_admin': {
