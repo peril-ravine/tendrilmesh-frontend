@@ -2167,6 +2167,16 @@ a.node-card:hover {
   box-sizing: border-box;
 }
 .portal-checkbox { width: 1.1rem; height: 1.1rem; }
+.portal-intake-readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.portal-intake-value {
+  white-space: pre-wrap;
+  font-size: 0.95rem;
+}
 .portal-actions {
   display: flex;
   gap: 0.75rem;

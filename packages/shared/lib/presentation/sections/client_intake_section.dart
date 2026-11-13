@@ -126,6 +126,37 @@ Element renderClientIntakeSection(
     return payload;
   }
 
+  // Read-only rendering of a submitted intake — clients must be able to
+  // review what they filed (and print it) after submission.
+  final readonly = document.createElement('div') as HTMLElement;
+  readonly.className = 'portal-intake-readonly';
+  readonly.style.display = 'none';
+
+  void showReadonly(Map<String, dynamic> payload) {
+    clearChildren(readonly);
+    for (final raw in fields) {
+      if (raw is! Map) continue;
+      final f = raw.cast<String, dynamic>();
+      final name = f['name'] as String? ?? '';
+      if (name.isEmpty || !payload.containsKey(name)) continue;
+      final v = payload[name];
+      final label = f['label'] as String? ?? name;
+      String text;
+      if (v is bool) {
+        text = v ? 'Yes' : 'No';
+      } else {
+        text = v?.toString() ?? '';
+        if (text.isEmpty) continue;
+      }
+      final row = document.createElement('div') as HTMLElement;
+      row.className = 'portal-field';
+      row.appendChild(portalEl('div', 'portal-field-label', label));
+      row.appendChild(portalEl('div', 'portal-intake-value', text));
+      readonly.appendChild(row);
+    }
+    readonly.style.display = '';
+  }
+
   saveBtn.onClick.listen((event) async {
     saveBtn.disabled = true;
     final ok = await _save(client, collect(), submit: false);
@@ -135,10 +166,12 @@ Element renderClientIntakeSection(
 
   submitBtn.onClick.listen((event) async {
     submitBtn.disabled = true;
-    final ok = await _save(client, collect(), submit: true);
+    final payload = collect();
+    final ok = await _save(client, payload, submit: true);
     submitBtn.disabled = false;
     if (ok) {
       statusLine.textContent = 'Thank you — your intake form has been submitted.';
+      showReadonly(payload);
       form.style.display = 'none';
       submitBtn.style.display = 'none';
       saveBtn.style.display = 'none';
@@ -167,8 +200,12 @@ Element renderClientIntakeSection(
       if (intake is Map && intake['status'] == 'submitted') {
         statusLine.textContent = 'Your intake form was submitted'
             '${intake['submitted_at'] != null ? ' on ${intake['submitted_at']}' : ''}.';
+        if (intake['payload'] is Map) {
+          showReadonly((intake['payload'] as Map).cast<String, dynamic>());
+        }
         form.style.display = 'none';
-        btnRow.style.display = 'none';
+        saveBtn.style.display = 'none';
+        submitBtn.style.display = 'none';
         return;
       }
       if (intake is Map && intake['payload'] is Map) {
@@ -195,6 +232,7 @@ Element renderClientIntakeSection(
 
   container.appendChild(statusLine);
   container.appendChild(form);
+  container.appendChild(readonly);
   container.appendChild(error);
   container.appendChild(btnRow);
   load();

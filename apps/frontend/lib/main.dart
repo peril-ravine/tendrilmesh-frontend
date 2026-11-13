@@ -252,7 +252,7 @@ class TrellisFrontend {
       _renderSections(container, page.sections);
       TrellisLogger.info('Rendered ${page.sections.length} static sections');
 
-      _enrichWithRenderingConfig(container, currentPath);
+      _enrichWithRenderingConfig(container, currentPath, page.sections);
     } else {
       TrellisLogger.warn('Page not found for route: $currentPath');
       container.textContent = 'Page not found';
@@ -321,7 +321,8 @@ class TrellisFrontend {
   /// `GET /rendering-config` is an authenticated endpoint. For anonymous
   /// visitors it returns 401 and we simply keep the already-rendered static
   /// sections — no error surfaced. Any failure is non-fatal.
-  void _enrichWithRenderingConfig(HTMLElement container, String route) {
+  void _enrichWithRenderingConfig(
+      HTMLElement container, String route, List<Section> rendered) {
     final query = route.isEmpty ? '' : '?route=${Uri.encodeQueryComponent(route)}';
     _apiClient.getJson('/rendering-config$query').then((data) {
       final rawSections = data['sections'];
@@ -334,6 +335,16 @@ class TrellisFrontend {
 
       if (merged.isEmpty) return;
 
+      // The endpoint returns the same merged config the static render
+      // already used — re-rendering unconditionally would wipe any
+      // in-progress form input. Only repaint when the payload actually
+      // differs (e.g. an admin saved an override mid-session).
+      if (_sectionsEqual(merged, rendered)) {
+        TrellisLogger.debug(
+            'rendering-config identical to static render — skipping repaint');
+        return;
+      }
+
       // Only re-render if the route hasn't changed while we were waiting.
       if (window.location.pathname != route) return;
 
@@ -344,6 +355,19 @@ class TrellisFrontend {
       // Anonymous visitor (401) or offline — static sections already showing.
       TrellisLogger.debug('rendering-config enrichment skipped: $e');
     });
+  }
+
+  /// Deep-compare two section lists via their JSON form. Key order is
+  /// stable because both sides are built by [Section.fromJson] from the
+  /// same API payload shape.
+  bool _sectionsEqual(List<Section> a, List<Section> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (jsonEncode(a[i].toJson()) != jsonEncode(b[i].toJson())) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Apply design tokens to CSS variables
