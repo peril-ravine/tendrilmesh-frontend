@@ -92,6 +92,14 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
       return;
     }
 
+    if (service.actionError.isNotEmpty) {
+      final err = document.createElement('p') as HTMLParagraphElement
+        ..textContent = service.actionError
+        ..style.cssText =
+            'color:#b3261e;font-size:0.82rem;margin:4px 0 8px;';
+      body.appendChild(err);
+    }
+
     // Weekday header
     final wrow = document.createElement('div') as HTMLDivElement;
     wrow.style.display = 'grid';
@@ -230,8 +238,10 @@ HTMLElement _apptRow(
         ..className = 'trellis-btn trellis-btn-sm'
         ..textContent = label;
       b.addEventListener('click', ((Event e) {
-        unawaited(service.setStatus((a['id'] as num).toInt(), s).then((ok) {
-          if (ok) service.refresh();
+        unawaited(service
+            .patchAppointment((a['id'] as num).toInt(), {'status': s})
+            .then((err) {
+          if (err == null) service.refresh();
         }));
       }).toJS);
       row.appendChild(b);

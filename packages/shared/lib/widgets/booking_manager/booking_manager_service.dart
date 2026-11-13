@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:trellis_shared/trellis_shared.dart';
 
 /// Backs the dashboard "Booking Manager" widget: lists a provider's
@@ -8,6 +10,7 @@ class BookingManagerService {
   List<Map<String, dynamic>> providers = [];
   int? providerId;
   String error = '';
+  String actionError = '';
   bool loading = false;
 
   final List<void Function()> _listeners = [];
@@ -23,6 +26,7 @@ class BookingManagerService {
   Future<void> refresh() async {
     loading = true;
     error = '';
+    actionError = '';
     _notify();
     try {
       final api = locator.get<ApiClient>();
@@ -52,15 +56,40 @@ class BookingManagerService {
     }
   }
 
-  Future<bool> setStatus(int appointmentId, String status) async {
+  /// PATCH an appointment. Returns null on success, or the server's error
+  /// message on failure (also stored in [actionError] and notified).
+  Future<String?> patchAppointment(
+      int appointmentId, Map<String, dynamic> patch) async {
     try {
       await locator.get<ApiClient>().patchJson(
           '/booking/admin/appointments/$appointmentId',
-          body: {'status': status});
-      return true;
+          body: patch);
+      return null;
     } catch (e) {
-      TrellisLogger.error('booking status update failed', e);
-      return false;
+      final message = _extractErrorMessage(e) ?? 'Update failed';
+      actionError = message;
+      TrellisLogger.error('booking update failed', e);
+      _notify();
+      return message;
     }
+  }
+
+  /// ApiClient throws `Exception('HTTP <code>: <json body>')` — pull the
+  /// `error` field out of the JSON body when present.
+  static String? _extractErrorMessage(Object e) {
+    final text = e.toString();
+    final start = text.indexOf('{');
+    if (start < 0) {
+      return null;
+    }
+    try {
+      final body = jsonDecode(text.substring(start));
+      if (body is Map && body['error'] is String) {
+        return body['error'] as String;
+      }
+    } catch (_) {
+      // fall through
+    }
+    return null;
   }
 }

@@ -68,6 +68,14 @@ HTMLDivElement initializeBookingManagerRenderer(Map<String, dynamic> config) {
       body.appendChild(_note('No appointments scheduled.'));
       return;
     }
+    if (service.actionError.isNotEmpty) {
+      final err = document.createElement('p') as HTMLParagraphElement
+        ..className = 'booking-manager-error'
+        ..textContent = service.actionError
+        ..style.cssText =
+            'color:#b3261e;font-size:0.82rem;margin:4px 0 8px;';
+      body.appendChild(err);
+    }
     for (final a in service.appointments) {
       body.appendChild(_appointmentRow(a, service));
     }
@@ -137,12 +145,23 @@ HTMLElement _appointmentRow(
     row.appendChild(_actionBtn('No-show', () => _set(service, a, 'no_show')));
     row.appendChild(_actionBtn('Cancel', () => _set(service, a, 'cancelled')));
   }
+  if (intake == 'required') {
+    row.appendChild(_actionBtn('Waive intake',
+        () => _patch(service, a, {'intake_status': 'waived'})));
+  }
   return row;
 }
 
 void _set(BookingManagerService service, Map<String, dynamic> a, String status) {
-  service.setStatus((a['id'] as num).toInt(), status).then((ok) {
-    if (ok) service.refresh();
+  _patch(service, a, {'status': status});
+}
+
+void _patch(
+    BookingManagerService service, Map<String, dynamic> a, Map<String, dynamic> patch) {
+  service.patchAppointment((a['id'] as num).toInt(), patch).then((err) {
+    if (err == null) {
+      service.refresh();
+    }
   });
 }
 
