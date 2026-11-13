@@ -8,7 +8,8 @@ import 'dart:js_interop';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
-import 'client_portal_common.dart' show showPortalSignIn;
+import 'client_portal_common.dart'
+    show parseApiUtc, showPortalSignIn;
 
 /// Multi-step appointment booking: service → day → time → details → confirm.
 ///
@@ -253,8 +254,8 @@ void _timeStep(HTMLElement container, ApiClient client,
   final slots = <Map<String, String>>[];
   for (final raw in (state['windows'] as List)) {
     final w = (raw as Map).cast<String, dynamic>();
-    var cursor = DateTime.parse(w['start'] as String).toUtc();
-    final winEnd = DateTime.parse(w['end'] as String).toUtc();
+    var cursor = parseApiUtc(w['start'] as String);
+    final winEnd = parseApiUtc(w['end'] as String);
     while (!cursor.add(Duration(minutes: duration)).isAfter(winEnd)) {
       slots.add({
         'start': cursor.toIso8601String(),
@@ -395,7 +396,7 @@ String _formatDay(String isoDate) {
 }
 
 String _formatTime(String iso) {
-  final d = DateTime.parse(iso).toLocal();
+  final d = parseApiUtc(iso).toLocal();
   final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
   final m = d.minute.toString().padLeft(2, '0');
   final ap = d.hour < 12 ? 'am' : 'pm';

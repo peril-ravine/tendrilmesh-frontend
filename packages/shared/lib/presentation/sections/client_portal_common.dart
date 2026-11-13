@@ -75,6 +75,16 @@ HTMLElement portalEl(String tag, String className, String text) {
   return el;
 }
 
+/// Parse a datetime string from the node API. The API emits naive UTC
+/// ("Y-m-d H:i:s") — DateTime.parse would treat that as *local* time and
+/// silently shift every slot/time by the browser's UTC offset.
+DateTime parseApiUtc(String value) {
+  var v = value.trim().replaceFirst(' ', 'T');
+  final hasZone = v.endsWith('Z') || RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(v);
+  if (!hasZone) v += 'Z';
+  return DateTime.parse(v).toUtc();
+}
+
 String formatDayLabel(String isoDate) {
   final d = DateTime.parse('${isoDate}T00:00:00Z');
   const months = [
@@ -86,7 +96,7 @@ String formatDayLabel(String isoDate) {
 }
 
 String formatTimeLabel(String iso) {
-  final d = DateTime.parse(iso).toLocal();
+  final d = parseApiUtc(iso).toLocal();
   final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
   final m = d.minute.toString().padLeft(2, '0');
   final ap = d.hour < 12 ? 'am' : 'pm';

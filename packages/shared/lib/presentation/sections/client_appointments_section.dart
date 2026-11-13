@@ -207,8 +207,8 @@ void _slotGrid(HTMLElement box, List windows, int durationMin,
   var count = 0;
   for (final raw in windows) {
     final w = (raw as Map).cast<String, dynamic>();
-    var cursor = DateTime.parse(w['start'] as String).toUtc();
-    final winEnd = DateTime.parse(w['end'] as String).toUtc();
+    var cursor = parseApiUtc(w['start'] as String);
+    final winEnd = parseApiUtc(w['end'] as String);
     while (!cursor.add(Duration(minutes: durationMin)).isAfter(winEnd)) {
       count++;
       final slotStart = cursor;
