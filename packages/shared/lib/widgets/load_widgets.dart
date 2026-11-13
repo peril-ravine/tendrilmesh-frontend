@@ -193,6 +193,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeVillageAdminRenderer(config);
     }
+  },
+  'remote_admin': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeRemoteAdminRenderer(config);
+    }
   }
 };
 
