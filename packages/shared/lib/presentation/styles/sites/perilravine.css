@@ -899,6 +899,16 @@ select option {
   margin-bottom: 0.5rem;
   opacity: 0.7;
 }
+.feed-status-image {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  margin-top: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-noir-border, #2a2a32);
+}
 .feed-status-toggle {
   margin-top: 0.75rem;
   background: none;

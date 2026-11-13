@@ -1,6 +1,7 @@
 library trellis_shared.presentation.sections.feed_list;
 
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:web/web.dart';
 import '../../application/services/realtime_service.dart';
@@ -96,6 +97,7 @@ Element renderFeedListSection(
   // repainting the whole grid (preserves open comment panels etc.).
   final rendered = <String, Element>{};
   final signatures = <String, String>{};
+  List<String> lastOrder = const [];
   Element? emptyNote;
 
   // Roll-in animation is for live updates only — the first paint must
@@ -127,6 +129,7 @@ Element renderFeedListSection(
       }
       rendered.clear();
       signatures.clear();
+      lastOrder = const [];
       emptyNote = document.createElement('p') as HTMLElement
         ..className = 'feed-empty'
         ..textContent = 'Loading feed...';
@@ -139,6 +142,7 @@ Element renderFeedListSection(
       for (final el in rendered.values) {
         el.remove();
       }
+      lastOrder = const [];
       emptyNote = document.createElement('p') as HTMLElement
         ..className = 'feed-empty'
         ..textContent = 'No content found.';
@@ -153,20 +157,42 @@ Element renderFeedListSection(
       signatures.remove(k);
     }
 
+    // Rebuild only tiles whose content signature changed — unchanged
+    // tiles keep their DOM node (and any in-flight animation state).
+    var rebuilt = false;
     for (final item in visible) {
       final k = itemKey(item);
       final sig = itemSignature(item);
-      var el = rendered[k];
+      final el = rendered[k];
       if (el == null || signatures[k] != sig) {
         el?.remove();
-        el = buildTile(item);
-        if (hasLoaded) el.classList.add('live-update');
-        rendered[k] = el;
+        final fresh = buildTile(item);
+        if (hasLoaded) {
+          fresh.classList.add('live-update');
+          // The class must not linger — reparenting a node re-triggers
+          // the animation, which is what made the feed glitch on poll.
+          fresh.addEventListener(
+              'animationend',
+              ((Event _) => fresh.classList.remove('live-update')).toJS,
+              {'once': true}.jsify() as JSAny);
+        }
+        rendered[k] = fresh;
         signatures[k] = sig;
+        rebuilt = true;
       }
-      // appendChild re-parents, so iterating in sorted order both
-      // inserts new tiles and slides existing ones into place.
-      grid.appendChild(el);
+    }
+
+    // Touch the DOM only when order or content actually changed —
+    // appendChild re-parents (and re-animates) every tile it touches.
+    final order = [for (final i in visible) itemKey(i)];
+    final orderChanged = order.length != lastOrder.length ||
+        [for (var i = 0; i < order.length; i++) order[i] != lastOrder[i]]
+            .contains(true);
+    if (orderChanged || rebuilt) {
+      for (final item in visible) {
+        grid.appendChild(rendered[itemKey(item)]!);
+      }
+      lastOrder = order;
     }
     hasLoaded = true;
   }
@@ -575,6 +601,14 @@ Element _statusTile(_FeedItem item) {
   // Avatar must precede the text node visually — prepend instead.
   body.insertBefore(avatar, body.firstChild);
   inner.appendChild(body);
+
+  // Attached media (statuses store it in the item `image` field).
+  if (item.image != null && item.image!.isNotEmpty) {
+    inner.appendChild(document.createElement('img') as HTMLImageElement
+      ..className = 'feed-status-image'
+      ..src = item.image!
+      ..alt = '');
+  }
 
   final commentsHost = document.createElement('div') as HTMLElement
     ..className = 'feed-status-comments'

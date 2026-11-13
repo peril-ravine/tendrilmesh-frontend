@@ -2910,12 +2910,18 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     unawaited(_liveSub?.cancel() ?? Future.value());
   });
 
-  // Poll fallback — covers the no-WebSocket case; live broadcasts
-  // handle freshness while the socket is up. Skips ticks while the
-  // user is typing so drafts are never eaten mid-sentence.
+  // Poll fallback — covers the no-WebSocket case only. While the
+  // realtime socket is live, `village-updated` broadcasts already drive
+  // debounced reloads, so polling would just repaint identical data.
+  // Skips ticks while the user is typing so drafts are never eaten
+  // mid-sentence.
   autoRefreshWidget(card, 'village-overview', const Duration(seconds: 30),
       () async {
-    if (!_userTyping()) await load();
+    if (_userTyping()) return;
+    try {
+      if (locator.get<RealtimeService>().isLive) return;
+    } catch (_) {}
+    await load();
   });
 
   return card;

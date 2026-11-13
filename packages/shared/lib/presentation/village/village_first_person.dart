@@ -5177,6 +5177,11 @@ class VillageFirstPerson {
       if (t - tr.lastSeen > 12) continue; // ghost expiry
       final (px, pz) = _trackPos(tr, t);
       if (_occluded(px, pz)) continue;
+      // Never draw yourself — presence echoes our own position back
+      // and "I am it, I am the avatar" means no body in first person.
+      final selfDist =
+          math.sqrt(math.pow(px - _x, 2) + math.pow(pz - _z, 2));
+      if (selfDist < 0.5) continue;
       final p = meta;
       final s = _project([px, 1.0, pz], w, h);
       if (s == null) continue;
