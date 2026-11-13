@@ -31,6 +31,7 @@ void drawKnownLandsMap(
   Map<String, String>? terrain,
   List<Map<String, dynamic>>? nodes,
   double? heading,
+  bool exploredOnly = false,
 }) {
   ctx.clearRect(0, 0, width, height);
 
@@ -123,18 +124,21 @@ void drawKnownLandsMap(
   // Terrain wash — every cell in view gets its biome colour when the
   // scene can supply terrain ids; unexplored cells stay dim, explored
   // cells read at full strength. No grid lines are drawn.
+  // [exploredOnly] (the big atlas overlay) skips unexplored cells
+  // entirely so the map shows only lands the avatar has visited.
   if (terrain != null) {
     for (var gz = minY; gz <= maxY; gz++) {
       for (var gx = minX; gx <= maxX; gx++) {
+        final isExplored = exploredSet.contains((gx, gz));
+        if (exploredOnly && !isExplored) continue;
         final terr = terrain['$gx,$gz'];
         final biome =
             (terr == null ? null : terrainToBiome(terr)) ??
                 wildBiomeAt(gx, gz, const <String>{}) ??
                 'meadow';
-        final explored = exploredSet.contains((gx, gz));
         hexPath(px(gx, gz), pz(gx, gz), hexR * 0.98);
         ctx.fillStyle = cssColor(
-            wildGroundColor(biome), explored ? 0.85 : 0.4).toJS;
+            wildGroundColor(biome), isExplored ? 0.85 : 0.4).toJS;
         ctx.fill();
       }
     }

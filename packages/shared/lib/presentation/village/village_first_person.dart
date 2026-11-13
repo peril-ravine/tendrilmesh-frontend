@@ -401,7 +401,9 @@ class VillageFirstPerson {
     _knownMap = document.createElement('canvas') as HTMLCanvasElement
       ..className = 'village-fp-known'
       ..width = 210
-      ..height = 104;
+      ..height = 104
+      ..title = 'Known lands — click for the full map';
+    _knownMap.onClick.listen((_) => _toggleAtlas());
     host.appendChild(_canvas);
     host.appendChild(_hint);
     host.appendChild(_gaps);
@@ -495,6 +497,7 @@ class VillageFirstPerson {
 
   void dispose() {
     _disposed = true;
+    _closeAtlas();
     if (_rafId != null) window.cancelAnimationFrame(_rafId!);
     _savePos();
     _presenceTimer?.cancel();
@@ -516,6 +519,7 @@ class VillageFirstPerson {
           _keys.add(k);
           if (k == 'e') _enterNearest();
           if (k == 'v') _toggleWander();
+          if (k == 'escape' && _atlasOpen) _closeAtlas();
         }).toJS);
     host.addEventListener(
         'keyup', ((KeyboardEvent e) => _keys.remove(e.key.toLowerCase())).toJS);
@@ -4933,7 +4937,84 @@ class VillageFirstPerson {
   /// Corner "known lands" overlay — the avatar's explored atlas cells
   /// plus every village on the map, with the current cell ringed.
   /// Redrawn every couple of seconds; cheap enough to run always.
+  /// Click the corner minimap → full explored-lands atlas overlay.
+  /// Only cells the avatar has visited render; villages, roads and
+  /// resource nodes the avatar knows about are marked on top.
+  bool _atlasOpen = false;
+  HTMLDivElement? _atlasOverlay;
+  HTMLCanvasElement? _atlasCanvas;
+
+  void _toggleAtlas() {
+    if (_atlasOpen) {
+      _closeAtlas();
+      return;
+    }
+    final host = _canvas.parentElement as HTMLDivElement?;
+    if (host == null) return;
+    final overlay = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-atlas';
+    final panel = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-atlas-panel';
+    final title = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-atlas-title'
+      ..textContent = 'Known Lands';
+    final close = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-fp-atlas-close'
+      ..type = 'button'
+      ..textContent = '✕';
+    close.onClick.listen((_) => _closeAtlas());
+    final canvas = document.createElement('canvas') as HTMLCanvasElement
+      ..className = 'village-fp-atlas-canvas';
+    final w = math.min(720.0, (host.clientWidth - 60).clamp(280.0, 720.0));
+    canvas.width = w.round();
+    canvas.height = (w * 0.62).round();
+    panel.appendChild(title);
+    panel.appendChild(close);
+    panel.appendChild(canvas);
+    overlay.appendChild(panel);
+    overlay.onClick.listen((e) {
+      if (e.target == overlay) _closeAtlas();
+    });
+    host.appendChild(overlay);
+    _atlasOverlay = overlay;
+    _atlasCanvas = canvas;
+    _atlasOpen = true;
+    _drawAtlas();
+  }
+
+  void _closeAtlas() {
+    _atlasOverlay?.remove();
+    _atlasOverlay = null;
+    _atlasCanvas = null;
+    _atlasOpen = false;
+  }
+
+  void _drawAtlas() {
+    final canvas = _atlasCanvas;
+    if (canvas == null || !_atlasOpen) return;
+    final ctx = canvas.getContext('2d');
+    if (ctx is! CanvasRenderingContext2D) return;
+    final raw = VillagePrefs.load()['explored'];
+    drawKnownLandsMap(
+      ctx,
+      width: canvas.width.toDouble(),
+      height: canvas.height.toDouble(),
+      explored: raw is Map ? raw : const <String, dynamic>{},
+      villages: [for (final t in _tiles) (gx: t.gx, gz: t.gy, name: t.name)],
+      roads: _roads,
+      terrain: _terrain,
+      nodes: [for (final n in _nodes.values) n],
+      heading: _yaw,
+      exploredOnly: true,
+      current: (
+        ((_x + _tileHalf) / _tilePitch).floor(),
+        ((_z + _tileHalf) / _tilePitch).floor(),
+      ),
+    );
+  }
+
   void _drawKnownHud() {
+    if (_atlasOpen) _drawAtlas();
     if (!_knownMap.isConnected) return;
     final ctx = _knownMap.getContext('2d');
     if (ctx is! CanvasRenderingContext2D) return;

@@ -1523,7 +1523,56 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
   border-radius: 8px;
   background: rgba(10, 16, 12, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  pointer-events: none;
+  cursor: pointer;
+}
+.village-fp-known:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.village-fp-atlas {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 8, 6, 0.72);
+}
+.village-fp-atlas-panel {
+  position: relative;
+  background: rgba(14, 22, 16, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 14px 16px 16px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+  max-width: calc(100% - 24px);
+}
+.village-fp-atlas-title {
+  color: #f0e6c8;
+  font-size: 0.85em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.village-fp-atlas-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  background: none;
+  border: none;
+  color: rgba(240, 230, 200, 0.7);
+  font-size: 1em;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+.village-fp-atlas-close:hover {
+  color: #fff;
+}
+.village-fp-atlas-canvas {
+  display: block;
+  border-radius: 8px;
+  max-width: 100%;
+  height: auto;
 }
 .village-fp-controls {
   position: absolute;
