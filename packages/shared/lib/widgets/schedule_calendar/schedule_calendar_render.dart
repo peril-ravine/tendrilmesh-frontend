@@ -3,8 +3,9 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 
-/// Dashboard widget: month calendar of appointments with day detail
-/// and status actions. Backed by /api/booking/admin/calendar.
+/// Dashboard widget: appointment calendar with month/week/day views,
+/// per-day detail and status actions. Backed by
+/// /api/booking/admin/calendar.
 HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '800px';
   final String h = config['height'] != null ? '${config['height']}px' : '560px';
@@ -24,12 +25,26 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
   card.style.display = 'flex';
   card.style.flexDirection = 'column';
 
-  // --- Header: month nav ---
+  // --- Header: view switcher + period nav ---
   final header = document.createElement('div') as HTMLDivElement;
   header.className = 'trellis-widget-header';
   header.style.display = 'flex';
   header.style.alignItems = 'center';
   header.style.justifyContent = 'space-between';
+
+  final views = document.createElement('div') as HTMLDivElement;
+  views.style.display = 'flex';
+  views.style.gap = '4px';
+  final viewBtns = <String, HTMLButtonElement>{};
+  for (final v in const ['month', 'week', 'day']) {
+    final b = document.createElement('button') as HTMLButtonElement
+      ..className = 'trellis-btn trellis-btn-sm'
+      ..textContent = v[0].toUpperCase() + v.substring(1);
+    b.addEventListener('click', ((Event e) { service.setView(v); }).toJS);
+    viewBtns[v] = b;
+    views.appendChild(b);
+  }
+  header.appendChild(views);
 
   final nav = document.createElement('div') as HTMLDivElement;
   nav.style.display = 'flex';
@@ -39,7 +54,7 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
   final prev = document.createElement('button') as HTMLButtonElement
     ..className = 'trellis-btn trellis-btn-sm'
     ..textContent = '‹';
-  prev.addEventListener('click', ((Event e) { service.prevMonth(); }).toJS);
+  prev.addEventListener('click', ((Event e) { service.prev(); }).toJS);
   nav.appendChild(prev);
 
   final todayBtn = document.createElement('button') as HTMLButtonElement
@@ -51,13 +66,13 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
   final next = document.createElement('button') as HTMLButtonElement
     ..className = 'trellis-btn trellis-btn-sm'
     ..textContent = '›';
-  next.addEventListener('click', ((Event e) { service.nextMonth(); }).toJS);
+  next.addEventListener('click', ((Event e) { service.next(); }).toJS);
   nav.appendChild(next);
 
-  final monthLabel = document.createElement('span') as HTMLSpanElement
+  final periodLabel = document.createElement('span') as HTMLSpanElement
     ..className = 'trellis-widget-title'
     ..style.marginLeft = '8px';
-  nav.appendChild(monthLabel);
+  nav.appendChild(periodLabel);
   header.appendChild(nav);
 
   final refreshBtn = document.createElement('button') as HTMLButtonElement
@@ -80,27 +95,30 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
+  const monthShort = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
 
-  void render() {
-    body.innerHTML = ''.toJS;
-    monthLabel.textContent =
-        '${months[service.cursor.month - 1]} ${service.cursor.year}';
+  String dayTitle(DateTime d) =>
+      '${weekdays[d.weekday % 7]} ${months[d.month - 1]} ${d.day}';
 
-    if (service.providers.isEmpty) {
-      body.appendChild(_note(
-          'No booking provider yet — finish setup to see the calendar.'));
-      return;
+  String periodText() {
+    switch (service.view) {
+      case 'week':
+        final d = service.weekDays();
+        final sameMonth = d.first.month == d.last.month;
+        return sameMonth
+            ? '${monthShort[d.first.month - 1]} ${d.first.day} – ${d.last.day}, ${d.last.year}'
+            : '${monthShort[d.first.month - 1]} ${d.first.day} – ${monthShort[d.last.month - 1]} ${d.last.day}, ${d.last.year}';
+      case 'day':
+        return dayTitle(service.cursor);
+      default:
+        return '${months[service.cursor.month - 1]} ${service.cursor.year}';
     }
+  }
 
-    if (service.actionError.isNotEmpty) {
-      final err = document.createElement('p') as HTMLParagraphElement
-        ..textContent = service.actionError
-        ..style.cssText =
-            'color:#b3261e;font-size:0.82rem;margin:4px 0 8px;';
-      body.appendChild(err);
-    }
-
-    // Weekday header
+  void _weekdayHeader(HTMLElement parent) {
     final wrow = document.createElement('div') as HTMLDivElement;
     wrow.style.display = 'grid';
     wrow.style.gridTemplateColumns = 'repeat(7, 1fr)';
@@ -113,12 +131,53 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
             'text-align:center;font-size:0.7rem;opacity:0.6;padding:4px 0;';
       wrow.appendChild(cell);
     }
-    body.appendChild(wrow);
+    parent.appendChild(wrow);
+  }
 
-    // Day grid: leading blanks then days of month
+  bool _isToday(DateTime day) {
+    final t = DateTime.now();
+    return day.year == t.year && day.month == t.month && day.day == t.day;
+  }
+
+  bool _isSelected(DateTime day) {
+    final s = service.selectedDay;
+    return s != null &&
+        s.year == day.year &&
+        s.month == day.month &&
+        s.day == day.day;
+  }
+
+  void _dayDetail(HTMLElement parent, DateTime day) {
+    final detail = document.createElement('div') as HTMLDivElement;
+    detail.style.marginTop = '12px';
+    detail.style.borderTop = '1px solid rgba(128,128,128,0.25)';
+    detail.style.paddingTop = '8px';
+
+    final dTitle = document.createElement('div') as HTMLDivElement
+      ..textContent = dayTitle(day)
+      ..style.cssText = 'font-weight:600;font-size:0.85rem;margin-bottom:6px;';
+    detail.appendChild(dTitle);
+
+    final dayAppts = service.appointmentsOn(day)
+      ..sort((a, b) => (a['starts_at'] as String? ?? '')
+          .compareTo(b['starts_at'] as String? ?? ''));
+    if (dayAppts.isEmpty) {
+      detail.appendChild(_note('No appointments this day.'));
+    } else {
+      for (final a in dayAppts) {
+        detail.appendChild(_apptRow(a, service));
+      }
+    }
+    parent.appendChild(detail);
+  }
+
+  // --- Month view ---
+  void _renderMonth(HTMLElement parent) {
+    _weekdayHeader(parent);
+
     final first = DateTime(service.cursor.year, service.cursor.month, 1);
-    final daysInMonth = DateTime(service.cursor.year, service.cursor.month + 1, 0).day;
-    final today = DateTime.now();
+    final daysInMonth =
+        DateTime(service.cursor.year, service.cursor.month + 1, 0).day;
 
     final grid = document.createElement('div') as HTMLDivElement;
     grid.style.display = 'grid';
@@ -131,13 +190,8 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
     for (var d = 1; d <= daysInMonth; d++) {
       final day = DateTime(service.cursor.year, service.cursor.month, d);
       final count = service.countOn(day);
-      final isToday = day.year == today.year &&
-          day.month == today.month &&
-          day.day == today.day;
-      final isSel = service.selectedDay != null &&
-          service.selectedDay!.year == day.year &&
-          service.selectedDay!.month == day.month &&
-          service.selectedDay!.day == day.day;
+      final isToday = _isToday(day);
+      final isSel = _isSelected(day);
 
       final cell = document.createElement('button') as HTMLButtonElement;
       cell.style.cssText =
@@ -160,31 +214,118 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
       cell.addEventListener('click', ((Event e) { service.selectDay(day); }).toJS);
       grid.appendChild(cell);
     }
-    body.appendChild(grid);
+    parent.appendChild(grid);
 
-    // Selected day detail
     final sel = service.selectedDay;
     if (sel != null) {
-      final detail = document.createElement('div') as HTMLDivElement;
-      detail.style.marginTop = '12px';
-      detail.style.borderTop = '1px solid rgba(128,128,128,0.25)';
-      detail.style.paddingTop = '8px';
+      _dayDetail(parent, sel);
+    }
+  }
 
-      final dTitle = document.createElement('div') as HTMLDivElement
-        ..textContent =
-            '${weekdays[sel.weekday % 7]} · ${months[sel.month - 1]} ${sel.day}'
-        ..style.cssText = 'font-weight:600;font-size:0.85rem;margin-bottom:6px;';
-      detail.appendChild(dTitle);
+  // --- Week view ---
+  void _renderWeek(HTMLElement parent) {
+    final days = service.weekDays();
 
-      final dayAppts = service.appointmentsOn(sel);
-      if (dayAppts.isEmpty) {
-        detail.appendChild(_note('No appointments this day.'));
-      } else {
-        for (final a in dayAppts) {
-          detail.appendChild(_apptRow(a, service));
-        }
+    final grid = document.createElement('div') as HTMLDivElement;
+    grid.style.display = 'grid';
+    grid.style.gridTemplateColumns = 'repeat(7, 1fr)';
+    grid.style.gap = '4px';
+    grid.style.flex = '1';
+    grid.style.minHeight = '0';
+
+    for (final day in days) {
+      final col = document.createElement('div') as HTMLDivElement;
+      col.style.cssText =
+          'border:1px solid rgba(128,128,128,0.2);border-radius:8px;'
+          'display:flex;flex-direction:column;min-width:0;';
+
+      final head = document.createElement('button') as HTMLButtonElement;
+      head.style.cssText =
+          'border:none;background:${_isSelected(day) ? 'rgba(90,140,90,0.3)' : _isToday(day) ? 'rgba(90,140,90,0.15)' : 'transparent'};'
+          'border-radius:8px 8px 0 0;padding:4px 2px;cursor:pointer;'
+          'font-size:0.75rem;color:inherit;display:flex;flex-direction:column;'
+          'align-items:center;';
+      head.appendChild(document.createElement('span') as HTMLSpanElement
+        ..textContent = weekdays[day.weekday % 7]
+        ..style.cssText = 'font-size:0.62rem;opacity:0.6;');
+      head.appendChild(document.createElement('span') as HTMLSpanElement
+        ..textContent = '${day.day}'
+        ..style.cssText = _isToday(day) ? 'font-weight:700;' : '');
+      head.addEventListener(
+          'click', ((Event e) { service.selectDay(day); }).toJS);
+      col.appendChild(head);
+
+      final chips = document.createElement('div') as HTMLDivElement;
+      chips.style.cssText =
+          'flex:1;overflow-y:auto;padding:2px;display:flex;'
+          'flex-direction:column;gap:2px;';
+      final appts = service.appointmentsOn(day)
+        ..sort((a, b) => (a['starts_at'] as String? ?? '')
+            .compareTo(b['starts_at'] as String? ?? ''));
+      for (final a in appts) {
+        final start = ScheduleCalendarService.utcLocal(a['starts_at'] as String?);
+        final chip = document.createElement('button') as HTMLButtonElement;
+        chip.style.cssText =
+            'border:none;background:rgba(90,140,90,0.18);border-radius:4px;'
+            'padding:2px 4px;font-size:0.62rem;text-align:left;cursor:pointer;'
+            'color:inherit;overflow:hidden;text-overflow:ellipsis;'
+            'white-space:nowrap;';
+        chip.textContent =
+            '${start == null ? '' : _time(start)} ${a['client_name'] ?? 'Client'}';
+        chip.title =
+            '${a['client_name'] ?? 'Client'} · ${a['service_name'] ?? 'Session'} · ${a['status']}';
+        chip.addEventListener('click', ((Event e) {
+          service.selectDay(day);
+        }).toJS);
+        chips.appendChild(chip);
       }
-      body.appendChild(detail);
+      col.appendChild(chips);
+      grid.appendChild(col);
+    }
+    parent.appendChild(grid);
+
+    final sel = service.selectedDay;
+    if (sel != null) {
+      _dayDetail(parent, sel);
+    }
+  }
+
+  // --- Day view ---
+  void _renderDay(HTMLElement parent) {
+    final day = DateTime(service.cursor.year, service.cursor.month,
+        service.cursor.day);
+    _dayDetail(parent, day);
+  }
+
+  void render() {
+    body.innerHTML = ''.toJS;
+    periodLabel.textContent = periodText();
+    for (final e in viewBtns.entries) {
+      e.value.style.opacity = e.key == service.view ? '1' : '0.55';
+      e.value.style.fontWeight = e.key == service.view ? '700' : '400';
+    }
+
+    if (service.providers.isEmpty) {
+      body.appendChild(_note(
+          'No booking provider yet — finish setup to see the calendar.'));
+      return;
+    }
+
+    if (service.actionError.isNotEmpty) {
+      final err = document.createElement('p') as HTMLParagraphElement
+        ..textContent = service.actionError
+        ..style.cssText =
+            'color:#b3261e;font-size:0.82rem;margin:4px 0 8px;';
+      body.appendChild(err);
+    }
+
+    switch (service.view) {
+      case 'week':
+        _renderWeek(body);
+      case 'day':
+        _renderDay(body);
+      default:
+        _renderMonth(body);
     }
   }
 

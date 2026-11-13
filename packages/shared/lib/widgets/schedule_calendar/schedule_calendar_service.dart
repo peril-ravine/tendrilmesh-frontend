@@ -11,6 +11,7 @@ class ScheduleCalendarService {
   int? providerId;
   DateTime cursor = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime? selectedDay;
+  String view = 'month'; // 'month' | 'week' | 'day'
   String error = '';
   String actionError = '';
   bool loading = false;
@@ -31,12 +32,31 @@ class ScheduleCalendarService {
     return DateTime.tryParse('${iso.replaceFirst(' ', 'T')}Z')?.toLocal();
   }
 
+  static String _fmt(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Fetch window: the cursor month padded a week each side so week
+  /// views spanning a month boundary still have data (backend caps at 62d).
   String get fromDate =>
-      '${cursor.year}-${cursor.month.toString().padLeft(2, '0')}-01';
+      _fmt(DateTime(cursor.year, cursor.month, 1).subtract(const Duration(days: 7)));
 
   String get toDate {
-    final next = DateTime(cursor.year, cursor.month + 1, 0);
-    return '${next.year}-${next.month.toString().padLeft(2, '0')}-${next.day.toString().padLeft(2, '0')}';
+    final monthEnd = DateTime(cursor.year, cursor.month + 1, 0);
+    return _fmt(monthEnd.add(const Duration(days: 7)));
+  }
+
+  void setView(String v) {
+    view = v;
+    _notify();
+  }
+
+  /// The 7 days (Sunday-first) of the week containing [cursor].
+  List<DateTime> weekDays() {
+    final start =
+        cursor.subtract(Duration(days: cursor.weekday % 7));
+    return [
+      for (var i = 0; i < 7; i++) start.add(Duration(days: i)),
+    ];
   }
 
   Future<void> refresh() async {
@@ -70,21 +90,33 @@ class ScheduleCalendarService {
     }
   }
 
-  void prevMonth() {
-    cursor = DateTime(cursor.year, cursor.month - 1);
+  void prev() {
+    cursor = switch (view) {
+      'week' => cursor.subtract(const Duration(days: 7)),
+      'day' => cursor.subtract(const Duration(days: 1)),
+      _ => DateTime(cursor.year, cursor.month - 1, 1),
+    };
     selectedDay = null;
     refresh();
   }
 
-  void nextMonth() {
-    cursor = DateTime(cursor.year, cursor.month + 1);
+  void next() {
+    cursor = switch (view) {
+      'week' => cursor.add(const Duration(days: 7)),
+      'day' => cursor.add(const Duration(days: 1)),
+      _ => DateTime(cursor.year, cursor.month + 1, 1),
+    };
     selectedDay = null;
     refresh();
   }
 
   void goToday() {
     final now = DateTime.now();
-    cursor = DateTime(now.year, now.month);
+    cursor = switch (view) {
+      'day' => DateTime(now.year, now.month, now.day),
+      'week' => DateTime(now.year, now.month, now.day),
+      _ => DateTime(now.year, now.month),
+    };
     selectedDay = DateTime(now.year, now.month, now.day);
     refresh();
   }
