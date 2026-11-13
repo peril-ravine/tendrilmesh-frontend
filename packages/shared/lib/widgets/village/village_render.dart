@@ -14,6 +14,14 @@ import '../../presentation/village/village_tavern.dart';
 import 'village_avatar_agent.dart';
 import 'village_prefs.dart';
 
+/// Tolerant map cast for API payloads — the node serializes empty PHP
+/// assoc arrays as `[]`, so partner/policy/vitals maps arrive as a
+/// List when empty. Treats anything non-Map as absent.
+Map<String, dynamic>? _asMap(Object? v) {
+  if (v is Map) return v.cast<String, dynamic>();
+  return null;
+}
+
 /// Village dashboard widget — membership standing, village stats, and the
 /// caller's pending vouches with resolve actions.
 ///
@@ -184,7 +192,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// files a petition — an elder/reeve approves before membership.
   void renderPetitionState(
       HTMLDivElement pane, Map<String, dynamic> me, Future<void> Function() reload) {
-    final petition = me['petition'] as Map?;
+    final petition = _asMap(me['petition']);
     final status = petition?['status']?.toString();
     final row = document.createElement('div') as HTMLDivElement
       ..className = 'village-standing';
@@ -274,7 +282,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   void renderStanding(HTMLDivElement pane, Future<void> Function() reload) {
     final res = _snap.me;
     if (res == null) return;
-    final member = res['member'] as Map?;
+    final member = _asMap(res['member']);
     if (member == null) {
       renderPetitionState(pane, res, reload);
       return;
@@ -399,8 +407,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
     final village = agent.villages
         .where((v) =>
-            ((v['geo'] as Map?)?['x'] as num?)?.toInt() == gx &&
-            ((v['geo'] as Map?)?['y'] as num?)?.toInt() == gz)
+            (_asMap(v['geo'])?['x'] as num?)?.toInt() == gx &&
+            (_asMap(v['geo'])?['y'] as num?)?.toInt() == gz)
         .firstOrNull;
     final theme = village?['theme']?.toString() ?? 'meadow';
     final vName = village?['name']?.toString();
@@ -496,7 +504,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
 
     // The wanderer — coat-colored with a bright ring.
-    final coat = (prefs['appearance'] as Map?)?['coat']?.toString() ??
+    final coat = _asMap(prefs['appearance'])?['coat']?.toString() ??
         VillagePrefs.coatColors.first;
     ctx.fillStyle = coat.toJS;
     ctx.beginPath();
@@ -758,7 +766,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     // Village display names keyed by geo cell.
     final villageNames = <(int, int), String>{};
     for (final v in _atlasVillages) {
-      final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+      final geo = _asMap(v['geo']) ?? {};
       final gx = (geo['x'] as num?)?.toInt();
       final gz = (geo['y'] as num?)?.toInt();
       if (gx == null || gz == null) continue;
@@ -913,8 +921,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       ..className = 'village-subhead'
       ..textContent = 'Your avatar');
 
-    final appearance = prefs['appearance'] as Map? ?? {};
-    final behaviour = prefs['behaviour'] as Map? ?? {};
+    final appearance = _asMap(prefs['appearance']) ?? {};
+    final behaviour = _asMap(prefs['behaviour']) ?? {};
 
     // Avatar name — blank means auto-generate from the village theme.
     final nameRow = document.createElement('div') as HTMLDivElement
@@ -1207,8 +1215,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       body.textContent = '';
       // The API returns vitals fields at the top level; tolerate a
       // nested 'vitals' envelope too.
-      final v = (data['vitals'] as Map?)?.cast<String, dynamic>() ??
-          data.cast<String, dynamic>();
+      final v = _asMap(data['vitals']) ?? data.cast<String, dynamic>();
       if (v.isEmpty) {
         body.append(document.createElement('p') as HTMLParagraphElement
           ..className = 'village-empty'
@@ -1410,7 +1417,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final npcs = (v['npcs'] as num?)?.toInt() ?? 0;
       final pop = (v['population'] as num?)?.toInt() ??
           _memberCount + npcs;
-      final roles = (v['npc_roles'] as Map?)?.cast<String, dynamic>() ?? {};
+      final roles = _asMap(v['npc_roles']) ?? {};
       final providers = (roles['providers'] as num?)?.toInt() ?? 0;
       final workers = (roles['workers'] as num?)?.toInt() ?? 0;
       body.append(document.createElement('p') as HTMLParagraphElement
@@ -1444,7 +1451,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             ' · cottages: $cottages · tents: $tents');
 
       // Work: the founding roster plus whatever the economy implied.
-      final crew = (v['work'] as Map?)?.cast<String, dynamic>() ?? {};
+      final crew = _asMap(v['work']) ?? {};
       final work = <String>[
         if (((crew['scouting'] as num?) ?? 0) > 0)
           '${crew['scouting']} scouting',
@@ -1740,14 +1747,14 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         final status = o['status']?.toString() ?? 'pending';
         final row = document.createElement('div') as HTMLDivElement
           ..className = 'village-card village-vouch-row';
-        final geo = (o['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+        final geo = _asMap(o['geo']) ?? {};
         final trustLevel = o['trust_level']?.toString();
-        final goods = (o['goods'] as Map?)?.cast<String, dynamic>() ?? {};
+        final goods = _asMap(o['goods']) ?? {};
         final goodsText = goods.isEmpty
             ? ''
             : ' · caravan: '
                 '${goods.entries.map((e) => '${e.value} ${e.key}').join(', ')}';
-        final terms = (o['terms'] as Map?)?.cast<String, dynamic>() ?? {};
+        final terms = _asMap(o['terms']) ?? {};
         final termsText = terms.isEmpty
             ? ''
             : ' · terms: '
@@ -1825,7 +1832,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// guild card. [fv] is the guild-fund GET payload.
   void _guildFundRows(HTMLDivElement card, int gid,
       Map<String, dynamic> fv, Future<void> Function() reload) {
-    final fund = (fv['fund'] as Map?)?.cast<String, dynamic>() ?? {};
+    final fund = _asMap(fv['fund']) ?? {};
     final role = fv['role']?.toString();
     final quests = (fv['quests'] as List? ?? const [])
         .whereType<Map>()
@@ -2133,7 +2140,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     // Atlas tile crossing: which village tile is the avatar standing in?
     String? tileName;
     for (final v in _atlasVillages) {
-      final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+      final geo = _asMap(v['geo']) ?? {};
       final ox = ((geo['x'] as num?)?.toInt() ?? 0) *
           VillageAvatarAgent.tilePitch;
       final oz = ((geo['y'] as num?)?.toInt() ?? 0) *
@@ -2306,9 +2313,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       // Server state: hosting flag + vitals autopilot toggles.
       final host = _snap.host;
       final vit = _snap.vitals;
-      final v = ((vit?['vitals'] as Map?)?.cast<String, dynamic>() ??
-              vit?.cast<String, dynamic>() ??
-              const <String, dynamic>{});
+      final v = _asMap(vit?['vitals']) ??
+          vit?.cast<String, dynamic>() ??
+          const <String, dynamic>{};
       bool flag(String k) => v[k] == true;
 
       void addToggle(String label, String hint, bool checked,
@@ -2465,8 +2472,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             villages: [
               for (final v in _atlasVillages)
                 (
-                  gx: ((v['geo'] as Map?)?['x'] as num?)?.toInt() ?? 0,
-                  gz: ((v['geo'] as Map?)?['y'] as num?)?.toInt() ?? 0,
+                  gx: (_asMap(v['geo'])?['x'] as num?)?.toInt() ?? 0,
+                  gz: (_asMap(v['geo'])?['y'] as num?)?.toInt() ?? 0,
                   name: v['name']?.toString() ?? 'Village',
                 ),
             ],
@@ -2487,7 +2494,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final known = <String, String>{}; // partner key -> label
       for (final v in _atlasVillages) {
         if (v['self'] == true) continue;
-        final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+        final geo = _asMap(v['geo']) ?? {};
         final key = v['slug']?.toString() ??
             '${(geo['x'] as num?)?.toInt() ?? 0},${(geo['y'] as num?)?.toInt() ?? 0}';
         known[key] = v['name']?.toString() ?? key;
@@ -2500,7 +2507,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       } else {
         final policies = <String, Map<String, dynamic>>{};
         final tp = _snap.tradePolicy;
-        final partners = (tp?['partners'] as Map?) ?? const {};
+        final partners = _asMap(tp?['partners']) ?? const {};
         partners.forEach((k, v) {
           if (v is Map) {
             policies['$k'] = v.cast<String, dynamic>();
@@ -2668,7 +2675,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       // Trust — derived standing per partner village.
       {
         final trust = _snap.trust;
-        final partners = (trust?['partners'] as Map?) ?? const {};
+        final partners = _asMap(trust?['partners']) ?? const {};
         if (partners.isNotEmpty) {
           box.append(document.createElement('p') as HTMLParagraphElement
             ..className = 'village-subhead'
@@ -2807,7 +2814,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     try {
       final info = await service.info();
       if (!card.isConnected) return;
-      final village = info['village'] as Map? ?? {};
+      final village = _asMap(info['village']) ?? {};
       journalSlug = village['slug']?.toString();
       service.villageSlug = journalSlug;
       _connectLive();
@@ -2857,7 +2864,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       // Role chips live in their own section box — cheap to rebuild.
       final chipsBox = _sectionBox('stats');
       chipsBox.textContent = '';
-      final roles = info['roles'] as Map? ?? {};
+      final roles = _asMap(info['roles']) ?? {};
       final chips = document.createElement('div') as HTMLDivElement
         ..className = 'village-stats';
       for (final entry in roles.entries) {
@@ -2881,7 +2888,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       // Membership fields feed role-gated sections (trade decisions,
       // commons actions, guild founding) — resolve once per load.
       final meRes = _snap.me;
-      final meMember = meRes?['member'] as Map?;
+      final meMember = _asMap(meRes?['member']);
       _myRoleRank = (meRes?['role_rank'] as num?)?.toInt();
       _myUserId = (meMember?['user_id'] as num?)?.toInt();
       final atlas = results[1] as Map<String, dynamic>;
@@ -2896,7 +2903,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         for (final v in villages) {
           if (v['self'] == true) {
             _atlasSelfName = v['name']?.toString();
-            final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+            final geo = _asMap(v['geo']) ?? {};
             agent.offX = ((geo['x'] as num?)?.toInt() ?? 0) *
                 VillageAvatarAgent.tilePitch;
             agent.offZ = ((geo['y'] as num?)?.toInt() ?? 0) *
@@ -2930,7 +2937,16 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             ae is HTMLSelectElement;
         if (editing && box.contains(ae)) return;
         box.textContent = '';
-        render(box);
+        try {
+          render(box);
+        } catch (e, st) {
+          // One bad section must not take down the whole widget.
+          TrellisLogger.error('Village section "$key" failed: $e', e, st);
+          box.textContent = '';
+          box.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-hint'
+            ..textContent = 'This section failed to load.');
+        }
       }
 
       if (show('standing')) sec('standing', (b) => renderStanding(b, forceReload));
