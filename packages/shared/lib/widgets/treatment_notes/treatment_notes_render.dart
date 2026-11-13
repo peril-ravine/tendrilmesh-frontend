@@ -262,6 +262,10 @@ HTMLDivElement initializeTreatmentNotesRenderer(Map<String, dynamic> config) {
   service.addListener(render);
   render();
 
+  autoRefreshWidget(card, 'treatment-notes', const Duration(seconds: 60),
+      service.refresh,
+      livePrefixes: const {'/api/booking'});
+
   return card;
 }
 

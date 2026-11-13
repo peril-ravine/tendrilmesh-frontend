@@ -239,6 +239,10 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
   service.addListener(render);
   render();
 
+  autoRefreshWidget(card, 'availability-editor', const Duration(seconds: 60),
+      service.refresh,
+      livePrefixes: const {'/api/booking'});
+
   return card;
 }
 

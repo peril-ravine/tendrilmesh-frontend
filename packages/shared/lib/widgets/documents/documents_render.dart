@@ -211,6 +211,10 @@ HTMLDivElement initializeDocumentsRenderer(Map<String, dynamic> config) {
   service.addListener(render);
   render();
 
+  autoRefreshWidget(card, 'documents', const Duration(seconds: 60),
+      service.refresh,
+      livePrefixes: const {'/api/booking'});
+
   return card;
 }
 

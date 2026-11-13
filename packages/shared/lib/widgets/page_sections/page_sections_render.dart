@@ -146,6 +146,10 @@ HTMLDivElement initializePageSectionsRenderer(Map<String, dynamic> config) {
   service.addListener(render);
   render();
 
+  autoRefreshWidget(card, 'page-sections', const Duration(seconds: 60),
+      service.refresh,
+      livePrefixes: const {'/api/admin/pages'});
+
   return card;
 }
 
