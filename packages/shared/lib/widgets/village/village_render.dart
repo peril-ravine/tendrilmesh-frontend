@@ -57,6 +57,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   Timer? walkTimer;
   List<Map<String, dynamic>> walkPositions = const [];
   bool walkPosFetching = false;
+  DateTime walkPosLastFetch = DateTime.fromMillisecondsSinceEpoch(0);
 
   // Journal: narrative of what the wandering avatar did, persisted per
   // village slug in localStorage.
@@ -372,8 +373,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     if (ctx is! CanvasRenderingContext2D) return;
 
     // Refresh reported villager positions at most every few seconds.
-    if (!walkPosFetching) {
+    final now = DateTime.now();
+    if (!walkPosFetching &&
+        now.difference(walkPosLastFetch) >= const Duration(seconds: 5)) {
       walkPosFetching = true;
+      walkPosLastFetch = now;
       unawaited(service.positions().then((res) {
         walkPosFetching = false;
         final list = res['positions'] as List? ?? const [];
@@ -662,6 +666,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       _journalHost = pane;
       pane.append(box);
     }
+    final oldScroll = (box.querySelector('.village-journal-list')
+            as HTMLDivElement?)
+        ?.scrollTop;
     box.textContent = '';
     box.append(document.createElement('h4') as HTMLHeadingElement
       ..className = 'village-subhead'
@@ -721,6 +728,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       }
       list.append(row);
     }
+    if (oldScroll != null) list.scrollTop = oldScroll;
     box.append(list);
   }
 
@@ -957,8 +965,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         prefs = VillagePrefs.withAppearance(
             prefs, color, appearance['body']?.toString() ?? 'average');
         await service.savePrefs(prefs);
-        pane.textContent = '';
-        renderAvatarSettings(pane);
+        final idx = VillagePrefs.coatColors.indexOf(color);
+        for (var i = 0; i < coatRow.children.length; i++) {
+          coatRow.children.item(i)?.classList.toggle('active', i == idx);
+        }
       });
       coatRow.append(swatch);
     }
