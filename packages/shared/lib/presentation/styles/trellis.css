@@ -26,6 +26,12 @@ body {
   line-height: 1.6;
 }
 
+/* Bound public pages on large screens; dashboards stay full-width. */
+body.app-frontend #app {
+  max-width: 1280px;
+  margin-inline: auto;
+}
+
 /* Unclassed links (inline content) pick up the theme primary; component
    classes (nav-link, cta-button, auth-link) set their own colors. */
 a {
