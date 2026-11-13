@@ -4616,9 +4616,9 @@ class VillageFirstPerson {
       if (_wanderSig < 0) continue;
       if (_occluded(n.x, n.z)) continue;
       final bobY = n.moving ? math.sin(n.bob) * 0.06 : 0.0;
-      final s = _project([n.x, 1.0 + bobY, n.z], w, h);
+      final s = _project([n.x, bobY, n.z], w, h);
       if (s == null) continue;
-      final dx = n.x - _x, dy = 1.0 - _eye, dz = n.z - _z;
+      final dx = n.x - _x, dy = 0.0 - _eye, dz = n.z - _z;
       final depth = dx * _fx + dy * _fy + dz * _fz;
       final r = (0.3 / depth) * (h / _fov);
       final seed = 'wander$i';
@@ -4647,7 +4647,7 @@ class VillageFirstPerson {
               ? _pick(_hats, '$seed:hatpick')
               : null,
           species: species);
-      _text(ctx, n.name, s.$1, s.$2 - r * 2.1);
+      _text(ctx, n.name, s.$1, s.$2 - r * 4.7);
     }
   }
 
@@ -5183,7 +5183,7 @@ class VillageFirstPerson {
           math.sqrt(math.pow(px - _x, 2) + math.pow(pz - _z, 2));
       if (selfDist < 0.5) continue;
       final p = meta;
-      final s = _project([px, 1.0, pz], w, h);
+      final s = _project([px, 0.0, pz], w, h);
       if (s == null) continue;
       final dx = px - _x, dy = 1.0 - _eyeHeight, dz = pz - _z;
       final depth = dx * _fx + dy * _fy + dz * _fz;
@@ -5252,7 +5252,7 @@ class VillageFirstPerson {
               ? (p['name'] ?? '?').toString()
               : '${p['name']} · $origin',
           s.$1,
-          s.$2 - r * 2.1);
+          s.$2 - r * 4.7);
     }
   }
 
@@ -5564,9 +5564,9 @@ class VillageFirstPerson {
       final wx = n.x + _offX, wz = n.z + _offZ;
       if (_occluded(wx, wz)) continue;
       final bobY = n.moving ? math.sin(n.bob) * 0.06 : 0.0;
-      final s = _project([wx, 1.0 + bobY, wz], w, h);
+      final s = _project([wx, bobY, wz], w, h);
       if (s == null) continue;
-      final dx = wx - _x, dy = 1.0 - _eye, dz = wz - _z;
+      final dx = wx - _x, dy = 0.0 - _eye, dz = wz - _z;
       final depth = dx * _fx + dy * _fy + dz * _fz;
       final r = (0.3 / depth) * (h / _fov);
       final seed = 'npc$i';
@@ -5595,7 +5595,7 @@ class VillageFirstPerson {
           faceCamera: true,
           hat: hatRoll < 3 ? _pick(_hats, '$seed:hatpick') : null,
           species: species);
-      _text(ctx, n.name, s.$1, s.$2 - r * 2.1);
+      _text(ctx, n.name, s.$1, s.$2 - r * 4.7);
     }
   }
 

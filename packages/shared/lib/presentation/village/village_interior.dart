@@ -518,7 +518,7 @@ class VillageInterior {
       ctx.fillStyle = 'rgba(240,230,200,0.85)'.toJS;
       ctx.font = '${(r * 0.5).clamp(9.0, 14.0)}px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(npc.name, p.$1, p.$2 - r * 2.2);
+      ctx.fillText(npc.name, p.$1, p.$2 - r * 4.7);
     }
 
     // Warm hearth light + vignette.

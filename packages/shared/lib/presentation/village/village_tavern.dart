@@ -806,7 +806,7 @@ class VillageTavern {
           project) {
     void drawPerson(double px, double pz, String name, String coat,
         {bool moving = false, String? seed, String? species}) {
-      final p = project(px, 1.0, pz);
+      final p = project(px, 0.0, pz);
       if (p == null) return;
       final dx = px - _x, dz = pz - _z;
       final depth = math.sqrt(dx * dx + dz * dz).clamp(0.5, 60);
@@ -828,7 +828,7 @@ class VillageTavern {
           moving: moving,
           faceCamera: true,
           species: species);
-      if (name.isNotEmpty) _text(ctx, name, p.$1, p.$2 - r * 2.1);
+      if (name.isNotEmpty) _text(ctx, name, p.$1, p.$2 - r * 4.7);
     }
 
     // Species: the tavern's own theme for locals; each remote patron's
