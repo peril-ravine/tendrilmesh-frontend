@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
@@ -203,31 +204,22 @@ HTMLDivElement initializeVillageAdminRenderer(Map<String, dynamic> config) {
     pane.append(box);
   }
 
+  String? _lastSig;
+
   Future<void> load() async {
-    pane.textContent = '';
     final nodesRes = await getJson('/admin/village/nodes');
     if (!card.isConnected) return;
-    if (nodesRes == null) {
-      pane.append(document.createElement('p') as HTMLParagraphElement
-        ..className = 'village-hint'
-        ..textContent = 'Village admin requires a Control admin account.');
-      return;
-    }
-    final nodes = (nodesRes['nodes'] as List? ?? const [])
-        .whereType<Map>()
-        .map((n) => n.cast<String, dynamic>())
-        .toList();
-    if (nodes.isEmpty) {
-      pane.append(document.createElement('p') as HTMLParagraphElement
-        ..className = 'village-hint'
-        ..textContent = 'No village nodes registered.');
-      return;
-    }
+    final nodes = nodesRes == null
+        ? const <Map<String, dynamic>>[]
+        : (nodesRes['nodes'] as List? ?? const [])
+            .whereType<Map>()
+            .map((n) => n.cast<String, dynamic>())
+            .toList();
 
-    pane.append(document.createElement('h4') as HTMLHeadingElement
-      ..className = 'village-subhead'
-      ..textContent = 'Village fleet — ${nodes.length} node(s)');
-
+    // Fetch every node's payload first so the whole view can be
+    // signature-gated — unchanged data skips the pane wipe entirely.
+    final payloads = <Map<String, dynamic>>[];
+    final sigParts = <String>[jsonEncode(nodesRes)];
     for (final node in nodes) {
       final id = '${node['id']}';
       final results = await Future.wait([
@@ -239,14 +231,52 @@ HTMLDivElement initializeVillageAdminRenderer(Map<String, dynamic> config) {
         getJson('/admin/village/nodes/$id/proxy/petitions'),
       ]);
       if (!card.isConnected) return;
-      renderNodeCard(node, {
+      sigParts.add(jsonEncode(results));
+      payloads.add({
+        'node': node,
         'info': results[0],
         'vitals': results[1],
         'trade': results[2],
         'roads': results[3],
         'explored': results[4],
         'petitions': results[5],
-      }, load);
+      });
+    }
+
+    final sig = sigParts.join('|');
+    if (sig == _lastSig) return;
+    _lastSig = sig;
+
+    pane.textContent = '';
+    if (nodesRes == null) {
+      pane.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = 'Village admin requires a Control admin account.');
+      return;
+    }
+    if (nodes.isEmpty) {
+      pane.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = 'No village nodes registered.');
+      return;
+    }
+
+    pane.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Village fleet — ${nodes.length} node(s)');
+
+    for (final p in payloads) {
+      renderNodeCard(
+          p['node'] as Map<String, dynamic>,
+          {
+            'info': p['info'],
+            'vitals': p['vitals'],
+            'trade': p['trade'],
+            'roads': p['roads'],
+            'explored': p['explored'],
+            'petitions': p['petitions'],
+          },
+          load);
     }
   }
 

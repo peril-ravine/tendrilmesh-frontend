@@ -2764,7 +2764,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     _liveConnected = true;
   }
 
-  Future<void> load() async {
+  String? _lastSig;
+
+  Future<void> _load({required bool force}) async {
+    // Sections get a forced-reload callback: their mutations must
+    // rebuild even when the info signature hasn't changed yet.
+    Future<void> forceReload() => _load(force: true);
     _snapshotDrafts();
     try {
       final info = await service.info();
@@ -2781,6 +2786,15 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         _loadSceneView(info);
         return;
       }
+      // Signature gate: identical info means every section below would
+      // render the same DOM — skip the wipe/rebuild and just tick the
+      // journal. Live events and user actions come through reload().
+      final sig = jsonEncode(info);
+      if (!force && sig == _lastSig) {
+        unawaited(_journalTick());
+        return;
+      }
+      _lastSig = sig;
       // Preserve scroll — wiping the pane collapses its height and the
       // browser clamps scrollTop to 0, which is what caused the violent
       // jump-to-top on every refresh.
@@ -2849,17 +2863,17 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         }
       } catch (_) {}
 
-      if (show('standing')) renderStanding(load);
-      if (show('vouches')) renderVouches(load);
+      if (show('standing')) renderStanding(forceReload);
+      if (show('vouches')) renderVouches(forceReload);
       if (show('avatar')) renderAvatarSettings();
       if (show('board')) renderBoard();
       if (show('stats')) renderManagement(actions: view != 'avatar');
       if (show('status')) renderVillageStatus();
       if (show('commons')) renderCommons();
-      if (show('trade')) renderTrade(load);
-      if (show('guilds')) renderGuilds(load);
-      if (show('config')) renderVillageConfig(load);
-      if (show('control')) renderVillageControl(load);
+      if (show('trade')) renderTrade(forceReload);
+      if (show('guilds')) renderGuilds(forceReload);
+      if (show('config')) renderVillageConfig(forceReload);
+      if (show('control')) renderVillageControl(forceReload);
       if (show('walkthrough')) renderWalkthrough();
       if (show('scene')) _loadSceneView(info);
       if (show('journal')) renderJournal();
@@ -2880,8 +2894,17 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
   }
 
-  _reloadCallback = load;
-  refresh.onClick.listen((_) => load());
+  /// Soft refresh — used by the poll fallback. Skips the DOM rebuild
+  /// entirely when the village info payload is unchanged, so quiet
+  /// periods don't flicker the whole widget every 30s.
+  Future<void> load() => _load(force: false);
+
+  /// Forced refresh — user actions, live `village-updated` events and
+  /// the manual refresh button always rebuild.
+  Future<void> reload() => _load(force: true);
+
+  _reloadCallback = reload;
+  refresh.onClick.listen((_) => reload());
   _fpExitSpaceRef = _fpExitSpace;
   load();
   startWander();

@@ -1617,12 +1617,12 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
 .village-avatar-settings .village-btn {
   margin-top: 6px;
 }
-.village-journal-list {
+.village-avatar-settings .village-journal-list {
   margin-top: 6px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 220px;
+  max-height: 58px;
   overflow-y: auto;
 }
 .village-journal-entry {
