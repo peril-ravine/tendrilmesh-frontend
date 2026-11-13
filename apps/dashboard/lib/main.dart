@@ -226,6 +226,24 @@ class TrellisDashboard {
         container.appendChild(element as Node);
       }
       TrellisLogger.info('Rendered ${visibleSections.length} sections');
+
+      // Hoist chrome controls — the active layout's control bar and the
+      // OPA screen nav — directly under the header so all navigation
+      // lives in one top strip instead of trailing their viewports.
+      final headerEl = container.querySelector('.header-section');
+      if (headerEl != null) {
+        final chrome = container.querySelectorAll(
+            '.div3d-control-bar-section, .div2d-control-bar-section, '
+            '.cockpit-control-bar-section, .opa-control-bar-section, '
+            '#dashboard-actions');
+        final anchor = headerEl.nextSibling;
+        for (var i = 0; i < chrome.length; i++) {
+          final el = chrome.item(i);
+          if (el != null) {
+            headerEl.parentNode?.insertBefore(el, anchor);
+          }
+        }
+      }
     } else {
       TrellisLogger.warn('Page not found for route: $currentPath');
       container.textContent = 'Page not found';
