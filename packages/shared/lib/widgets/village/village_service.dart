@@ -1,5 +1,71 @@
 import 'package:trellis_shared/trellis_shared.dart';
 
+/// Aggregated read model for one widget load. The renderer fetches a
+/// snapshot once per refresh and paints every visible section from it —
+/// section renderers stay synchronous DOM builders, and a failed
+/// endpoint only blanks its own section instead of silently killing
+/// the whole widget.
+class VillageSnapshot {
+  VillageSnapshot({
+    this.me,
+    this.vouches,
+    this.vitals,
+    this.aid,
+    this.trade,
+    this.explored,
+    this.host,
+    this.petitions,
+    this.tradePolicy,
+    this.trust,
+    this.commons,
+    this.news,
+    this.guilds,
+    this.roads,
+  });
+
+  /// `/village/me` — membership, role rank, petition, join state.
+  final Map<String, dynamic>? me;
+
+  /// `/village/vouches` — pending vouches awaiting resolution.
+  final Map<String, dynamic>? vouches;
+
+  /// `/village/vitals` — settlement needs, stockpiles, npc census.
+  final Map<String, dynamic>? vitals;
+
+  /// `/village/aid` — shipments + aid requests log.
+  final Map<String, dynamic>? aid;
+
+  /// `/village/trade` — explorer-discovered trade offers.
+  final Map<String, dynamic>? trade;
+
+  /// `/village/explored` — cumulative discovered atlas cells.
+  final Map<String, dynamic>? explored;
+
+  /// `/village/host` — hosting flag (null for non-admins).
+  final Map<String, dynamic>? host;
+
+  /// `/village/petitions` — pending join petitions.
+  final Map<String, dynamic>? petitions;
+
+  /// `/village/trade-policy` — per-partner reserves/aid settings.
+  final Map<String, dynamic>? tradePolicy;
+
+  /// `/village/trust` — inter-village trust scores.
+  final Map<String, dynamic>? trust;
+
+  /// `/village/resources` — commons shelf listings.
+  final List<Map<String, dynamic>>? commons;
+
+  /// `/village/news` — village happenings feed.
+  final Map<String, dynamic>? news;
+
+  /// `/village/guilds` — guilds + pending invitations.
+  final Map<String, dynamic>? guilds;
+
+  /// `/village/roads` — permanent roads on the hub geo map.
+  final Map<String, dynamic>? roads;
+}
+
 /// Village widget service — wraps the node kernel's `/api/village/*`
 /// endpoints for the dashboard village overview card.
 ///
@@ -477,6 +543,106 @@ class VillageService {
   /// Village slug for multi-village nodes — set from info() so space
   /// endpoints hit the right board.
   String? villageSlug;
+
+  /// Fetch every endpoint the visible sections need, in parallel.
+  /// [needed] is the set of section keys being rendered this load —
+  /// endpoints are only called when a visible section consumes them.
+  /// Every call is failure-isolated: a dead endpoint yields null and
+  /// only its own section comes up empty.
+  Future<VillageSnapshot> snapshot(Set<String> needed,
+      {List<String> buildings = const []}) async {
+    Future<Map<String, dynamic>?> safe(
+        Future<Map<String, dynamic>?> f) async {
+      try {
+        return await f;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    Future<Map<String, dynamic>?> commonsSafe() async {
+      try {
+        final items = await commonsList();
+        return items == null ? null : {'resources': items};
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final want = <String, Future<Map<String, dynamic>?>>{};
+    if (needed.contains('standing') ||
+        needed.contains('config') ||
+        needed.contains('control') ||
+        needed.contains('guilds')) {
+      want['me'] = safe(me());
+    }
+    if (needed.contains('standing')) {
+      want['petitions'] = safe(petitions());
+    }
+    if (needed.contains('vouches')) {
+      want['vouches'] = safe(vouches());
+    }
+    if (needed.contains('stats') ||
+        needed.contains('status') ||
+        needed.contains('control')) {
+      want['vitals'] = safe(vitals(buildings: buildings));
+    }
+    if (needed.contains('status') || needed.contains('control')) {
+      want['aid'] = safe(aidGet());
+    }
+    if (needed.contains('trade')) {
+      want['trade'] = safe(tradeGet());
+    }
+    if (needed.contains('control')) {
+      want['explored'] = safe(exploredGet());
+      want['host'] = safe(hostState());
+      want['petitions'] = safe(petitions());
+      want['tradePolicy'] = safe(tradePolicyGet());
+      want['trust'] = safe(trustGet());
+      want['roads'] = safe(roads());
+    }
+    if (needed.contains('commons')) {
+      want['commons'] = commonsSafe();
+    }
+    if (needed.contains('news')) {
+      want['news'] = safe(newsGet());
+    }
+    if (needed.contains('guilds')) {
+      want['guilds'] = safe(guildsGet());
+    }
+
+    final keys = want.keys.toList();
+    final values = await Future.wait(want.values);
+    final m = <String, Map<String, dynamic>?>{
+      for (var i = 0; i < keys.length; i++) keys[i]: values[i],
+    };
+
+    List<Map<String, dynamic>>? commonsItems;
+    final rawCommons = m['commons']?['resources'];
+    if (rawCommons is List) {
+      commonsItems = rawCommons
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+
+    return VillageSnapshot(
+      me: m['me'],
+      vouches: m['vouches'],
+      vitals: m['vitals'],
+      aid: m['aid'],
+      trade: m['trade'],
+      explored: m['explored'],
+      host: m['host'],
+      petitions: m['petitions'],
+      tradePolicy: m['tradePolicy'],
+      trust: m['trust'],
+      commons: commonsItems,
+      news: m['news'],
+      guilds: m['guilds'],
+      roads: m['roads'],
+    );
+  }
 
   String _qs() {
     final s = villageSlug;

@@ -90,6 +90,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   final Map<String, HTMLDivElement> _sectionBoxes = {};
   bool _chromeBuilt = false;
 
+  // Latest aggregated data fetch — section renderers are synchronous
+  // DOM builders that read from this; the service layer owns fetching.
+  VillageSnapshot _snap = VillageSnapshot();
+
   // First-person scene (widget view) — mounted once, theme-refreshed
   // on later loads so polls never reset the camera.
   HTMLDivElement? _sceneHost;
@@ -221,116 +225,107 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   }
 
   /// Elder/reeve queue: pending join petitions with approve/deny.
+  /// Reads the snapshot's petitions payload — synchronous.
   void renderPetitionQueue(HTMLDivElement pane, Future<void> Function() reload) {
-    service.petitions().then((res) {
-      if (!card.isConnected) return;
-      final list = (res['petitions'] as List? ?? const [])
-          .whereType<Map>()
-          .toList();
-      if (list.isEmpty) return;
-      final box = document.createElement('div') as HTMLDivElement
-        ..className = 'village-avatar-settings';
-      box.append(document.createElement('h4') as HTMLHeadingElement
-        ..className = 'village-subhead'
-        ..textContent = 'Petition queue');
-      for (final p in list) {
-        final row = document.createElement('div') as HTMLDivElement
-          ..className = 'village-petition';
-        final who = p['user_name']?.toString() ?? 'a visitor';
-        final msg = p['message']?.toString() ?? '';
-        row.append(document.createElement('span') as HTMLSpanElement
-          ..className = 'village-hint'
-          ..textContent = msg.isEmpty ? who : '$who — "$msg"');
-        for (final action in ['approve', 'deny']) {
-          final btn = document.createElement('button') as HTMLButtonElement
-            ..className = 'village-btn'
-            ..type = 'button'
-            ..textContent = action == 'approve' ? 'Approve' : 'Deny';
-          btn.onClick.listen((_) async {
-            btn.disabled = true;
-            final ok = await service.resolvePetition(
-                (p['id'] as num).toInt(), action);
-            if (ok) {
-              _journalAdd(action == 'approve'
-                  ? 'I approved $who\'s petition to join.'
-                  : 'I denied $who\'s petition to join.');
-              await reload();
-            } else {
-              btn.disabled = false;
-            }
-          });
-          row.append(btn);
-        }
-        box.append(row);
+    final res = _snap.petitions;
+    final list = (res?['petitions'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    if (list.isEmpty) return;
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'village-avatar-settings';
+    box.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Petition queue');
+    for (final p in list) {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'village-petition';
+      final who = p['user_name']?.toString() ?? 'a visitor';
+      final msg = p['message']?.toString() ?? '';
+      row.append(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-hint'
+        ..textContent = msg.isEmpty ? who : '$who — "$msg"');
+      for (final action in ['approve', 'deny']) {
+        final btn = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-btn'
+          ..type = 'button'
+          ..textContent = action == 'approve' ? 'Approve' : 'Deny';
+        btn.onClick.listen((_) async {
+          btn.disabled = true;
+          final ok = await service.resolvePetition(
+              (p['id'] as num).toInt(), action);
+          if (ok) {
+            _journalAdd(action == 'approve'
+                ? 'I approved $who\'s petition to join.'
+                : 'I denied $who\'s petition to join.');
+            await reload();
+          } else {
+            btn.disabled = false;
+          }
+        });
+        row.append(btn);
       }
-      pane.append(box);
-    }).catchError((_) {
-      // Petitions endpoint unavailable — queue simply doesn't render.
-    });
+      box.append(row);
+    }
+    pane.append(box);
   }
 
   void renderStanding(HTMLDivElement pane, Future<void> Function() reload) {
-    service.me().then((res) {
-      if (!card.isConnected) return;
-      final member = res['member'] as Map?;
-      _myRoleRank = (res['role_rank'] as num?)?.toInt();
-      _myUserId = (member?['user_id'] as num?)?.toInt();
-      if (member == null) {
-        renderPetitionState(pane, res, reload);
-        return;
-      }
-      // Elder/reeve queue: pending join petitions awaiting a decision.
-      if (((res['role_rank'] as num?)?.toInt() ?? 0) >= 4) {
-        renderPetitionQueue(pane, reload);
-      }
-      final standing = document.createElement('div') as HTMLDivElement
-        ..className = 'village-standing';
-      standing.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'village-role'
-        ..textContent =
-            '${member['role']} · ${(member['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} village rep');
-      pane.append(standing);
-    }).catchError((_) {
-      // Anonymous or unreachable — show join prompt handled on next load.
-    });
+    final res = _snap.me;
+    if (res == null) return;
+    final member = res['member'] as Map?;
+    if (member == null) {
+      renderPetitionState(pane, res, reload);
+      return;
+    }
+    // Elder/reeve queue: pending join petitions awaiting a decision.
+    if (((res['role_rank'] as num?)?.toInt() ?? 0) >= 4) {
+      renderPetitionQueue(pane, reload);
+    }
+    final standing = document.createElement('div') as HTMLDivElement
+      ..className = 'village-standing';
+    standing.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'village-role'
+      ..textContent =
+          '${member['role']} · ${(member['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} village rep');
+    pane.append(standing);
   }
 
   void renderVouches(HTMLDivElement pane, Future<void> Function() reload) {
-    service.vouches().then((res) {
-      if (!card.isConnected) return;
-      final vouches = (res['vouches'] as List? ?? const [])
-          .whereType<Map>()
-          .where((v) => v['status']?.toString() == 'pending')
-          .toList();
-      if (vouches.isEmpty) return;
+    final res = _snap.vouches;
+    if (res == null) return;
+    final vouches = (res['vouches'] as List? ?? const [])
+        .whereType<Map>()
+        .where((v) => v['status']?.toString() == 'pending')
+        .toList();
+    if (vouches.isEmpty) return;
 
-      pane.append(document.createElement('h4') as HTMLHeadingElement
-        ..className = 'village-subhead'
-        ..textContent = 'Pending vouches');
-      for (final v in vouches) {
-        final row = document.createElement('div') as HTMLDivElement
-          ..className = 'village-card village-vouch-row';
-        row.append(document.createElement('span') as HTMLSpanElement
-          ..textContent = 'Stake ${v['amount']} — awaiting resolution');
-        for (final resolution in ['fulfilled', 'betrayed']) {
-          final btn = document.createElement('button') as HTMLButtonElement
-            ..className = 'village-btn'
-            ..type = 'button'
-            ..textContent = resolution;
-          btn.onClick.listen((_) async {
-            btn.disabled = true;
-            if (await service.resolveVouch(
-                int.tryParse('${v['id']}') ?? 0, resolution)) {
-              await reload();
-            } else {
-              btn.disabled = false;
-            }
-          });
-          row.append(btn);
-        }
-        pane.append(row);
+    pane.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Pending vouches');
+    for (final v in vouches) {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'village-card village-vouch-row';
+      row.append(document.createElement('span') as HTMLSpanElement
+        ..textContent = 'Stake ${v['amount']} — awaiting resolution');
+      for (final resolution in ['fulfilled', 'betrayed']) {
+        final btn = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-btn'
+          ..type = 'button'
+          ..textContent = resolution;
+        btn.onClick.listen((_) async {
+          btn.disabled = true;
+          if (await service.resolveVouch(
+              int.tryParse('${v['id']}') ?? 0, resolution)) {
+            await reload();
+          } else {
+            btn.disabled = false;
+          }
+        });
+        row.append(btn);
       }
-    }).catchError((_) {});
+      pane.append(row);
+    }
   }
 
   void startWander() => agent.sync();
@@ -1175,7 +1170,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   /// [actions] renders the autopilot toggle and spend buttons — stats-
   /// only views (the avatar widget) pass false.
-  void renderManagement(HTMLDivElement pane, {bool actions = true}) {
+  void renderManagement(HTMLDivElement pane, Future<void> Function() reload,
+      {bool actions = true}) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -1188,14 +1184,21 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     pane.append(box);
 
     final buildings = _civicUnlocked(_memberCount);
-    service.vitals(buildings: buildings).then((data) {
+    final data = _snap.vitals;
+    if (data == null) {
+      body.textContent = '';
+      body.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-empty'
+        ..textContent = 'Village vitals unavailable.');
+      return;
+    }
+    {
       if (!card.isConnected || !body.isConnected) return;
       body.textContent = '';
       // The API returns vitals fields at the top level; tolerate a
       // nested 'vitals' envelope too.
-      final v = ((data?['vitals'] as Map?)?.cast<String, dynamic>() ??
-              data?.cast<String, dynamic>()) ??
-          const {};
+      final v = (data['vitals'] as Map?)?.cast<String, dynamic>() ??
+          data.cast<String, dynamic>();
       if (v.isEmpty) {
         body.append(document.createElement('p') as HTMLParagraphElement
           ..className = 'village-empty'
@@ -1300,11 +1303,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..textContent = auto ? 'Autopilot: ON' : 'Autopilot: off';
       autoBtn.addEventListener('click', ((MouseEvent _) {
         autoBtn.disabled = true;
-        unawaited(service.vitalsAutopilot(!auto).then((ok) {
-          if (ok && card.isConnected) {
-            body.textContent = '';
-            pane.textContent = '';
-            renderManagement(pane, actions: actions);
+        unawaited(service.vitalsAutopilot(!auto).then((ok) async {
+          if (ok) {
+            await reload();
           } else {
             autoBtn.disabled = false;
           }
@@ -1336,11 +1337,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           ..textContent = label;
         btn.addEventListener('click', ((MouseEvent _) {
           btn.disabled = true;
-          unawaited(service.vitalsAction(id, buildings: buildings).then((ok) {
-            if (ok && card.isConnected) {
-              body.textContent = '';
-              pane.textContent = '';
-              renderManagement(pane, actions: actions);
+          unawaited(service.vitalsAction(id, buildings: buildings).then((ok) async {
+            if (ok) {
+              await reload();
             } else {
               btn.disabled = false;
             }
@@ -1349,7 +1348,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         acts.append(btn);
       }
       body.append(acts);
-    }).catchError((_) {});
+    }
   }
 
   /// Village status — the settlement at a glance: who lives here and
@@ -1392,14 +1391,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       'chapel': 'Chapel', 'cottage': 'Cottage',
     };
 
-    Future.wait([
-      service.vitals(buildings: _civicUnlocked(_memberCount)),
-      service.aidGet().catchError((_) => null),
-    ]).then((results) {
-      if (!card.isConnected || !body.isConnected) return;
+    {
       body.textContent = '';
-      final v = results[0] ?? const <String, dynamic>{};
-      final aid = results[1];
+      final v = _snap.vitals ?? const <String, dynamic>{};
+      final aid = _snap.aid;
 
       // Population + jobs.
       final npcs = (v['npcs'] as num?)?.toInt() ?? 0;
@@ -1520,13 +1515,13 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
                 '${ago(r['ts'] as num?)}');
         }
       }
-    }).catchError((_) {});
+    }
   }
 
   /// Village commons — the sharing shelf: real-world goods and
   /// services (and game resources) villagers post for each other.
   /// Listings move published → claimed → released/removed.
-  void renderCommons(HTMLDivElement pane) {
+  void renderCommons(HTMLDivElement pane, Future<void> Function() reload) {
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
     box.append(document.createElement('h4') as HTMLHeadingElement
@@ -1583,12 +1578,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
                 kind: kindSel.value,
                 description: descIn.value.trim(),
                 scope: scopeSel.value)
-            .then((ok) {
+            .then((ok) async {
           shareBtn.disabled = false;
           if (ok) {
             titleIn.value = '';
             descIn.value = '';
-            paint();
+            await reload();
           }
         });
       }).toJS);
@@ -1599,8 +1594,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       form.append(shareBtn);
       body.append(form);
 
-      unawaited(service.commonsList().then((items) {
-        if (!body.isConnected) return;
+      {
+        final items = _snap.commons;
         if (items == null) {
           body.append(document.createElement('p') as HTMLParagraphElement
             ..className = 'village-hint'
@@ -1659,9 +1654,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
               ..textContent = label;
             b.addEventListener('click', ((Event e) {
               b.disabled = true;
-              service.commonsAction(id, a).then((ok) {
+              service.commonsAction(id, a).then((ok) async {
                 b.disabled = false;
-                if (ok) paint();
+                if (ok) await reload();
               });
             }).toJS);
             acts.append(b);
@@ -1679,7 +1674,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           if (hasAct) row.append(acts);
           body.append(row);
         }
-      }));
+      }
     }
 
     paint();
@@ -1719,8 +1714,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// Trade offers raised when an explorer discovers a new village.
   /// Elders/mayors (rank >= 4) can accept (starts a road) or decline.
   void renderTrade(HTMLDivElement pane, Future<void> Function() reload) {
-    service.tradeGet().then((res) {
-      if (res == null || !card.isConnected) return;
+    final res = _snap.trade;
+    if (res != null) {
       final offers = (res['offers'] as List? ?? const [])
           .whereType<Map>()
           .map((o) => o.cast<String, dynamic>())
@@ -1813,7 +1808,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         }
         pane.append(row);
       }
-    }).catchError((_) {});
+    }
   }
 
   /// Fund balances, quest progress, and contribute/post forms for one
@@ -1925,8 +1920,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// Village happenings — joins, petitions, trade, construction, road
   /// completions and vitals events, newest first.
   void renderNews(HTMLDivElement pane) {
-    service.newsGet().then((res) {
-      if (res == null || !card.isConnected) return;
+    final res = _snap.news;
+    if (res != null) {
       final items = (res['news'] as List? ?? const [])
           .whereType<Map>()
           .map((n) => n.cast<String, dynamic>())
@@ -1959,128 +1954,131 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
               '($when)');
         pane.append(row);
       }
-    }).catchError((_) {});
+    }
   }
 
   /// Guilds — real guild entities formed by consenting villagers.
   /// Pending invitations get Accept/Decline; active guilds list their
   /// members; any villager can found one with a name + invitee.
   void renderGuilds(HTMLDivElement pane, Future<void> Function() reload) {
-    service.guildsGet().then((res) async {
-      if (res == null || !card.isConnected) return;
-      final guilds = (res['guilds'] as List? ?? const [])
-          .whereType<Map>()
-          .map((g) => g.cast<String, dynamic>())
-          .toList();
-      final invites = (res['invitations'] as List? ?? const [])
-          .whereType<Map>()
-          .map((g) => g.cast<String, dynamic>())
-          .toList();
-      if (guilds.isEmpty && invites.isEmpty && _myUserId == null) return;
+    final res = _snap.guilds;
+    if (res == null) return;
+    final guilds = (res['guilds'] as List? ?? const [])
+        .whereType<Map>()
+        .map((g) => g.cast<String, dynamic>())
+        .toList();
+    final invites = (res['invitations'] as List? ?? const [])
+        .whereType<Map>()
+        .map((g) => g.cast<String, dynamic>())
+        .toList();
+    if (guilds.isEmpty && invites.isEmpty && _myUserId == null) return;
 
-      pane.append(document.createElement('h4') as HTMLHeadingElement
-        ..className = 'village-subhead'
-        ..textContent = 'Guilds');
+    pane.append(document.createElement('h4') as HTMLHeadingElement
+      ..className = 'village-subhead'
+      ..textContent = 'Guilds');
 
-      for (final inv in invites) {
-        final row = document.createElement('div') as HTMLDivElement
-          ..className = 'village-card village-vouch-row';
-        row.append(document.createElement('span') as HTMLSpanElement
-          ..textContent =
-              'Invited to join "${inv['guild_name']}"');
-        for (final (action, label) in [
-          ('accept', 'Accept'),
-          ('decline', 'Decline'),
-        ]) {
-          final btn = document.createElement('button') as HTMLButtonElement
-            ..className = 'village-btn'
-            ..type = 'button'
-            ..textContent = label;
-          btn.onClick.listen((_) async {
-            btn.disabled = true;
-            final id = int.tryParse('${inv['guild_id']}') ?? 0;
-            if (await service.guildAction(id, action)) {
-              await reload();
-            } else {
-              btn.disabled = false;
-            }
-          });
-          row.append(btn);
-        }
-        pane.append(row);
+    for (final inv in invites) {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'village-card village-vouch-row';
+      row.append(document.createElement('span') as HTMLSpanElement
+        ..textContent =
+            'Invited to join "${inv['guild_name']}"');
+      for (final (action, label) in [
+        ('accept', 'Accept'),
+        ('decline', 'Decline'),
+      ]) {
+        final btn = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-btn'
+          ..type = 'button'
+          ..textContent = label;
+        btn.onClick.listen((_) async {
+          btn.disabled = true;
+          final id = int.tryParse('${inv['guild_id']}') ?? 0;
+          if (await service.guildAction(id, action)) {
+            await reload();
+          } else {
+            btn.disabled = false;
+          }
+        });
+        row.append(btn);
       }
+      pane.append(row);
+    }
 
-      for (final g in guilds) {
-        final members = (g['members'] as List? ?? const [])
-            .whereType<Map>()
-            .where((m) => m['status'] == 'joined')
-            .map((m) => '${m['user_name'] ?? 'member'}${m['role'] == 'founder' ? ' ★' : ''}')
-            .join(', ');
-        final card = document.createElement('div') as HTMLDivElement
-          ..className = 'village-card';
-        card.append(document.createElement('span') as HTMLSpanElement
-          ..textContent = '${g['name']} — $members');
-        final gid = int.tryParse('${g['id']}') ?? 0;
-        if (gid > 0) {
-          final fv = await service.guildFundGet(gid);
-          if (fv != null) {
+    // Fund details load lazily per guild — the card paints first and
+    // the fund/quest rows append when their fetch lands.
+    for (final g in guilds) {
+      final members = (g['members'] as List? ?? const [])
+          .whereType<Map>()
+          .where((m) => m['status'] == 'joined')
+          .map((m) => '${m['user_name'] ?? 'member'}${m['role'] == 'founder' ? ' ★' : ''}')
+          .join(', ');
+      final card = document.createElement('div') as HTMLDivElement
+        ..className = 'village-card';
+      card.append(document.createElement('span') as HTMLSpanElement
+        ..textContent = '${g['name']} — $members');
+      final gid = int.tryParse('${g['id']}') ?? 0;
+      if (gid > 0) {
+        unawaited(service.guildFundGet(gid).then((fv) {
+          if (fv != null && card.isConnected) {
             _guildFundRows(card, gid, fv, reload);
           }
-        }
-        pane.append(card);
+        }));
       }
+      pane.append(card);
+    }
 
-      // Found-a-guild form: name + invitee picked from the member list.
-      if (_myUserId != null) {
-        try {
-          final mres = await service.members();
-          final candidates = ((mres['members'] as List? ?? const [])
-                  .whereType<Map>()
-                  .map((m) => m.cast<String, dynamic>())
-                  .where((m) =>
-                      (m['user_id'] as num?)?.toInt() != _myUserId)
-                  .toList());
-          if (candidates.isNotEmpty) {
-            final box = document.createElement('div') as HTMLDivElement
-              ..className = 'village-card';
-            final nameInput = document.createElement('input')
-                as HTMLInputElement
-              ..className = 'village-input'
-              ..type = 'text'
-              ..placeholder = 'Guild name'
-              ..setAttribute('data-draft', 'guild-name');
-            final pick = document.createElement('select')
-                as HTMLSelectElement
-              ..className = 'village-input';
-            for (final m in candidates) {
-              final opt = document.createElement('option') as HTMLOptionElement
-                ..value = '${m['user_id']}'
-                ..text = '${m['name'] ?? m['user_name'] ?? 'villager'}';
-              pick.append(opt);
-            }
-            final btn = document.createElement('button') as HTMLButtonElement
-              ..className = 'village-btn'
-              ..type = 'button'
-              ..textContent = 'Found guild';
-            btn.onClick.listen((_) async {
-              final name = nameInput.value.trim();
-              final uid = int.tryParse(pick.value) ?? 0;
-              if (name.isEmpty || uid == 0) return;
-              btn.disabled = true;
-              if (await service.guildPropose(name, uid)) {
-                await reload();
-              } else {
-                btn.disabled = false;
-              }
-            });
-            box.append(nameInput);
-            box.append(pick);
-            box.append(btn);
-            pane.append(box);
+    // Found-a-guild form: name + invitee picked from the member list.
+    // The member list loads lazily — it is only needed to populate
+    // the invitee picker.
+    if (_myUserId != null) {
+      unawaited(service.members().then((mres) {
+        if (!pane.isConnected) return;
+        final candidates = ((mres['members'] as List? ?? const [])
+                .whereType<Map>()
+                .map((m) => m.cast<String, dynamic>())
+                .where((m) =>
+                    (m['user_id'] as num?)?.toInt() != _myUserId)
+                .toList());
+        if (candidates.isEmpty) return;
+        final box = document.createElement('div') as HTMLDivElement
+          ..className = 'village-card';
+        final nameInput = document.createElement('input')
+            as HTMLInputElement
+          ..className = 'village-input'
+          ..type = 'text'
+          ..placeholder = 'Guild name'
+          ..setAttribute('data-draft', 'guild-name');
+        final pick = document.createElement('select')
+            as HTMLSelectElement
+          ..className = 'village-input';
+        for (final m in candidates) {
+          final opt = document.createElement('option') as HTMLOptionElement
+            ..value = '${m['user_id']}'
+            ..text = '${m['name'] ?? m['user_name'] ?? 'villager'}';
+          pick.append(opt);
+        }
+        final btn = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-btn'
+          ..type = 'button'
+          ..textContent = 'Found guild';
+        btn.onClick.listen((_) async {
+          final name = nameInput.value.trim();
+          final uid = int.tryParse(pick.value) ?? 0;
+          if (name.isEmpty || uid == 0) return;
+          btn.disabled = true;
+          if (await service.guildPropose(name, uid)) {
+            await reload();
+          } else {
+            btn.disabled = false;
           }
-        } catch (_) {}
-      }
-    }).catchError((_) {});
+        });
+        box.append(nameInput);
+        box.append(pick);
+        box.append(btn);
+        pane.append(box);
+      }).catchError((_) {}));
+    }
   }
 
   /// Report the avatar's explored atlas cells to the village's
@@ -2212,15 +2210,16 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     try {
       role = locator.get<AuthService>().userRole?.name;
     } catch (_) {}
-    service.me().then((res) {
-      final vRole = res['member']?['role']?.toString() ?? '';
+    final res = _snap.me;
+    {
+      final vRole = res?['member']?['role']?.toString() ?? '';
       final isAdmin = vRole == 'reeve' ||
           vRole == 'mayor' ||
           vRole == 'elder' ||
           role == 'admin' ||
           role == 'superAdmin' ||
           role == 'superadmin';
-      if (!isAdmin || !card.isConnected) return;
+      if (!isAdmin) return;
       final box = document.createElement('div') as HTMLDivElement
         ..className = 'village-avatar-settings';
       box.append(document.createElement('h4') as HTMLHeadingElement
@@ -2255,7 +2254,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       box.append(themeSelect);
       box.append(save);
       pane.append(box);
-    }).catchError((_) {});
+    }
   }
 
   /// Village Control — role-gated settlement policy: autopilot
@@ -2274,9 +2273,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         role == 'superadmin';
     if (!isAdmin) return;
 
-    service.me().then((res) async {
-      if (!card.isConnected) return;
-
+    // Renders straight from the snapshot — no me() gate, so the host
+    // switch is always reachable for a node admin even before they
+    // hold a village membership.
+    {
       final box = document.createElement('div') as HTMLDivElement
         ..className = 'village-avatar-settings';
       box.append(document.createElement('h4') as HTMLHeadingElement
@@ -2284,9 +2284,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..textContent = 'Village control');
 
       // Server state: hosting flag + vitals autopilot toggles.
-      final host = await service.hostState();
-      final vit = await service.vitals(
-          buildings: _civicUnlocked(_memberCount));
+      final host = _snap.host;
+      final vit = _snap.vitals;
       final v = ((vit?['vitals'] as Map?)?.cast<String, dynamic>() ??
               vit?.cast<String, dynamic>() ??
               const <String, dynamic>{});
@@ -2377,10 +2376,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
       // Pending join petitions — approve or deny from management;
       // they also appear on the hall notice wall.
-      try {
-        final pet = await service.petitions();
-        if (!card.isConnected) return;
-        final pending = ((pet['petitions'] as List?) ?? const [])
+      final pet = _snap.petitions;
+      final pending = ((pet?['petitions'] as List?) ?? const [])
             .whereType<Map>()
             .toList();
         if (pending.isNotEmpty) {
@@ -2415,7 +2412,6 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             box.append(row);
           }
         }
-      } catch (_) {}
 
       // Discovered map — the village's cumulative explored cells
       // (union of member + NPC charting) with atlas villages marked.
@@ -2433,15 +2429,14 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..style.background = '#141d16';
       box.append(mapCanvas);
       try {
-        final exp = await service.exploredGet();
-        if (!card.isConnected) return;
+        final exp = _snap.explored;
         final cells = (exp?['cells'] as List? ?? const [])
             .map((c) => '$c')
             .where((c) => c.contains(','))
             .toList();
         final ctx = mapCanvas.getContext('2d');
         if (ctx is CanvasRenderingContext2D) {
-          final rd = await service.roads();
+          final rd = _snap.roads;
           drawKnownLandsMap(
             ctx,
             width: mapCanvas.width.toDouble(),
@@ -2456,6 +2451,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
                 ),
             ],
             roads: (rd?['roads'] as List? ?? const [])
+
                 .whereType<Map>()
                 .map((r) => r.cast<String, dynamic>())
                 .toList(),
@@ -2483,15 +2479,13 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
               'No other villages known yet — explorers chart them.');
       } else {
         final policies = <String, Map<String, dynamic>>{};
-        try {
-          final res = await service.tradePolicyGet();
-          final partners = (res?['partners'] as Map?) ?? const {};
-          partners.forEach((k, v) {
-            if (v is Map) {
-              policies['$k'] = v.cast<String, dynamic>();
-            }
-          });
-        } catch (_) {}
+        final tp = _snap.tradePolicy;
+        final partners = (tp?['partners'] as Map?) ?? const {};
+        partners.forEach((k, v) {
+          if (v is Map) {
+            policies['$k'] = v.cast<String, dynamic>();
+          }
+        });
 
         final pick = document.createElement('select') as HTMLSelectElement
           ..className = 'village-input';
@@ -2578,9 +2572,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       box.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-subhead'
         ..textContent = 'Mutual aid');
-      try {
-        final aid = await service.aidGet();
-        if (!card.isConnected) return;
+      final aid = _snap.aid;
+      {
         final ships = (aid?['shipments'] as List? ?? const [])
             .whereType<Map>()
             .take(5);
@@ -2601,7 +2594,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             ..className = 'village-hint'
             ..textContent = 'No aid shipments yet.');
         }
-      } catch (_) {}
+      }
 
       if (known.isNotEmpty) {
         final aidPick = document.createElement('select') as HTMLSelectElement
@@ -2653,9 +2646,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       }
 
       // Trust — derived standing per partner village.
-      try {
-        final trust = await service.trustGet();
-        if (!card.isConnected) return;
+      {
+        final trust = _snap.trust;
         final partners = (trust?['partners'] as Map?) ?? const {};
         if (partners.isNotEmpty) {
           box.append(document.createElement('p') as HTMLParagraphElement
@@ -2678,10 +2670,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
                   '$label — ${t['level']} (${t['score']})');
           }
         }
-      } catch (_) {}
+      }
 
       pane.append(box);
-    }).catchError((_) {});
+    }
   }
 
   Iterable<HTMLElement> _draftFields() sync* {
@@ -2818,6 +2810,15 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       _lastSig = sig;
       _memberCount = (info['member_count'] as num?)?.toInt() ?? 0;
 
+      // Which sections will render this load — the snapshot only
+      // fetches endpoints those sections consume.
+      final needed = <String>{
+        for (final s in ['standing', 'vouches', 'avatar', 'board', 'stats',
+            'status', 'commons', 'trade', 'guilds', 'config', 'control',
+            'walkthrough', 'scene', 'journal', 'news'])
+          if (show(s)) s,
+      };
+
       // Static chrome is built once — the pane is never wiped, so
       // scroll position, focus and canvas state survive every reload.
       if (!_chromeBuilt) {
@@ -2847,11 +2848,25 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       }
       chipsBox.append(chips);
 
-      // Village atlas: position the agent's tile on the shared grid and
-      // give it the peer list for commute excursions.
-      try {
-        final atlas = await service.atlas();
-        if (!card.isConnected) return;
+      // Data fetch — snapshot (all visible sections' endpoints), atlas
+      // and world map in parallel. Renderers below are synchronous.
+      final buildings = _civicUnlocked(_memberCount);
+      final results = await Future.wait([
+        service.snapshot(needed, buildings: buildings),
+        service.atlas().catchError((_) => <String, dynamic>{}),
+        service.world().catchError((_) => <String, dynamic>{}),
+      ]);
+      if (!card.isConnected) return;
+      _snap = results[0] as VillageSnapshot;
+      // Membership fields feed role-gated sections (trade decisions,
+      // commons actions, guild founding) — resolve once per load.
+      final meRes = _snap.me;
+      final meMember = meRes?['member'] as Map?;
+      _myRoleRank = (meRes?['role_rank'] as num?)?.toInt();
+      _myUserId = (meMember?['user_id'] as num?)?.toInt();
+      final atlas = results[1] as Map<String, dynamic>;
+      final wd = results[2] as Map<String, dynamic>;
+      {
         final villages = (atlas['villages'] as List? ?? const [])
             .whereType<Map>()
             .map((v) => v.cast<String, dynamic>())
@@ -2873,18 +2888,13 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         }
         // Geo-map bounds from the hub world map — wanderers range the
         // whole map, sleepwalkers stay inside explored cells.
-        try {
-          final wd = await service.world();
-          agent.setWorldBounds(
-            (wd['min_x'] as num?)?.toInt() ?? -10,
-            (wd['max_x'] as num?)?.toInt() ?? 10,
-            (wd['min_y'] as num?)?.toInt() ?? -10,
-            (wd['max_y'] as num?)?.toInt() ?? 10,
-          );
-        } catch (_) {
-          agent.setWorldBounds(-10, 10, -10, 10);
-        }
-      } catch (_) {}
+        agent.setWorldBounds(
+          (wd['min_x'] as num?)?.toInt() ?? -10,
+          (wd['max_x'] as num?)?.toInt() ?? 10,
+          (wd['min_y'] as num?)?.toInt() ?? -10,
+          (wd['max_y'] as num?)?.toInt() ?? 10,
+        );
+      }
 
       // Each section renders into its own persistent container — a
       // reload updates only the sections whose data changed, and a
@@ -2892,7 +2902,13 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       // typing is never interrupted.
       void sec(String key, void Function(HTMLDivElement box) render) {
         final box = _sectionBox(key);
-        if (box.contains(document.activeElement)) return;
+        // Skip only while the user is editing text — a focused button
+        // must not freeze its section after a mutation reload.
+        final ae = document.activeElement;
+        final editing = ae is HTMLInputElement ||
+            ae is HTMLTextAreaElement ||
+            ae is HTMLSelectElement;
+        if (editing && box.contains(ae)) return;
         box.textContent = '';
         render(box);
       }
@@ -2901,9 +2917,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       if (show('vouches')) sec('vouches', (b) => renderVouches(b, forceReload));
       if (show('avatar')) sec('avatar', (b) => renderAvatarSettings(b));
       if (show('board')) sec('board', (b) => renderBoard(b));
-      if (show('stats')) sec('management', (b) => renderManagement(b, actions: view != 'avatar'));
+      if (show('stats')) sec('management', (b) => renderManagement(b, forceReload, actions: view != 'avatar'));
       if (show('status')) sec('status', (b) => renderVillageStatus(b));
-      if (show('commons')) sec('commons', (b) => renderCommons(b));
+      if (show('commons')) sec('commons', (b) => renderCommons(b, forceReload));
       if (show('trade')) sec('trade', (b) => renderTrade(b, forceReload));
       if (show('guilds')) sec('guilds', (b) => renderGuilds(b, forceReload));
       if (show('config')) sec('config', (b) => renderVillageConfig(b, forceReload));
