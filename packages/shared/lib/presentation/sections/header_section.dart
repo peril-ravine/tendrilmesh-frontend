@@ -1,5 +1,6 @@
 library trellis_shared.presentation.sections.header;
 
+import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart';
@@ -110,12 +111,16 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
     // Only show dashboard link if auth token exists
     // TODO: only show when not on dashboard
     if (authToken != null) {
-      // Show logout button and dashboard link
-      final dashboardLink = document.createElement('a') as HTMLAnchorElement;
-      dashboardLink.href = '/dashboard';
-      dashboardLink.textContent = 'Dashboard';
-      dashboardLink.className = 'auth-link';
-      authDiv.append(dashboardLink);
+      // Show logout button and a role-appropriate link: practitioners get
+      // the dashboard, plain users (clients) get their account portal.
+      final role = _currentUserRole();
+      final isStaff =
+          role == null || role == 'admin' || role == 'superAdmin';
+      final portalLink = document.createElement('a') as HTMLAnchorElement;
+      portalLink.href = isStaff ? '/dashboard' : '/account';
+      portalLink.textContent = isStaff ? 'Dashboard' : 'My Account';
+      portalLink.className = 'auth-link';
+      authDiv.append(portalLink);
 
       final logoutBtn = document.createElement('button');
       logoutBtn.textContent = 'Logout';
@@ -194,6 +199,20 @@ void _showLoginModal() {
   // Create and append login modal
   final modal = renderLoginModalSection();
   document.body?.append(modal);
+}
+
+/// Role of the signed-in user from localStorage `current_user`, or null
+/// when absent/unparseable (treated as staff for back-compat).
+String? _currentUserRole() {
+  try {
+    final raw = window.localStorage.getItem('current_user');
+    if (raw == null) return null;
+    final user = jsonDecode(raw);
+    if (user is Map && user['role'] is String) {
+      return user['role'] as String;
+    }
+  } catch (_) {}
+  return null;
 }
 
 void _handleLogout() {
