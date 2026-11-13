@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:web/web.dart';
 
@@ -78,6 +79,23 @@ class VillagePrefs {
     final next = Map<String, dynamic>.from(prefs)..['name'] = name;
     save(next);
     return name;
+  }
+
+  /// Anonymous-visitor identity for village presence. Signed-in users
+  /// are keyed by account (`u<id>`) server-side; guests get a stable
+  /// per-browser id so strangers don't all share one avatar.
+  static String guestId() {
+    const key = 'trellis.village.guest';
+    try {
+      final existing = window.localStorage.getItem(key);
+      if (existing != null && existing.isNotEmpty) return existing;
+      final id = 'g${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
+          '${Random().nextInt(0xFFFFFF).toRadixString(36)}';
+      window.localStorage.setItem(key, id);
+      return id;
+    } catch (_) {
+      return 'g-anon';
+    }
   }
 
   /// Set an explicit avatar name (empty resets to auto-generated).

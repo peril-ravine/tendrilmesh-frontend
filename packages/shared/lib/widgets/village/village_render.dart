@@ -3157,4 +3157,7 @@ class _WidgetFpApi implements VillageFpApi {
       await _client.post(path, body: body ?? const {});
     } catch (_) {}
   }
+
+  @override
+  bool get isAuthenticated => _client.token != null;
 }

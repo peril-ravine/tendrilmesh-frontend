@@ -175,6 +175,7 @@ class _VillageScene {
       theme: VillageTheme.byName(content['theme']?.toString()),
       spawnX: spawnX,
       spawnZ: spawnZ,
+      startSpace: content['startSpace']?.toString(),
       onOpenSpace: (space, interior) {
         if (interior != null) {
           _enterInterior(space, interior);
@@ -910,4 +911,7 @@ class _SceneApi implements VillageFpApi {
   Future<void> post(String path, {Map<String, dynamic>? body}) async {
     await _scene.postJson(path, body ?? const {});
   }
+
+  @override
+  bool get isAuthenticated => _scene._client.token != null;
 }

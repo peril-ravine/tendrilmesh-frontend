@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:web/web.dart';
 
 import '../../widgets/village/village_prefs.dart';
+import '../sections/client_portal_common.dart';
 import '../../widgets/widget_lifecycle.dart';
 import 'village_biomes.dart';
 import 'village_explorer.dart';
@@ -31,6 +32,7 @@ class VillageFirstPerson {
     this.theme = VillageTheme.meadow,
     this.spawnX,
     this.spawnZ,
+    this.startSpace,
   });
 
   /// API surface — the section passes its ApiClient-backed helpers.
@@ -43,6 +45,10 @@ class VillageFirstPerson {
   /// dashboard journal's "go there").
   final double? spawnX;
   final double? spawnZ;
+
+  /// Optional building to step inside once the world has loaded — the
+  /// public face starts visitors in the tavern (`startSpace: 'tavern'`).
+  final String? startSpace;
 
   /// Visual theme — palettes, foliage, building colors, ambient props.
   /// Mutable: the section refreshes it when `/village/info` reports the
@@ -337,6 +343,7 @@ class VillageFirstPerson {
   int? _rafId;
   bool _disposed = false;
   Timer? _presenceTimer;
+  bool _startSpacePending = false;
   double _lastT = 0;
 
   // Wander mode — avatar auto-walks a plaza loop while the visitor
@@ -361,6 +368,7 @@ class VillageFirstPerson {
   void mount(HTMLDivElement host) {
     if (spawnX != null) _x = spawnX!;
     if (spawnZ != null) _z = spawnZ!;
+    _startSpacePending = startSpace != null;
     // Resume where the avatar left off (building interiors remount the
     // scene — without this, stepping outside teleports to spawn). An
     // explicit ?at=/spawn override always wins.
@@ -420,7 +428,7 @@ class VillageFirstPerson {
       ..type = 'button'
       ..textContent = 'Join';
     _joinBtn.setAttribute('hidden', '');
-    _joinBtn.onClick.listen((_) => _requestJoin());
+    _joinBtn.onClick.listen((_) => _onJoinTap());
     _controls.appendChild(_joinBtn);
     host.appendChild(_controls);
     final compass = document.createElement('div') as HTMLDivElement
@@ -793,6 +801,7 @@ class VillageFirstPerson {
       'ry': _yaw,
       'name': VillagePrefs.avatarName(theme.id),
       'theme': theme.id,
+      'guest_id': VillagePrefs.guestId(),
       'space': hit.$1,
       if (spec?['lot'] != null) 'lot': spec!['lot'],
     }));
@@ -2015,14 +2024,34 @@ class VillageFirstPerson {
         : 'Drag to look · WASD to walk · arrows turn · E enters · V wander';
   }
 
-  /// Reveals the Join button when the signed-in viewer isn't a
-  /// village member yet — elders/reeves approve the petition.
+  /// Reveals the account button when the viewer can't act as a
+  /// villager yet: strangers get "Sign in" (account → petition),
+  /// signed-in non-members get "Join" (elder/reeve petition).
   Future<void> _checkMembership() async {
     try {
+      if (!_joinBtn.isConnected) return;
+      if (!api.isAuthenticated) {
+        _joinBtn.removeAttribute('hidden');
+        _joinBtn.textContent = 'Sign in';
+        return;
+      }
       final me = await api.getJson('/village/me');
       if (!_joinBtn.isConnected) return;
-      if (me['member'] == null) _joinBtn.removeAttribute('hidden');
+      if (me['member'] == null) {
+        _joinBtn.removeAttribute('hidden');
+        _joinBtn.textContent = 'Join';
+      }
     } catch (_) {}
+  }
+
+  /// Join tap: strangers get the sign-in modal first (petitions need
+  /// an account); signed-in non-members file a petition.
+  void _onJoinTap() {
+    if (!api.isAuthenticated) {
+      showPortalSignIn();
+      return;
+    }
+    unawaited(_requestJoin());
   }
 
   /// Files a join petition with the home village.
@@ -5681,7 +5710,36 @@ class VillageFirstPerson {
   // Presence
   // ------------------------------------------------------------------
 
+  /// One-shot: once the self tile exists, step inside [startSpace].
+  void _maybeEnterStartSpace() {
+    if (_tiles.isEmpty || !_tiles.any((t) => t.self)) return;
+    _startSpacePending = false;
+    enterSpace(startSpace!);
+  }
+
+  /// Programmatically step inside a named building (used by
+  /// [startSpace]; mirrors the E-key enter path).
+  void enterSpace(String id) {
+    final t = _tiles.firstWhere((t) => t.self,
+        orElse: () => _tiles.isEmpty ? _Tile(0, 0, '', true) : _tiles.first);
+    final spec = _grownSpec(id, t) ??
+        (id == 'tavern'
+            ? {'kind': 'tavern', 'title': 'The Gilded Tankard', 'worker': 'Barkeep Mae'}
+            : {'kind': 'generic', 'title': id, 'worker': null});
+    unawaited(api.post('/village/presence$_qs', body: {
+      'x': _x,
+      'z': _z,
+      'ry': _yaw,
+      'name': VillagePrefs.avatarName(theme.id),
+      'theme': theme.id,
+      'guest_id': VillagePrefs.guestId(),
+      'space': id,
+    }));
+    onOpenSpace(id, spec);
+  }
+
   Future<void> _presenceTick() async {
+    if (_startSpacePending) _maybeEnterStartSpace();
     _savePos();
     await _refreshPresence();
     await _sendPresence();
@@ -5926,6 +5984,7 @@ class VillageFirstPerson {
         'ry': _yaw,
         'name': VillagePrefs.avatarName(theme.id),
         'theme': theme.id,
+        'guest_id': VillagePrefs.guestId(),
         'appearance': prefs['appearance'],
         'behaviour': prefs['behaviour'],
       });
@@ -6309,6 +6368,11 @@ class VillageTheme {
 abstract class VillageFpApi {
   Future<Map<String, dynamic>> getJson(String path);
   Future<void> post(String path, {Map<String, dynamic>? body});
+
+  /// Whether the viewer has a signed-in session. Strangers roam as
+  /// guests; account-gated actions (join petitions, prefs sync) branch
+  /// on this.
+  bool get isAuthenticated => false;
 }
 
 /// One village's slot on the shared atlas grid.

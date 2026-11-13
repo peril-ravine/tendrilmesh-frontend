@@ -135,4 +135,7 @@ class _GatewayApi implements VillageFpApi {
   Future<void> post(String path, {Map<String, dynamic>? body}) async {
     await _client.postJson(path, body: body ?? const {});
   }
+
+  @override
+  bool get isAuthenticated => _client.token != null;
 }
