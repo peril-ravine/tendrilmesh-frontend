@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
+import '../../presentation/opa/ui_kit.dart';
 
 /// Dashboard widget: provider availability — weekly default hours plus
 /// a week-grid date editor. Arm a palette tool (add hours / block time /
@@ -55,7 +56,6 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
 
   // UI state surviving re-renders.
   var weekCursor = DateTime.now();
-  var showWeeklyForm = false;
   String? armedTool; // 'open' | 'off' | 'vacation' | null
   int? selectedBlockId;
 
@@ -133,116 +133,160 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
     return const [];
   }
 
-  // --- Weekly default hours ---
+  void _weeklyModalBody(HTMLElement parent) {
+    var showAdd = false;
+
+    void paint() {
+      parent.innerHTML = ''.toJS;
+
+      final weekly = service.blocks
+          .where((b) => b['weekday'] != null)
+          .toList()
+        ..sort((a, b) {
+          final d =
+              ((a['weekday'] as num).toInt() - (b['weekday'] as num).toInt());
+          return d != 0
+              ? d
+              : ((a['start_min'] as num).toInt() -
+                  (b['start_min'] as num).toInt());
+        });
+      if (weekly.isEmpty) {
+        parent.appendChild(_note(
+            'No weekly rules yet — add your default hours below.'));
+      } else {
+        for (final b in weekly) {
+          parent.appendChild(_blockRow(b, service, onSelect: () {
+            OpaModal.close();
+            selectedBlockId = (b['id'] as num).toInt();
+            render();
+          }));
+        }
+      }
+
+      final toggle = document.createElement('button') as HTMLButtonElement
+        ..className = 'trellis-btn trellis-btn-sm'
+        ..textContent = showAdd ? '− Hide form' : '+ Add weekly hours';
+      toggle.style.margin = '8px 0 6px';
+      toggle.addEventListener('click', ((Event e) {
+        showAdd = !showAdd;
+        paint();
+      }).toJS);
+      parent.appendChild(toggle);
+
+      if (!showAdd) return;
+
+      final form = document.createElement('div') as HTMLDivElement;
+      form.style.cssText =
+          'border:1px solid rgba(128,128,128,0.2);border-radius:8px;'
+          'padding:10px;background:rgba(128,128,128,0.05);';
+
+      final kindSel = document.createElement('select') as HTMLSelectElement
+        ..className = 'trellis-input';
+      for (final k in const ['open', 'off']) {
+        final o = document.createElement('option') as HTMLOptionElement
+          ..value = k
+          ..text = k == 'open' ? 'Open (bookable)' : 'Off (blocked)';
+        kindSel.appendChild(o);
+      }
+
+      const dayNames = [
+        'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday',
+        'Saturday'
+      ];
+      final daySel = document.createElement('select') as HTMLSelectElement
+        ..className = 'trellis-input';
+      for (var i = 0; i < 7; i++) {
+        final o = document.createElement('option') as HTMLOptionElement
+          ..value = '$i'
+          ..text = dayNames[i];
+        daySel.appendChild(o);
+      }
+      daySel.value = '${DateTime.now().weekday % 7}';
+
+      final timeRow = document.createElement('div') as HTMLDivElement;
+      timeRow.style.display = 'flex';
+      timeRow.style.gap = '6px';
+      final startIn = document.createElement('input') as HTMLInputElement
+        ..type = 'time'
+        ..className = 'trellis-input'
+        ..value = '09:00';
+      final endIn = document.createElement('input') as HTMLInputElement
+        ..type = 'time'
+        ..className = 'trellis-input'
+        ..value = '17:00';
+      startIn.style.flex = '1';
+      endIn.style.flex = '1';
+      timeRow.appendChild(startIn);
+      timeRow.appendChild(endIn);
+
+      final svcSel = serviceSelect('All services / skills');
+
+      final save = document.createElement('button') as HTMLButtonElement
+        ..className = 'trellis-btn trellis-btn-sm'
+        ..textContent = 'Save';
+      save.style.marginTop = '4px';
+      save.addEventListener('click', ((Event e) {
+        final svc = svcSel.value.isEmpty ? null : int.tryParse(svcSel.value);
+        unawaited(service
+            .createBlock(
+              kind: kindSel.value,
+              scheduleType: 'weekly',
+              weekday: int.parse(daySel.value),
+              startMin: toMin(startIn.value),
+              endMin: toMin(endIn.value),
+              serviceIds: svc != null ? [svc] : const [],
+            )
+            .then((ok) async {
+          if (ok) {
+            showAdd = false;
+            await service.refresh();
+            if (parent.isConnected) paint();
+          }
+        }));
+      }).toJS);
+
+      form.appendChild(fieldRow('Kind', kindSel));
+      form.appendChild(fieldRow('Day', daySel));
+      form.appendChild(fieldRow('Time', timeRow));
+      form.appendChild(fieldRow('Skill', svcSel));
+      form.appendChild(save);
+      parent.appendChild(form);
+    }
+
+    paint();
+  }
+
+  void _openWeeklyModal() {
+    OpaModal.show(
+      title: 'Weekly hours',
+      size: 'large',
+      contentHtml: '<div data-weekly-body></div>',
+      onReady: (host) {
+        OpaModal.wire(host);
+        final el = host.querySelector('[data-weekly-body]');
+        if (el is HTMLElement) _weeklyModalBody(el);
+      },
+    );
+  }
+
+  // --- Weekly default hours (managed in a modal) ---
   void _weeklySection(HTMLElement parent) {
     parent.appendChild(_sectionTitle('Weekly hours'));
 
-    final weekly = service.blocks
-        .where((b) => b['weekday'] != null)
-        .toList()
-      ..sort((a, b) {
-        final d = ((a['weekday'] as num).toInt() - (b['weekday'] as num).toInt());
-        return d != 0
-            ? d
-            : ((a['start_min'] as num).toInt() - (b['start_min'] as num).toInt());
-      });
-    if (weekly.isEmpty) {
-      parent.appendChild(_note('No weekly hours set — clients see no open slots.'));
-    } else {
-      for (final b in weekly) {
-        parent.appendChild(_blockRow(b, service, onSelect: () {
-          selectedBlockId = (b['id'] as num).toInt();
-          render();
-        }));
-      }
-    }
+    final weekly = service.blocks.where((b) => b['weekday'] != null).toList();
+    final summary = document.createElement('p') as HTMLParagraphElement
+      ..textContent = weekly.isEmpty
+          ? 'No recurring hours set — clients see no open slots.'
+          : '${weekly.length} recurring ${weekly.length == 1 ? 'rule' : 'rules'} — your default bookable hours each week.'
+      ..style.cssText = 'font-size:0.82rem;opacity:0.75;margin:0 0 8px;';
+    parent.appendChild(summary);
 
-    final toggle = document.createElement('button') as HTMLButtonElement
+    final btn = document.createElement('button') as HTMLButtonElement
       ..className = 'trellis-btn trellis-btn-sm'
-      ..textContent = showWeeklyForm ? '− Hide form' : '+ Add weekly hours';
-    toggle.style.margin = '6px 0';
-    toggle.addEventListener('click', ((Event e) {
-      showWeeklyForm = !showWeeklyForm;
-      render();
-    }).toJS);
-    parent.appendChild(toggle);
-
-    if (!showWeeklyForm) return;
-
-    final form = document.createElement('div') as HTMLDivElement;
-    form.style.cssText =
-        'border:1px solid rgba(128,128,128,0.2);border-radius:8px;'
-        'padding:10px;margin-bottom:10px;background:rgba(128,128,128,0.05);';
-
-    final kindSel = document.createElement('select') as HTMLSelectElement
-      ..className = 'trellis-input';
-    for (final k in const ['open', 'off']) {
-      final o = document.createElement('option') as HTMLOptionElement
-        ..value = k
-        ..text = k == 'open' ? 'Open (bookable)' : 'Off (blocked)';
-      kindSel.appendChild(o);
-    }
-
-    const dayNames = [
-      'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
-    ];
-    final daySel = document.createElement('select') as HTMLSelectElement
-      ..className = 'trellis-input';
-    for (var i = 0; i < 7; i++) {
-      final o = document.createElement('option') as HTMLOptionElement
-        ..value = '$i'
-        ..text = dayNames[i];
-      daySel.appendChild(o);
-    }
-    daySel.value = '${DateTime.now().weekday % 7}';
-
-    final timeRow = document.createElement('div') as HTMLDivElement;
-    timeRow.style.display = 'flex';
-    timeRow.style.gap = '6px';
-    final startIn = document.createElement('input') as HTMLInputElement
-      ..type = 'time'
-      ..className = 'trellis-input'
-      ..value = '09:00';
-    final endIn = document.createElement('input') as HTMLInputElement
-      ..type = 'time'
-      ..className = 'trellis-input'
-      ..value = '17:00';
-    startIn.style.flex = '1';
-    endIn.style.flex = '1';
-    timeRow.appendChild(startIn);
-    timeRow.appendChild(endIn);
-
-    final svcSel = serviceSelect('All services / skills');
-
-    final save = document.createElement('button') as HTMLButtonElement
-      ..className = 'trellis-btn trellis-btn-sm'
-      ..textContent = 'Save';
-    save.style.marginTop = '4px';
-    save.addEventListener('click', ((Event e) {
-      final svc = svcSel.value.isEmpty ? null : int.tryParse(svcSel.value);
-      unawaited(service
-          .createBlock(
-            kind: kindSel.value,
-            scheduleType: 'weekly',
-            weekday: int.parse(daySel.value),
-            startMin: toMin(startIn.value),
-            endMin: toMin(endIn.value),
-            serviceIds: svc != null ? [svc] : const [],
-          )
-          .then((ok) {
-        if (ok) {
-          showWeeklyForm = false;
-          service.refresh();
-        }
-      }));
-    }).toJS);
-
-    form.appendChild(fieldRow('Kind', kindSel));
-    form.appendChild(fieldRow('Day', daySel));
-    form.appendChild(fieldRow('Time', timeRow));
-    form.appendChild(fieldRow('Skill', svcSel));
-    form.appendChild(save);
-    parent.appendChild(form);
+      ..textContent = 'Manage weekly hours…';
+    btn.style.margin = '0 0 10px';
+    btn.addEventListener('click', ((Event e) => _openWeeklyModal()).toJS);
+    parent.appendChild(btn);
   }
 
   /// Highlight slots inside the active drag range.
