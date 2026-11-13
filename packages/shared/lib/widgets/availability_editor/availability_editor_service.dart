@@ -9,6 +9,7 @@ class AvailabilityEditorService {
   List<Map<String, dynamic>> services = [];
   int? providerId;
   String error = '';
+  String actionError = '';
   bool loading = false;
 
   final List<void Function()> _listeners = [];
@@ -24,6 +25,7 @@ class AvailabilityEditorService {
   Future<void> refresh() async {
     loading = true;
     error = '';
+    actionError = '';
     _notify();
     try {
       final api = locator.get<ApiClient>();
@@ -79,7 +81,9 @@ class AvailabilityEditorService {
       });
       return true;
     } catch (e) {
+      actionError = 'Could not save block: $e';
       TrellisLogger.error('block create failed', e);
+      _notify();
       return false;
     }
   }
@@ -91,7 +95,9 @@ class AvailabilityEditorService {
           body: {'service_ids': serviceIds});
       return true;
     } catch (e) {
+      actionError = 'Could not update skills: $e';
       TrellisLogger.error('block skills update failed', e);
+      _notify();
       return false;
     }
   }
@@ -101,7 +107,9 @@ class AvailabilityEditorService {
       await locator.get<ApiClient>().delete('/booking/admin/blocks/$id');
       return true;
     } catch (e) {
+      actionError = 'Could not delete block: $e';
       TrellisLogger.error('block delete failed', e);
+      _notify();
       return false;
     }
   }
@@ -112,7 +120,9 @@ class AvailabilityEditorService {
           body: {'active': block['active'] == 1 || block['active'] == true ? 0 : 1});
       return true;
     } catch (e) {
+      actionError = 'Could not update block: $e';
       TrellisLogger.error('block toggle failed', e);
+      _notify();
       return false;
     }
   }

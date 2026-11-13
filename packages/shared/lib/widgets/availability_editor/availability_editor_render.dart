@@ -493,6 +493,38 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
       cell.style.background =
           armedTool != null ? 'rgba(128,128,128,0.04)' : 'transparent';
 
+      // Weekly recurring rules — faint background bars (visual only;
+      // edit them via Manage weekly hours). pointer-events:none keeps
+      // drag-to-create working through them.
+      final weekday = day.weekday % 7;
+      final weeklyBlocks = service.blocks
+          .where((b) =>
+              b['weekday'] != null &&
+              (b['weekday'] as num).toInt() == weekday)
+          .toList()
+        ..sort((a, b) => (a['start_min'] as num).toInt() -
+            (b['start_min'] as num).toInt());
+      for (final b in weeklyBlocks) {
+        final bs = (b['start_min'] as num).toInt();
+        final be = (b['end_min'] as num).toInt();
+        final isOff = b['kind'] == 'off';
+        final bar = document.createElement('div') as HTMLDivElement;
+        bar.style.cssText =
+            'position:absolute;left:2px;right:2px;'
+            'top:${grid.yForMin(bs.clamp(dayStartMin, dayEndMin))}px;'
+            'height:${(grid.yForMin(be.clamp(dayStartMin, dayEndMin)) - grid.yForMin(bs.clamp(dayStartMin, dayEndMin))).clamp(10.0, 400.0)}px;'
+            'border-radius:4px;font-size:0.58rem;padding:1px 4px;'
+            'overflow:hidden;white-space:nowrap;text-overflow:ellipsis;'
+            'pointer-events:none;opacity:0.5;'
+            'background:repeating-linear-gradient(45deg,'
+            '${isOff ? 'rgba(200,80,80,0.16)' : 'rgba(90,160,90,0.16)'}'
+            ' 0 4px,transparent 4px 8px);'
+            'border:1px dashed ${isOff ? 'rgba(200,80,80,0.4)' : 'rgba(90,160,90,0.4)'};';
+        bar.textContent =
+            '${isOff ? '✕ ' : ''}${_hhmm(bs)}–${_hhmm(be)} weekly';
+        cell.appendChild(bar);
+      }
+
       // Slots
       for (var m = dayStartMin; m < dayEndMin; m += slotSize) {
         final slot = document.createElement('div') as HTMLDivElement
@@ -664,6 +696,12 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
     if (service.error.isNotEmpty) {
       body.appendChild(_note(service.error));
       return;
+    }
+    if (service.actionError.isNotEmpty) {
+      final err = document.createElement('p') as HTMLParagraphElement
+        ..textContent = service.actionError
+        ..style.cssText = 'color:#b3261e;font-size:0.82rem;margin:4px 0 8px;';
+      body.appendChild(err);
     }
     if (service.providers.isEmpty) {
       body.appendChild(_note(
