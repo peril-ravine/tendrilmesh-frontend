@@ -792,6 +792,7 @@ class VillageFirstPerson {
       return;
     }
     if (hit == null) return;
+    _standAtDoor(hit.$1);
     // Final presence while stepping inside — remote avatars see
     // "in the cottage at lot …" instead of the avatar vanishing.
     final spec = hit.$3;
@@ -5710,6 +5711,21 @@ class VillageFirstPerson {
   // Presence
   // ------------------------------------------------------------------
 
+  /// Park the avatar (and its saved resume point) just outside [id]'s
+  /// door, facing the building — stepping back out of an interior
+  /// lands at the entrance instead of wherever the avatar stood.
+  void _standAtDoor(String id) {
+    final t = _tileAt(_x, _z);
+    if (t == null) return;
+    final b = _boxById(id, t) ?? _grownById(id, t);
+    if (b == null) return;
+    _x = b.x + t.ox;
+    _z = b.z + t.oz + b.d / 2 + 1.3;
+    _yaw = 0;
+    _pitch = 0;
+    _savePos();
+  }
+
   /// One-shot: once the self tile exists, step inside [startSpace].
   void _maybeEnterStartSpace() {
     if (_tiles.isEmpty || !_tiles.any((t) => t.self)) return;
@@ -5726,6 +5742,7 @@ class VillageFirstPerson {
         (id == 'tavern'
             ? {'kind': 'tavern', 'title': 'The Gilded Tankard', 'worker': 'Barkeep Mae'}
             : {'kind': 'generic', 'title': id, 'worker': null});
+    _standAtDoor(id);
     unawaited(api.post('/village/presence$_qs', body: {
       'x': _x,
       'z': _z,
