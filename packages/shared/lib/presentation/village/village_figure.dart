@@ -53,7 +53,7 @@ void paintVillageFigure(
   final hipY = soleY - r * 1.55;
   final shoulderY = hipY - r * 1.32 * bh;
   final headR = r * 0.46;
-  final headY = shoulderY - r * 0.42 - headR * 0.95 + breathe;
+  final headY = shoulderY - r * 0.34 - headR * 0.95 + breathe;
 
   // Ground shadow — soft contact blob under the feet.
   _ellipse(ctx, sx, soleY + r * 0.06, r * 0.95, r * 0.2, 'rgba(0,0,0,0.30)');
@@ -244,12 +244,13 @@ void paintVillageFigure(
   ctx.fillStyle = scarf.toJS;
   ctx.fillRect(tx - r * 0.18, headYb + headR * 0.65, r * 0.36, r * 0.14);
 
-  // Neck — a short column under the jaw so the head sits on shoulders,
-  // with a soft shadow where it meets the coat.
+  // Neck — a column from under the jaw down to the shoulders so the
+  // head sits on the body, with a soft shadow at the collar.
+  final neckTop = headYb + headR * 0.5;
+  final neckBottom = shoulderYb + r * 0.12;
   ctx.fillStyle = _hexShade(skinTone, -0.12).toJS;
-  ctx.fillRect(tx - r * 0.13, headYb + headR * 0.5, r * 0.26,
-      headR * 0.55);
-  _ellipse(ctx, tx, headYb + headR * 0.62, r * 0.2, r * 0.08,
+  ctx.fillRect(tx - r * 0.13, neckTop, r * 0.26, neckBottom - neckTop);
+  _ellipse(ctx, tx, neckBottom - r * 0.02, r * 0.2, r * 0.08,
       'rgba(0,0,0,0.18)');
 
   // Head — softly lit sphere: hair cap behind, face in front.
