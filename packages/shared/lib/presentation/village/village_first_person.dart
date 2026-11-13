@@ -355,6 +355,7 @@ class VillageFirstPerson {
   late HTMLButtonElement _wanderBtn;
   late HTMLButtonElement _avatarBtn;
   late HTMLButtonElement _joinBtn;
+  late HTMLButtonElement _journalBtn;
   late HTMLDivElement _controls;
   late HTMLDivElement _compassNeedle;
   double _lastCompassDeg = -999;
@@ -397,7 +398,8 @@ class VillageFirstPerson {
       ..className = 'village-fp-hint'
       ..textContent = 'Drag to look · WASD to walk · arrows turn · E enters';
     _gaps = document.createElement('div') as HTMLDivElement
-      ..className = 'village-fp-gaps';
+      ..className = 'village-fp-gaps'
+      ..setAttribute('hidden', '');
     _knownMap = document.createElement('canvas') as HTMLCanvasElement
       ..className = 'village-fp-known'
       ..width = 210
@@ -425,6 +427,12 @@ class VillageFirstPerson {
       ..textContent = 'Avatar';
     _avatarBtn.onClick.listen((_) => _toggleAvatarPanel());
     _controls.appendChild(_avatarBtn);
+    _journalBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-wander-btn village-journal-btn'
+      ..type = 'button'
+      ..textContent = 'Journal';
+    _journalBtn.onClick.listen((_) => _toggleJournal());
+    _controls.appendChild(_journalBtn);
     _joinBtn = document.createElement('button') as HTMLButtonElement
       ..className = 'village-wander-btn village-join-btn'
       ..type = 'button'
@@ -5040,7 +5048,22 @@ class VillageFirstPerson {
     );
   }
 
+  /// Journal toggle — the narrative/gap log stays off-screen until
+  /// asked for; the button badge counts open items (gaps + finds).
+  void _toggleJournal() {
+    if (_gaps.hasAttribute('hidden')) {
+      _gaps.removeAttribute('hidden');
+      _journalBtn.classList.add('active');
+    } else {
+      _gaps.setAttribute('hidden', '');
+      _journalBtn.classList.remove('active');
+    }
+  }
+
   void _renderGaps() {
+    final open = _gapSet.length + _finds.length;
+    _journalBtn.textContent =
+        open > 0 ? 'Journal ($open)' : 'Journal';
     // Per-character coverage: each explorer's progress through its
     // current sweep cycle.
     final survey = [
