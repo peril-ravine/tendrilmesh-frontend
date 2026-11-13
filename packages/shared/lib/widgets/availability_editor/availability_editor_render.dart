@@ -4,8 +4,10 @@ import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 
 /// Dashboard widget: provider availability — weekly default hours plus
-/// per-date overrides (extra slots, blocked time, vacations) with
-/// per-slot service restriction. Backed by /api/booking/admin/blocks.
+/// a week-grid date editor. Arm a palette tool (add hours / block time /
+/// vacation) and drag across the grid to create date overrides; click a
+/// block to edit its skill restrictions. Backed by
+/// /api/booking/admin/blocks.
 HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '800px';
   final String h = config['height'] != null ? '${config['height']}px' : '560px';
@@ -51,14 +53,29 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
   body.style.padding = '0 12px 12px';
   card.appendChild(body);
 
-  // UI state surviving re-renders (service.refresh → render).
-  var calCursor = DateTime(DateTime.now().year, DateTime.now().month);
-  DateTime? selectedDate;
+  // UI state surviving re-renders.
+  var weekCursor = DateTime.now();
   var showWeeklyForm = false;
+  String? armedTool; // 'open' | 'off' | 'vacation' | null
+  int? selectedBlockId;
+
+  // Drag state for palette creation.
+  var dragging = false;
+  int? dragDayIdx;
+  int? dragStartMin;
+  int? dragCurMin;
 
   // Assigned after all section builders are declared — the builders
   // call back into it for nav/toggle re-renders.
   late void Function() render;
+
+  // Grid metrics: 06:00–22:00 provider-local display, 30-minute slots.
+  const dayStartMin = 360;
+  const dayEndMin = 1320;
+  const slotSize = 30;
+  const pxPerHour = 26.0;
+
+  double yForMin(int m) => (m - dayStartMin) / 60 * pxPerHour;
 
   String iso(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -66,6 +83,12 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
   int toMin(String v) {
     final parts = v.split(':');
     return (int.parse(parts[0]) * 60) + int.parse(parts[1]);
+  }
+
+  /// The 7 days (Sunday-first) of the displayed week.
+  List<DateTime> weekDays() {
+    final start = weekCursor.subtract(Duration(days: weekCursor.weekday % 7));
+    return [for (var i = 0; i < 7; i++) start.add(Duration(days: i))];
   }
 
   HTMLSelectElement serviceSelect(String anyLabel) {
@@ -84,7 +107,6 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
     return sel;
   }
 
-  /// Compact labelled field row used by both add-forms.
   HTMLDivElement fieldRow(String label, HTMLElement input) {
     final row = document.createElement('div') as HTMLDivElement;
     row.style.display = 'flex';
@@ -100,10 +122,20 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
     return row;
   }
 
+  /// Service ids a block is restricted to (empty = all services).
+  List<int> blockSkillIds(Map<String, dynamic> b) {
+    final raw = b['service_ids'];
+    if (raw is List) {
+      return [for (final v in raw) (v as num).toInt()];
+    }
+    final legacy = b['service_id'];
+    if (legacy is num) return [legacy.toInt()];
+    return const [];
+  }
+
   // --- Weekly default hours ---
   void _weeklySection(HTMLElement parent) {
-    final sec = _sectionTitle('Weekly hours');
-    parent.appendChild(sec);
+    parent.appendChild(_sectionTitle('Weekly hours'));
 
     final weekly = service.blocks
         .where((b) => b['weekday'] != null)
@@ -118,7 +150,10 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
       parent.appendChild(_note('No weekly hours set — clients see no open slots.'));
     } else {
       for (final b in weekly) {
-        parent.appendChild(_blockRow(b, service));
+        parent.appendChild(_blockRow(b, service, onSelect: () {
+          selectedBlockId = (b['id'] as num).toInt();
+          render();
+        }));
       }
     }
 
@@ -192,7 +227,7 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
             weekday: int.parse(daySel.value),
             startMin: toMin(startIn.value),
             endMin: toMin(endIn.value),
-            serviceId: svc,
+            serviceIds: svc != null ? [svc] : const [],
           )
           .then((ok) {
         if (ok) {
@@ -210,10 +245,141 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
     parent.appendChild(form);
   }
 
-  // --- Month calendar for date overrides ---
-  void _calendarSection(HTMLElement parent) {
-    parent.appendChild(_sectionTitle('Date overrides'));
+  /// Highlight slots inside the active drag range.
+  void _paintDrag() {
+    final slots = body.querySelectorAll('.avail-slot');
+    final lo = dragStartMin != null && dragCurMin != null
+        ? (dragStartMin! < dragCurMin! ? dragStartMin! : dragCurMin!)
+        : null;
+    final hi = dragStartMin != null && dragCurMin != null
+        ? ((dragStartMin! < dragCurMin! ? dragCurMin! : dragStartMin!) +
+            slotSize)
+        : null;
+    for (var i = 0; i < slots.length; i++) {
+      final el = slots.item(i) as HTMLElement?;
+      if (el == null) continue;
+      final inRange = dragging &&
+          dragDayIdx != null &&
+          el.dataset['day'] == '$dragDayIdx' &&
+          lo != null &&
+          hi != null &&
+          (int.parse(el.dataset['min']) >= lo &&
+              int.parse(el.dataset['min']) < hi);
+      el.style.background = inRange ? 'rgba(90,160,90,0.25)' : '';
+    }
+  }
 
+  bool _mouseUpWired = false;
+  void _ensureMouseUp() {
+    if (_mouseUpWired) return;
+    _mouseUpWired = true;
+    window.addEventListener('mouseup', ((Event e) {
+      if (!dragging) return;
+      dragging = false;
+      final tool = armedTool;
+      final dayIdx = dragDayIdx;
+      final start = dragStartMin;
+      final cur = dragCurMin;
+      _paintDrag();
+      dragDayIdx = null;
+      dragStartMin = null;
+      dragCurMin = null;
+      if (tool == null || tool == 'vacation' || dayIdx == null || start == null || cur == null) {
+        return;
+      }
+      // The hovered slot counts fully — drag covers every touched slot.
+      var lo = start < cur ? start : cur;
+      var hi = (start < cur ? cur : start) + slotSize;
+      lo = lo.clamp(dayStartMin, dayEndMin - slotSize);
+      hi = hi.clamp(dayStartMin + slotSize, dayEndMin);
+      final day = weekDays()[dayIdx];
+      unawaited(service
+          .createBlock(
+            kind: tool,
+            scheduleType: 'date',
+            date: iso(day),
+            startMin: lo,
+            endMin: hi,
+          )
+          .then((ok) {
+        if (ok) service.refresh();
+      }));
+    }).toJS);
+  }
+
+  void _wireSlot(HTMLDivElement slot, int dayIdx, int min, String dayIso,
+      HTMLDivElement col) {
+    slot.addEventListener('mousedown', ((Event e) {
+      if (armedTool == 'open' || armedTool == 'off') {
+        dragging = true;
+        dragDayIdx = dayIdx;
+        dragStartMin = min;
+        dragCurMin = min;
+        _paintDrag();
+      } else if (armedTool == 'vacation') {
+        unawaited(service
+            .createBlock(
+              kind: 'off',
+              scheduleType: 'date',
+              date: dayIso,
+              startMin: 0,
+              endMin: 1440,
+            )
+            .then((ok) {
+          if (ok) service.refresh();
+        }));
+      }
+    }).toJS);
+
+    slot.addEventListener('mouseenter', ((Event e) {
+      if (dragging && armedTool != 'vacation' && dragDayIdx == dayIdx) {
+        dragCurMin = min;
+        _paintDrag();
+      }
+    }).toJS);
+
+    // Commit on mouseup anywhere — registered once on window.
+    _ensureMouseUp();
+  }
+
+  // --- Week-grid date editor with tool palette ---
+  void _weekEditorSection(HTMLElement parent) {
+    parent.appendChild(_sectionTitle('Date overrides — pick a tool, then drag'));
+
+    // Palette
+    final palette = document.createElement('div') as HTMLDivElement;
+    palette.style.cssText =
+        'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;';
+    for (final tool in const [
+      ('open', '+ Hours', 'rgba(90,160,90,0.25)'),
+      ('off', 'Block', 'rgba(200,80,80,0.25)'),
+      ('vacation', 'Vacation', 'rgba(120,120,200,0.25)'),
+    ]) {
+      final active = armedTool == tool.$1;
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'trellis-btn trellis-btn-sm'
+        ..textContent = tool.$2
+        ..style.cssText =
+            'border-color:${active ? tool.$3 : 'rgba(128,128,128,0.3)'};'
+            'background:${active ? tool.$3 : 'transparent'};';
+      btn.addEventListener('click', ((Event e) {
+        armedTool = armedTool == tool.$1 ? null : tool.$1;
+        dragging = false;
+        render();
+      }).toJS);
+      palette.appendChild(btn);
+    }
+    final hint = document.createElement('span') as HTMLSpanElement
+      ..textContent = armedTool == null
+          ? '— select a tool to edit dates'
+          : armedTool == 'vacation'
+              ? '— click a day to mark it off'
+              : '— drag across a day to set hours'
+      ..style.cssText = 'font-size:0.75rem;opacity:0.65;margin-left:4px;';
+    palette.appendChild(hint);
+    parent.appendChild(palette);
+
+    // Week nav
     final nav = document.createElement('div') as HTMLDivElement;
     nav.style.display = 'flex';
     nav.style.alignItems = 'center';
@@ -222,9 +388,9 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
 
     final prev = document.createElement('button') as HTMLButtonElement
       ..className = 'trellis-btn trellis-btn-sm'
-      ..textContent = '‹';
+      ..textContent = '‹ Week';
     prev.addEventListener('click', ((Event e) {
-      calCursor = DateTime(calCursor.year, calCursor.month - 1);
+      weekCursor = weekCursor.subtract(const Duration(days: 7));
       render();
     }).toJS);
     nav.appendChild(prev);
@@ -233,275 +399,232 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
       ..className = 'trellis-btn trellis-btn-sm'
       ..textContent = 'Today';
     today.addEventListener('click', ((Event e) {
-      final n = DateTime.now();
-      calCursor = DateTime(n.year, n.month);
-      selectedDate = DateTime(n.year, n.month, n.day);
+      weekCursor = DateTime.now();
       render();
     }).toJS);
     nav.appendChild(today);
 
     final next = document.createElement('button') as HTMLButtonElement
       ..className = 'trellis-btn trellis-btn-sm'
-      ..textContent = '›';
+      ..textContent = 'Week ›';
     next.addEventListener('click', ((Event e) {
-      calCursor = DateTime(calCursor.year, calCursor.month + 1);
+      weekCursor = weekCursor.add(const Duration(days: 7));
       render();
     }).toJS);
     nav.appendChild(next);
 
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
+    const monthShort = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
     ];
+    final days = weekDays();
     final label = document.createElement('span') as HTMLSpanElement
-      ..textContent = '${months[calCursor.month - 1]} ${calCursor.year}'
+      ..textContent =
+          '${monthShort[days.first.month - 1]} ${days.first.day} – ${monthShort[days.last.month - 1]} ${days.last.day}, ${days.last.year}'
       ..style.cssText = 'font-size:0.85rem;font-weight:600;margin-left:4px;';
     nav.appendChild(label);
     parent.appendChild(nav);
 
-    const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-    final wrow = document.createElement('div') as HTMLDivElement;
-    wrow.style.display = 'grid';
-    wrow.style.gridTemplateColumns = 'repeat(7, 1fr)';
-    wrow.style.gap = '3px';
-    wrow.style.marginBottom = '3px';
-    for (final wd in weekdays) {
-      wrow.appendChild(document.createElement('div') as HTMLDivElement
-        ..textContent = wd
-        ..style.cssText = 'text-align:center;font-size:0.65rem;opacity:0.6;');
-    }
-    parent.appendChild(wrow);
-
+    // Grid: time gutter + 7 day columns
     final grid = document.createElement('div') as HTMLDivElement;
-    grid.style.display = 'grid';
-    grid.style.gridTemplateColumns = 'repeat(7, 1fr)';
-    grid.style.gap = '3px';
+    grid.style.display = 'flex';
+    grid.style.gap = '4px';
+    grid.style.minHeight = '0';
 
-    final first = DateTime(calCursor.year, calCursor.month, 1);
-    final daysInMonth = DateTime(calCursor.year, calCursor.month + 1, 0).day;
-    final now = DateTime.now();
-    final dateBlocks = service.blocks
-        .where((b) => b['date'] != null)
-        .map((b) => '${b['date']}')
-        .toSet();
-
-    for (var i = 0; i < first.weekday % 7; i++) {
-      grid.appendChild(document.createElement('div') as HTMLDivElement);
+    // Gutter
+    final gutter = document.createElement('div') as HTMLDivElement;
+    gutter.style.width = '38px';
+    gutter.style.flexShrink = '0';
+    gutter.style.position = 'relative';
+    gutter.style.height = '${yForMin(dayEndMin)}px';
+    for (var m = dayStartMin; m <= dayEndMin; m += 60) {
+      final lbl = document.createElement('div') as HTMLDivElement
+        ..textContent = _hhmm(m)
+        ..style.cssText =
+            'position:absolute;top:${yForMin(m) - 6}px;right:4px;font-size:0.6rem;opacity:0.55;';
+      gutter.appendChild(lbl);
     }
-    for (var d = 1; d <= daysInMonth; d++) {
-      final day = DateTime(calCursor.year, calCursor.month, d);
-      final dayIso = iso(day);
-      final hasBlocks = dateBlocks.contains(dayIso);
-      final isToday = day.year == now.year &&
-          day.month == now.month &&
-          day.day == now.day;
-      final isSel = selectedDate != null && iso(selectedDate!) == dayIso;
+    grid.appendChild(gutter);
 
-      final cell = document.createElement('button') as HTMLButtonElement;
-      cell.style.cssText =
-          'min-height:34px;border-radius:6px;border:1px solid rgba(128,128,128,0.25);'
-          'background:${isSel ? 'rgba(90,140,90,0.35)' : isToday ? 'rgba(90,140,90,0.15)' : 'transparent'};'
-          'cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;'
-          'padding:1px;font-size:0.75rem;color:inherit;position:relative;';
-      cell.appendChild(document.createElement('span') as HTMLSpanElement
-        ..textContent = '$d');
-      if (hasBlocks) {
-        final dot = document.createElement('span') as HTMLSpanElement
-          ..style.cssText =
-              'position:absolute;bottom:3px;width:5px;height:5px;border-radius:50%;'
-              'background:var(--primary,#4a90d9);';
-        cell.appendChild(dot);
+    // Day columns
+    for (var di = 0; di < 7; di++) {
+      final day = days[di];
+      final dayIso = iso(day);
+      final col = document.createElement('div') as HTMLDivElement;
+      col.style.cssText =
+          'flex:1;min-width:0;position:relative;border:1px solid rgba(128,128,128,0.2);'
+          'border-radius:6px;height:${yForMin(dayEndMin)}px;overflow:hidden;'
+          'background:${armedTool != null ? 'rgba(128,128,128,0.04)' : 'transparent'};';
+
+      final dayHead = document.createElement('div') as HTMLDivElement
+        ..textContent =
+            '${_dayNames[day.weekday % 7]} ${day.day}'
+        ..style.cssText =
+            'position:absolute;top:2px;left:4px;font-size:0.65rem;font-weight:600;opacity:0.8;z-index:2;pointer-events:none;';
+      col.appendChild(dayHead);
+
+      // Slots
+      for (var m = dayStartMin; m < dayEndMin; m += slotSize) {
+        final slot = document.createElement('div') as HTMLDivElement
+          ..className = 'avail-slot'
+          ..dataset['day'] = '$di'
+          ..dataset['min'] = '$m';
+        slot.style.cssText =
+            'position:absolute;left:0;right:0;top:${yForMin(m)}px;height:${yForMin(m + slotSize) - yForMin(m)}px;'
+            'border-bottom:1px solid rgba(128,128,128,0.08);'
+            'cursor:${armedTool == 'vacation' ? 'pointer' : armedTool != null ? 'crosshair' : 'default'};';
+        _wireSlot(slot, di, m, dayIso, col);
+        col.appendChild(slot);
       }
-      cell.addEventListener('click', ((Event e) {
-        selectedDate =
-            selectedDate != null && iso(selectedDate!) == dayIso ? null : day;
-        render();
-      }).toJS);
-      grid.appendChild(cell);
+
+      // Existing date blocks as bars
+      final dayBlocks = service.blocks
+          .where((b) => b['weekday'] == null && '${b['date']}' == dayIso)
+          .toList()
+        ..sort((a, b) => (a['start_min'] as num).toInt() -
+            (b['start_min'] as num).toInt());
+      for (final b in dayBlocks) {
+        final bs = (b['start_min'] as num).toInt();
+        final be = (b['end_min'] as num).toInt();
+        final isOff = b['kind'] == 'off';
+        final isActive = b['active'] == 1 || b['active'] == true;
+        final bar = document.createElement('button') as HTMLButtonElement;
+        bar.style.cssText =
+            'position:absolute;left:2px;right:2px;top:${yForMin(bs.clamp(dayStartMin, dayEndMin))}px;'
+            'height:${(yForMin(be.clamp(dayStartMin, dayEndMin)) - yForMin(bs.clamp(dayStartMin, dayEndMin))).clamp(10.0, 400.0)}px;'
+            'border:none;border-radius:4px;font-size:0.6rem;text-align:left;padding:1px 4px;'
+            'overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;'
+            'background:${isOff ? 'rgba(200,80,80,0.3)' : 'rgba(90,160,90,0.3)'};'
+            'color:inherit;${isActive ? '' : 'opacity:0.4;'}';
+        bar.textContent =
+            '${isOff ? '✕ ' : ''}${_hhmm(bs)}–${_hhmm(be)}';
+        bar.title = isOff ? 'Blocked' : 'Open';
+        bar.addEventListener('click', ((Event e) {
+          e.stopPropagation();
+          selectedBlockId = (b['id'] as num).toInt();
+          render();
+        }).toJS);
+        col.appendChild(bar);
+      }
+
+      grid.appendChild(col);
     }
     parent.appendChild(grid);
   }
 
-  /// Inline add-override form pinned to the selected date. Rebuilt on
-  /// each open so it always targets the current selection.
-  void _showDateForm(String dayIso, String initialKind) {
-    // Remove any existing form first.
-    body.querySelector('.availability-date-form')?.remove();
-
-    final form = document.createElement('div') as HTMLDivElement
-      ..className = 'availability-date-form'
-      ..style.cssText =
-          'border:1px solid rgba(128,128,128,0.2);border-radius:8px;'
-          'padding:10px;margin-bottom:10px;background:rgba(128,128,128,0.05);';
-
-    final kindSel = document.createElement('select') as HTMLSelectElement
-      ..className = 'trellis-input';
-    for (final k in const ['open', 'off']) {
-      final o = document.createElement('option') as HTMLOptionElement
-        ..value = k
-        ..text = k == 'open' ? 'Open (bookable)' : 'Off (blocked)';
-      kindSel.appendChild(o);
-    }
-    kindSel.value = initialKind;
-
-    final allDay = document.createElement('input') as HTMLInputElement
-      ..type = 'checkbox'
-      ..className = 'portal-checkbox';
-    final allDayLabel = document.createElement('label') as HTMLLabelElement
-      ..textContent = ' All day'
-      ..style.cssText = 'font-size:0.8rem;';
-    allDayLabel.insertBefore(allDay, allDayLabel.firstChild);
-
-    final timeRow = document.createElement('div') as HTMLDivElement;
-    timeRow.style.display = 'flex';
-    timeRow.style.gap = '6px';
-    final startIn = document.createElement('input') as HTMLInputElement
-      ..type = 'time'
-      ..className = 'trellis-input'
-      ..value = '09:00';
-    final endIn = document.createElement('input') as HTMLInputElement
-      ..type = 'time'
-      ..className = 'trellis-input'
-      ..value = '17:00';
-    startIn.style.flex = '1';
-    endIn.style.flex = '1';
-    timeRow.appendChild(startIn);
-    timeRow.appendChild(endIn);
-
-    final svcSel = serviceSelect('All services / skills');
-
-    void syncKind() {
-      final isOpen = kindSel.value == 'open';
-      timeRow.style.display = allDay.checked ? 'none' : 'flex';
-      allDayLabel.style.display = isOpen ? 'none' : 'inline';
-      (svcSel.parentElement as HTMLElement?)?.style.display =
-          isOpen ? 'flex' : 'none';
-    }
-
-    kindSel.addEventListener('change', ((Event e) { syncKind(); }).toJS);
-    allDay.addEventListener('change', ((Event e) { syncKind(); }).toJS);
-    syncKind();
-
-    final save = document.createElement('button') as HTMLButtonElement
-      ..className = 'trellis-btn trellis-btn-sm'
-      ..textContent = 'Save override';
-    save.style.marginTop = '4px';
-    save.addEventListener('click', ((Event e) {
-      final isOpen = kindSel.value == 'open';
-      final svc =
-          isOpen && svcSel.value.isNotEmpty ? int.tryParse(svcSel.value) : null;
-      unawaited(service
-          .createBlock(
-            kind: kindSel.value,
-            scheduleType: 'date',
-            date: dayIso,
-            startMin: !isOpen && allDay.checked ? 0 : toMin(startIn.value),
-            endMin: !isOpen && allDay.checked ? 1440 : toMin(endIn.value),
-            serviceId: svc,
-          )
-          .then((ok) {
-        if (ok) service.refresh();
-      }));
-    }).toJS);
-
-    final cancel = document.createElement('button') as HTMLButtonElement
-      ..className = 'trellis-btn trellis-btn-sm'
-      ..textContent = 'Cancel';
-    cancel.style.marginTop = '4px';
-    cancel.addEventListener('click', ((Event e) {
-      form.remove();
-    }).toJS);
-
-    form.appendChild(fieldRow('Kind', kindSel));
-    form.appendChild(fieldRow('Time', timeRow));
-    final dayRow = document.createElement('div') as HTMLDivElement
-      ..style.cssText = 'margin:2px 0 6px;font-size:0.8rem;opacity:0.8;'
-          'display:flex;gap:6px;align-items:center;';
-    dayRow.appendChild(allDayLabel);
-    form.appendChild(dayRow);
-    form.appendChild(fieldRow('Skill', svcSel));
-    final btns = document.createElement('div') as HTMLDivElement
-      ..style.cssText = 'display:flex;gap:6px;';
-    btns.appendChild(save);
-    btns.appendChild(cancel);
-    form.appendChild(btns);
-
-    // Insert right after the date-section title block — append to body end
-    // keeps it visible since the date section is last.
-    body.appendChild(form);
-    form.scrollIntoView();
-  }
-
-  // --- Selected date's overrides ---
-  // --- Selected date's overrides ---
-  void _dateSection(HTMLElement parent) {
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-    const dayNames = [
-      'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
-    ];
-
-    final sel = selectedDate;
-    final title = document.createElement('div') as HTMLDivElement
-      ..className = 'portal-subtitle'
-      ..textContent = sel == null
-          ? 'Select a day above to add or remove date overrides.'
-          : '${dayNames[sel.weekday % 7]}, ${months[sel.month - 1]} ${sel.day}';
-    title.style.marginTop = '12px';
-    parent.appendChild(title);
-    if (sel == null) return;
-
-    final dayIso = iso(sel);
-    final dayBlocks = service.blocks
-        .where((b) => '${b['date']}' == dayIso)
-        .toList()
-      ..sort((a, b) =>
-          (a['start_min'] as num).toInt() - (b['start_min'] as num).toInt());
-
-    if (dayBlocks.isEmpty) {
-      parent.appendChild(_note('No overrides — weekly hours apply.'));
-    } else {
-      for (final b in dayBlocks) {
-        parent.appendChild(_blockRow(b, service));
+  // --- Selected block editor (skill toggles + actions) ---
+  void _blockEditorSection(HTMLElement parent) {
+    final id = selectedBlockId;
+    if (id == null) return;
+    Map<String, dynamic>? block;
+    for (final b in service.blocks) {
+      if ((b['id'] as num?)?.toInt() == id) {
+        block = b;
+        break;
       }
     }
-
-    final btnRow = document.createElement('div') as HTMLDivElement;
-    btnRow.style.display = 'flex';
-    btnRow.style.gap = '6px';
-    btnRow.style.margin = '6px 0';
-    for (final spec in const [
-      ('+ Add hours', 'open'),
-      ('+ Block time', 'off'),
-    ]) {
-      final btn = document.createElement('button') as HTMLButtonElement
-        ..className = 'trellis-btn trellis-btn-sm'
-        ..textContent = spec.$1;
-      btn.addEventListener('click', ((Event e) {
-        _showDateForm(dayIso, spec.$2);
-      }).toJS);
-      btnRow.appendChild(btn);
+    if (block == null) {
+      selectedBlockId = null;
+      return;
     }
-    final vac = document.createElement('button') as HTMLButtonElement
+
+    final isOff = block['kind'] == 'off';
+    final bs = (block['start_min'] as num?)?.toInt() ?? 0;
+    final be = (block['end_min'] as num?)?.toInt() ?? 0;
+    final when = block['weekday'] != null
+        ? '${_dayNames[(block['weekday'] as num).toInt()]} weekly'
+        : '${block['date']}';
+
+    final panel = document.createElement('div') as HTMLDivElement;
+    panel.style.cssText =
+        'border:1px solid rgba(128,128,128,0.25);border-radius:8px;'
+        'padding:10px;margin-top:10px;background:rgba(128,128,128,0.05);';
+
+    final head = document.createElement('div') as HTMLDivElement
+      ..textContent =
+          '$when · ${isOff ? 'Blocked' : 'Open'} · ${_hhmm(bs)}–${_hhmm(be)}'
+      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin-bottom:8px;';
+    panel.appendChild(head);
+
+    if (!isOff) {
+      final skillLabel = document.createElement('div') as HTMLDivElement
+        ..textContent = 'Available skills (none checked = all services):'
+        ..style.cssText = 'font-size:0.75rem;opacity:0.7;margin-bottom:4px;';
+      panel.appendChild(skillLabel);
+
+      final checked = blockSkillIds(block).toSet();
+      final checks = <int, HTMLInputElement>{};
+      for (final s in service.services) {
+        final sid = (s['id'] as num).toInt();
+        final cb = document.createElement('input') as HTMLInputElement
+          ..type = 'checkbox'
+          ..className = 'portal-checkbox'
+          ..checked = checked.contains(sid);
+        checks[sid] = cb;
+        final lab = document.createElement('label') as HTMLLabelElement
+          ..style.cssText = 'display:flex;align-items:center;gap:6px;'
+              'font-size:0.8rem;margin:2px 0;cursor:pointer;';
+        lab.appendChild(cb);
+        lab.appendChild(document.createElement('span') as HTMLSpanElement
+          ..textContent = '${s['name'] ?? 'Service'}');
+        panel.appendChild(lab);
+      }
+
+      final save = document.createElement('button') as HTMLButtonElement
+        ..className = 'trellis-btn trellis-btn-sm'
+        ..textContent = 'Save skills'
+        ..style.marginTop = '6px';
+      save.addEventListener('click', ((Event e) {
+        final ids = [
+          for (final e in checks.entries)
+            if (e.value.checked) e.key,
+        ];
+        unawaited(service.updateBlockSkills(id, ids).then((ok) {
+          if (ok) {
+            selectedBlockId = null;
+            service.refresh();
+          }
+        }));
+      }).toJS);
+      panel.appendChild(save);
+    }
+
+    final btnRow = document.createElement('div') as HTMLDivElement
+      ..style.cssText = 'display:flex;gap:6px;margin-top:8px;';
+    final active = block['active'] == 1 || block['active'] == true;
+    final toggle = document.createElement('button') as HTMLButtonElement
       ..className = 'trellis-btn trellis-btn-sm'
-      ..textContent = 'Vacation (off all day)';
-    vac.addEventListener('click', ((Event e) {
-      unawaited(service
-          .createBlock(
-            kind: 'off',
-            scheduleType: 'date',
-            date: dayIso,
-            startMin: 0,
-            endMin: 1440,
-          )
-          .then((ok) {
+      ..textContent = active ? 'Turn off' : 'Turn on';
+    toggle.addEventListener('click', ((Event e) {
+      unawaited(service.toggleActive(block!).then((ok) {
         if (ok) service.refresh();
       }));
     }).toJS);
-    btnRow.appendChild(vac);
-    parent.appendChild(btnRow);
+    btnRow.appendChild(toggle);
+
+    final del = document.createElement('button') as HTMLButtonElement
+      ..className = 'trellis-btn trellis-btn-sm'
+      ..textContent = 'Delete';
+    del.addEventListener('click', ((Event e) {
+      unawaited(service.deleteBlock(id).then((ok) {
+        if (ok) {
+          selectedBlockId = null;
+          service.refresh();
+        }
+      }));
+    }).toJS);
+    btnRow.appendChild(del);
+
+    final close = document.createElement('button') as HTMLButtonElement
+      ..className = 'trellis-btn trellis-btn-sm'
+      ..textContent = 'Close';
+    close.addEventListener('click', ((Event e) {
+      selectedBlockId = null;
+      render();
+    }).toJS);
+    btnRow.appendChild(close);
+    panel.appendChild(btnRow);
+    parent.appendChild(panel);
   }
 
   render = () {
@@ -521,8 +644,8 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
     }
 
     _weeklySection(body);
-    _calendarSection(body);
-    _dateSection(body);
+    _weekEditorSection(body);
+    _blockEditorSection(body);
   };
 
   service.addListener(render);
@@ -564,7 +687,8 @@ Map<String, String> _serviceNames(AvailabilityEditorService service) => {
     };
 
 HTMLElement _blockRow(
-    Map<String, dynamic> b, AvailabilityEditorService service) {
+    Map<String, dynamic> b, AvailabilityEditorService service,
+    {void Function()? onSelect}) {
   final svcNames = _serviceNames(service);
   final row = document.createElement('div') as HTMLDivElement;
   row.style.display = 'flex';
@@ -572,8 +696,14 @@ HTMLElement _blockRow(
   row.style.gap = '8px';
   row.style.padding = '6px 0';
   row.style.borderBottom = '1px solid rgba(128,128,128,0.15)';
+  row.style.cursor = onSelect != null ? 'pointer' : 'default';
   if (b['active'] != 1 && b['active'] != true) {
     row.style.opacity = '0.45';
+  }
+  if (onSelect != null) {
+    row.addEventListener('click', ((Event e) {
+      if (e.target is! HTMLButtonElement) onSelect();
+    }).toJS);
   }
 
   final when = document.createElement('div') as HTMLDivElement;
@@ -597,10 +727,13 @@ HTMLElement _blockRow(
         'color:${b['kind'] == 'off' ? '#e08080' : '#90d090'};';
   row.appendChild(kind);
 
-  final svcId = b['service_id'];
-  if (svcId != null && '${svcId}' != 'null') {
+  final rawIds = b['service_ids'];
+  final ids = rawIds is List
+      ? [for (final v in rawIds) (v as num).toInt()]
+      : (b['service_id'] is num ? [(b['service_id'] as num).toInt()] : <int>[]);
+  if (ids.isNotEmpty) {
     final svc = document.createElement('span') as HTMLSpanElement
-      ..textContent = svcNames['$svcId'] ?? 'skill'
+      ..textContent = ids.map((i) => svcNames['$i'] ?? 'skill').join(', ')
       ..style.cssText = 'font-size:0.72rem;opacity:0.7;';
     row.appendChild(svc);
   }
@@ -613,6 +746,7 @@ HTMLElement _blockRow(
     ..className = 'trellis-btn trellis-btn-sm'
     ..textContent = (b['active'] == 1 || b['active'] == true) ? 'On' : 'Off';
   toggle.addEventListener('click', ((Event e) {
+    e.stopPropagation();
     unawaited(service.toggleActive(b).then((ok) {
       if (ok) service.refresh();
     }));
@@ -623,6 +757,7 @@ HTMLElement _blockRow(
     ..className = 'trellis-btn trellis-btn-sm'
     ..textContent = 'Delete';
   del.addEventListener('click', ((Event e) {
+    e.stopPropagation();
     unawaited(service.deleteBlock((b['id'] as num).toInt()).then((ok) {
       if (ok) service.refresh();
     }));

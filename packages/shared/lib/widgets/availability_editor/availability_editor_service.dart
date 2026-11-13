@@ -63,12 +63,15 @@ class AvailabilityEditorService {
     required int startMin,
     required int endMin,
     int? serviceId,
+    List<int>? serviceIds,
   }) async {
     try {
       await locator.get<ApiClient>().postJson('/booking/admin/blocks', body: {
         'provider_id': providerId,
         'kind': kind,
         'service_id': serviceId,
+        'service_ids': serviceIds ??
+            (serviceId != null ? [serviceId] : const <int>[]),
         'weekday': scheduleType == 'weekly' ? weekday : null,
         'date': scheduleType == 'date' ? date : null,
         'start_min': startMin,
@@ -77,6 +80,18 @@ class AvailabilityEditorService {
       return true;
     } catch (e) {
       TrellisLogger.error('block create failed', e);
+      return false;
+    }
+  }
+
+  /// Replace a block's skill restriction. Empty list = all services.
+  Future<bool> updateBlockSkills(int blockId, List<int> serviceIds) async {
+    try {
+      await locator.get<ApiClient>().putJson('/booking/admin/blocks/$blockId',
+          body: {'service_ids': serviceIds});
+      return true;
+    } catch (e) {
+      TrellisLogger.error('block skills update failed', e);
       return false;
     }
   }
