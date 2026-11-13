@@ -26,7 +26,8 @@ Element renderClientIntakeSection(
     return container;
   }
   if (client.token == null) {
-    container.appendChild(portalSignInPrompt(content));
+    final prompt = portalSignInPrompt(content);
+    if (prompt != null) container.appendChild(prompt);
     return container;
   }
 

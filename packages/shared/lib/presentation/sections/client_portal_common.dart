@@ -2,9 +2,11 @@ library trellis_shared.presentation.sections.client_portal_common;
 
 import 'package:web/web.dart';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import '../../domain/entities/section.dart';
 import '../../infrastructure/api_client.dart';
+import 'login_modal_section.dart';
 
 /// Shared helpers for client-portal sections (appointments, intake,
 /// profile). All are auth-gated: anonymous visitors get a sign-in prompt.
@@ -21,10 +23,14 @@ ApiClient? portalApiClient() {
 }
 
 /// Sign-in / create-account prompt shown to anonymous visitors.
-Element portalSignInPrompt(Map<String, dynamic> content,
+///
+/// Returns null when a prompt is already on the page — portal pages stack
+/// several auth-gated sections and only the first should carry the prompt.
+Element? portalSignInPrompt(Map<String, dynamic> content,
     {String defaultTitle = 'My Account',
     String defaultText =
         'Please sign in or create an account to manage your appointments, intake form, and documents.'}) {
+  if (document.querySelector('.portal-signin') != null) return null;
   final box = document.createElement('div') as HTMLElement;
   box.className = 'portal-signin';
 
@@ -37,12 +43,22 @@ Element portalSignInPrompt(Map<String, dynamic> content,
   p.textContent = content['signinText'] as String? ?? defaultText;
   box.appendChild(p);
 
-  final link = document.createElement('a') as HTMLAnchorElement;
-  link.href = content['signinLink'] as String? ?? '/account';
-  link.className = 'cta-button';
-  link.textContent = content['signinButton'] as String? ?? 'Sign in / Create account';
-  box.appendChild(link);
+  final cta = document.createElement('button') as HTMLButtonElement;
+  cta.className = 'cta-button';
+  cta.textContent = content['signinButton'] as String? ?? 'Sign in / Create account';
+  cta.onClick.listen((event) => showPortalSignIn());
+  box.appendChild(cta);
   return box;
+}
+
+/// Open the shared login/register modal and arrange for the post-auth
+/// redirect to return to the current page (clients shouldn't land on the
+/// practitioner dashboard).
+void showPortalSignIn() {
+  (window as JSObject).setProperty(
+      '__trellisPostAuthNext'.toJS, window.location.pathname.toJS);
+  document.getElementById('login-modal')?.remove();
+  document.body?.append(renderLoginModalSection());
 }
 
 /// Section content map helper — content may be a Map or absent.

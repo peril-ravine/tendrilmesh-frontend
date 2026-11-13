@@ -8,6 +8,7 @@ import 'dart:js_interop';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
+import 'client_portal_common.dart' show showPortalSignIn;
 
 /// Multi-step appointment booking: service → day → time → details → confirm.
 ///
@@ -115,12 +116,12 @@ void _signinPrompt(HTMLElement container, Map<String, dynamic> content) {
   final p = document.createElement('p');
   p.textContent = content['signinText'] as String? ??
       'Please sign in or create an account to book an appointment.';
-  final link = document.createElement('a') as HTMLAnchorElement;
-  link.href = content['signinLink'] as String? ?? '/account';
-  link.className = 'cta-button';
-  link.textContent = content['signinButton'] as String? ?? 'Sign in / Create account';
+  final cta = document.createElement('button') as HTMLButtonElement;
+  cta.className = 'cta-button';
+  cta.textContent = content['signinButton'] as String? ?? 'Sign in / Create account';
+  cta.onClick.listen((event) => showPortalSignIn());
   box.appendChild(p);
-  box.appendChild(link);
+  box.appendChild(cta);
   container.appendChild(box);
 }
 

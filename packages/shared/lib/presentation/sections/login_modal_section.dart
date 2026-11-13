@@ -1,6 +1,8 @@
 library trellis_shared.presentation.sections.login_modal;
 
 import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'package:web/web.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
@@ -292,9 +294,19 @@ void _closeModal(Element modalOverlay) {
 /// while letting village pages send new villagers to their domicile.
 String _postAuthRedirect() {
   final next = Uri.base.queryParameters['next'];
-  return next != null && next.startsWith('/') && !next.startsWith('//')
-      ? next
-      : '/dashboard';
+  if (next != null && next.startsWith('/') && !next.startsWith('//')) {
+    return next;
+  }
+  // Portal sections set this before opening the modal so clients return
+  // to the page they were on instead of the practitioner dashboard.
+  final w = window as JSObject;
+  final override = w.getProperty<JSAny?>('__trellisPostAuthNext'.toJS);
+  w.setProperty('__trellisPostAuthNext'.toJS, null);
+  if (override is JSString) {
+    final path = override.toDart;
+    if (path.startsWith('/') && !path.startsWith('//')) return path;
+  }
+  return '/dashboard';
 }
 
 /// Handle login
