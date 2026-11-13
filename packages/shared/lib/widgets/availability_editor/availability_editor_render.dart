@@ -75,8 +75,6 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
   const slotSize = 30;
   const pxPerHour = 26.0;
 
-  double yForMin(int m) => (m - dayStartMin) / 60 * pxPerHour;
-
   String iso(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -469,43 +467,31 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
     nav.appendChild(label);
     parent.appendChild(nav);
 
-    // Grid: time gutter + 7 day columns
-    final grid = document.createElement('div') as HTMLDivElement;
-    grid.style.display = 'flex';
-    grid.style.gap = '4px';
-    grid.style.minHeight = '0';
+    // Grid: shared week scaffold — slots + block bars per day cell
+    final grid = buildWeekGrid(
+      days: days,
+      rangeStartMin: dayStartMin,
+      rangeEndMin: dayEndMin,
+      pxPerHour: pxPerHour,
+      showHourLines: false,
+      hourLabel: (h) => _hhmm(h * 60),
+      headerFor: (di, day) {
+        final head = document.createElement('div') as HTMLDivElement
+          ..textContent = '${_dayNames[day.weekday % 7]} ${day.day}'
+          ..style.cssText =
+              'font-size:0.65rem;font-weight:600;opacity:0.8;'
+              'padding:2px 4px;pointer-events:none;'
+              'background:${armedTool != null ? 'rgba(128,128,128,0.06)' : 'transparent'};';
+        return head;
+      },
+    );
 
-    // Gutter
-    final gutter = document.createElement('div') as HTMLDivElement;
-    gutter.style.width = '38px';
-    gutter.style.flexShrink = '0';
-    gutter.style.position = 'relative';
-    gutter.style.height = '${yForMin(dayEndMin)}px';
-    for (var m = dayStartMin; m <= dayEndMin; m += 60) {
-      final lbl = document.createElement('div') as HTMLDivElement
-        ..textContent = _hhmm(m)
-        ..style.cssText =
-            'position:absolute;top:${yForMin(m) - 6}px;right:4px;font-size:0.6rem;opacity:0.55;';
-      gutter.appendChild(lbl);
-    }
-    grid.appendChild(gutter);
-
-    // Day columns
     for (var di = 0; di < 7; di++) {
       final day = days[di];
       final dayIso = iso(day);
-      final col = document.createElement('div') as HTMLDivElement;
-      col.style.cssText =
-          'flex:1;min-width:0;position:relative;border:1px solid rgba(128,128,128,0.2);'
-          'border-radius:6px;height:${yForMin(dayEndMin)}px;overflow:hidden;'
-          'background:${armedTool != null ? 'rgba(128,128,128,0.04)' : 'transparent'};';
-
-      final dayHead = document.createElement('div') as HTMLDivElement
-        ..textContent =
-            '${_dayNames[day.weekday % 7]} ${day.day}'
-        ..style.cssText =
-            'position:absolute;top:2px;left:4px;font-size:0.65rem;font-weight:600;opacity:0.8;z-index:2;pointer-events:none;';
-      col.appendChild(dayHead);
+      final cell = grid.cells[di];
+      cell.style.background =
+          armedTool != null ? 'rgba(128,128,128,0.04)' : 'transparent';
 
       // Slots
       for (var m = dayStartMin; m < dayEndMin; m += slotSize) {
@@ -514,11 +500,11 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
           ..dataset['day'] = '$di'
           ..dataset['min'] = '$m';
         slot.style.cssText =
-            'position:absolute;left:0;right:0;top:${yForMin(m)}px;height:${yForMin(m + slotSize) - yForMin(m)}px;'
+            'position:absolute;left:0;right:0;top:${grid.yForMin(m)}px;height:${grid.yForMin(m + slotSize) - grid.yForMin(m)}px;'
             'border-bottom:1px solid rgba(128,128,128,0.08);'
             'cursor:${armedTool == 'vacation' ? 'pointer' : armedTool != null ? 'crosshair' : 'default'};';
-        _wireSlot(slot, di, m, dayIso, col);
-        col.appendChild(slot);
+        _wireSlot(slot, di, m, dayIso, cell);
+        cell.appendChild(slot);
       }
 
       // Existing date blocks as bars
@@ -534,8 +520,8 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
         final isActive = b['active'] == 1 || b['active'] == true;
         final bar = document.createElement('button') as HTMLButtonElement;
         bar.style.cssText =
-            'position:absolute;left:2px;right:2px;top:${yForMin(bs.clamp(dayStartMin, dayEndMin))}px;'
-            'height:${(yForMin(be.clamp(dayStartMin, dayEndMin)) - yForMin(bs.clamp(dayStartMin, dayEndMin))).clamp(10.0, 400.0)}px;'
+            'position:absolute;left:2px;right:2px;top:${grid.yForMin(bs.clamp(dayStartMin, dayEndMin))}px;'
+            'height:${(grid.yForMin(be.clamp(dayStartMin, dayEndMin)) - grid.yForMin(bs.clamp(dayStartMin, dayEndMin))).clamp(10.0, 400.0)}px;'
             'border:none;border-radius:4px;font-size:0.6rem;text-align:left;padding:1px 4px;'
             'overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;'
             'background:${isOff ? 'rgba(200,80,80,0.3)' : 'rgba(90,160,90,0.3)'};'
@@ -548,12 +534,10 @@ HTMLDivElement initializeAvailabilityEditorRenderer(Map<String, dynamic> config)
           selectedBlockId = (b['id'] as num).toInt();
           render();
         }).toJS);
-        col.appendChild(bar);
+        cell.appendChild(bar);
       }
-
-      grid.appendChild(col);
     }
-    parent.appendChild(grid);
+    parent.appendChild(grid.element);
   }
 
   // --- Selected block editor (skill toggles + actions) ---

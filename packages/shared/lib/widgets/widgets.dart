@@ -50,3 +50,4 @@ export 'schedule_calendar/schedule_calendar_render.dart';
 export 'schedule_calendar/schedule_calendar_service.dart';
 export 'availability_editor/availability_editor_render.dart';
 export 'availability_editor/availability_editor_service.dart';
+export 'week_grid/week_grid.dart';

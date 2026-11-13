@@ -222,7 +222,7 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
     }
   }
 
-  // --- Week view: time-positioned grid ---
+  // --- Week view: time-positioned grid (shared scaffold) ---
   void _renderWeek(HTMLElement parent) {
     final days = service.weekDays();
     const pxPerHour = 44.0;
@@ -248,83 +248,54 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
     }
 
     // Visible hour range: data ± 1h, clamped to the day; default 8–19.
-    var startHour = minMin == 24 * 60 ? 8 : (minMin ~/ 60 - 1).clamp(0, 23);
+    final startHour = minMin == 24 * 60 ? 8 : (minMin ~/ 60 - 1).clamp(0, 23);
     var endHour = maxMin == 0 ? 19 : ((maxMin + 59) ~/ 60 + 1).clamp(1, 24);
     if (endHour <= startHour) endHour = startHour + 1;
     final rangeStart = startHour * 60;
-    final gridHeight = (endHour - startHour) * pxPerHour;
+    final rangeEnd = endHour * 60;
+    final spanMin = rangeEnd - rangeStart;
 
-    double yForMin(int m) => (m - rangeStart) / 60 * pxPerHour;
-
-    final wrap = document.createElement('div') as HTMLDivElement;
-    wrap.style.display = 'flex';
-    wrap.style.gap = '4px';
-    wrap.style.flex = '1';
-    wrap.style.minHeight = '0';
-
-    // Time gutter
-    final gutter = document.createElement('div') as HTMLDivElement;
-    gutter.style.width = '38px';
-    gutter.style.flexShrink = '0';
-    gutter.style.position = 'relative';
-    for (var h = startHour; h < endHour; h++) {
-      final lbl = document.createElement('div') as HTMLDivElement
-        ..textContent = _time(DateTime(2000, 1, 1, h))
-        ..style.cssText =
-            'position:absolute;top:${yForMin(h * 60) - 6}px;right:4px;'
-            'font-size:0.6rem;opacity:0.55;';
-      gutter.appendChild(lbl);
-    }
-    wrap.appendChild(gutter);
+    final grid = buildWeekGrid(
+      days: days,
+      rangeStartMin: rangeStart,
+      rangeEndMin: rangeEnd,
+      pxPerHour: pxPerHour,
+      headerFor: (di, day) {
+        final head = document.createElement('button') as HTMLButtonElement;
+        head.style.cssText =
+            'border:none;background:${_isSelected(day) ? 'rgba(90,140,90,0.3)' : _isToday(day) ? 'rgba(90,140,90,0.15)' : 'transparent'};'
+            'border-radius:8px 8px 0 0;padding:4px 2px;cursor:pointer;'
+            'font-size:0.75rem;color:inherit;display:flex;flex-direction:column;'
+            'align-items:center;';
+        head.appendChild(document.createElement('span') as HTMLSpanElement
+          ..textContent = weekdays[day.weekday % 7]
+          ..style.cssText = 'font-size:0.62rem;opacity:0.6;');
+        head.appendChild(document.createElement('span') as HTMLSpanElement
+          ..textContent = '${day.day}'
+          ..style.cssText = _isToday(day) ? 'font-weight:700;' : '');
+        head.addEventListener(
+            'click', ((Event e) { service.selectDay(day); }).toJS);
+        return head;
+      },
+    );
 
     for (var di = 0; di < 7; di++) {
       final day = days[di];
-      final col = document.createElement('div') as HTMLDivElement;
-      col.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;';
-
-      final head = document.createElement('button') as HTMLButtonElement;
-      head.style.cssText =
-          'border:none;background:${_isSelected(day) ? 'rgba(90,140,90,0.3)' : _isToday(day) ? 'rgba(90,140,90,0.15)' : 'transparent'};'
-          'border-radius:8px 8px 0 0;padding:4px 2px;cursor:pointer;'
-          'font-size:0.75rem;color:inherit;display:flex;flex-direction:column;'
-          'align-items:center;';
-      head.appendChild(document.createElement('span') as HTMLSpanElement
-        ..textContent = weekdays[day.weekday % 7]
-        ..style.cssText = 'font-size:0.62rem;opacity:0.6;');
-      head.appendChild(document.createElement('span') as HTMLSpanElement
-        ..textContent = '${day.day}'
-        ..style.cssText = _isToday(day) ? 'font-weight:700;' : '');
-      head.addEventListener(
-          'click', ((Event e) { service.selectDay(day); }).toJS);
-      col.appendChild(head);
-
-      final gridArea = document.createElement('div') as HTMLDivElement;
-      gridArea.style.cssText =
-          'position:relative;flex:1;border:1px solid rgba(128,128,128,0.2);'
-          'border-radius:0 0 8px 8px;height:${gridHeight}px;overflow:hidden;';
-
-      // Hour lines
-      for (var h = startHour + 1; h < endHour; h++) {
-        final line = document.createElement('div') as HTMLDivElement;
-        line.style.cssText =
-            'position:absolute;left:0;right:0;top:${yForMin(h * 60)}px;'
-            'border-top:1px solid rgba(128,128,128,0.12);pointer-events:none;';
-        gridArea.appendChild(line);
-      }
+      final cell = grid.cells[di];
 
       // Appointment bars positioned by time and duration
       for (final a in byDay[di]!) {
         final s = a['_s'] as DateTime;
         final e = a['_e'] as DateTime;
-        final sMin = (s.hour * 60 + s.minute).clamp(rangeStart, rangeStart + ((endHour - startHour) * 60));
-        final eMin = (e.hour * 60 + e.minute)
-            .clamp(sMin + 15, rangeStart + ((endHour - startHour) * 60));
+        final sMin = (s.hour * 60 + s.minute)
+            .clamp(rangeStart, rangeStart + spanMin);
+        final eMin = (e.hour * 60 + e.minute).clamp(sMin + 15, rangeStart + spanMin);
         final status = '${a['status'] ?? 'booked'}';
         final cancelled = status == 'cancelled' || status == 'no_show';
         final bar = document.createElement('button') as HTMLButtonElement;
         bar.style.cssText =
             'position:absolute;left:2px;right:2px;'
-            'top:${yForMin(sMin) + 1}px;height:${(yForMin(eMin) - yForMin(sMin) - 2).clamp(16.0, 200.0)}px;'
+            'top:${grid.yForMin(sMin) + 1}px;height:${(grid.yForMin(eMin) - grid.yForMin(sMin) - 2).clamp(16.0, 200.0)}px;'
             'border:none;border-left:3px solid ${cancelled ? 'rgba(180,80,80,0.7)' : 'rgba(90,140,90,0.8)'};'
             'border-radius:4px;font-size:0.6rem;text-align:left;padding:1px 4px;'
             'overflow:hidden;cursor:pointer;color:inherit;'
@@ -337,12 +308,10 @@ HTMLDivElement initializeScheduleCalendarRenderer(Map<String, dynamic> config) {
         bar.addEventListener('click', ((Event e) {
           service.selectDay(day);
         }).toJS);
-        gridArea.appendChild(bar);
+        cell.appendChild(bar);
       }
-      col.appendChild(gridArea);
-      wrap.appendChild(col);
     }
-    parent.appendChild(wrap);
+    parent.appendChild(grid.element);
 
     final sel = service.selectedDay;
     if (sel != null) {
