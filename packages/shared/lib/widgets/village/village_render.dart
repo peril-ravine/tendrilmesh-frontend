@@ -7,6 +7,7 @@ import 'package:web/web.dart';
 import 'dart:convert';
 import 'dart:js_interop';
 
+import '../../presentation/opa/ui_kit.dart';
 import '../../presentation/village/village_first_person.dart';
 import '../../presentation/village/village_interior.dart';
 import '../../presentation/village/village_known_map.dart';
@@ -1069,31 +1070,87 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..className = 'village-btn'
         ..type = 'button'
         ..textContent = 'Set login password';
-      pwBtn.onClick.listen((_) async {
-        final pw = window.prompt(
-            'New village login password (min 8 characters):');
-        if (pw == null || pw.length < 8) {
-          if (pw != null) {
-            window.alert('Password must be at least 8 characters.');
-          }
-          return;
-        }
-        final current = window.prompt(
-            'Current password — leave blank if this is your first village login:');
-        pwBtn.disabled = true;
-        final ok = await service.setPassword(pw,
-            currentPassword:
-                current == null || current.isEmpty ? null : current);
-        pwBtn.disabled = false;
-        if (ok) {
-          pwBtn.textContent = 'Password set';
-          Timer(const Duration(seconds: 3), () {
-            pwBtn.textContent = 'Set login password';
-          });
-        } else {
-          window.alert(
-              'Could not set password — check your current password and try again.');
-        }
+      pwBtn.onClick.listen((_) {
+        OpaModal.show(
+          title: 'Village login password',
+          contentHtml: '''
+            <form class="opa-form" data-village-password-form>
+              <p class="village-hint">Set a password for ${OpaDom.esc(accountEmail)}
+                 to log in to this village node directly.</p>
+              <div class="opa-field">
+                <label class="opa-field-label">New password</label>
+                <input type="password" name="password" class="opa-input"
+                       required minlength="8" autocomplete="new-password">
+              </div>
+              <div class="opa-field">
+                <label class="opa-field-label">Confirm password</label>
+                <input type="password" name="confirm" class="opa-input"
+                       required minlength="8" autocomplete="new-password">
+              </div>
+              <div class="opa-field">
+                <label class="opa-field-label">Current password
+                  <span class="village-hint">(leave blank for first-time village login)</span>
+                </label>
+                <input type="password" name="current_password" class="opa-input"
+                       autocomplete="current-password">
+              </div>
+              <div class="village-hint" data-pw-error style="color:#e88;display:none"></div>
+              <div class="opa-form-actions">
+                <button type="submit" class="opa-btn opa-btn-primary">Set password</button>
+                <button type="button" class="opa-btn opa-btn-ghost" data-action="close-modal">Cancel</button>
+              </div>
+            </form>''',
+          onReady: (h) {
+            OpaModal.wire(h);
+            final form = h.querySelector('form[data-village-password-form]');
+            if (form == null) return;
+            form.addEventListener('submit', ((Event e) {
+              e.preventDefault();
+              String val(String name) =>
+                  (form.querySelector('input[name="$name"]') as HTMLInputElement?)
+                          ?.value ??
+                      '';
+              final pw = val('password');
+              final err = h.querySelector('[data-pw-error]') as HTMLElement?;
+              void fail(String msg) {
+                if (err != null) {
+                  err.textContent = msg;
+                  err.style.display = 'block';
+                }
+              }
+
+              if (pw.length < 8) {
+                fail('Password must be at least 8 characters.');
+                return;
+              }
+              if (pw != val('confirm')) {
+                fail('Passwords do not match.');
+                return;
+              }
+              final submit =
+                  h.querySelector('button[type="submit"]') as HTMLButtonElement?;
+              if (submit != null) submit.disabled = true;
+              service
+                  .setPassword(pw,
+                      currentPassword: val('current_password').isEmpty
+                          ? null
+                          : val('current_password'))
+                  .then((ok) {
+                if (ok) {
+                  OpaModal.close();
+                  pwBtn.textContent = 'Password set';
+                  Timer(const Duration(seconds: 3), () {
+                    pwBtn.textContent = 'Set login password';
+                  });
+                } else {
+                  if (submit != null) submit.disabled = false;
+                  fail(
+                      'Could not set password — check your current password and try again.');
+                }
+              });
+            }).toJS);
+          },
+        );
       });
       box.append(pwBtn);
     }
