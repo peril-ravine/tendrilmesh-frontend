@@ -1522,6 +1522,91 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
 .village-fp-gaps:empty {
   display: none;
 }
+/* RPG HUD — vitals bars, bottom-left above the fold. */
+.village-fp-status {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 190px;
+}
+.village-fp-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(14, 20, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  padding: 3px 7px;
+}
+.village-fp-status-icon {
+  font-size: 0.85em;
+  width: 1.2em;
+  text-align: center;
+}
+.village-fp-status-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.village-fp-status-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #7fae5a, #b5d97a);
+  transition: width 0.6s ease;
+}
+.village-fp-status-fill.low {
+  background: linear-gradient(90deg, #b0503c, #d98a6a);
+}
+.village-fp-status-label {
+  font-size: 0.62em;
+  color: rgba(240, 230, 200, 0.75);
+  width: 3.2em;
+  text-align: right;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+/* Satchel — character sheet, RPG inventory-panel look. */
+.village-fp-satchel {
+  top: auto;
+  bottom: 130px;
+  left: 10px;
+  right: auto;
+  width: 240px;
+}
+.village-fp-satchel-name {
+  font-size: 1.05em;
+  font-weight: 600;
+  color: #f5eeda;
+  margin-bottom: 2px;
+}
+.village-fp-satchel-role {
+  font-size: 0.72em;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #c8a86a;
+  margin-bottom: 8px;
+}
+.village-fp-satchel-row {
+  font-size: 0.85em;
+  color: #e8dcc0;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.village-fp-satchel-vitals {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(200, 168, 106, 0.3);
+  font-size: 0.78em;
+  color: #cbbfa4;
+  line-height: 1.6;
+}
 .village-fp-known {
   position: absolute;
   right: 10px;

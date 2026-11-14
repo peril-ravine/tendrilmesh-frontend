@@ -356,10 +356,18 @@ class VillageFirstPerson {
   late HTMLButtonElement _avatarBtn;
   late HTMLButtonElement _joinBtn;
   late HTMLButtonElement _journalBtn;
+  late HTMLButtonElement _satchelBtn;
   late HTMLDivElement _controls;
   late HTMLDivElement _compassNeedle;
   double _lastCompassDeg = -999;
   late HTMLDivElement _avatarPanel;
+
+  // RPG HUD — bottom-left vitals bars + satchel (character sheet).
+  late HTMLDivElement _status;
+  final Map<String, HTMLDivElement> _statusFills = {};
+  late HTMLDivElement _satchelPanel;
+  bool _satchelOpen = false;
+  String _myRole = 'Stranger';
 
   String get _qs => villageSlug == null || villageSlug!.isEmpty
       ? ''
@@ -440,7 +448,39 @@ class VillageFirstPerson {
     _joinBtn.setAttribute('hidden', '');
     _joinBtn.onClick.listen((_) => _onJoinTap());
     _controls.appendChild(_joinBtn);
+    _satchelBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-wander-btn village-satchel-btn'
+      ..type = 'button'
+      ..textContent = 'Satchel';
+    _satchelBtn.onClick.listen((_) => _toggleSatchel());
+    _controls.appendChild(_satchelBtn);
     host.appendChild(_controls);
+    _status = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-status';
+    for (final (icon, key, label) in [
+      ('🍖', 'food', 'Food'),
+      ('💧', 'water', 'Water'),
+      ('🪙', 'coin', 'Coin'),
+      ('😊', 'morale', 'Morale'),
+    ]) {
+      final bar = document.createElement('div') as HTMLDivElement
+        ..className = 'village-fp-status-row';
+      bar.appendChild(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-fp-status-icon'
+        ..textContent = icon);
+      final track = document.createElement('div') as HTMLDivElement
+        ..className = 'village-fp-status-track';
+      final fill = document.createElement('div') as HTMLDivElement
+        ..className = 'village-fp-status-fill';
+      _statusFills[key] = fill;
+      track.appendChild(fill);
+      bar.appendChild(track);
+      bar.appendChild(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-fp-status-label'
+        ..textContent = label);
+      _status.appendChild(bar);
+    }
+    host.appendChild(_status);
     final compass = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-compass';
     _compassNeedle = document.createElement('div') as HTMLDivElement
@@ -455,6 +495,11 @@ class VillageFirstPerson {
       ..className = 'village-fp-avatar';
     _buildAvatarPanel();
     host.appendChild(_avatarPanel);
+    _satchelPanel = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-avatar village-fp-satchel';
+    host.appendChild(_satchelPanel);
+    _renderSatchel();
+    _updateStatus();
     _syncWanderUi();
     unawaited(_checkMembership());
     _auditWorld();
@@ -2081,10 +2126,15 @@ class VillageFirstPerson {
       }
       final me = await api.getJson('/village/me');
       if (!_joinBtn.isConnected) return;
-      if (me['member'] == null) {
+      final member = me['member'];
+      if (member == null) {
         _joinBtn.removeAttribute('hidden');
         _joinBtn.textContent = 'Join';
+        _myRole = me['petition'] != null ? 'Petitioner' : 'Stranger';
+      } else {
+        _myRole = '${member['role'] ?? 'member'}';
       }
+      _renderSatchel();
     } catch (_) {}
   }
 
@@ -2119,6 +2169,66 @@ class VillageFirstPerson {
   void _toggleAvatarPanel() {
     final open = _avatarPanel.classList.toggle('open');
     _avatarBtn.classList.toggle('active', open);
+  }
+
+  // ------------------------------------------------------------------
+  // RPG HUD — satchel (character sheet) + village vitals bars.
+  // ------------------------------------------------------------------
+
+  void _toggleSatchel() {
+    _satchelOpen = !_satchelOpen;
+    _satchelPanel.classList.toggle('open', _satchelOpen);
+    _satchelBtn.classList.toggle('active', _satchelOpen);
+    if (_satchelOpen) _renderSatchel();
+  }
+
+  /// Character-sheet panel: who you are, what you've charted, who's
+  /// here, and the village's condition. Re-rendered on open, on the
+  /// 2s HUD tick while open, and when membership resolves.
+  void _renderSatchel() {
+    if (!_satchelPanel.isConnected) return;
+    final prefs = VillagePrefs.load();
+    final name = prefs['name']?.toString();
+    final nowS = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final hereOthers = _avatarTracks.entries
+        .where((e) =>
+            e.key != _myKey && nowS - e.value.lastSeen < 15)
+        .length;
+    final loc = _tileAt(_x, _z);
+    final rows = <String>[
+      '<div class="village-fp-satchel-name">'
+          '${name != null && name.isNotEmpty ? name : 'Wanderer'}</div>',
+      '<div class="village-fp-satchel-role">$_myRole</div>',
+      '<div class="village-fp-satchel-row">'
+          'Charted ${VillagePrefs.exploredCount()} cells</div>',
+      '<div class="village-fp-satchel-row">'
+          'Field notes ${_finds.length}</div>',
+      '<div class="village-fp-satchel-row">'
+          '${hereOthers > 0 ? '$hereOthers villager${hereOthers == 1 ? '' : 's'} here now' : 'No one else about'}</div>',
+      '<div class="village-fp-satchel-row">'
+          'Location: ${loc?.name ?? 'the wilds'}</div>',
+    ];
+    if (_vitals.isNotEmpty) {
+      rows.add('<div class="village-fp-satchel-vitals">'
+          'Village — food ${_vitals['food']?.round() ?? '—'} · '
+          'water ${_vitals['water']?.round() ?? '—'} · '
+          'coin ${_vitals['coin']?.round() ?? '—'} · '
+          'morale ${_vitals['morale']?.round() ?? '—'}</div>');
+    }
+    _satchelPanel.innerHTML = rows.join().toJS;
+  }
+
+  /// Vitals bars — village wellbeing as RPG status meters. Values are
+  /// 0–100 from the throttled vitals poll; dashes until it lands.
+  void _updateStatus() {
+    if (!_status.isConnected) return;
+    _statusFills.forEach((key, el) {
+      final v = (_vitals[key] as num?)?.toDouble();
+      final pct = v == null ? 0 : v.clamp(0, 100).round();
+      el.style.width = '$pct%';
+      el.classList.toggle('low', v != null && v < 30);
+    });
+    if (_satchelOpen) _renderSatchel();
   }
 
   /// Persist avatar prefs locally + to the node, then nudge presence
@@ -5278,6 +5388,7 @@ class VillageFirstPerson {
 
   void _drawKnownHud() {
     if (_atlasOpen) _drawAtlas();
+    _updateStatus();
     if (!_knownMap.isConnected) return;
     final ctx = _knownMap.getContext('2d');
     if (ctx is! CanvasRenderingContext2D) return;
@@ -6231,6 +6342,7 @@ class VillageFirstPerson {
       final vt = data['vitals'];
       if (vt is Map) {
         _vitals = vt.cast<String, dynamic>();
+        _updateStatus();
       }
       final cons = data['construction'];
       if (cons is! Map) return;
