@@ -2523,6 +2523,54 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..textContent = 'Clears explored lands + construction progress; '
             'members, resources and the world map are kept.');
 
+      // World reset — the from-scratch button: every village, member,
+      // road, resource and the geomap itself is wiped. The default
+      // village re-provisions dormant; hosted villages need re-hosting.
+      final worldResetBtn =
+          document.createElement('button') as HTMLButtonElement
+        ..type = 'button'
+        ..className = 'village-btn village-btn-danger'
+        ..textContent = 'Reset world (everything)';
+      worldResetBtn.onClick.listen((_) {
+        OpaModal.show(
+          title: 'Reset the entire world?',
+          size: 'small',
+          contentHtml: '''
+            <p style="margin:0 0 12px">This wipes <strong>everything</strong>:
+            all villages, memberships, petitions, posts, events,
+            resources, guilds, roads, the world map and every explored
+            cell. Everyone becomes a stranger; hosted villages must be
+            re-hosted. User accounts and site settings are kept.</p>
+            <div style="display:flex;gap:8px;justify-content:flex-end">
+              <button type="button" class="opa-btn" data-action="close-modal">Cancel</button>
+              <button type="button" class="opa-btn opa-btn-danger" id="village-world-reset-confirm">Reset world</button>
+            </div>''',
+          onReady: (host) {
+            OpaModal.wire(host);
+            (host.querySelector('#village-world-reset-confirm')
+                    as HTMLButtonElement?)
+                ?.onClick
+                .listen((_) async {
+              OpaModal.close();
+              worldResetBtn.disabled = true;
+              final ok = await service.worldReset();
+              worldResetBtn.disabled = false;
+              if (ok) {
+                final prefs = VillagePrefs.load()
+                  ..remove('explored');
+                VillagePrefs.save(prefs);
+                await reload();
+              }
+            });
+          },
+        );
+      });
+      box.append(worldResetBtn);
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = 'Nuclear option: wipes all villages, members, '
+            'roads, resources and the world map. Re-host afterwards.');
+
       // Invite a stranger straight to membership (elder+ server-side).
       box.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-subhead'

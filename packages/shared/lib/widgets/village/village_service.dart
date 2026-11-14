@@ -447,6 +447,20 @@ class VillageService {
     }
   }
 
+  /// Global world reset — wipes all village/world state: geomap,
+  /// roads, resources, vitals, memberships, petitions, posts, guilds.
+  /// Everyone becomes a stranger and hosted villages must be re-hosted
+  /// (admin-only, confirm-gated server-side).
+  Future<bool> worldReset() async {
+    try {
+      await _apiClient.post('/village/world-reset${_qs()}',
+          body: {'confirm': 'reset-world'});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Invite a stranger into the village by account email (elder+).
   Future<bool> invite(String email) async {
     try {
