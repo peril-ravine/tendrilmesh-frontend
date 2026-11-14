@@ -82,6 +82,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   String? _atlasSelfName;
   List<Map<String, dynamic>> _atlasVillages = const [];
   int _memberCount = 0;
+  int _marketCount = 0;
   int? _myRoleRank;
   int? _myUserId;
   int _exploredReported = 0;
@@ -1286,7 +1287,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         if (members >= 2) 'smithy',
         if (members >= 3) 'mill',
         if (members >= 4) 'school',
-        if (members >= 5) 'market',
+        // The Market opens early when the node's businesses advertise —
+        // a listing is the village's invitation to trade.
+        if (members >= 5 || _marketCount > 0) 'market',
         if (members >= 6) 'shop',
         if (members >= 8) 'watchtower',
         if (members >= 10) 'chapel',
@@ -3227,6 +3230,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       }
       _lastSig = sig;
       _memberCount = (info['member_count'] as num?)?.toInt() ?? 0;
+      _marketCount = (info['market'] as num?)?.toInt() ?? 0;
 
       // Which sections will render this load — the snapshot only
       // fetches endpoints those sections consume.

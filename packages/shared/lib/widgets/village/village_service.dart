@@ -614,6 +614,51 @@ class VillageService {
     }
   }
 
+  /// The Market — node business listings. Public read; admins post
+  /// and remove via [marketPost]/[marketDelete].
+  Future<Map<String, dynamic>?> marketList() async {
+    try {
+      return await _apiClient.getJson('/village/market${_qs()}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Advertise a service or product on The Market (node admins).
+  Future<bool> marketPost({
+    required String title,
+    String? business,
+    String? description,
+    String? price,
+    String? url,
+    String? category,
+  }) async {
+    try {
+      await _apiClient.postJson('/village/market${_qs()}', body: {
+        'title': title,
+        if (business != null && business.isNotEmpty) 'business': business,
+        if (description != null && description.isNotEmpty)
+          'description': description,
+        if (price != null && price.isNotEmpty) 'price': price,
+        if (url != null && url.isNotEmpty) 'url': url,
+        if (category != null && category.isNotEmpty) 'category': category,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Remove a Market listing (node admins).
+  Future<bool> marketDelete(int id) async {
+    try {
+      await _apiClient.delete('/village/market/$id${_qs()}');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Village happenings feed — joins, petitions, trade, construction,
   /// roads and vitals events, newest first. Members only.
   Future<Map<String, dynamic>?> newsGet() async {

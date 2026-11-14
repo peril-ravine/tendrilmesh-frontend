@@ -885,6 +885,7 @@ class VillageFirstPerson {
           theme: m['theme']?.toString() ?? 'meadow',
           members: (m['member_count'] as num?)?.toInt() ?? 0,
           guilds: (m['guild_count'] as num?)?.toInt() ?? 0,
+          market: (m['market'] as num?)?.toInt() ?? 0,
           vitals: m['vitals'] is Map
               ? (m['vitals'] as Map).cast<String, dynamic>()
               : null,
@@ -1557,7 +1558,7 @@ class VillageFirstPerson {
   /// position, population (domiciles + civic unlocks) and the home
   /// village's housing/construction state (cottages + pending sites).
   String _layoutKey(_Tile t) =>
-      '${t.gx},${t.gy}:${t.members}:'
+      '${t.gx},${t.gy}:${t.members}:${t.market > 0 ? 1 : 0}:'
       '${t.self ? '$_cottageCount:${_constructionSig}' : ''}';
 
   /// Estimated building count used to decide whether the cross street
@@ -1568,7 +1569,10 @@ class VillageFirstPerson {
   int _estBuildingCount(_Tile t) {
     var n = math.min(t.members, 10); // domiciles
     for (final tier in _civicTiers) {
-      if (t.members >= tier.$1) n++;
+      if (t.members >= tier.$1
+          || (tier.$2 == 'market' && t.market > 0)) {
+        n++;
+      }
     }
     if (t.self) {
       n += _cottageCount;
@@ -1994,7 +1998,10 @@ class VillageFirstPerson {
       final rnd = math.Random(wildHash(t.gx, t.gy, 41));
       final slots = _streetSlots(t, rnd);
       for (final tier in _civicTiers) {
-        if (t.members < tier.$1) continue;
+        if (t.members < tier.$1
+            && !(tier.$2 == 'market' && t.market > 0)) {
+          continue;
+        }
         var placed = false;
         for (final s in slots) {
           if (placed) break;
@@ -6915,6 +6922,7 @@ abstract class VillageFpApi {
 class _Tile {
   _Tile(this.gx, this.gy, this.name, this.self,
       {this.slug, this.theme = 'meadow', this.members = 0, this.guilds = 0,
+      this.market = 0,
       this.vitals});
   final int gx, gy;
   final String name;
@@ -6937,6 +6945,10 @@ class _Tile {
   /// Published guild listings — the Guild Hall only stands once the
   /// village actually has a guild presence.
   final int guilds;
+
+  /// Active The Market listings on the node — any listing opens the
+  /// village's Market building ahead of the member curve.
+  final int market;
 
   /// Resolved palette for this tile's theme — neighbor villages render
   /// in their own colors, not the home theme's.

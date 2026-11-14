@@ -247,12 +247,151 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
     pane.append(form);
   }
 
+  // ----- Guilds tab — the village's guilds surfaced in the commons.
+  // Read-only preview: rules, member roll, latest discussion and
+  // classifieds. Full management lives in the Village widget.
+  VillageService? villageService;
+
+  void renderGuilds() {
+    loading();
+    villageService ??= VillageService();
+    villageService!.guildsGet().then((res) {
+      pane.textContent = '';
+      if (res == null) {
+        pane.textContent =
+            'Guild directory unavailable — sign in and join a village.';
+        return;
+      }
+      final guilds = (res['guilds'] as List? ?? const [])
+          .whereType<Map>()
+          .map((g) => g.cast<String, dynamic>())
+          .toList();
+      if (guilds.isEmpty) {
+        pane.textContent =
+            'No guilds in this village yet — villagers can found one '
+            'from the Village widget.';
+        return;
+      }
+      for (final g in guilds) {
+        final cardEl = document.createElement('div') as HTMLDivElement
+          ..className = 'content-item'
+          ..style.marginBottom = '10px';
+        final members = (g['members'] as List? ?? const [])
+            .whereType<Map>()
+            .where((m) => m['status'] == 'joined')
+            .map((m) => '${m['user_name'] ?? 'member'}'
+                '${m['role'] == 'founder' ? ' ★' : ''}')
+            .join(', ');
+        cardEl.append(document.createElement('div') as HTMLDivElement
+          ..className = 'content-item-title'
+          ..textContent = '🛡 ${g['name'] ?? 'Guild'}');
+        cardEl.append(document.createElement('div') as HTMLDivElement
+          ..className = 'content-item-meta'
+          ..textContent = members.isEmpty ? 'No members' : members);
+
+        final rules = (g['rules'] as String?)?.trim() ?? '';
+        if (rules.isNotEmpty) {
+          cardEl.append(document.createElement('div') as HTMLDivElement
+            ..className = 'content-item-meta'
+            ..style.whiteSpace = 'pre-wrap'
+            ..textContent = '📜 $rules');
+        }
+
+        final posts = (g['posts'] as List? ?? const [])
+            .whereType<Map>()
+            .map((p) => p.cast<String, dynamic>())
+            .take(3)
+            .toList();
+        for (final p in posts) {
+          cardEl.append(document.createElement('div') as HTMLDivElement
+            ..className = 'content-item-meta'
+            ..textContent =
+                '💬 ${p['user_name'] ?? 'member'}: ${p['body'] ?? ''}');
+        }
+
+        final classifieds = (g['classifieds'] as List? ?? const [])
+            .whereType<Map>()
+            .map((c) => c.cast<String, dynamic>())
+            .take(3)
+            .toList();
+        for (final c in classifieds) {
+          cardEl.append(document.createElement('div') as HTMLDivElement
+            ..className = 'content-item-meta'
+            ..textContent =
+                '📌 ${c['title']}${(c['description'] as String?)?.isNotEmpty == true ? ' — ${c['description']}' : ''}');
+        }
+        pane.append(cardEl);
+      }
+      pane.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'content-item-meta'
+        ..textContent =
+            'Manage guilds, funds and quests from the Village widget.');
+    }).catchError((e) {
+      error(e);
+    });
+  }
+
+  // ----- The Market tab — services and products advertised by the
+  // node's businesses. Read-only here; admins manage listings via the
+  // village API.
+  void renderMarket() {
+    loading();
+    villageService ??= VillageService();
+    villageService!.marketList().then((res) {
+      pane.textContent = '';
+      final listings = (res?['listings'] as List? ?? const [])
+          .whereType<Map>()
+          .map((l) => l.cast<String, dynamic>())
+          .toList();
+      if (listings.isEmpty) {
+        pane.textContent =
+            'The Market is empty — node businesses can advertise '
+            'services and products here.';
+        return;
+      }
+      for (final l in listings) {
+        final cardEl = document.createElement('div') as HTMLDivElement
+          ..className = 'content-item'
+          ..style.marginBottom = '10px';
+        final title = document.createElement('div') as HTMLDivElement
+          ..className = 'content-item-title'
+          ..textContent = '🏪 ${l['title'] ?? '(untitled)'}'
+              '${(l['price'] as String?)?.isNotEmpty == true ? ' — ${l['price']}' : ''}';
+        cardEl.append(title);
+        cardEl.append(document.createElement('div') as HTMLDivElement
+          ..className = 'content-item-meta'
+          ..textContent =
+              '${l['business'] ?? 'The village'} · ${l['category'] ?? 'general'}');
+        final desc = (l['description'] as String?)?.trim() ?? '';
+        if (desc.isNotEmpty) {
+          cardEl.append(document.createElement('div') as HTMLDivElement
+            ..className = 'content-item-meta'
+            ..textContent = desc);
+        }
+        final url = (l['url'] as String?)?.trim() ?? '';
+        if (url.isNotEmpty) {
+          final link = document.createElement('a') as HTMLAnchorElement
+            ..className = 'btn-small'
+            ..textContent = 'Visit →'
+            ..href = url
+            ..target = '_blank';
+          cardEl.append(link);
+        }
+        pane.append(cardEl);
+      }
+    }).catchError((e) {
+      error(e);
+    });
+  }
+
   // ----- Tab wiring -----
   final tabs = <String, void Function()>{
     'Browse': renderBrowse,
     'Search': renderSearch,
     'Trending': renderTrending,
     'Upload': renderUpload,
+    'Guilds': renderGuilds,
+    'Market': renderMarket,
   };
 
   final tabButtons = <HTMLButtonElement>[];
@@ -282,10 +421,11 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
   // Poll only data tabs — re-rendering Search/Upload would wipe user input.
   autoRefreshWidget(card, 'digital_commons', const Duration(seconds: 45),
       () async {
-    if (activeTab == 'Browse' || activeTab == 'Trending') {
+    if (activeTab == 'Browse' || activeTab == 'Trending'
+        || activeTab == 'Guilds' || activeTab == 'Market') {
       tabs[activeTab]?.call();
     }
-  }, livePrefixes: const {'/api/digital-commons'});
+  }, livePrefixes: const {'/api/digital-commons', '/api/village'});
 
   return card;
 }
