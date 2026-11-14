@@ -565,6 +565,55 @@ class VillageService {
     }
   }
 
+  /// Set a guild's rules/regulations (founders/officers only).
+  Future<bool> guildSetRules(int id, String rules) async {
+    try {
+      await _apiClient.postJson('/village/guilds/$id/rules${_qs()}',
+          body: {'rules': rules});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Post to the guild discussion thread (joined members).
+  Future<bool> guildPostMessage(int id, String body) async {
+    try {
+      await _apiClient.postJson('/village/guilds/$id/posts${_qs()}',
+          body: {'body': body});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Delete a guild post — authors and officers only.
+  Future<bool> guildDeletePost(int id, int postId) async {
+    try {
+      await _apiClient.delete(
+          '/village/guilds/$id/posts/$postId${_qs()}');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// File a classified ad under a guild (joined members).
+  Future<bool> guildClassified(int guildId, String title,
+      String? description) async {
+    try {
+      await _apiClient.postJson('/village/guild${_qs()}',
+          body: {
+            'title': title,
+            'description': description,
+            'guild': guildId,
+          });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Village happenings feed — joins, petitions, trade, construction,
   /// roads and vitals events, newest first. Members only.
   Future<Map<String, dynamic>?> newsGet() async {

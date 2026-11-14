@@ -2052,6 +2052,179 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
   }
 
+  /// Rules/regulations, the members-only discussion thread and the
+  /// guild's classifieds — all carried on the enriched guild payload
+  /// from `GET /village/guilds` ([g]['rules'|'posts'|'classifieds',
+  /// 'my_role']).
+  void _guildDepthRows(HTMLDivElement card, Map<String, dynamic> g, int gid,
+      Future<void> Function() reload) {
+    final role = g['my_role']?.toString();
+    final isMember = role != null;
+    final isOfficer = role == 'founder' || role == 'officer';
+
+    // Rules — shown to everyone; editable by founders/officers.
+    final rules = (g['rules'] as String?)?.trim() ?? '';
+    if (rules.isNotEmpty) {
+      card.append(document.createElement('div') as HTMLDivElement
+        ..className = 'village-sub'
+        ..style.whiteSpace = 'pre-wrap'
+        ..textContent = '📜 $rules');
+    }
+    if (isOfficer) {
+      final editBtn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = rules.isEmpty ? 'Set rules' : 'Edit rules';
+      final editor = document.createElement('div') as HTMLDivElement
+        ..className = 'village-vouch-row'
+        ..style.display = 'none';
+      final area = document.createElement('textarea') as HTMLTextAreaElement
+        ..className = 'village-input'
+        ..placeholder = 'Guild rules & regulations'
+        ..value = rules
+        ..style.width = '100%';
+      final save = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = 'Save rules';
+      save.onClick.listen((_) async {
+        save.disabled = true;
+        if (await service.guildSetRules(gid, area.value.trim())) {
+          await reload();
+        } else {
+          save.disabled = false;
+        }
+      });
+      editor.append(area);
+      editor.append(save);
+      editBtn.onClick.listen((_) {
+        final open = editor.style.display == 'none';
+        editor.style.display = open ? 'flex' : 'none';
+        if (open) area.focus();
+      });
+      card.append(editBtn);
+      card.append(editor);
+    }
+
+    // Discussion — members-only thread with composer and delete.
+    final posts = (g['posts'] as List? ?? const [])
+        .whereType<Map>()
+        .map((p) => p.cast<String, dynamic>())
+        .toList();
+    if (isMember) {
+      card.append(document.createElement('div') as HTMLDivElement
+        ..className = 'village-subhead'
+        ..textContent = 'Discussion');
+      if (posts.isEmpty) {
+        card.append(document.createElement('div') as HTMLDivElement
+          ..className = 'village-hint'
+          ..textContent = 'No posts yet — start the conversation.');
+      }
+      for (final p in posts.take(10)) {
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-sub';
+        final pid = int.tryParse('${p['id']}') ?? 0;
+        final mine = (p['user_id'] as num?)?.toInt() == _myUserId;
+        if (isOfficer || mine) {
+          final del = document.createElement('button') as HTMLButtonElement
+            ..className = 'village-btn'
+            ..type = 'button'
+            ..textContent = '✕'
+            ..style.padding = '0 0.3rem';
+          del.onClick.listen((_) async {
+            del.disabled = true;
+            if (await service.guildDeletePost(gid, pid)) {
+              await reload();
+            } else {
+              del.disabled = false;
+            }
+          });
+          row.append(del);
+        }
+        row.append(document.createTextNode(
+            '${p['user_name'] ?? 'member'}: ${p['body'] ?? ''}'));
+        card.append(row);
+      }
+      final composer = document.createElement('div') as HTMLDivElement
+        ..className = 'village-vouch-row';
+      final input = document.createElement('input') as HTMLInputElement
+        ..className = 'village-input'
+        ..type = 'text'
+        ..placeholder = 'Post to the guild…'
+        ..style.flex = '1';
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = 'Post';
+      btn.onClick.listen((_) async {
+        final body = input.value.trim();
+        if (body.isEmpty) return;
+        btn.disabled = true;
+        if (await service.guildPostMessage(gid, body)) {
+          await reload();
+        } else {
+          btn.disabled = false;
+        }
+      });
+      composer.append(input);
+      composer.append(btn);
+      card.append(composer);
+    }
+
+    // Classifieds — visible to all village viewers, posted by members.
+    final classifieds = (g['classifieds'] as List? ?? const [])
+        .whereType<Map>()
+        .map((c) => c.cast<String, dynamic>())
+        .toList();
+    card.append(document.createElement('div') as HTMLDivElement
+      ..className = 'village-subhead'
+      ..textContent = 'Classifieds');
+    if (classifieds.isEmpty) {
+      card.append(document.createElement('div') as HTMLDivElement
+        ..className = 'village-hint'
+        ..textContent = 'No ads yet.');
+    }
+    for (final c in classifieds.take(10)) {
+      card.append(document.createElement('div') as HTMLDivElement
+        ..className = 'village-sub'
+        ..textContent = '📌 ${c['title']}'
+            '${(c['description'] as String?)?.isNotEmpty == true ? ' — ${c['description']}' : ''}'
+            ' (${c['author_name'] ?? 'anon'})');
+    }
+    if (isMember) {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'village-vouch-row';
+      final title = document.createElement('input') as HTMLInputElement
+        ..className = 'village-input'
+        ..type = 'text'
+        ..placeholder = 'Ad title'
+        ..style.flex = '1';
+      final desc = document.createElement('input') as HTMLInputElement
+        ..className = 'village-input'
+        ..type = 'text'
+        ..placeholder = 'Details (optional)'
+        ..style.flex = '1';
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = 'Post ad';
+      btn.onClick.listen((_) async {
+        if (title.value.trim().isEmpty) return;
+        btn.disabled = true;
+        if (await service.guildClassified(
+            gid, title.value.trim(), desc.value.trim())) {
+          await reload();
+        } else {
+          btn.disabled = false;
+        }
+      });
+      row.append(title);
+      row.append(desc);
+      row.append(btn);
+      card.append(row);
+    }
+  }
+
   /// Village happenings — joins, petitions, trade, construction, road
   /// completions and vitals events, newest first.
   void renderNews(HTMLDivElement pane) {
@@ -2159,6 +2332,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             _guildFundRows(card, gid, fv, reload);
           }
         }));
+        _guildDepthRows(card, g, gid, reload);
       }
       pane.append(card);
     }
