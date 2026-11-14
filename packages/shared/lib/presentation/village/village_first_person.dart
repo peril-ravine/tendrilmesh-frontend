@@ -1549,11 +1549,13 @@ class VillageFirstPerson {
   }
 
   /// Deterministic street-frontage slots sampled along the village's
-  /// street plan — stations every ~3 units on both sides of each lane,
-  /// offset perpendicular so buildings face the road. Ordered shuffled
-  /// — callers take the first slots that fit.
-  List<(double, double)> _streetSlots(_Tile t, math.Random rnd) {
-    final out = <(double, double)>[];
+  /// street plan — stations every ~3 units on both sides of each lane.
+  /// Each record is a point ON the lane plus the unit normal pointing
+  /// to that side; [_frontagePos] turns it into a building centre so
+  /// walls sit against the road instead of floating in a field.
+  /// Ordered shuffled — callers take the first slots that fit.
+  List<_Frontage> _streetSlots(_Tile t, math.Random rnd) {
+    final out = <_Frontage>[];
     for (final line in _streetPlan(t)) {
       var dist = 0.0;
       var px = line.first.$1, pz = line.first.$2;
@@ -1572,13 +1574,11 @@ class VillageFirstPerson {
         var d = 3.0 - (dist % 3.0);
         while (d <= l) {
           final sx = px + tx * d, sz = pz + tz * d;
-          final off = 4.4 + rnd.nextDouble() * 1.4;
-          final jx = (rnd.nextDouble() - 0.5) * 1.4;
-          final jz = (rnd.nextDouble() - 0.5) * 1.4;
-          for (final s in [side, -side]) {
-            final x = sx + nx * off * s + jx;
-            final z = sz + nz * off * s + jz;
-            if (x.abs() <= 20.5 && z.abs() <= 20.5) out.add((x, z));
+          // Station bound keeps the frontage offset inside the tile.
+          if (sx.abs() <= 16.5 && sz.abs() <= 16.5) {
+            for (final s in [side, -side]) {
+              out.add((sx: sx, sz: sz, nx: nx * s, nz: nz * s));
+            }
           }
           side = -side;
           d += 3.0;
@@ -1590,6 +1590,25 @@ class VillageFirstPerson {
     }
     out.shuffle(rnd);
     return out;
+  }
+
+  /// Dirt lane half-width and wall setback — buildings front the
+  /// street with their face ~[_frontGap] off the lane edge.
+  static const double _laneHalf = 1.6;
+  static const double _frontGap = 0.3;
+
+  /// Tile-local centre for a building of depth [d] on frontage record
+  /// [s]: the street face lands just off the lane edge, with a little
+  /// along-street jitter so rows don't form a ruler edge.
+  (double, double) _frontagePos(_Frontage s, double d, math.Random rnd) {
+    final dist = _laneHalf +
+        _frontGap +
+        d / 2 +
+        (rnd.nextDouble() - 0.5) * 0.3;
+    // Tangent along the street = the frontage normal rotated -90°.
+    final tx = s.nz, tz = -s.nx;
+    final j = (rnd.nextDouble() - 0.5) * 1.1;
+    return (s.sx + s.nx * dist + tx * j, s.sz + s.nz * dist + tz * j);
   }
 
   /// Distance from a tile-local point to the nearest street segment —
@@ -1619,8 +1638,12 @@ class VillageFirstPerson {
       const palette = [
         0xC8A06A, 0xB8895A, 0xA8B088, 0xC8B090, 0x9A8AB8, 0xB08A6A,
       ];
-      for (final (x, z) in _streetSlots(t, rnd)) {
+      for (final s in _streetSlots(t, rnd)) {
         if (out.length >= math.min(t.members, 10)) break;
+        final w = 1.9 + rnd.nextDouble() * 0.7;
+        final d = 1.7 + rnd.nextDouble() * 0.5;
+        final h = 1.6 + rnd.nextDouble() * 0.5;
+        final (x, z) = _frontagePos(s, d, rnd);
         var bad = false;
         for (final b in _boxes) {
           if (b.solid &&
@@ -1648,9 +1671,8 @@ class VillageFirstPerson {
         }
         if (bad) continue;
         final i = out.length;
-        out.add(_Box('domicile_$i', 'Cottage', x, z,
-            1.9 + rnd.nextDouble() * 0.7, 1.7 + rnd.nextDouble() * 0.5,
-            1.6 + rnd.nextDouble() * 0.5, palette[i % palette.length],
+        out.add(_Box('domicile_$i', 'Cottage', x, z, w, d, h,
+            palette[i % palette.length],
             shape: 'gable', roofScale: 0.7,
             lot: _lotId(t.gx, t.gy, x, z)));
       }
@@ -1674,8 +1696,12 @@ class VillageFirstPerson {
       const palette = [
         0xB08A5A, 0xA89070, 0xC0A080, 0x98886A, 0xB89A68, 0xA89878,
       ];
-      for (final (x, z) in _streetSlots(t, rnd)) {
+      for (final s in _streetSlots(t, rnd)) {
         if (out.length >= n) break;
+        final w = 1.8 + rnd.nextDouble() * 0.6;
+        final d = 1.6 + rnd.nextDouble() * 0.5;
+        final h = 1.5 + rnd.nextDouble() * 0.4;
+        final (x, z) = _frontagePos(s, d, rnd);
         var bad = false;
         for (final b in _boxes) {
           if (b.solid &&
@@ -1711,9 +1737,8 @@ class VillageFirstPerson {
         }
         if (bad) continue;
         final i = out.length;
-        out.add(_Box('npc_home_$i', 'Cottage', x, z,
-            1.8 + rnd.nextDouble() * 0.6, 1.6 + rnd.nextDouble() * 0.5,
-            1.5 + rnd.nextDouble() * 0.4, palette[i % palette.length],
+        out.add(_Box('npc_home_$i', 'Cottage', x, z, w, d, h,
+            palette[i % palette.length],
             shape: 'gable', roofScale: 0.65,
             lot: _lotId(t.gx, t.gy, x, z)));
       }
@@ -1740,7 +1765,8 @@ class VillageFirstPerson {
     for (final id in ids) {
       var placed = false;
       while (si < slots.length && !placed) {
-        final (x, z) = slots[si++];
+        final s = slots[si++];
+        final (x, z) = _frontagePos(s, 1.8, rnd);
         var bad = false;
         for (final b in _boxes) {
           if (b.solid &&
@@ -1889,8 +1915,9 @@ class VillageFirstPerson {
       for (final tier in _civicTiers) {
         if (t.members < tier.$1) continue;
         var placed = false;
-        for (final (x, z) in slots) {
+        for (final s in slots) {
           if (placed) break;
+          final (x, z) = _frontagePos(s, tier.$5, rnd);
           var bad = false;
           bool near(double bx, double bz, double bw, double bd,
               double pad) {
@@ -6537,6 +6564,10 @@ class _Tile {
   double get ox => gx * VillageFirstPerson._tilePitch;
   double get oz => gy * VillageFirstPerson._tilePitch;
 }
+
+/// A street-frontage slot: a point on the lane plus the unit normal
+/// toward one side. [_frontagePos] offsets it into a building centre.
+typedef _Frontage = ({double sx, double sz, double nx, double nz});
 
 class _Box {
   const _Box(this.id, this.label, this.x, this.z, this.w, this.d, this.h,
