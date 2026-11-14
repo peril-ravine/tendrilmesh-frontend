@@ -2053,6 +2053,10 @@ class VillageFirstPerson {
         (prefs['behaviour'] as Map?)?['sleepwalk'] == true;
     _wanderIdx = 0;
     _wanderWait = 0;
+    _legPath = const [];
+    _legIdx = 0;
+    _legWait = 0;
+    _exploreExhausted = false;
     _syncWanderUi();
   }
 
@@ -2260,6 +2264,16 @@ class VillageFirstPerson {
   // avatar is trapped, so it respawns at a safe point in its village.
   int _wanderSkips = 0;
 
+  // Directed exploration — unexplored atlas cells become wander
+  // targets, frontier (road-adjacent) first then wilderness in
+  // lawnmower order; each leg is A*-routed so walks prefer lanes.
+  final Set<String> _exploreDone = {};
+  List<(double, double)> _legPath = const [];
+  int _legIdx = 0;
+  double _legWait = 0;
+  bool _exploreExhausted = false;
+  int _exploreExhaustedAt = 0;
+
   /// Grand tour: each atlas tile's plaza ring + building visits
   /// (approach → door → inside → out), so the avatar commutes between
   /// villages and ducks into houses along the way.
@@ -2308,6 +2322,183 @@ class VillageFirstPerson {
   }
 
   void _wanderStep(double dt) {
+    // Directed exploration gets first claim on wander mode; once every
+    // reachable cell is known it falls back to the sightseeing tour.
+    // The exhausted flag re-arms every minute so a layout reset (which
+    // fogs the explored map) re-engages exploration.
+    if (_exploreExhausted) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - _exploreExhaustedAt > 60000) {
+        _exploreExhausted = false;
+        _exploreDone.clear();
+      }
+    }
+    if (!_exploreExhausted || _legPath.isNotEmpty || _legWait > 0) {
+      _exploreStep(dt);
+      return;
+    }
+    _tourStep(dt);
+  }
+
+  /// Follow the current exploration leg, or start the next one.
+  void _exploreStep(double dt) {
+    _wanderIgnore = null;
+    if (_legWait > 0) {
+      _legWait -= dt;
+      _moving = false;
+      return;
+    }
+    if (_legIdx >= _legPath.length) {
+      _startNextLeg();
+      if (_legPath.isEmpty) {
+        if (_exploreExhausted) {
+          _tourStep(dt);
+        } else {
+          _exploreExhausted = true;
+          _exploreExhaustedAt =
+              DateTime.now().millisecondsSinceEpoch;
+          _tourStep(dt);
+        }
+        return;
+      }
+    }
+    final p = _legPath[_legIdx];
+    final dx = p.$1 - _x, dz = p.$2 - _z;
+    final d = math.sqrt(dx * dx + dz * dz);
+    if (d < 0.6) {
+      _legIdx++;
+      _wanderLastD = double.infinity;
+      _wanderStuckT = 0;
+      // Reached the target cell — pause to look around, then move on.
+      if (_legIdx >= _legPath.length) _legWait = 2.5;
+      return;
+    }
+    if (d < _wanderLastD - 0.005) {
+      _wanderStuckT = 0;
+    } else {
+      _wanderStuckT += dt;
+      if (_wanderStuckT > 4) {
+        // Unreachable leg — abandon it and try the next target.
+        _legPath = const [];
+        _legIdx = 0;
+        _wanderStuckT = 0;
+        _wanderLastD = double.infinity;
+        if (++_wanderSkips >= 4) {
+          _wanderRespawn();
+          return;
+        }
+      }
+    }
+    _wanderLastD = d;
+    final want = math.atan2(dx, -dz);
+    var diff = want - _yaw;
+    while (diff > math.pi) diff -= 2 * math.pi;
+    while (diff < -math.pi) diff += 2 * math.pi;
+    _yaw += diff * math.min(1.0, dt * 4);
+    final step = (_sleepwalk ? 0.8 : 1.7) * dt;
+    final b = _atlasBounds;
+    final bounded = b.$1.isFinite && b.$2.isFinite;
+    final nx = bounded
+        ? (_x + dx / d * step).clamp(b.$1 + 0.4, b.$2 - 0.4)
+        : _x + dx / d * step;
+    if (!_wanderCollides(nx, _z)) _x = nx;
+    final nz = bounded
+        ? (_z + dz / d * step).clamp(b.$3 + 0.4, b.$4 - 0.4)
+        : _z + dz / d * step;
+    if (!_wanderCollides(_x, nz)) _z = nz;
+    _moving = true;
+    _bob += dt * 9;
+  }
+
+  /// Pick the next unexplored atlas cell and route to it. Frontier
+  /// cells (touching known ground) sort road-first then nearest;
+  /// deeper wilderness follows in boustrophedon (lawnmower) order.
+  void _startNextLeg() {
+    _legPath = const [];
+    _legIdx = 0;
+    final raw = VillagePrefs.load()['explored'];
+    final explored = <String>{
+      if (raw is Map) for (final e in raw.entries) '${e.key}',
+    };
+    final villageCells = {for (final t in _tiles) '${t.gx},${t.gy}'};
+    bool known(int gx, int gy) =>
+        explored.contains('v:$gx,$gy') ||
+        explored.contains('w:$gx,$gy') ||
+        villageCells.contains('$gx,$gy');
+
+    final frontier =
+        <({String key, int gx, int gy, double x, double z})>[];
+    final deep =
+        <({String key, int gx, int gy, double x, double z})>[];
+    void consider(String key, int gx, int gy, double x, double z) {
+      if (explored.contains(key) || _exploreDone.contains(key)) return;
+      var adj = false;
+      for (var dy = -1; dy <= 1 && !adj; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          if (known(gx + dx, gy + dy)) {
+            adj = true;
+            break;
+          }
+        }
+      }
+      (adj ? frontier : deep).add(
+          (key: key, gx: gx, gy: gy, x: x, z: z));
+    }
+
+    for (final t in _tiles) {
+      consider('v:${t.gx},${t.gy}', t.gx, t.gy, t.ox, t.oz);
+    }
+    for (final w in _wild) {
+      consider('w:${w.gx},${w.gy}', w.gx, w.gy, w.ox, w.oz);
+    }
+    if (frontier.isEmpty && deep.isEmpty) {
+      _exploreExhausted = true;
+      _exploreExhaustedAt = DateTime.now().millisecondsSinceEpoch;
+      return;
+    }
+
+    int roadRank(
+            ({String key, int gx, int gy, double x, double z}) c) =>
+        _roadCells.contains(_roadCellKey(c.x, c.z)) ? 0 : 1;
+    double dist2(
+            ({String key, int gx, int gy, double x, double z}) c) =>
+        math.pow(c.x - _x, 2).toDouble() +
+        math.pow(c.z - _z, 2).toDouble();
+
+    frontier.sort((a, b) {
+      final r = roadRank(a).compareTo(roadRank(b));
+      return r != 0 ? r : dist2(a).compareTo(dist2(b));
+    });
+    // Boustrophedon: row by row, alternating direction — the same
+    // organised sweep the explorer NPCs use.
+    deep.sort((a, b) {
+      if (a.gy != b.gy) return a.gy.compareTo(b.gy);
+      final dir = a.gy.isEven ? 1 : -1;
+      return dir * a.gx.compareTo(b.gx);
+    });
+
+    final pick = frontier.isNotEmpty ? frontier.first : deep.first;
+    _exploreDone.add(pick.key);
+    final path = _findPathWorld(_x, _z, pick.x, pick.z);
+    // Thin the A* polyline to ~4-unit legs — the final point is the
+    // cell centre where _recordExplored marks the cell known.
+    final pts = <(double, double)>[];
+    var acc = 0.0, lx = _x, lz = _z;
+    for (var i = 1; i < path.length; i++) {
+      final p = path[i];
+      acc += math.sqrt(math.pow(p.$1 - lx, 2) + math.pow(p.$2 - lz, 2));
+      lx = p.$1;
+      lz = p.$2;
+      if (acc >= 4.0 || i == path.length - 1) {
+        pts.add(p);
+        acc = 0;
+      }
+    }
+    if (pts.isEmpty) pts.add((pick.x, pick.z));
+    _legPath = pts;
+  }
+
+  void _tourStep(double dt) {
     final route = _wanderRoute;
     if (route.isEmpty) return;
     final stop = route[_wanderIdx % route.length];
@@ -2416,7 +2607,13 @@ class VillageFirstPerson {
     }
     if (key == null || key == _lastExploreKey) return;
     _lastExploreKey = key;
+    // Genuinely new ground earns a field-note line in the Journal.
+    final raw = VillagePrefs.load()['explored'];
+    final isNew = !(raw is Map && raw.containsKey(key));
     VillagePrefs.recordExplored(key, label);
+    if (isNew && label.isNotEmpty) {
+      _noteFind('Discovered $label');
+    }
   }
 
   /// Nudge the player to the nearest collision-free point when the
