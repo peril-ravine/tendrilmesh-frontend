@@ -434,6 +434,19 @@ class VillageService {
     }
   }
 
+  /// Reset this village's layout progress — clears the server-side
+  /// explored map and construction tracking so buildings rebuild from
+  /// scratch (admin-only). Membership and the world geomap stay.
+  Future<bool> layoutReset() async {
+    try {
+      await _apiClient.post('/village/layout-reset${_qs()}',
+          body: {'confirm': 'reset-layout'});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Invite a stranger into the village by account email (elder+).
   Future<bool> invite(String email) async {
     try {

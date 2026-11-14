@@ -1415,6 +1415,14 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
   justify-self: start;
 }
 .village-btn:disabled { opacity: 0.5; cursor: default; }
+.village-btn-danger {
+  background: transparent;
+  color: #e0a0a0;
+  border-color: rgba(224, 160, 160, 0.45);
+}
+.village-btn-danger:hover {
+  border-color: #e0a0a0;
+}
 .village-vouch { padding: 3px 10px; font-size: 0.75em; }
 .village-status { margin: 0; color: #f87171; font-size: 0.85em; min-height: 1em; }
 .village-list { display: grid; gap: 10px; }

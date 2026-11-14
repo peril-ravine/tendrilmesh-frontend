@@ -2472,6 +2472,57 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           'Ship surplus to partners in need each vitals tick.',
           flag('autoAid') || flag('auto_aid'), service.vitalsAutoAid);
 
+      // Layout reset — clears this village's explored map and
+      // construction tracking so the settlement rebuilds from
+      // scratch. Membership, economy and the world geomap stay.
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-subhead'
+        ..textContent = 'World');
+      final resetBtn = document.createElement('button') as HTMLButtonElement
+        ..type = 'button'
+        ..className = 'village-btn village-btn-danger'
+        ..textContent = 'Reset village layout';
+      resetBtn.onClick.listen((_) {
+        OpaModal.show(
+          title: 'Reset village layout?',
+          size: 'small',
+          contentHtml: '''
+            <p style="margin:0 0 12px">This clears the village's explored
+            map and restarts all construction — every building goes back
+            to its build site and the crew raises them again. Your
+            explored lands fog over until you walk them again.</p>
+            <div style="display:flex;gap:8px;justify-content:flex-end">
+              <button type="button" class="opa-btn" data-action="close-modal">Cancel</button>
+              <button type="button" class="opa-btn opa-btn-danger" id="village-layout-reset-confirm">Reset</button>
+            </div>''',
+          onReady: (host) {
+            OpaModal.wire(host);
+            (host.querySelector('#village-layout-reset-confirm')
+                    as HTMLButtonElement?)
+                ?.onClick
+                .listen((_) async {
+              OpaModal.close();
+              resetBtn.disabled = true;
+              final ok = await service.layoutReset();
+              resetBtn.disabled = false;
+              if (ok) {
+                // The local explored map is per-browser — clear it so
+                // this admin's fog-of-war resets too.
+                final prefs = VillagePrefs.load()
+                  ..remove('explored');
+                VillagePrefs.save(prefs);
+                await reload();
+              }
+            });
+          },
+        );
+      });
+      box.append(resetBtn);
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint'
+        ..textContent = 'Clears explored lands + construction progress; '
+            'members, resources and the world map are kept.');
+
       // Invite a stranger straight to membership (elder+ server-side).
       box.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-subhead'
