@@ -1378,31 +1378,67 @@ class VillageFirstPerson {
     }
 
     // Resource-node dressing: a woodlot reads as felling stumps and
-    // stacked logs; a quarry as a worked rock face with rubble.
+    // stacked logs; a quarry as a worked rock face with rubble; a
+    // mine as a dark adit mouth in the hillside; a reedbed as tall
+    // marsh grass; a field as tilled crop rows.
     final node = _nodes['${w.gx},${w.gy}'];
     if (node != null) {
-      if (node['kind'] == 'stone') {
-        spot((x, z) => hill(x, z, 4.5 + rnd.nextDouble() * 2.5,
-            1.8 + rnd.nextDouble() * 1.0, 0x7A7E86));
-        spot((x, z) => hill(x, z, 3.5 + rnd.nextDouble() * 2,
-            1.3 + rnd.nextDouble() * 0.7, 0x8A8E96));
-        for (var i = 0; i < 5; i++) {
-          spot((x, z) => rock(x, z, 0.5 + rnd.nextDouble() * 0.8));
-        }
-      } else {
-        for (var i = 0; i < 6; i++) {
+      switch (node['kind']) {
+        case 'stone':
+          spot((x, z) => hill(x, z, 4.5 + rnd.nextDouble() * 2.5,
+              1.8 + rnd.nextDouble() * 1.0, 0x7A7E86));
+          spot((x, z) => hill(x, z, 3.5 + rnd.nextDouble() * 2,
+              1.3 + rnd.nextDouble() * 0.7, 0x8A8E96));
+          for (var i = 0; i < 5; i++) {
+            spot((x, z) => rock(x, z, 0.5 + rnd.nextDouble() * 0.8));
+          }
+        case 'ore':
+          spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 2.5,
+              2.2 + rnd.nextDouble() * 1.2, 0x5A5E66));
+          for (var i = 0; i < 6; i++) {
+            spot((x, z) {
+              w.boxes.add(_Box('', '', x, z, 0.7, 0.7, 0.7, 0x4E5258,
+                  detailed: false));
+              _quadFace(w.faces, x, z, 0.75, 0.75, 0xC8C0B0, y: 0.72);
+            });
+          }
+          // Adit mouths — dark shaft boxes set into the rock.
+          for (var i = 0; i < 3; i++) {
+            spot((x, z) {
+              w.boxes.add(_Box('', '', x, z, 1.1, 0.7, 1.4, 0x2E3238,
+                  detailed: false));
+            });
+          }
+        case 'fiber':
+          for (var i = 0; i < 14; i++) {
+            spot((x, z) {
+              w.boxes.add(_Box('', '', x, z, 0.12, 0.12, 2.6 + rnd.nextDouble() * 1.4,
+                  0x7A8A4A, detailed: false));
+            });
+          }
+        case 'grain':
+          // Tilled rows — alternating furrow/wheat stripes running
+          // the length of the cell.
+          for (var r = -3; r <= 3; r++) {
+            spot((x, z) {
+              w.boxes.add(_Box('', '', x + r * 1.9, z, 0.6, 7.0, 0.45,
+                  r.isEven ? 0x8A7A3A : 0x6E7A3A, detailed: false));
+            });
+          }
+        default:
+          for (var i = 0; i < 6; i++) {
+            spot((x, z) {
+              w.boxes.add(_Box('', '', x, z, 0.85, 0.85, 0.55, 0x6B4A2A,
+                  detailed: false));
+              _quadFace(w.faces, x, z, 0.9, 0.9, 0xC8A068, y: 0.57);
+            });
+          }
           spot((x, z) {
-            w.boxes.add(_Box('', '', x, z, 0.85, 0.85, 0.55, 0x6B4A2A,
+            w.boxes.add(_Box('', '', x, z, 2.6, 0.8, 0.6, 0x8A6238,
                 detailed: false));
-            _quadFace(w.faces, x, z, 0.9, 0.9, 0xC8A068, y: 0.57);
+            w.boxes.add(_Box('', '', x, z + 0.95, 2.2, 0.7, 0.5, 0x7A5230,
+                detailed: false));
           });
-        }
-        spot((x, z) {
-          w.boxes.add(_Box('', '', x, z, 2.6, 0.8, 0.6, 0x8A6238,
-              detailed: false));
-          w.boxes.add(_Box('', '', x, z + 0.95, 2.2, 0.7, 0.5, 0x7A5230,
-              detailed: false));
-        });
       }
     }
   }
@@ -4897,13 +4933,19 @@ class VillageFirstPerson {
       final jz = (wildHash(nx, ny, 32) % 1600) / 100.0 - 8;
       final wx = nodeX + jx, wz = nodeZ + jz;
       final hx = best.ox, hz = best.oz;
-      final isStone = e.value['kind'] == 'stone';
-      final g = _Wanderer(
-          isStone ? 'Quarry hand' : 'Woodcutter', 0.9,
+      // Each ground type gets its own crew, pose and kit.
+      final (title, task, coat, apron) = switch (e.value['kind']) {
+        'stone' => ('Quarry hand', 'haul', '#6A6A72', '#5A5A64'),
+        'ore' => ('Miner', 'haul', '#4E4A52', '#3E3A44'),
+        'fiber' => ('Reed cutter', 'tend', '#5A6E3A', '#48602E'),
+        'grain' => ('Farmhand', 'tend', '#8A7A3A', '#6E6030'),
+        _ => ('Woodcutter', 'chop', '#6E5636', '#8A5A3A'),
+      };
+      final g = _Wanderer(title, 0.9,
           (wildHash(nx, ny, 41) % 89) / 89.0);
-      g.task = isStone ? 'haul' : 'chop';
-      g.coat = isStone ? '#6A6A72' : '#6E5636';
-      g.apron = isStone ? '#5A5A64' : '#8A5A3A';
+      g.task = task;
+      g.coat = coat;
+      g.apron = apron;
       final there = _findPathWorld(hx, hz, wx, wz);
       final back = _findPathWorld(wx, wz, hx, hz);
       if (there.length < 2 || back.length < 2) continue;

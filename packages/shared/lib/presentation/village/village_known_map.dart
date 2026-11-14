@@ -186,25 +186,47 @@ void drawKnownLandsMap(
     ctx.stroke();
   }
 
-  // Resource-node glyphs: woodlots as dark-green triangles, quarries
-  // as grey squares, centred on their atlas cell.
+  // Resource-node glyphs centred on their atlas cell: woodlots as
+  // green triangles, quarries grey squares, mines dark diamonds,
+  // reedbeds teal triangles, fields gold squares.
   if (nodes != null) {
     for (final n in nodes) {
       final nx = (n['x'] as num?)?.toInt(), ny = (n['y'] as num?)?.toInt();
       if (nx == null || ny == null) continue;
       final cx = px(nx, ny), cy = pz(nx, ny);
       final s = math.max(2.0, hexR * 0.32);
-      if (n['kind'] == 'stone') {
-        ctx.fillStyle = 'rgba(140,140,150,0.95)'.toJS;
-        ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - s / 2);
-        ctx.lineTo(cx + s / 2, cy + s / 2);
-        ctx.lineTo(cx - s / 2, cy + s / 2);
-        ctx.closePath();
-        ctx.fillStyle = 'rgba(46,107,46,0.95)'.toJS;
-        ctx.fill();
+      switch (n['kind']) {
+        case 'stone':
+          ctx.fillStyle = 'rgba(140,140,150,0.95)'.toJS;
+          ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
+        case 'ore':
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - s / 2);
+          ctx.lineTo(cx + s / 2, cy);
+          ctx.lineTo(cx, cy + s / 2);
+          ctx.lineTo(cx - s / 2, cy);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(90,90,100,0.95)'.toJS;
+          ctx.fill();
+        case 'fiber':
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - s / 2);
+          ctx.lineTo(cx + s / 2, cy + s / 2);
+          ctx.lineTo(cx - s / 2, cy + s / 2);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(90,140,90,0.95)'.toJS;
+          ctx.fill();
+        case 'grain':
+          ctx.fillStyle = 'rgba(210,170,70,0.95)'.toJS;
+          ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
+        default:
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - s / 2);
+          ctx.lineTo(cx + s / 2, cy + s / 2);
+          ctx.lineTo(cx - s / 2, cy + s / 2);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(46,107,46,0.95)'.toJS;
+          ctx.fill();
       }
     }
   }

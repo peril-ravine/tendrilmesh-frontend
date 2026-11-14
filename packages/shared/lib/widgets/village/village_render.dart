@@ -1362,6 +1362,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       for (final (key, label) in [
         ('lumber', 'Lumber'),
         ('stone', 'Stone'),
+        ('ore', 'Ore'),
+        ('fiber', 'Fiber'),
+        ('grain', 'Grain'),
       ]) {
         if (!v.containsKey(key)) continue;
         final val = ((v[key] as num?)?.toDouble() ?? 0).clamp(0, 100);
@@ -1382,12 +1385,17 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         body.append(row);
       }
       final ext = v['extractable'];
-      if (ext is Map && ((ext['lumber'] as num?) ?? 0) +
-              ((ext['stone'] as num?) ?? 0) == 0) {
+      var extTotal = 0.0;
+      if (ext is Map) {
+        for (final k in ['lumber', 'stone', 'ore', 'fiber', 'grain']) {
+          extTotal += (ext[k] as num?)?.toDouble() ?? 0;
+        }
+      }
+      if (extTotal == 0) {
         body.append(document.createElement('p') as HTMLParagraphElement
           ..className = 'village-hint'
           ..textContent =
-              'No forest or stone within reach — lumber and stone must be traded for.');
+              'No workable ground within reach — materials must be traded for.');
       }
 
       // Struggle warning — surface critical needs before they become
@@ -1567,6 +1575,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           '${crew['felling']} felling timber',
         if (((crew['quarrying'] as num?) ?? 0) > 0)
           '${crew['quarrying']} quarrying stone',
+        if (((crew['mining'] as num?) ?? 0) > 0)
+          '${crew['mining']} mining ore',
+        if (((crew['gathering'] as num?) ?? 0) > 0)
+          '${crew['gathering']} gathering fibre & grain',
         if (((crew['building'] as num?) ?? 0) > 0)
           '${crew['building']} site(s) under construction',
       ];
