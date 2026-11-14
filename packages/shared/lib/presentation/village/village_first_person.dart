@@ -4592,6 +4592,11 @@ class VillageFirstPerson {
           : 'Builder ${tier.$10.substring(tier.$10.indexOf(' ') + 1)}';
       final wk = _Wanderer(workerName, 0.85,
           wildHash(home.gx, home.gy, b.id.hashCode % 97).toDouble());
+      final (wTask, wCoat, wApron) =
+          done ? _workKit(b.id) : ('build', '#5A5248', '#8A7A5A');
+      wk.task = wTask;
+      wk.coat = wCoat;
+      wk.apron = wApron;
       final cx = b.x + home.ox, cz = b.z + home.oz;
       final rr = math.max(b.w, b.d) / 2 + 2.6;
       final anchors = [
@@ -4640,6 +4645,9 @@ class VillageFirstPerson {
       final pb = (bx * _tilePitch, by * _tilePitch);
       final crew = _Wanderer(
           'Road hand', 0.75, (wildHash(ri + 3, 11, 5) % 97) / 97.0);
+      crew.task = 'haul';
+      crew.coat = '#B89A3A';
+      crew.apron = '#3E3A30';
       crew.legs = [
         _findPathWorld(pa.$1, pa.$2, pb.$1, pb.$2),
         _findPathWorld(pb.$1, pb.$2, pa.$1, pa.$2),
@@ -4709,6 +4717,9 @@ class VillageFirstPerson {
       for (var ti = 0; ti < tradersHere; ti++) {
         final tr = _Wanderer('Trader', 1.0,
             (wildHash(ri * 7 + ti, 13, 17) % 89) / 89.0);
+        tr.task = 'carry';
+        tr.coat = '#7A5C8A';
+        tr.apron = '#4A6741';
         tr.legs = [];
         tr.legLens = [];
         tr.waits = [];
@@ -4776,9 +4787,13 @@ class VillageFirstPerson {
       final jz = (wildHash(nx, ny, 32) % 1600) / 100.0 - 8;
       final wx = nodeX + jx, wz = nodeZ + jz;
       final hx = best.ox, hz = best.oz;
+      final isStone = e.value['kind'] == 'stone';
       final g = _Wanderer(
-          e.value['kind'] == 'stone' ? 'Quarry hand' : 'Woodcutter', 0.9,
+          isStone ? 'Quarry hand' : 'Woodcutter', 0.9,
           (wildHash(nx, ny, 41) % 89) / 89.0);
+      g.task = isStone ? 'haul' : 'chop';
+      g.coat = isStone ? '#6A6A72' : '#6E5636';
+      g.apron = isStone ? '#5A5A64' : '#8A5A3A';
       final there = _findPathWorld(hx, hz, wx, wz);
       final back = _findPathWorld(wx, wz, hx, hz);
       if (there.length < 2 || back.length < 2) continue;
@@ -4800,6 +4815,18 @@ class VillageFirstPerson {
       _workers.add(g);
     }
   }
+
+  /// Work kit per civic building — (task pose, coat, apron) so each
+  /// trade reads visually: smiths hammer, millers tend, keepers serve.
+  static (String, String, String) _workKit(String id) => switch (id) {
+        'smithy' => ('build', '#4A4038', '#6B5A44'),
+        'mill' => ('tend', '#5A6A78', '#D8CFC0'),
+        'tavern' || 'market' || 'shop' => ('serve', '#7A4A3A', '#E8E0D0'),
+        'school' => ('serve', '#4A6741', '#C8B89A'),
+        'chapel' => ('tend', '#6A6A8A', '#E8E4DA'),
+        'watchtower' => ('haul', '#4A5A4A', '#8A8A7A'),
+        _ => ('tend', '#5A5A64', '#B8A888'),
+      };
 
   /// Pose wanderers analytically from elapsed time, same scheme as
   /// [_poseNpcs] but in world coordinates.
@@ -4888,9 +4915,6 @@ class VillageFirstPerson {
       final depth = dx * _fx + dy * _fy + dz * _fz;
       final r = (0.3 / depth) * (h / _fov);
       final seed = 'wander$i';
-      final coat = theme.npcPalette.isEmpty
-          ? '#8a8a96'
-          : theme.npcPalette[(i + 3) % theme.npcPalette.length];
       final bw0 = 0.9 + (_hash('$seed:w') % 30) / 100.0;
       final bh0 = 0.9 + (_hash('$seed:h') % 35) / 100.0;
       final species = _tiles
@@ -4902,7 +4926,11 @@ class VillageFirstPerson {
         bh *= 0.85;
       }
       _figure(ctx, s.$1, s.$2, r,
-          coat: coat,
+          coat: n.coat ??
+              (theme.npcPalette.isEmpty
+                  ? '#8a8a96'
+                  : theme.npcPalette[
+                      (i + 3) % theme.npcPalette.length]),
           seed: seed,
           bw: bw,
           bh: bh,
@@ -4912,7 +4940,10 @@ class VillageFirstPerson {
           hat: _hash('$seed:hat') % 10 < 4
               ? _pick(_hats, '$seed:hatpick')
               : null,
-          species: species);
+          species: species,
+          task: n.task,
+          taskPhase: t * 1.4 + i,
+          apron: n.apron);
       _text(ctx, n.name, s.$1, s.$2 - r * 4.7);
     }
   }
@@ -5502,6 +5533,9 @@ class VillageFirstPerson {
     String? hat,
     String? accent,
     String? species,
+    String? task,
+    double? taskPhase,
+    String? apron,
   }) {
     paintVillageFigure(ctx, sx, sy, r,
         coat: coat,
@@ -5515,7 +5549,10 @@ class VillageFirstPerson {
         hair: hair,
         hat: hat,
         accent: accent,
-        species: species);
+        species: species,
+        task: task,
+        taskPhase: taskPhase,
+        apron: apron);
   }
   /// Render position for a track at time [t] — extrapolates along the
   /// smoothed velocity, capped so stale tracks don't run away.
@@ -6977,4 +7014,11 @@ class _Wanderer {
   // Per-frame pose.
   double x = 0, z = 0, bob = 0;
   bool moving = false;
+
+  /// Work identity for labourers: outfit overrides + the task pose
+  /// performed while waiting at a job anchor. Ambient wanderers leave
+  /// these null.
+  String? task;
+  String? coat;
+  String? apron;
 }
