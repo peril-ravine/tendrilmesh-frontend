@@ -523,9 +523,25 @@ class VillageFirstPerson {
 
   String get _posKey => 'pos.${villageSlug ?? 'home'}';
 
+  // Last persisted pose — presence ticks call _savePos every 5s, so
+  // skip the localStorage write when nothing meaningful moved (and at
+  // most once a minute as a heartbeat).
+  double _savedX = double.nan;
+  double _savedZ = double.nan;
+  double _savedYaw = double.nan;
+  double _savedPitch = double.nan;
+  int _lastPosSaveMs = 0;
+
   /// Persist camera position per village — restored on the next mount
   /// (interior exit, widget reload, page revisit).
   void _savePos() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final moved = _savedX.isNaN ||
+        (_x - _savedX).abs() > 0.02 ||
+        (_z - _savedZ).abs() > 0.02 ||
+        (_yaw - _savedYaw).abs() > 0.02 ||
+        (_pitch - _savedPitch).abs() > 0.02;
+    if (!moved && now - _lastPosSaveMs < 60000) return;
     try {
       final prefs = VillagePrefs.load();
       prefs[_posKey] = {
@@ -535,6 +551,11 @@ class VillageFirstPerson {
         'pitch': _pitch,
       };
       VillagePrefs.save(prefs);
+      _savedX = _x;
+      _savedZ = _z;
+      _savedYaw = _yaw;
+      _savedPitch = _pitch;
+      _lastPosSaveMs = now;
     } catch (_) {}
   }
 
@@ -5475,10 +5496,17 @@ class VillageFirstPerson {
     }
   }
 
+  String _lastJournalLabel = '';
+  String _lastGapsText = '';
+
   void _renderGaps() {
     final open = _gapSet.length + _finds.length;
-    _journalBtn.textContent =
+    final journalLabel =
         open > 0 ? 'Journal ($open)' : 'Journal';
+    if (journalLabel != _lastJournalLabel) {
+      _lastJournalLabel = journalLabel;
+      _journalBtn.textContent = journalLabel;
+    }
     // Per-character coverage: each explorer's progress through its
     // current sweep cycle.
     final survey = [
@@ -5493,22 +5521,30 @@ class VillageFirstPerson {
         ? ''
         : 'Field notes (${_finds.length}):\n'
             '${_finds.reversed.take(4).toList().reversed.join('\n')}';
-    if (_gapSet.isEmpty) {
-      _gaps.textContent = [surveyLine, findsLine]
-          .where((s) => s.isNotEmpty)
-          .join('\n');
-      return;
+    final text = _gapSet.isEmpty
+        ? [surveyLine, findsLine]
+            .where((s) => s.isNotEmpty)
+            .join('\n')
+        : [
+            'World gaps (${_gapSet.length}):'
+            '${_finderLine()}\n${_gapSet.join('\n')}',
+            surveyLine,
+            findsLine,
+          ].where((s) => s.isNotEmpty).join('\n');
+    // textContent assignment mutates the DOM even when identical —
+    // skip the write when the journal content hasn't changed.
+    if (text != _lastGapsText) {
+      _lastGapsText = text;
+      _gaps.textContent = text;
     }
+  }
+
+  String _finderLine() {
     final top = _finderCounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final finderLine = top.isEmpty
+    return top.isEmpty
         ? ''
         : '\nTop finders: ${top.take(3).map((e) => '${e.key} (${e.value})').join(', ')}';
-    _gaps.textContent = [
-      'World gaps (${_gapSet.length}):$finderLine\n${_gapSet.join('\n')}',
-      surveyLine,
-      findsLine,
-    ].where((s) => s.isNotEmpty).join('\n');
   }
 
   /// Live probe: every ~400ms check whether any NPC has ended up inside

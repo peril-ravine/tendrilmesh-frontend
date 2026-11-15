@@ -94,6 +94,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   bool _liveConnected = false;
   Future<void> Function()? _reloadCallback;
   HTMLDivElement? _knownLabel;
+  String _lastKnownLabel = '';
   final Map<String, String> _drafts = {};
   HTMLDivElement? _journalBox;
   HTMLDivElement? _journalHost;
@@ -3394,8 +3395,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           ((agent.absX + 22) / VillageAvatarAgent.tilePitch).floor();
       final cgz =
           ((agent.absZ + 22) / VillageAvatarAgent.tilePitch).floor();
-      _knownLabel?.textContent =
+      final label =
           'Known lands: $n ${n == 1 ? 'place' : 'places'} · at $cgx,$cgz';
+      if (label != _lastKnownLabel) {
+        _lastKnownLabel = label;
+        _knownLabel?.textContent = label;
+      }
     }
   });
   onWidgetRemoved(card, () {

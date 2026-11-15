@@ -30,8 +30,16 @@ class VillagePrefs {
         'behaviour': {'wander': false, 'sleepwalk': false},
       };
 
+  /// Decoded prefs memo — load() runs on HUD ticks and presence posts,
+  /// and the 'explored' map can hold hundreds of entries, so re-parsing
+  /// localStorage JSON each call is waste. Invalidated on every save;
+  /// all writes to this key go through [save].
+  static Map<String, dynamic>? _cache;
+
   /// Load prefs from localStorage, merged over defaults.
   static Map<String, dynamic> load() {
+    final cached = _cache;
+    if (cached != null) return cached;
     try {
       final raw = window.localStorage.getItem(_key);
       if (raw == null || raw.isEmpty) return _defaults();
@@ -55,9 +63,9 @@ class VillagePrefs {
       for (final e in decoded.entries) {
         if (!base.containsKey(e.key)) base[e.key] = e.value;
       }
-      return base;
+      return _cache = base;
     } catch (_) {
-      return _defaults();
+      return _cache = _defaults();
     }
   }
 
@@ -65,6 +73,7 @@ class VillagePrefs {
   static void save(Map<String, dynamic> prefs) {
     try {
       window.localStorage.setItem(_key, jsonEncode(prefs));
+      _cache = prefs;
     } catch (_) {}
   }
 
