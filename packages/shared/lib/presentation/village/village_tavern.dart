@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
 
 import '../../widgets/widget_lifecycle.dart';
+import '../sections/client_portal_common.dart';
 import '../village/village_first_person.dart'
     show VillageFpApi, VillageTheme;
 import 'village_figure.dart';
@@ -145,6 +146,18 @@ class VillageTavern {
       leave.addEventListener(
           'click', ((web.MouseEvent _) => onLeave?.call()).toJS);
       host.appendChild(leave);
+    }
+    // Strangers spawn here on the public face — give them the same
+    // sign-in path the outdoor HUD offers, or joining requires
+    // leaving before they can even make an account.
+    if (!api.isAuthenticated) {
+      final signIn = web.document.createElement('button')
+          as HTMLButtonElement
+        ..className = 'village-leave-btn village-signin-btn'
+        ..textContent = 'Sign in';
+      signIn.addEventListener('click',
+          ((web.MouseEvent _) => showPortalSignIn()).toJS);
+      host.appendChild(signIn);
     }
 
     final rawCtx = _canvas.getContext('2d');
@@ -299,10 +312,13 @@ class VillageTavern {
       if (k == 'd' || k == 'arrowright') dx += speed * s;
       if (dx == 0 && dz == 0) return;
       e.preventDefault();
-      // Move in facing direction.
+      // Move in facing direction: camera forward on the ground plane
+      // is (sin yaw, cos yaw), right is (cos yaw, -sin yaw); local
+      // input has -z as forward.
       final len = math.sqrt(dx * dx + dz * dz);
-      final mx = (dx / len) * math.cos(_yaw) - (dz / len) * math.sin(_yaw);
-      final mz = (dx / len) * math.sin(_yaw) + (dz / len) * math.cos(_yaw);
+      final f = -dz / len, r = dx / len;
+      final mx = math.sin(_yaw) * f + math.cos(_yaw) * r;
+      final mz = math.cos(_yaw) * f - math.sin(_yaw) * r;
       final nx = (_x + mx).clamp(-6.4, 6.4);
       final nz = (_z + mz).clamp(-4.4, 4.4);
       if (!_tavernCollides(nx, _z)) _x = nx;

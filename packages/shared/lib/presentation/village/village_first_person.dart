@@ -377,10 +377,10 @@ class VillageFirstPerson {
   void mount(HTMLDivElement host) {
     if (spawnX != null) _x = spawnX!;
     if (spawnZ != null) _z = spawnZ!;
-    _startSpacePending = startSpace != null;
     // Resume where the avatar left off (building interiors remount the
     // scene — without this, stepping outside teleports to spawn). An
     // explicit ?at=/spawn override always wins.
+    var resumed = false;
     if (spawnX == null && spawnZ == null) {
       final saved = VillagePrefs.load()[_posKey];
       if (saved is Map) {
@@ -394,9 +394,18 @@ class VillageFirstPerson {
           _z = sz;
           _yaw = (saved['yaw'] as num?)?.toDouble() ?? _yaw;
           _pitch = (saved['pitch'] as num?)?.toDouble() ?? _pitch;
+          resumed = true;
         }
       }
     }
+    // The start space (e.g. tavern on the public face) is a first-visit
+    // beat: once the avatar has a saved position — including the door
+    // spot written when an interior closes — remounts must not drag
+    // them back inside.
+    _startSpacePending = startSpace != null &&
+        spawnX == null &&
+        spawnZ == null &&
+        !resumed;
     host.classList.add('village-fp');
     host.tabIndex = 0;
 
