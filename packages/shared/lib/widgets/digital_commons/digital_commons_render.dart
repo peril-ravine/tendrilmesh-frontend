@@ -361,7 +361,8 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
         cardEl.append(document.createElement('div') as HTMLDivElement
           ..className = 'content-item-meta'
           ..textContent =
-              '${l['business'] ?? 'The village'} · ${l['category'] ?? 'general'}');
+              '${l['business'] ?? 'The village'} · ${l['category'] ?? 'general'}'
+              '${(l['origin'] as String?)?.isNotEmpty == true ? ' · via ${l['origin']}' : ''}');
         final desc = (l['description'] as String?)?.trim() ?? '';
         if (desc.isNotEmpty) {
           cardEl.append(document.createElement('div') as HTMLDivElement
