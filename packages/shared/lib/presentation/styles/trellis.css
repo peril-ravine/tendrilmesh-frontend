@@ -1441,6 +1441,30 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
 .village-vouch-row { grid-template-columns: 1fr auto auto; align-items: center; font-size: 0.85em; }
 
 /* --- Village first-person renderer --- */
+/* Fullscreen first-person page — the village IS the website: no site
+   chrome, the scene fills the viewport edge to edge. */
+.village-fp-page {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.village-fp-page .village-body {
+  display: block;
+  height: 100%;
+}
+.village-fp-page .village-ground {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.village-fp-page .village-fp {
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+}
+.village-fp-page .village-fp-canvas {
+  border-radius: 0;
+}
 .village-fp {
   position: relative;
   border-radius: 12px;

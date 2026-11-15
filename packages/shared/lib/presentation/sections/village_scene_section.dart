@@ -97,8 +97,15 @@ class _VillageScene {
     _host = domainMeta?.content ?? window.location.hostname;
 
     _container = document.createElement('div') as HTMLDivElement
-      ..className = 'village-scene trellis-widget-content';
+      ..className = 'village-scene trellis-widget-content'
+          '${content['fullscreen'] == true ? ' village-fp-page' : ''}';
 
+    // First-person is the whole experience — its HUD carries join,
+    // journal, satchel and vitals, so the section title/subtitle and
+    // side panel are chrome, not content. Other views keep them. The
+    // elements are still built (detached) so refreshInfo/renderPanel
+    // bookkeeping stays uniform.
+    final isFp = _view == 'firstPerson';
     final header = document.createElement('div') as HTMLDivElement
       ..className = 'village-header';
     final title = document.createElement('h2') as HTMLHeadingElement
@@ -109,7 +116,7 @@ class _VillageScene {
       ..textContent = 'Loading…';
     header.append(title);
     header.append(_subtitle);
-    _container.appendChild(header);
+    if (!isFp) _container.appendChild(header);
 
     final body = document.createElement('div') as HTMLDivElement
       ..className = 'village-body';
@@ -122,7 +129,7 @@ class _VillageScene {
 
     _panel = document.createElement('div') as HTMLDivElement
       ..className = 'village-panel';
-    body.appendChild(_panel);
+    if (!isFp) body.appendChild(_panel);
 
     // Optional ?at=x,z spawn override (journal "go there" deep links).
     double? spawnX, spawnZ;
@@ -388,6 +395,8 @@ class _VillageScene {
       _roleRank[_me?['member']?['role']?.toString() ?? ''] ?? -1;
 
   void renderPanel() {
+    // FP views render no panel — the HUD owns join/journal/satchel.
+    if (_view == 'firstPerson') return;
     _panel.textContent = '';
     if (_view == 'tavern') {
       _renderTavernPanel();
