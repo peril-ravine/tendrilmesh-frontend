@@ -1,0 +1,82 @@
+import 'package:test/test.dart';
+import 'package:trellis_shared/domain/template_renderer.dart';
+
+void main() {
+  test('interpolates escaped variables and dotted paths', () {
+    final out = TemplateRenderer.render(
+      'Hello {{user.name}} — {{count}}',
+      {'user': {'name': 'Ada <L>'}, 'count': 3},
+    );
+    expect(out, 'Hello Ada &lt;L&gt; — 3');
+  });
+
+  test('triple mustache renders raw html', () {
+    final out = TemplateRenderer.render('{{{html}}}', {'html': '<b>x</b>'});
+    expect(out, '<b>x</b>');
+  });
+
+  test('each iterates lists with this and @vars', () {
+    final out = TemplateRenderer.render(
+      '{{#each items}}[{{@index}}:{{this}}]{{/each}}',
+      {'items': ['a', 'b']},
+    );
+    expect(out, '[0:a][1:b]');
+  });
+
+  test('each exposes item fields and @first/@last', () {
+    final out = TemplateRenderer.render(
+      '{{#each posts}}{{title}}{{#if @first}}*{{/if}}{{#if @last}}!{{/if}};{{/each}}',
+      {
+        'posts': [
+          {'title': 'one'},
+          {'title': 'two'},
+        ]
+      },
+    );
+    expect(out, 'one*;two!;');
+  });
+
+  test('if renders on truthy and supports inverted sections', () {
+    final ctx = {'yes': true, 'no': false, 'empty': ''};
+    expect(TemplateRenderer.render('{{#if yes}}Y{{/if}}', ctx), 'Y');
+    expect(TemplateRenderer.render('{{#if no}}Y{{/if}}', ctx), '');
+    expect(TemplateRenderer.render('{{^no}}N{{/no}}', ctx), 'N');
+    expect(TemplateRenderer.render('{{#if missing}}Y{{^missing}}M{{/missing}}{{/if}}', ctx), 'M');
+  });
+
+  test('generic section pushes map scope; list section iterates', () {
+    final ctx = {
+      'user': {'name': 'Bo'},
+      'tags': ['x', 'y'],
+    };
+    expect(TemplateRenderer.render('{{#user}}{{name}}{{/user}}', ctx), 'Bo');
+    expect(TemplateRenderer.render('{{#tags}}{{this}} {{/tags}}', ctx), 'x y ');
+  });
+
+  test('nested sections and parent scope fallback', () {
+    final out = TemplateRenderer.render(
+      '{{#each rows}}{{#if active}}{{name}}@{{site}}{{/if}}{{/each}}',
+      {
+        'site': 's',
+        'rows': [
+          {'name': 'a', 'active': true},
+          {'name': 'b', 'active': false},
+        ]
+      },
+    );
+    // Parent scope resolves implicitly on miss ({{site}} finds the root).
+    expect(out, 'a@s');
+  });
+
+  test('unknown variables render empty', () {
+    expect(TemplateRenderer.render('[{{missing}}]', {}), '[]');
+  });
+
+  test('comments are stripped', () {
+    expect(TemplateRenderer.render('a{{! note }}b', {}), 'ab');
+  });
+
+  test('unclosed section renders rest as body', () {
+    expect(TemplateRenderer.render('{{#if x}}hi', {'x': true}), 'hi');
+  });
+}

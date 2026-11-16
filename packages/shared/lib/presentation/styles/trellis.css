@@ -2890,3 +2890,21 @@ a.node-card:hover {
 .social-notification-unread { background: rgba(138, 180, 248, 0.10); }
 .social-notification-link { cursor: pointer; }
 .social-notification-link:hover { background: rgba(255, 255, 255, 0.06); }
+
+/* Server-driven widget templates (G.1) */
+.tpl-error { color: #e08a8a; font-size: 12px; }
+.tpl-village-social { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.tpl-vs-identity { display: flex; align-items: baseline; gap: 8px; }
+.tpl-vs-name { font-weight: 600; }
+.tpl-vs-meta { color: var(--text-muted, #9aa88f); font-size: 11px; }
+.tpl-vs-stats { display: flex; gap: 12px; color: var(--text-muted, #9aa88f); font-size: 11px; }
+.tpl-vs-unread { color: #e8b04b; }
+.tpl-vs-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tpl-vs-post { display: flex; flex-direction: column; }
+.tpl-vs-author { font-weight: 600; font-size: 11px; }
+.tpl-vs-body {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden; color: var(--text-muted, #9aa88f);
+}
+.tpl-vs-more, .tpl-vs-empty a { color: #8ab4f8; }
+.tpl-vs-empty { color: var(--text-muted, #9aa88f); }

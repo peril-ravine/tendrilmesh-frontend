@@ -1,6 +1,7 @@
 library trellis_shared;
 
 // Domain entities
+export 'domain/template_renderer.dart';
 export 'domain/entities/site_config.dart';
 export 'domain/entities/page.dart';
 export 'domain/entities/page_meta.dart';

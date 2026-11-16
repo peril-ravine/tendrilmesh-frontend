@@ -35,6 +35,8 @@ export 'remote_admin/remote_admin_render.dart';
 export 'village/village_render.dart';
 export 'village/village_service.dart';
 export 'widget_lifecycle.dart';
+export 'templates/template_widget.dart';
+export 'templates/template_service.dart';
 export 'widget_smoke/widget_smoke_service.dart';
 export 'booking_manager/booking_manager_render.dart';
 export 'booking_manager/booking_manager_service.dart';

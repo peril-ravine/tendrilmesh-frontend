@@ -231,7 +231,14 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
   final List<Map<String, dynamic>> activeWidgetsList = [];
 
   dashAppData.forEach((key, value) {
-    if (availableWidgets.containsKey(key)) {
+    // G.1: an app with no dedicated renderer still loads when its config
+    // declares a server-driven `template`.
+    final hasTemplate = value is Map &&
+        ((value['config'] is Map &&
+                (value['config'] as Map)['template'] != null) ||
+            (value['content'] is Map &&
+                (value['content'] as Map)['template'] != null));
+    if (availableWidgets.containsKey(key) || hasTemplate) {
       // Check if user has permission for this widget
       try {
         final permissionService = locator.get<PermissionService>();
@@ -291,8 +298,6 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         'category': category
       });
       try {
-        final widgetEntry = availableWidgets[key]!;
-
         final config_config = value['config'] is Map
             ? (value['config'] as Map).cast<String, dynamic>()
             : <String, dynamic>{};
@@ -300,6 +305,23 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
             ? (value['content'] as Map).cast<String, dynamic>()
             : <String, dynamic>{};
         final configMap = {...config_config, ...config_content};
+        configMap['_widgetId'] = key;
+
+        // G.1: apps without a dedicated renderer fall back to the
+        // server-driven template widget when their config names a
+        // `template` — new widgets can ship as site-definition +
+        // template alone.
+        final widgetEntry = availableWidgets[key] ??
+            (configMap['template'] != null
+                ? {
+                    'renderer': (Map<String, dynamic> c) =>
+                        initializeTemplateWidget(c),
+                  }
+                : null);
+        if (widgetEntry == null) {
+          TrellisLogger.warn('No renderer for widget: $key');
+          return;
+        }
 
         // 2. Instantiate element nodes
         final Function renderFactory = widgetEntry['renderer'] as Function;
