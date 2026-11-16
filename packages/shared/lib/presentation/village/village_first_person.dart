@@ -191,7 +191,7 @@ class VillageFirstPerson {
   bool _constructionLoaded = false;
   int _constructionFetchedAt = 0;
 
-  /// Home-village vitals (food/water/shelter/coin/morale, 0–100) from
+  /// Home-village vitals (food/water/shelter/morale, 0–100) from
   /// the same throttled poll — drives NPC behaviour: hungry villages
   /// bench peddlers at the plaza, low morale slows everyone.
   Map<String, dynamic> _vitals = const {};
@@ -489,7 +489,6 @@ class VillageFirstPerson {
     for (final (icon, key, label) in [
       ('🍖', 'food', 'Food'),
       ('💧', 'water', 'Water'),
-      ('🪙', 'coin', 'Coin'),
       ('😊', 'morale', 'Morale'),
     ]) {
       final bar = document.createElement('div') as HTMLDivElement
@@ -2456,7 +2455,6 @@ class VillageFirstPerson {
       rows.add('<div class="village-fp-satchel-vitals">'
           'Village — food ${_vitals['food']?.round() ?? '—'} · '
           'water ${_vitals['water']?.round() ?? '—'} · '
-          'coin ${_vitals['coin']?.round() ?? '—'} · '
           'morale ${_vitals['morale']?.round() ?? '—'}</div>');
     }
     _satchelPanel.innerHTML = rows.join().toJS;
@@ -7248,7 +7246,7 @@ class _Tile {
   final String? slug;
 
   /// Sanitized peer vitals riding the atlas/geo-report entry
-  /// (food/water/shelter/coin/morale, 0–100) — null when unknown.
+  /// (food/water/shelter/morale, 0–100) — null when unknown.
   /// Self tiles use the live vitals poll instead. Refreshed by the
   /// throttled peer-vitals poll; mutable for that reason.
   Map<String, dynamic>? vitals;

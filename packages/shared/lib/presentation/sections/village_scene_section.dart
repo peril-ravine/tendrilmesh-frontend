@@ -492,7 +492,6 @@ class _VillageScene {
         ('food', 'Food'),
         ('water', 'Water'),
         ('shelter', 'Shelter'),
-        ('coin', 'Coin'),
         ('morale', 'Morale'),
       ]) {
         final val = ((v[key] as num?)?.toDouble() ?? 0).clamp(0, 100);

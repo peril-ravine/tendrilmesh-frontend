@@ -283,7 +283,7 @@ class VillageService {
     }
   }
 
-  /// Village vitals — settlement needs (food/water/shelter/coin/morale).
+  /// Village vitals — settlement needs (food/water/shelter/morale).
   /// [buildings] is the list of unlocked civic ids (member-count derived).
   Future<Map<String, dynamic>?> vitals(
       {List<String> buildings = const []}) async {
@@ -296,7 +296,7 @@ class VillageService {
     }
   }
 
-  /// Spend coin on a village action: feast | festival | granary | cottage.
+  /// Run a village action: feast | festival | granary | cottage. Actions are communal effort on a cooldown.
   Future<bool> vitalsAction(String action,
       {List<String> buildings = const []}) async {
     try {
@@ -308,8 +308,8 @@ class VillageService {
     }
   }
 
-  /// Toggle village-management autopilot — the village spends its own
-  /// coin on the neediest vital each tick.
+  /// Toggle village-management autopilot — the village runs its own
+  /// actions on the neediest vital each tick.
   Future<bool> vitalsAutopilot(bool on) async {
     try {
       await _apiClient.post('/village/vitals${_qs()}',

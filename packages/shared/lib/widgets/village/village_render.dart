@@ -1279,7 +1279,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   // ------------------------------------------------------------------
   // Village management — the settlement needs game. Bars tick server-
-  // side; members spend coin on actions. Civic unlocks mirror the
+  // side; members pitch in on village actions. Civic unlocks mirror the
   // first-person thresholds so production bonuses line up.
   // ------------------------------------------------------------------
 
@@ -1297,7 +1297,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         if (members >= 10) 'chapel',
       ];
 
-  /// [actions] renders the autopilot toggle and spend buttons — stats-
+  /// [actions] renders the autopilot toggle and action buttons — stats-
   /// only views (the avatar widget) pass false.
   void renderManagement(HTMLDivElement pane, Future<void> Function() reload,
       {bool actions = true}) {
@@ -1339,7 +1339,6 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ('food', 'Food'),
         ('water', 'Water'),
         ('shelter', 'Shelter'),
-        ('coin', 'Coin'),
         ('morale', 'Morale'),
       ]) {
         final val = ((v[key] as num?)?.toDouble() ?? 0).clamp(0, 100);
@@ -1462,10 +1461,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final acts = document.createElement('div') as HTMLDivElement
         ..className = 'village-tabs';
       for (final (id, label) in [
-        ('feast', 'Hold feast (8c)'),
-        ('festival', 'Festival (15c)'),
-        ('granary', 'Fill granary (12c)'),
-        ('cottage', 'Commission cottage (14c)'),
+        ('feast', 'Hold feast'),
+        ('festival', 'Festival'),
+        ('granary', 'Fill granary'),
+        ('cottage', 'Commission cottage'),
       ]) {
         final btn = document.createElement('button') as HTMLButtonElement
           ..className = 'village-tab'
@@ -1896,7 +1895,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             ..className = 'village-card village-vouch-row';
           goodsRow.append(document.createElement('span') as HTMLSpanElement
             ..textContent = 'Caravan:');
-          for (final res in ['food', 'water', 'coin', 'lumber', 'stone']) {
+          for (final res in ['food', 'water', 'lumber', 'stone']) {
             // Trust terms prefill the manifest — the elder can trim
             // or top up before sending.
             final term = (terms[res] as num?)?.toInt() ?? 0;
@@ -1979,7 +1978,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     HTMLSelectElement resourcePick() {
       final pick = document.createElement('select') as HTMLSelectElement
         ..className = 'village-input';
-      for (final r in ['food', 'water', 'coin', 'lumber', 'stone']) {
+      for (final r in ['food', 'water', 'lumber', 'stone']) {
         pick.append((document.createElement('option') as HTMLOptionElement)
           ..value = r
           ..text = r);
@@ -2654,7 +2653,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
       // Management autopilots — all default on for a hosted village.
       addToggle('Autopilot',
-          'Manage workers and explorers, and spend coin on the neediest vital.',
+          'Manage workers and explorers, and run village actions on the neediest vital.',
           flag('autopilot'), service.vitalsAutopilot);
       addToggle('Auto trade',
           'Accept pending trade offers each vitals tick — roads and caravans run themselves.',
@@ -2928,7 +2927,6 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         for (final (key, label, dflt) in [
           ('reserve_food', 'Keep food', 0),
           ('reserve_water', 'Keep water', 0),
-          ('reserve_coin', 'Keep coin', 0),
           ('aid_threshold', 'Aid below vital', 30),
         ]) {
           final row = document.createElement('label') as HTMLLabelElement
@@ -2972,7 +2970,6 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           final ok = await service.tradePolicySave(pick.value, {
             'reserve_food': int.tryParse(fields['reserve_food']!.value) ?? 0,
             'reserve_water': int.tryParse(fields['reserve_water']!.value) ?? 0,
-            'reserve_coin': int.tryParse(fields['reserve_coin']!.value) ?? 0,
             'aid_threshold': int.tryParse(fields['aid_threshold']!.value) ?? 30,
             'mutual_aid': aidCb.checked,
           });
@@ -2980,8 +2977,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             policies[pick.value] = {
               'reserve_food': int.tryParse(fields['reserve_food']!.value) ?? 0,
               'reserve_water': int.tryParse(fields['reserve_water']!.value) ?? 0,
-              'reserve_coin': int.tryParse(fields['reserve_coin']!.value) ?? 0,
-              'aid_threshold': int.tryParse(fields['aid_threshold']!.value) ?? 30,
+                'aid_threshold': int.tryParse(fields['aid_threshold']!.value) ?? 30,
               'mutual_aid': aidCb.checked,
             };
           }
@@ -3030,7 +3026,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         box.append(aidPick);
         final resPick = document.createElement('select') as HTMLSelectElement
           ..className = 'village-input';
-        for (final r in ['food', 'water', 'coin']) {
+        for (final r in ['food', 'water']) {
           resPick.append(document.createElement('option') as HTMLOptionElement
             ..value = r
             ..textContent = r);

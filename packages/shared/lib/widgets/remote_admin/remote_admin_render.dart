@@ -259,7 +259,7 @@ HTMLDivElement initializeRemoteAdminRenderer(Map<String, dynamic> config) {
     if (v.isNotEmpty) {
       final vit = document.createElement('div') as HTMLDivElement
         ..style.marginTop = '6px';
-      for (final key in ['food', 'water', 'shelter', 'coin', 'morale']) {
+      for (final key in ['food', 'water', 'shelter', 'morale']) {
         final val = (v[key] as num?)?.toDouble() ?? 0;
         final row = document.createElement('div') as HTMLDivElement
           ..style.display = 'flex'
