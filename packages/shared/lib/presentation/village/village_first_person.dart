@@ -6027,10 +6027,13 @@ class VillageFirstPerson {
       final meta = tr.meta;
       if (meta.isEmpty) continue;
       if (t - tr.lastSeen > 12) continue; // ghost expiry
-      final (px, pz) = _trackPos(tr, t);
-      if (_occluded(px, pz)) continue;
       // Never draw yourself — presence echoes our own position back
       // and "I am it, I am the avatar" means no body in first person.
+      // Key match is authoritative; the distance check covers the
+      // brief window before the first presence post resolves _myKey.
+      if (entry.key == _myKey) continue;
+      final (px, pz) = _trackPos(tr, t);
+      if (_occluded(px, pz)) continue;
       final selfDist =
           math.sqrt(math.pow(px - _x, 2) + math.pow(pz - _z, 2));
       if (selfDist < 0.5) continue;
@@ -6818,7 +6821,7 @@ class VillageFirstPerson {
   Future<void> _sendPresence() async {
     try {
       final prefs = VillagePrefs.load();
-      await api.post('/village/presence$_qs', body: {
+      final res = await api.post('/village/presence$_qs', body: {
         'x': _x,
         'z': _z,
         'ry': _yaw,
@@ -6828,6 +6831,14 @@ class VillageFirstPerson {
         'appearance': prefs['appearance'],
         'behaviour': prefs['behaviour'],
       });
+      // The server echoes our presence key (u<id> / guest-<hash>) —
+      // remember it so _drawAvatars can never render our own echo,
+      // even while wandering leaves the reported position stale.
+      final p = res?['presence'];
+      if (p is Map) {
+        final key = p['key']?.toString();
+        if (key != null && key.isNotEmpty) _myKey = key;
+      }
     } catch (_) {}
   }
 
@@ -7207,7 +7218,11 @@ class VillageTheme {
 /// API surface used by [VillageFirstPerson].
 abstract class VillageFpApi {
   Future<Map<String, dynamic>> getJson(String path);
-  Future<void> post(String path, {Map<String, dynamic>? body});
+
+  /// POST returning the decoded response body, or null on failure —
+  /// presence uses it to learn our own server-side avatar key.
+  Future<Map<String, dynamic>?> post(String path,
+      {Map<String, dynamic>? body});
 
   /// Whether the viewer has a signed-in session. Strangers roam as
   /// guests; account-gated actions (join petitions, prefs sync) branch

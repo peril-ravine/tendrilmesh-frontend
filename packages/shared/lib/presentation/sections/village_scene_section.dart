@@ -917,8 +917,13 @@ class _SceneApi implements VillageFpApi {
   }
 
   @override
-  Future<void> post(String path, {Map<String, dynamic>? body}) async {
-    await _scene.postJson(path, body ?? const {});
+  Future<Map<String, dynamic>?> post(String path,
+      {Map<String, dynamic>? body}) async {
+    try {
+      return await _scene._client.postJson(path, body: body ?? const {});
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

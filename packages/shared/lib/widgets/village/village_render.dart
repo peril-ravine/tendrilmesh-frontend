@@ -3447,10 +3447,13 @@ class _WidgetFpApi implements VillageFpApi {
   }
 
   @override
-  Future<void> post(String path, {Map<String, dynamic>? body}) async {
+  Future<Map<String, dynamic>?> post(String path,
+      {Map<String, dynamic>? body}) async {
     try {
-      await _client.post(path, body: body ?? const {});
-    } catch (_) {}
+      return await _client.postJson(path, body: body ?? const {});
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

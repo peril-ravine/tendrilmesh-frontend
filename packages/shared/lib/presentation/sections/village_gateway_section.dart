@@ -132,8 +132,13 @@ class _GatewayApi implements VillageFpApi {
   }
 
   @override
-  Future<void> post(String path, {Map<String, dynamic>? body}) async {
-    await _client.postJson(path, body: body ?? const {});
+  Future<Map<String, dynamic>?> post(String path,
+      {Map<String, dynamic>? body}) async {
+    try {
+      return await _client.postJson(path, body: body ?? const {});
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
