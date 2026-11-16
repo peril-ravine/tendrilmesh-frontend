@@ -542,6 +542,23 @@ class VillageService {
     }
   }
 
+  /// Post a guild classified in an explicit village/community slug.
+  Future<bool> guildListingPost(String slug, int guildId, String title,
+      String description) async {
+    try {
+      await _apiClient.postJson(
+          '/village/guild?village=${Uri.encodeQueryComponent(slug)}',
+          body: {
+            'guild': guildId,
+            'title': title,
+            'description': description,
+          });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Found a guild in an explicit village/community slug.
   Future<bool> guildProposeFor(String slug, String name, int inviteeId) async {
     try {

@@ -180,7 +180,8 @@ class _SocialChat {
       ..textContent = socialWhen(
           socialParseTs('${n['created_at'] ?? ''}'), now));
     final nid = (n['id'] as num?)?.toInt();
-    // Guild invites deep-link into the community's guilds tab.
+    // Guild invites deep-link into the community's guilds tab;
+    // market inquiries offer a chat handoff with the buyer.
     final village = data['village'] as String?;
     if (type == 'guild.invite' && village != null && village.isNotEmpty) {
       row.classList.add('social-notification-link');
@@ -188,6 +189,21 @@ class _SocialChat {
         window.location.href =
             '/social/community?slug=${Uri.encodeQueryComponent(village)}';
       }.toJS);
+    } else if (type == 'market.inquiry') {
+      final buyerId = (data['from_user_id'] as num?)?.toInt();
+      if (buyerId != null && buyerId > 0) {
+        row.classList.add('social-notification-link');
+        row.title = 'Open a chat with the buyer';
+        row.addEventListener('click', (web.MouseEvent _) {
+          unawaited(() async {
+            final conv = await _service.startConversation(buyerId);
+            final cid = (conv?['id'] as num?)?.toInt();
+            if (cid != null) {
+              window.location.href = '/social/chat?c=$cid';
+            }
+          }());
+        }.toJS);
+      }
     }
     if (nid != null && n['read_at'] == null) {
       row.addEventListener('click', (web.MouseEvent _) {

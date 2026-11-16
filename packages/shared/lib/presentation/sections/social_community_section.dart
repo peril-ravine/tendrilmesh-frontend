@@ -717,7 +717,83 @@ class _SocialCommunity {
     if ((myRole == 'founder' || myRole == 'officer') && gid > 0) {
       card.appendChild(_guildInviteRow(g, members));
     }
+    // Classifieds — published listings pinned to this guild.
+    final classifieds = (g['classifieds'] as List? ?? const [])
+        .whereType<Map>()
+        .map((l) => l.cast<String, dynamic>())
+        .toList();
+    if (classifieds.isNotEmpty) {
+      final box = document.createElement('div') as HTMLDivElement
+        ..className = 'social-guild-classifieds';
+      for (final l in classifieds) {
+        box.appendChild(_classifiedRow(l));
+      }
+      card.appendChild(box);
+    }
+    // Guild members may post classifieds.
+    if (myRole != null && gid > 0) {
+      card.appendChild(_classifiedComposer(gid));
+    }
     return card;
+  }
+
+  HTMLDivElement _classifiedRow(Map<String, dynamic> l) {
+    final row = document.createElement('div') as HTMLDivElement
+      ..className = 'social-listing social-classified';
+    final head = document.createElement('div') as HTMLDivElement
+      ..className = 'social-post-head';
+    head.append(document.createElement('strong') as HTMLElement
+      ..textContent = '${l['title'] ?? 'Classified'}');
+    final author = (l['author_name'] as String?) ?? '';
+    if (author.isNotEmpty) {
+      head.append(document.createElement('span') as HTMLSpanElement
+        ..className = 'social-listing-meta'
+        ..textContent = 'by $author');
+    }
+    row.appendChild(head);
+    final desc = (l['description'] as String?) ?? '';
+    if (desc.isNotEmpty) {
+      row.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-post-body'
+        ..textContent = desc);
+    }
+    return row;
+  }
+
+  HTMLDetailsElement _classifiedComposer(int guildId) {
+    final det = document.createElement('details') as HTMLDetailsElement
+      ..className = 'social-create';
+    det.append(document.createElement('summary') as HTMLElement
+      ..textContent = 'Post a classified');
+    final title = document.createElement('input') as HTMLInputElement
+      ..className = 'social-input'
+      ..type = 'text'
+      ..maxLength = 120
+      ..placeholder = 'Title…';
+    det.appendChild(title);
+    final desc = document.createElement('textarea') as HTMLTextAreaElement
+      ..className = 'social-input social-composer-input'
+      ..rows = 2
+      ..maxLength = 2000
+      ..placeholder = 'Details…';
+    det.appendChild(desc);
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-small'
+      ..type = 'button'
+      ..textContent = 'Post';
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        final t = title.value.trim();
+        if (t.isEmpty) return;
+        btn.disabled = true;
+        final ok = await _village.guildListingPost(
+            _slug!, guildId, t, desc.value.trim());
+        btn.disabled = false;
+        if (ok) _selectTab('guilds');
+      }());
+    }.toJS);
+    det.appendChild(btn);
+    return det;
   }
 
   /// Officer invite picker — members of this community not yet in
