@@ -1437,69 +1437,153 @@ class VillageFirstPerson {
             0.9 + rnd.nextDouble() * 0.7, 0x4E8F43));
     }
 
-    // Resource-node dressing: a woodlot reads as felling stumps and
-    // stacked logs; a quarry as a worked rock face with rubble; a
-    // mine as a dark adit mouth in the hillside; a reedbed as tall
-    // marsh grass; a field as tilled crop rows.
+    // Resource-node dressing: each kind reads as a place, not scattered
+    // props — fenced fields with crop rows, terraced quarry cuts, a
+    // headframe over the adit, a woodlot of stumps and felled trunks.
     final node = _nodes['${w.gx},${w.gy}'];
     if (node != null) {
       switch (node['kind']) {
-        case 'stone':
-          spot((x, z) => hill(x, z, 4.5 + rnd.nextDouble() * 2.5,
-              1.8 + rnd.nextDouble() * 1.0, 0x7A7E86));
-          spot((x, z) => hill(x, z, 3.5 + rnd.nextDouble() * 2,
-              1.3 + rnd.nextDouble() * 0.7, 0x8A8E96));
-          for (var i = 0; i < 5; i++) {
-            spot((x, z) => rock(x, z, 0.5 + rnd.nextDouble() * 0.8));
-          }
-        case 'ore':
-          spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 2.5,
-              2.2 + rnd.nextDouble() * 1.2, 0x5A5E66));
-          for (var i = 0; i < 6; i++) {
-            spot((x, z) {
-              w.boxes.add(_Box('', '', x, z, 0.7, 0.7, 0.7, 0x4E5258,
-                  detailed: false));
-              _quadFace(w.faces, x, z, 0.75, 0.75, 0xC8C0B0, y: 0.72);
-            });
-          }
-          // Adit mouths — dark shaft boxes set into the rock.
-          for (var i = 0; i < 3; i++) {
-            spot((x, z) {
-              w.boxes.add(_Box('', '', x, z, 1.1, 0.7, 1.4, 0x2E3238,
-                  detailed: false));
-            });
-          }
-        case 'fiber':
-          for (var i = 0; i < 14; i++) {
-            spot((x, z) {
-              w.boxes.add(_Box('', '', x, z, 0.12, 0.12, 2.6 + rnd.nextDouble() * 1.4,
-                  0x7A8A4A, detailed: false));
-            });
-          }
         case 'grain':
-          // Tilled rows — alternating furrow/wheat stripes running
-          // the length of the cell.
-          for (var r = -3; r <= 3; r++) {
-            spot((x, z) {
-              w.boxes.add(_Box('', '', x + r * 1.9, z, 0.6, 7.0, 0.45,
-                  r.isEven ? 0x8A7A3A : 0x6E7A3A, detailed: false));
-            });
-          }
-        default:
-          for (var i = 0; i < 6; i++) {
-            spot((x, z) {
-              w.boxes.add(_Box('', '', x, z, 0.85, 0.85, 0.55, 0x6B4A2A,
-                  detailed: false));
-              _quadFace(w.faces, x, z, 0.9, 0.9, 0xC8A068, y: 0.57);
-            });
-          }
-          spot((x, z) {
-            w.boxes.add(_Box('', '', x, z, 2.6, 0.8, 0.6, 0x8A6238,
-                detailed: false));
-            w.boxes.add(_Box('', '', x, z + 0.95, 2.2, 0.7, 0.5, 0x7A5230,
-                detailed: false));
-          });
+          _farmScene(w, rnd, hill);
+        case 'fiber':
+          _fiberScene(w, rnd);
+        case 'stone':
+          _quarryScene(w, rnd, spot, rock, hill, adit: false);
+        case 'ore':
+          _quarryScene(w, rnd, spot, rock, hill, adit: true);
+        default: // lumber
+          _woodlotScene(w, rnd, spot);
       }
+    }
+  }
+
+  /// Bounded field scene centred on the tile: tilled soil, crop rows,
+  /// a post-and-rail fence, a scarecrow and a haystack. Crops and fence
+  /// are non-solid — you can walk the rows like a farmer.
+  void _farmScene(_Wild w, math.Random rnd,
+      void Function(double, double, double, double, int) hill) {
+    const fx = 15.0, fz = 13.0; // field half-extents
+    final cx = w.ox + (rnd.nextDouble() - 0.5) * 4;
+    final cz = w.oz + (rnd.nextDouble() - 0.5) * 4;
+    _quadFace(w.faces, cx, cz, fx * 2, fz * 2, 0x4E3B28, y: 0.06);
+    // Crop rows running the long way — wheat gold and young green.
+    for (var r = -5; r <= 5; r++) {
+      w.boxes.add(_Box('', '', cx, cz + r * (fz * 2 - 4) / 10, fx * 2 - 2,
+          0.9, 0.55, r.isEven ? 0xC8A83A : 0x7A9A3A,
+          detailed: false, solid: false));
+    }
+    // Post-and-rail fence around the field edge.
+    for (var x = -fx; x <= fx; x += 3.75) {
+      for (final sz in [-fz, fz]) {
+        w.boxes.add(_Box('', '', cx + x, cz + sz, 0.16, 0.16, 1.0,
+            0x6B4A2A, detailed: false, solid: false));
+      }
+    }
+    for (var z = -fz + 3.75; z < fz; z += 3.75) {
+      for (final sx in [-fx, fx]) {
+        w.boxes.add(_Box('', '', cx + sx, cz + z, 0.16, 0.16, 1.0,
+            0x6B4A2A, detailed: false, solid: false));
+      }
+    }
+    // Scarecrow in the rows + haystack by the fence.
+    w.boxes.add(_Box('', '', cx - fx + 2, cz - fz + 3, 0.14, 0.14, 2.1,
+        0x6B4A2A, detailed: false, solid: false));
+    w.boxes.add(_Box('', '', cx - fx + 2, cz - fz + 3, 1.6, 0.12, 0.12,
+        0x6B4A2A, detailed: false, solid: false, y0: 1.7));
+    w.boxes.add(_Box('', '', cx - fx + 2, cz - fz + 3, 0.3, 0.3, 0.3,
+        0xD8B84A, detailed: false, solid: false, y0: 2.0));
+    hill(cx + fx - 2, cz + fz - 3, 1.5, 1.7, 0xD8B84A);
+  }
+
+  /// Fibre field — same tilled plot as a farm but planted with tall
+  /// flax/reed rows in blue-green instead of grain.
+  void _fiberScene(_Wild w, math.Random rnd) {
+    const fx = 14.0, fz = 12.0;
+    final cx = w.ox + (rnd.nextDouble() - 0.5) * 4;
+    final cz = w.oz + (rnd.nextDouble() - 0.5) * 4;
+    _quadFace(w.faces, cx, cz, fx * 2, fz * 2, 0x46543A, y: 0.06);
+    for (var r = -5; r <= 5; r++) {
+      w.boxes.add(_Box('', '', cx, cz + r * (fz * 2 - 4) / 10, fx * 2 - 2,
+          0.5, 2.2 + (r % 3).abs() * 0.3, 0x6A8A9A,
+          detailed: false, solid: false));
+    }
+  }
+
+  /// Worked stone/ore cut: stepped rock walls terraced into the tile,
+  /// rubble at the foot, a dirt floor and a haul track. [adit] adds a
+  /// headframe and dark shaft mouths for ore.
+  void _quarryScene(_Wild w, math.Random rnd,
+      void Function(void Function(double, double)) spot,
+      void Function(double, double, double) rock,
+      void Function(double, double, double, double, int) hill,
+      {required bool adit}) {
+    // Terraced cut faces stepping down toward the pit floor.
+    final tones = [0x7A7E86, 0x8A8E96, 0x6E727A];
+    for (var i = 0; i < 3; i++) {
+      final wx = w.ox - 14 + i * 5 + rnd.nextDouble() * 2;
+      final wz = w.oz - 14 + i * 5;
+      w.boxes.add(_Box('', '', wx, wz, 30 - i * 4, 2.4 + i * 0.5, 1.5,
+          tones[i], detailed: false));
+    }
+    // Pit floor + spoil heap.
+    _quadFace(w.faces, w.ox, w.oz + 8, 26, 12, 0x6E6250, y: 0.06);
+    hill(w.ox + 12, w.oz + 12, 3.2, 2.2, 0x7A7E86);
+    // Rubble scattered by the walls.
+    for (var i = 0; i < 7; i++) {
+      spot((x, z) => rock(x, z, 0.4 + rnd.nextDouble() * 0.7));
+    }
+    if (adit) {
+      // Headframe over the adit — four legs and a top house.
+      final hx = w.ox - 4, hz = w.oz - 12;
+      for (final (dx, dz) in [(-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)]) {
+        w.boxes.add(_Box('', '', hx + dx, hz + dz, 0.28, 0.28, 4.2,
+            0x5A4632, detailed: false));
+      }
+      w.boxes.add(_Box('', '', hx, hz, 3.4, 0.4, 3.4, 0x6E5238,
+          detailed: false, y0: 4.2));
+      // Ore cart beside the headframe.
+      w.boxes.add(_Box('', '', hx + 3, hz + 1, 1.4, 0.9, 0.8, 0x4E5258,
+          detailed: false));
+      w.boxes.add(_Box('', '', hx + 3, hz + 1.6, 1.4, 0.15, 0.15, 0x2E3238,
+          detailed: false, y0: 0.4));
+      // Dark adit mouths in the cut face.
+      for (final ax in [-8.0, 2.0]) {
+        w.boxes.add(_Box('', '', w.ox + ax, w.oz - 15, 1.3, 0.5, 1.6,
+            0x2E3238, detailed: false));
+      }
+    }
+  }
+
+  /// Woodlot: felling stumps, stacked logs, felled trunks and a plank
+  /// pile — a working woodlot rather than a random copse.
+  void _woodlotScene(_Wild w, math.Random rnd,
+      void Function(void Function(double, double)) spot) {
+    for (var i = 0; i < 6; i++) {
+      spot((x, z) {
+        w.boxes.add(_Box('', '', x, z, 0.85, 0.85, 0.55, 0x6B4A2A,
+            detailed: false));
+        _quadFace(w.faces, x, z, 0.9, 0.9, 0xC8A068, y: 0.57);
+      });
+    }
+    // Log piles — three rounds side by side on a skid.
+    for (var p = 0; p < 2; p++) {
+      spot((x, z) {
+        w.boxes.add(_Box('', '', x, z, 3.4, 0.7, 0.55, 0x8A6238,
+            detailed: false));
+        for (var l = 0; l < 3; l++) {
+          w.boxes.add(_Box('', '', x, z - 0.7 + l * 0.7, 3.0, 0.55, 0.4,
+              0xA8793F, detailed: false, y0: 0.35 + (l % 2) * 0.25));
+        }
+      });
+    }
+    // Felled trunks — long cylinders-ish boxes with branch stubs.
+    for (var i = 0; i < 2; i++) {
+      spot((x, z) {
+        w.boxes.add(_Box('', '', x, z, 4.2, 0.55, 0.55, 0x7A5230,
+            detailed: false, y0: 0.28));
+        w.boxes.add(_Box('', '', x + 1.2, z, 0.5, 0.4, 1.4, 0x6B4A2A,
+            detailed: false));
+      });
     }
   }
 
