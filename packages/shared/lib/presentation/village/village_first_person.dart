@@ -968,6 +968,7 @@ class VillageFirstPerson {
       _nodes = {};
       try {
         final nd = await api.getJson('/village/nodes');
+        _villageSlug = nd['village']?.toString();
         for (final n in (nd['nodes'] as List? ?? const [])) {
           if (n is! Map || n['eligible'] != true) continue;
           final nx = (n['x'] as num?)?.toInt(),
@@ -1715,7 +1716,10 @@ class VillageFirstPerson {
     var n = math.min(t.members, 10); // domiciles
     for (final tier in _civicTiers) {
       if (t.members >= tier.$1
-          || (tier.$2 == 'market' && t.market > 0)) {
+          || (tier.$2 == 'market' && t.market > 0)
+          || (tier.$2 == 'storehouse' &&
+              t.self &&
+              (_constructionProgress['storehouse'] ?? 0.0) > 0.0)) {
         n++;
       }
     }
@@ -2058,6 +2062,10 @@ class VillageFirstPerson {
         'Watchman Holt'),
     (10, 'chapel', 'Chapel', 3.0, 3.6, 3.4, 0xB8A88A, 'gable', 1.1,
         'Caretaker Sage'),
+    // The storehouse is not member-gated — the server queues it once
+    // stockpiles fill, and _civicFor admits it via construction state.
+    (999, 'storehouse', 'Storehouse', 3.0, 2.8, 2.7, 0x9A7B58, 'gable',
+        0.9, 'Steward Oss'),
   ];
 
   /// Workplace accessory props rendered at each civic building —
@@ -2131,6 +2139,21 @@ class VillageFirstPerson {
                 0.9, 0xD8C890,
                 detailed: false, solid: false),
           ],
+        'storehouse' => [
+            // Supply crates and barrels stacked by the door.
+            _Box('', '', b.x + b.w / 2 + 0.45, b.z + b.d / 4, 0.7, 0.7,
+                0.7, 0x8A6238,
+                detailed: false, solid: false),
+            _Box('', '', b.x + b.w / 2 + 0.5, b.z + b.d / 4 + 0.75, 0.55,
+                0.55, 0.55, 0xA8793F,
+                detailed: false, solid: false),
+            _Box('', '', b.x - b.w / 2 - 0.4, b.z - b.d / 4, 0.45, 0.45,
+                0.8, 0x6B4A2A,
+                detailed: false, solid: false),
+            _Box('', '', b.x - b.w / 2 - 0.4, b.z - b.d / 4 + 0.6, 0.45,
+                0.45, 0.8, 0x7A5230,
+                detailed: false, solid: false),
+          ],
         _ => const [],
       };
 
@@ -2144,7 +2167,10 @@ class VillageFirstPerson {
       final slots = _streetSlots(t, rnd);
       for (final tier in _civicTiers) {
         if (t.members < tier.$1
-            && !(tier.$2 == 'market' && t.market > 0)) {
+            && !(tier.$2 == 'market' && t.market > 0)
+            && !(tier.$2 == 'storehouse' &&
+                t.self &&
+                (_constructionProgress['storehouse'] ?? 0.0) > 0.0)) {
           continue;
         }
         var placed = false;
@@ -2915,6 +2941,10 @@ class VillageFirstPerson {
   /// the same resource node on every cell re-entry.
   final Set<String> _exploreHarvested = {};
 
+  /// Home village slug from /village/nodes — sent with forage harvests
+  /// so the server credits the right stockpile.
+  String? _villageSlug;
+
   void _recordExplored() {
     String? key;
     String label = '';
@@ -2953,7 +2983,8 @@ class VillageFirstPerson {
           .post('/village/nodes/harvest', body: {
             'debits': [
               {'cell': key.substring(2), 'kind': kind, 'amount': 5.0}
-            ]
+            ],
+            if (_villageSlug != null) 'village': _villageSlug,
           })
           .then((_) {
         _noteFind('Gathered ${node['name'] ?? kind} while exploring');

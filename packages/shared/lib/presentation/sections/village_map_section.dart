@@ -884,10 +884,15 @@ class _VillageMap {
         (6, 'shop', 'P', 0x7A9AB8), // shop
         (8, 'watchtower', 'T', 0x7A6A55), // watchtower
         (10, 'chapel', 'C', 0xB8A88A), // chapel
+        // Storehouse is resource-queued, not member-gated — it only
+        // appears while the server has it under construction.
+        (999, 'storehouse', 'H', 0x9A7B58),
       ];
       var slot = 0;
       for (final (minM, bid, glyph, col) in civic) {
-        if (mcG < minM) continue;
+        if (mcG < minM && !(bid == 'storehouse' && cons.contains(bid))) {
+          continue;
+        }
         final building = cons.contains(bid);
         final hsh = wildHash(gx, gz, 41 + slot * 7);
         final ang = (hsh % 6283) / 1000.0;
