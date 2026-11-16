@@ -40,6 +40,8 @@ class _SocialFeed {
   HTMLButtonElement? _postBtn;
   int? _communityId;
   String? _communitySlug;
+  int? _cursor;
+  bool _loadingMore = false;
 
   Element mount() {
     final apiMeta =
@@ -68,6 +70,7 @@ class _SocialFeed {
     _wrap.appendChild(_note);
     _wrap.appendChild(_composerBox());
     _wrap.appendChild(_list);
+    _wrap.appendChild(_loadMoreBtn());
 
     unawaited(_boot());
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -177,6 +180,7 @@ class _SocialFeed {
       _list.textContent = '';
       _composer?.style.display = 'none';
       _postBtn?.style.display = 'none';
+      _loadMore?.style.display = 'none';
       return;
     }
     _note.style.display = 'none';
@@ -186,18 +190,60 @@ class _SocialFeed {
         .whereType<Map>()
         .map((p) => p.cast<String, dynamic>())
         .toList();
-    _render(posts);
+    _cursor = posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
+    _render(posts, replace: true);
   }
 
-  void _render(List<Map<String, dynamic>> posts) {
-    _list.textContent = '';
+  HTMLButtonElement? _loadMore;
+
+  HTMLButtonElement _loadMoreBtn() {
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-load-more'
+      ..type = 'button'
+      ..textContent = 'Load more'
+      ..style.display = 'none';
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(_loadMorePosts());
+    }.toJS);
+    _loadMore = btn;
+    return btn;
+  }
+
+  Future<void> _loadMorePosts() async {
+    if (_cursor == null || _loadingMore) return;
+    _loadingMore = true;
+    _loadMore?.disabled = true;
+    final Map<String, dynamic>? res;
+    if (_communitySlug != null) {
+      res = await _service.communityFeed(_communitySlug!, before: _cursor);
+    } else {
+      res = await _service.feed(before: _cursor);
+    }
+    _loadingMore = false;
+    _loadMore?.disabled = false;
+    if (res == null || !_wrap.isConnected) return;
+    final posts = (res['posts'] as List? ?? const [])
+        .whereType<Map>()
+        .map((p) => p.cast<String, dynamic>())
+        .toList();
+    _cursor =
+        posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
+    _render(posts, replace: false);
+  }
+
+  void _render(List<Map<String, dynamic>> posts, {required bool replace}) {
+    if (replace) _list.textContent = '';
     if (posts.isEmpty) {
-      _note.textContent = _communitySlug == null
-          ? 'Nothing in your circle yet — find friends to grow it.'
-          : 'No posts yet — be the first.';
-      _note.style.display = '';
+      if (replace) {
+        _note.textContent = _communitySlug == null
+            ? 'Nothing in your circle yet — find friends to grow it.'
+            : 'No posts yet — be the first.';
+        _note.style.display = '';
+      }
+      _loadMore?.style.display = 'none';
       return;
     }
+    _loadMore?.style.display = _cursor == null ? 'none' : '';
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     for (final p in posts) {
       _list.appendChild(_postCard(p, now));
@@ -205,42 +251,31 @@ class _SocialFeed {
   }
 
   HTMLDivElement _postCard(Map<String, dynamic> post, int now) {
-    final card = document.createElement('div') as HTMLDivElement
-      ..className = 'social-post';
-    final author = (post['author'] as Map?)?.cast<String, dynamic>() ??
-        const <String, dynamic>{};
-    final head = document.createElement('div') as HTMLDivElement
-      ..className = 'social-post-head';
-    head.appendChild(socialUserChip(author));
-    final degree = (post['degree'] as num?)?.toInt();
-    if (degree == 2) {
-      head.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-degree'
-        ..textContent = 'friend of friend');
+    String? degreeLabel;
+    if ((post['degree'] as num?)?.toInt() == 2) {
+      degreeLabel = 'friend of friend';
     }
+    String? communityLabel;
     final community = post['community'] as Map?;
     if (community != null) {
-      head.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-degree'
-        ..textContent = 'in ${community['name'] ?? 'community'}');
+      communityLabel = 'in ${community['name'] ?? 'community'}';
     }
-    head.append(document.createElement('span') as HTMLSpanElement
-      ..className = 'social-post-when'
-      ..textContent = socialWhen(
-          (post['created_at'] is String)
-              ? _parseTs(post['created_at'] as String)
-              : 0,
-          now));
-    card.appendChild(head);
-    card.append(document.createElement('p') as HTMLParagraphElement
-      ..className = 'social-post-body'
-      ..textContent = '${post['body'] ?? ''}');
-    return card;
-  }
-
-  /// Server timestamps are 'YYYY-MM-DD HH:MM:SS' UTC.
-  static int _parseTs(String raw) {
-    final dt = DateTime.tryParse(raw.replaceFirst(' ', 'T') + 'Z');
-    return (dt?.millisecondsSinceEpoch ?? 0) ~/ 1000;
+    return socialPostCard(post,
+        now: now,
+        degreeLabel: degreeLabel,
+        communityLabel: communityLabel,
+        onDelete: (p) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null) return;
+          if (await _service.deletePost(id)) unawaited(_refresh());
+        },
+        onReport: (p, reason) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null) return;
+          if (await _service.reportPost(id, reason)) {
+            _note.textContent = 'Thanks — our moderators will take a look.';
+            _note.style.display = '';
+          }
+        });
   }
 }

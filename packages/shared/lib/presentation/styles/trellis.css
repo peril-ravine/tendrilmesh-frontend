@@ -2841,3 +2841,37 @@ a.node-card:hover {
 .social-msg-when { font-size: 0.7rem; opacity: 0.55; display: block; text-align: right; }
 .social-msg-composer { border-top: 1px solid rgba(128, 128, 128, 0.2); padding: 0.5rem 0.75rem; }
 .social-msg-composer input { flex: 1; }
+
+/* Social moderation & polish */
+.social-post-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.social-btn-resolve { border-color: rgba(176, 143, 208, 0.6); color: #cfaee8; }
+.social-load-more {
+  display: block;
+  margin: 12px auto 0;
+}
+.social-member-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.social-profile-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.social-group-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.social-group-member:hover { background: rgba(255, 255, 255, 0.06); }
+.social-group-member input[type="checkbox"] { accent-color: #8ab4f8; }

@@ -1,7 +1,9 @@
 library trellis_shared.presentation.sections.social_profile;
 
 import 'dart:async';
+import 'dart:js_interop';
 
+import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
@@ -29,6 +31,7 @@ class _SocialProfile {
 
   late final HTMLDivElement _wrap;
   late final HTMLDivElement _body;
+  bool _signedIn = false;
 
   Element mount() {
     final apiMeta =
@@ -72,6 +75,12 @@ class _SocialProfile {
         ..textContent = 'Profile not found.');
       return;
     }
+    try {
+      await _service.me();
+      _signedIn = true;
+    } catch (_) {
+      _signedIn = false;
+    }
     final profile = await _service.profile(targetId);
     if (profile == null || !_wrap.isConnected) {
       _body.textContent = '';
@@ -111,9 +120,56 @@ class _SocialProfile {
     final uid = (user['id'] as num?)?.toInt() ?? 0;
     final isSelf = profile['is_self'] == true;
     if (!isSelf) {
-      head.appendChild(socialFollowButton(
+      final actions = document.createElement('div') as HTMLDivElement
+        ..className = 'social-profile-actions';
+      if (_signedIn) {
+        final msgBtn = document.createElement('button') as HTMLButtonElement
+          ..className = 'social-btn'
+          ..type = 'button'
+          ..textContent = 'Message';
+        msgBtn.addEventListener('click', (web.MouseEvent _) {
+          unawaited(() async {
+            msgBtn.disabled = true;
+            final conv = await _service.startConversation(uid);
+            msgBtn.disabled = false;
+            final cid = (conv?['id'] as num?)?.toInt();
+            if (cid != null) {
+              window.location.href = '/social/chat?c=$cid';
+            }
+          }());
+        }.toJS);
+        actions.appendChild(msgBtn);
+
+        var blocked = profile['blocked'] == true;
+        final blockBtn = document.createElement('button') as HTMLButtonElement
+          ..className = 'social-btn social-btn-small'
+          ..type = 'button'
+          ..textContent = blocked ? 'Unblock' : 'Block';
+        void paintBlock() {
+          blockBtn.textContent = blocked ? 'Unblock' : 'Block';
+          blockBtn.classList.toggle('social-btn-danger', !blocked);
+        }
+
+        paintBlock();
+        blockBtn.addEventListener('click', (web.MouseEvent _) {
+          unawaited(() async {
+            blockBtn.disabled = true;
+            final ok = blocked
+                ? await _service.unblockUser(uid)
+                : await _service.blockUser(uid);
+            blockBtn.disabled = false;
+            if (ok) {
+              blocked = !blocked;
+              paintBlock();
+            }
+          }());
+        }.toJS);
+        actions.appendChild(blockBtn);
+      }
+      actions.appendChild(socialFollowButton(
           _service, uid, profile['follow_status'] as String?,
           onChanged: (_) => unawaited(_boot())));
+      head.appendChild(actions);
     }
     _body.appendChild(head);
 
@@ -151,21 +207,18 @@ class _SocialProfile {
     }
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     for (final p in posts) {
-      final card = document.createElement('div') as HTMLDivElement
-        ..className = 'social-post';
-      card.append(document.createElement('p') as HTMLParagraphElement
-        ..className = 'social-post-body'
-        ..textContent = '${p['body'] ?? ''}');
-      card.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-post-when'
-        ..textContent = socialWhen(
-            _parseTs('${p['created_at'] ?? ''}'), now));
-      _body.appendChild(card);
+      _body.appendChild(socialPostCard(p,
+          now: now,
+          onDelete: (post) async {
+            final id = (post['id'] as num?)?.toInt();
+            if (id == null) return;
+            if (await _service.deletePost(id)) unawaited(_boot());
+          },
+          onReport: (post, reason) async {
+            final id = (post['id'] as num?)?.toInt();
+            if (id == null) return;
+            await _service.reportPost(id, reason);
+          }));
     }
-  }
-
-  static int _parseTs(String raw) {
-    final dt = DateTime.tryParse(raw.replaceFirst(' ', 'T') + 'Z');
-    return (dt?.millisecondsSinceEpoch ?? 0) ~/ 1000;
   }
 }

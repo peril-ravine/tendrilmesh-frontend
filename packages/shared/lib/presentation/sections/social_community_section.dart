@@ -42,6 +42,8 @@ class _SocialCommunity {
   Map<String, dynamic>? _community;
   String? _myRole;
   int _memberCount = 0;
+  List<Map<String, dynamic>> _members = const [];
+  final Map<String, int?> _cursors = {};
   bool _signedIn = false;
   String _tab = 'feed';
 
@@ -104,7 +106,11 @@ class _SocialCommunity {
     }
     _community = (detail['community'] as Map?)?.cast<String, dynamic>();
     _myRole = detail['my_role'] as String?;
-    _memberCount = (detail['members'] as List? ?? const []).length;
+    _members = (detail['members'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .toList();
+    _memberCount = _members.length;
     try {
       await _service.me();
       _signedIn = true;
@@ -188,6 +194,20 @@ class _SocialCommunity {
         ..textContent = 'Sign in to join');
     }
     _head.appendChild(meta);
+    if (_members.isNotEmpty) {
+      final chips = document.createElement('div') as HTMLDivElement
+        ..className = 'social-member-chips';
+      for (final m in _members.take(12)) {
+        final u = (m['user'] as Map?)?.cast<String, dynamic>() ?? m;
+        chips.appendChild(socialUserChip(u));
+      }
+      if (_members.length > 12) {
+        chips.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'social-community-count'
+          ..textContent = '+${_members.length - 12} more');
+      }
+      _head.appendChild(chips);
+    }
   }
 
   void _renderTabs() {
@@ -259,32 +279,60 @@ class _SocialCommunity {
   HTMLDivElement _helpGivePane() => _boardShell('Loading Help & Give…');
   HTMLDivElement _circlePane() => _boardShell('Loading Circle…');
 
-  Future<void> _loadPosts(String kind, HTMLDivElement shell) async {
+  Future<void> _loadPosts(String kind, HTMLDivElement shell,
+      {bool append = false, int? before}) async {
     if (!_gatePane()) return;
-    _pane.appendChild(shell);
-    final res = await _service.communityFeed(_slug!, kind: kind);
+    if (!append) _pane.appendChild(shell);
+    final res = await _service.communityFeed(_slug!,
+        kind: kind, before: before);
     if (!_wrap.isConnected) return;
-    shell.textContent = '';
+    if (!append) shell.textContent = '';
     if (res == null) {
-      shell.append(document.createElement('p') as HTMLParagraphElement
-        ..className = 'social-note'
-        ..textContent = 'Could not load — try again.');
+      if (!append) {
+        shell.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'social-note'
+          ..textContent = 'Could not load — try again.');
+      }
       return;
     }
     final posts = (res['posts'] as List? ?? const [])
         .whereType<Map>()
         .map((p) => p.cast<String, dynamic>())
         .toList();
-    if (_isMember) shell.appendChild(_composer(kind));
-    if (posts.isEmpty) {
-      shell.append(document.createElement('p') as HTMLParagraphElement
-        ..className = 'social-note'
-        ..textContent = 'Nothing here yet.');
-      return;
+    _cursors[kind] =
+        posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
+    if (!append) {
+      if (_isMember) shell.insertBefore(_composer(kind), shell.firstChild);
+      if (posts.isEmpty) {
+        shell.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'social-note'
+          ..textContent = 'Nothing here yet.');
+        return;
+      }
     }
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     for (final p in posts) {
       shell.appendChild(_postCard(p, now));
+    }
+    _updateLoadMore(kind, shell);
+  }
+
+  void _updateLoadMore(String kind, HTMLDivElement shell) {
+    var btn = shell.querySelector('.social-load-more') as HTMLButtonElement?;
+    if (_cursors[kind] == null) {
+      btn?.remove();
+      return;
+    }
+    if (btn == null) {
+      btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'social-btn social-load-more'
+        ..type = 'button'
+        ..textContent = 'Load more';
+      btn.addEventListener('click', (web.MouseEvent _) {
+        unawaited(_loadPosts(kind, shell,
+            append: true, before: _cursors[kind]));
+      }.toJS);
+      shell.appendChild(btn);
     }
   }
 
@@ -368,63 +416,27 @@ class _SocialCommunity {
   }
 
   HTMLDivElement _postCard(Map<String, dynamic> post, int now) {
-    final card = document.createElement('div') as HTMLDivElement
-      ..className = 'social-post';
-    final kind = '${post['kind'] ?? 'post'}';
-    if (kind != 'post') {
-      card.classList.add('social-post-$kind');
-    }
-    final author = (post['author'] as Map?)?.cast<String, dynamic>() ??
-        const <String, dynamic>{};
-    final head = document.createElement('div') as HTMLDivElement
-      ..className = 'social-post-head';
-    head.appendChild(socialUserChip(author));
-    if (kind == 'help') {
-      head.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-kind-badge social-kind-help'
-        ..textContent = 'Help needed');
-    } else if (kind == 'give') {
-      head.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-kind-badge social-kind-give'
-        ..textContent = 'Free stuff');
-    } else if (kind == 'circle') {
-      head.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-kind-badge social-kind-circle'
-        ..textContent = 'Circle');
-    }
-    if (post['resolved_at'] != null) {
-      head.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-kind-badge social-kind-resolved'
-        ..textContent = 'Resolved');
-    }
-    head.append(document.createElement('span') as HTMLSpanElement
-      ..className = 'social-post-when'
-      ..textContent = socialWhen(
-          socialParseTs('${post['created_at'] ?? ''}'), now));
-    card.appendChild(head);
-    card.append(document.createElement('p') as HTMLParagraphElement
-      ..className = 'social-post-body'
-      ..textContent = '${post['body'] ?? ''}');
-    // Facilitator resolve/reopen on circle posts — mayor-facing;
-    // the API also allows node admins.
-    if (kind == 'circle' && _myRole == 'mayor') {
-      final pid = (post['id'] as num?)?.toInt() ?? 0;
-      final resolved = post['resolved_at'] != null;
-      final btn = document.createElement('button') as HTMLButtonElement
-        ..className = 'social-btn social-btn-small'
-        ..type = 'button'
-        ..textContent = resolved ? 'Reopen' : 'Resolve';
-      btn.addEventListener('click', (web.MouseEvent _) {
-        unawaited(() async {
-          btn.disabled = true;
-          final updated = await _service.resolvePost(_slug!, pid);
-          btn.disabled = false;
+    return socialPostCard(post,
+        now: now,
+        onDelete: (p) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null) return;
+          if (await _service.deletePost(id)) _selectTab(_tab);
+        },
+        onReport: (p, reason) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null) return;
+          if (await _service.reportPost(id, reason)) {
+            _note.textContent = 'Thanks — our moderators will take a look.';
+            _note.style.display = '';
+          }
+        },
+        onResolve: (p) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null || _slug == null) return;
+          final updated = await _service.resolvePost(_slug!, id);
           if (updated != null) _selectTab(_tab);
-        }());
-      }.toJS);
-      card.appendChild(btn);
-    }
-    return card;
+        });
   }
 
   // ------------------------------------------------------------------

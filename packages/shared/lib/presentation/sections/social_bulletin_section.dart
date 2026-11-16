@@ -33,6 +33,9 @@ class _SocialBulletin {
   late final HTMLParagraphElement _note;
   HTMLTextAreaElement? _composer;
   HTMLButtonElement? _postBtn;
+  HTMLButtonElement? _loadMore;
+  int? _cursor;
+  bool _loadingMore = false;
   bool _signedIn = false;
 
   Element mount() {
@@ -67,6 +70,7 @@ class _SocialBulletin {
     _wrap.appendChild(_note);
     _wrap.appendChild(composerBox);
     _wrap.appendChild(_list);
+    _wrap.appendChild(_loadMoreBtn());
 
     _postBtn!.addEventListener('click', (web.MouseEvent _) {
       unawaited(_post());
@@ -74,6 +78,19 @@ class _SocialBulletin {
     unawaited(_boot());
     onWidgetRemoved(_wrap, () {});
     return _wrap;
+  }
+
+  HTMLButtonElement _loadMoreBtn() {
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-load-more'
+      ..type = 'button'
+      ..textContent = 'Load more'
+      ..style.display = 'none';
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(_loadMorePosts());
+    }.toJS);
+    _loadMore = btn;
+    return btn;
   }
 
   Future<void> _boot() async {
@@ -109,23 +126,54 @@ class _SocialBulletin {
     if (!_wrap.isConnected) return;
     final res = await _service.feed(kind: 'bulletin');
     if (!_wrap.isConnected) return;
-    _list.textContent = '';
+    final posts = res == null
+        ? const <Map<String, dynamic>>[]
+        : (res['posts'] as List? ?? const [])
+            .whereType<Map>()
+            .map((p) => p.cast<String, dynamic>())
+            .toList();
     if (res == null) {
+      _list.textContent = '';
+      _cursor = null;
+      _loadMore?.style.display = 'none';
       _note.textContent =
           'Sign in to see the bulletin — announcements reach friends and friends-of-friends.';
       _note.style.display = '';
       return;
     }
+    _cursor = posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
+    _render(posts, replace: true);
+  }
+
+  Future<void> _loadMorePosts() async {
+    if (_cursor == null || _loadingMore) return;
+    _loadingMore = true;
+    _loadMore?.disabled = true;
+    final res = await _service.feed(kind: 'bulletin', before: _cursor);
+    _loadingMore = false;
+    _loadMore?.disabled = false;
+    if (res == null || !_wrap.isConnected) return;
     final posts = (res['posts'] as List? ?? const [])
         .whereType<Map>()
         .map((p) => p.cast<String, dynamic>())
         .toList();
-    if (posts.isEmpty) {
-      _note.textContent = 'No announcements yet.';
-      _note.style.display = '';
-      return;
+    _cursor =
+        posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
+    _render(posts, replace: false);
+  }
+
+  void _render(List<Map<String, dynamic>> posts, {required bool replace}) {
+    if (replace) {
+      _list.textContent = '';
+      if (posts.isEmpty) {
+        _note.textContent = 'No announcements yet.';
+        _note.style.display = '';
+        _loadMore?.style.display = 'none';
+        return;
+      }
+      _note.style.display = 'none';
     }
-    _note.style.display = 'none';
+    _loadMore?.style.display = _cursor == null ? 'none' : '';
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     for (final p in posts) {
       _list.appendChild(_postCard(p, now));
@@ -133,29 +181,20 @@ class _SocialBulletin {
   }
 
   HTMLDivElement _postCard(Map<String, dynamic> post, int now) {
-    final card = document.createElement('div') as HTMLDivElement
-      ..className = 'social-post social-post-bulletin';
-    final author = (post['author'] as Map?)?.cast<String, dynamic>() ??
-        const <String, dynamic>{};
-    final head = document.createElement('div') as HTMLDivElement
-      ..className = 'social-post-head';
-    head.appendChild(socialUserChip(author));
-    head.append(document.createElement('span') as HTMLSpanElement
-      ..className = 'social-kind-badge social-kind-bulletin'
-      ..textContent = 'Bulletin');
-    final degree = (post['degree'] as num?)?.toInt();
-    if (degree == 2) {
-      head.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-degree'
-        ..textContent = 'friend of friend');
-    }
-    head.append(document.createElement('span') as HTMLSpanElement
-      ..className = 'social-post-when'
-      ..textContent = socialWhen(socialParseTs('${post['created_at'] ?? ''}'), now));
-    card.appendChild(head);
-    card.append(document.createElement('p') as HTMLParagraphElement
-      ..className = 'social-post-body'
-      ..textContent = '${post['body'] ?? ''}');
-    return card;
+    return socialPostCard(post,
+        now: now,
+        onDelete: (p) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null) return;
+          if (await _service.deletePost(id)) unawaited(_refresh());
+        },
+        onReport: (p, reason) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null) return;
+          if (await _service.reportPost(id, reason)) {
+            _note.textContent = 'Thanks — our moderators will take a look.';
+            _note.style.display = '';
+          }
+        });
   }
 }

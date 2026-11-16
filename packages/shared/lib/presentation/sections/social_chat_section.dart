@@ -79,6 +79,14 @@ class _SocialChat {
       return;
     }
     await _refreshList();
+    // Deep link — /social/chat?c=<id> opens a conversation directly
+    // (profile "Message" button lands here).
+    final cid = int.tryParse(Uri.base.queryParameters['c'] ?? '');
+    if (cid != null) {
+      _openId = cid;
+      await _openThread(cid);
+      unawaited(_refreshList(silent: true));
+    }
   }
 
   Future<void> _refresh() async {
@@ -105,15 +113,24 @@ class _SocialChat {
       _list.appendChild(_convRow(c));
     }
     _list.appendChild(_newChatPanel());
+    _list.appendChild(_newGroupPanel());
   }
 
   String _convTitle(Map<String, dynamic> c) {
     final subject = (c['subject'] as String?) ?? '';
     if (subject.isNotEmpty) return subject;
+    if (c['type'] == 'direct') {
+      final peer = (c['peer_name'] as String?) ?? '';
+      if (peer.isNotEmpty) return peer;
+      return 'Direct message';
+    }
+    if (c['type'] == 'group') {
+      final n = (c['participant_count'] as num?)?.toInt() ?? 0;
+      return n > 0 ? 'Group chat ($n)' : 'Group chat';
+    }
     return switch (c['type']) {
-      'group' => 'Group chat',
       'support' => 'Support',
-      _ => 'Direct message',
+      _ => 'Conversation',
     };
   }
 
@@ -173,6 +190,78 @@ class _SocialChat {
     return det;
   }
 
+  HTMLDetailsElement _newGroupPanel() {
+    final det = document.createElement('details') as HTMLDetailsElement
+      ..className = 'social-create social-new-chat';
+    det.append(document.createElement('summary') as HTMLElement
+      ..textContent = 'New group');
+    final subject = document.createElement('input') as HTMLInputElement
+      ..className = 'social-input'
+      ..type = 'text'
+      ..maxLength = 120
+      ..placeholder = 'Group name…';
+    det.appendChild(subject);
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'social-friend-picker';
+    det.appendChild(box);
+    final createBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-primary'
+      ..type = 'button'
+      ..textContent = 'Create group';
+    det.appendChild(createBtn);
+    final checks = <int, HTMLInputElement>{};
+    unawaited(() async {
+      final friends = await _service.friends();
+      if (!det.isConnected) return;
+      box.textContent = '';
+      if (friends.isEmpty) {
+        box.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'social-note'
+          ..textContent = 'Add friends first — the directory is on /social.');
+        return;
+      }
+      for (final f in friends) {
+        final id = (f['id'] as num?)?.toInt() ?? 0;
+        if (id == 0 || id == _myId) continue;
+        final label = document.createElement('label') as HTMLLabelElement
+          ..className = 'social-group-member';
+        final cb = document.createElement('input') as HTMLInputElement
+          ..type = 'checkbox';
+        checks[id] = cb;
+        label.appendChild(cb);
+        label.appendChild(socialAvatar(f));
+        label.append(document.createElement('span') as HTMLSpanElement
+          ..className = 'social-conv-title'
+          ..textContent = socialUserName(f));
+        box.appendChild(label);
+      }
+    }());
+    createBtn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        final ids = checks.entries
+            .where((e) => e.value.checked)
+            .map((e) => e.key)
+            .toList();
+        if (ids.isEmpty) return;
+        createBtn.disabled = true;
+        final name = subject.value.trim();
+        final conv = await _service.createGroup(
+            name.isEmpty ? 'Group chat' : name, ids);
+        createBtn.disabled = false;
+        if (conv != null) {
+          det.removeAttribute('open');
+          final cid = (conv['id'] as num?)?.toInt();
+          if (cid != null) {
+            _openId = cid;
+            await _openThread(cid);
+            unawaited(_refreshList(silent: true));
+          }
+        }
+      }());
+    }.toJS);
+    return det;
+  }
+
   HTMLButtonElement _friendRow(Map<String, dynamic> user) {
     final id = (user['id'] as num?)?.toInt() ?? 0;
     final btn = document.createElement('button') as HTMLButtonElement
@@ -216,9 +305,20 @@ class _SocialChat {
     }
     unawaited(_service.markConversationRead(id));
 
+    // Direct threads title by the other participant.
+    var titleText = _convTitle(conv);
+    if (conv['type'] == 'direct') {
+      for (final p in (conv['participants'] as List? ?? const [])
+          .whereType<Map>()) {
+        if ((p['user_id'] as num?)?.toInt() != _myId) {
+          titleText = '${p['name'] ?? 'Chat'}';
+          break;
+        }
+      }
+    }
     final title = document.createElement('div') as HTMLDivElement
       ..className = 'social-thread-title'
-      ..textContent = _convTitle(conv);
+      ..textContent = titleText;
     _thread.appendChild(title);
 
     final msgs = (conv['messages'] as List? ?? const [])

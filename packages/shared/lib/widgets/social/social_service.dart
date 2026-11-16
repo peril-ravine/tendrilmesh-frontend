@@ -116,10 +116,13 @@ class SocialService {
   /// 3-degree feed — `{posts, counts}`; posts carry `degree`.
   /// 3-degree feed. [kind] filters the board (`bulletin` for the
   /// announcement board); default shows all global kinds.
-  Future<Map<String, dynamic>?> feed({int limit = 50, String? kind}) async {
+  Future<Map<String, dynamic>?> feed(
+      {int limit = 50, String? kind, int? before}) async {
     try {
-      final q = kind == null ? '' : '&kind=${Uri.encodeQueryComponent(kind)}';
-      return await _api.getJson('/social/feed?limit=$limit$q');
+      final q = StringBuffer('?limit=$limit');
+      if (kind != null) q.write('&kind=${Uri.encodeQueryComponent(kind)}');
+      if (before != null) q.write('&before=$before');
+      return await _api.getJson('/social/feed$q');
     } catch (_) {
       return null;
     }
@@ -137,9 +140,11 @@ class SocialService {
   /// Community feed — `{posts, community}`; members only.
   /// [kind] filters the board: `post` (default), `help,give`, `circle`.
   Future<Map<String, dynamic>?> communityFeed(String slug,
-      {String? kind}) async {
+      {String? kind, int? before}) async {
     try {
-      final q = kind == null ? '' : '?kind=${Uri.encodeQueryComponent(kind)}';
+      final q = StringBuffer('?');
+      if (kind != null) q.write('kind=${Uri.encodeQueryComponent(kind)}&');
+      if (before != null) q.write('before=$before&');
       return await _api.getJson('/social/communities/$slug/feed$q');
     } catch (_) {
       return null;
@@ -161,6 +166,59 @@ class SocialService {
       return post is Map ? post.cast<String, dynamic>() : null;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Delete a post — author, community mayor, or node admin.
+  Future<bool> deletePost(int postId) async {
+    try {
+      await _api.delete('/social/posts/$postId');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Report a post for moderator review.
+  Future<bool> reportPost(int postId, [String? reason]) async {
+    try {
+      await _api.postJson('/social/posts/$postId/report',
+          body: {if (reason != null && reason.isNotEmpty) 'reason': reason});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Block/unblock a user — hides their posts and directory rows.
+  Future<bool> blockUser(int userId) async {
+    try {
+      await _api.postJson('/social/block/$userId', body: {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> unblockUser(int userId) async {
+    try {
+      await _api.delete('/social/block/$userId');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Users I have blocked — `[{id, name, ...}]`.
+  Future<List<Map<String, dynamic>>> blockedUsers() async {
+    try {
+      final res = await _api.getJson('/social/block');
+      return (res['blocked'] as List? ?? const [])
+          .whereType<Map>()
+          .map((u) => u.cast<String, dynamic>())
+          .toList();
+    } catch (_) {
+      return const [];
     }
   }
 
@@ -247,6 +305,22 @@ class SocialService {
       final res = await _api.postJson('/conversations', body: {
         'type': 'direct',
         'participant_ids': [userId],
+      });
+      final conv = res['conversation'];
+      return conv is Map ? conv.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Start a group conversation — `{type:'group', subject, participant_ids}`.
+  Future<Map<String, dynamic>?> createGroup(
+      String subject, List<int> participantIds) async {
+    try {
+      final res = await _api.postJson('/conversations', body: {
+        'type': 'group',
+        'subject': subject,
+        'participant_ids': participantIds,
       });
       final conv = res['conversation'];
       return conv is Map ? conv.cast<String, dynamic>() : null;

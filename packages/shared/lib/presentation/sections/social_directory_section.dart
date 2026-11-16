@@ -1,6 +1,7 @@
 library trellis_shared.presentation.sections.social_directory;
 
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
@@ -57,6 +58,7 @@ class _SocialDirectory {
     _wrap.appendChild(_note);
     _wrap.appendChild(_search);
     _wrap.appendChild(_results);
+    _wrap.appendChild(_blockedPanel());
 
     _search.onInput.listen((_) {
       _debounce?.cancel();
@@ -137,6 +139,55 @@ class _SocialDirectory {
         incoming ? 'incoming' : 'requested',
         onChanged: (_) => unawaited(_renderRequests())));
     return row;
+  }
+
+  /// Collapsible list of blocked users with unblock buttons.
+  HTMLDetailsElement _blockedPanel() {
+    final det = document.createElement('details') as HTMLDetailsElement
+      ..className = 'social-create social-blocked';
+    det.append(document.createElement('summary') as HTMLElement
+      ..textContent = 'Blocked users');
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'social-friend-picker';
+    det.appendChild(box);
+    det.addEventListener('toggle', (web.Event _) {
+      if (det.open) unawaited(_renderBlocked(box));
+    }.toJS);
+    return det;
+  }
+
+  Future<void> _renderBlocked(HTMLDivElement box) async {
+    final users = await _service.blockedUsers();
+    if (!box.isConnected) return;
+    box.textContent = '';
+    if (users.isEmpty) {
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-note'
+        ..textContent = 'Nobody blocked.');
+      return;
+    }
+    for (final u in users) {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'social-result social-request-row';
+      row.appendChild(socialUserChip(u));
+      final uid = (u['id'] as num?)?.toInt() ?? 0;
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'social-btn social-btn-small'
+        ..type = 'button'
+        ..textContent = 'Unblock';
+      btn.addEventListener('click', (web.MouseEvent _) {
+        unawaited(() async {
+          btn.disabled = true;
+          if (await _service.unblockUser(uid)) {
+            unawaited(_renderBlocked(box));
+          } else {
+            btn.disabled = false;
+          }
+        }());
+      }.toJS);
+      row.appendChild(btn);
+      box.appendChild(row);
+    }
   }
 
   Future<void> _runSearch() async {

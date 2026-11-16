@@ -201,6 +201,108 @@ HTMLDivElement socialListingCard(Map<String, dynamic> l,
   return card;
 }
 
+/// Post card shared by the feed, bulletin, community boards, and
+/// profiles. Action buttons render only when the server-annotated
+/// flags allow (`can_delete`/`can_report`/`can_moderate`) and the
+/// matching callback is provided.
+HTMLDivElement socialPostCard(Map<String, dynamic> post,
+    {required int now,
+    String? degreeLabel,
+    String? communityLabel,
+    FutureOr<void> Function(Map<String, dynamic> post)? onDelete,
+    FutureOr<void> Function(Map<String, dynamic> post, String? reason)?
+        onReport,
+    FutureOr<void> Function(Map<String, dynamic> post)? onResolve}) {
+  final card = document.createElement('div') as HTMLDivElement
+    ..className = 'social-post';
+  final kind = '${post['kind'] ?? 'post'}';
+  if (kind != 'post') {
+    card.classList.add('social-post-$kind');
+  }
+  final author = (post['author'] as Map?)?.cast<String, dynamic>() ??
+      const <String, dynamic>{};
+  final head = document.createElement('div') as HTMLDivElement
+    ..className = 'social-post-head';
+  head.appendChild(socialUserChip(author));
+  const kindLabels = {
+    'help': 'Help needed',
+    'give': 'Free stuff',
+    'circle': 'Circle',
+    'bulletin': 'Bulletin',
+  };
+  final kindLabel = kindLabels[kind];
+  if (kindLabel != null) {
+    head.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-kind-badge social-kind-$kind'
+      ..textContent = kindLabel);
+  }
+  if (post['resolved_at'] != null) {
+    head.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-kind-badge social-kind-resolved'
+      ..textContent = 'Resolved');
+  }
+  if (degreeLabel != null) {
+    head.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-degree'
+      ..textContent = degreeLabel);
+  }
+  if (communityLabel != null) {
+    head.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-degree'
+      ..textContent = communityLabel);
+  }
+  final when = post['created_at'];
+  head.append(document.createElement('span') as HTMLSpanElement
+    ..className = 'social-post-when'
+    ..textContent =
+        when is String ? socialWhen(socialParseTs(when), now) : '');
+  card.appendChild(head);
+  card.append(document.createElement('p') as HTMLParagraphElement
+    ..className = 'social-post-body'
+    ..textContent = '${post['body'] ?? ''}');
+
+  final actions = document.createElement('div') as HTMLDivElement
+    ..className = 'social-post-actions';
+  var hasActions = false;
+  void addBtn(String label, String cls,
+      FutureOr<void> Function() fn) {
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-small $cls'
+      ..type = 'button'
+      ..textContent = label;
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        btn.disabled = true;
+        await fn();
+        btn.disabled = false;
+      }());
+    }.toJS);
+    actions.appendChild(btn);
+    hasActions = true;
+  }
+
+  if (kind == 'circle' && post['can_moderate'] == true &&
+      onResolve != null) {
+    final resolved = post['resolved_at'] != null;
+    addBtn(resolved ? 'Reopen' : 'Resolve', 'social-btn-resolve',
+        () => onResolve(post));
+  }
+  if (post['can_delete'] == true && onDelete != null) {
+    addBtn('Delete', 'social-btn-danger', () async {
+      if (window.confirm('Delete this post?')) await onDelete(post);
+    });
+  }
+  if (post['can_report'] == true && onReport != null) {
+    addBtn('Report', '', () async {
+      final reason = window.prompt('Why are you reporting this? (optional)');
+      if (reason == null) return;
+      await onReport(post, reason.trim().isEmpty ? null : reason.trim());
+    });
+  }
+  if (hasActions) card.appendChild(actions);
+  return card;
+}
+
 /// Compact user chip: avatar + name (+ optional meta text).
 HTMLAnchorElement socialUserChip(Map<String, dynamic> user,
     {String? meta}) {
