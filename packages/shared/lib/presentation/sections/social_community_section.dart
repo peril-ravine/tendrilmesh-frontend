@@ -423,6 +423,11 @@ class _SocialCommunity {
           if (id == null) return;
           if (await _service.deletePost(id)) _selectTab(_tab);
         },
+        onEdit: (p, body) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null) return;
+          if (await _service.updatePost(id, body)) _selectTab(_tab);
+        },
         onReport: (p, reason) async {
           final id = (p['id'] as num?)?.toInt();
           if (id == null) return;
@@ -566,21 +571,114 @@ class _SocialCommunity {
         .whereType<Map>()
         .map((g) => g.cast<String, dynamic>())
         .toList();
+    final invitations = (res['invitations'] as List? ?? const [])
+        .whereType<Map>()
+        .map((g) => g.cast<String, dynamic>())
+        .toList();
+    if (invitations.isNotEmpty) {
+      shell.appendChild(_invitationsPanel(invitations));
+    }
     if (guilds.isEmpty) {
       shell.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'social-note'
         ..textContent = 'No guilds yet — villagers form them in the village.');
-      return;
+    } else {
+      for (final g in guilds) {
+        shell.appendChild(_guildCard(g));
+      }
     }
-    for (final g in guilds) {
-      shell.appendChild(_guildCard(g));
+    if (_isMember) shell.appendChild(_foundGuildPanel());
+  }
+
+  /// Pending guild invitations with accept/decline.
+  HTMLDivElement _invitationsPanel(List<Map<String, dynamic>> invites) {
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'social-board';
+    box.append(document.createElement('h3') as HTMLHeadingElement
+      ..className = 'social-subhead'
+      ..textContent = 'Guild invitations');
+    for (final inv in invites) {
+      final row = document.createElement('div') as HTMLDivElement
+        ..className = 'social-result social-request-row';
+      row.append(document.createElement('span') as HTMLSpanElement
+        ..className = 'social-conv-title'
+        ..textContent = 'Invited to ${inv['guild_name'] ?? 'a guild'}');
+      final gid = (inv['guild_id'] as num?)?.toInt() ??
+          (inv['id'] as num?)?.toInt() ??
+          0;
+      for (final action in ['accept', 'decline']) {
+        final btn = document.createElement('button') as HTMLButtonElement
+          ..className = 'social-btn social-btn-small'
+          ..type = 'button'
+          ..textContent = action == 'accept' ? 'Accept' : 'Decline';
+        btn.addEventListener('click', (web.MouseEvent _) {
+          unawaited(() async {
+            btn.disabled = true;
+            final ok = await _village.guildAction(gid, action,
+                village: _slug);
+            btn.disabled = false;
+            if (ok) _selectTab('guilds');
+          }());
+        }.toJS);
+        row.appendChild(btn);
+      }
+      box.appendChild(row);
     }
+    return box;
+  }
+
+  /// Found-a-guild composer: name + invitee picked from members.
+  HTMLDetailsElement _foundGuildPanel() {
+    final det = document.createElement('details') as HTMLDetailsElement
+      ..className = 'social-create';
+    det.append(document.createElement('summary') as HTMLElement
+      ..textContent = 'Found a guild');
+    final name = document.createElement('input') as HTMLInputElement
+      ..className = 'social-input'
+      ..type = 'text'
+      ..maxLength = 80
+      ..placeholder = 'Guild name…';
+    det.appendChild(name);
+    final select = document.createElement('select') as HTMLSelectElement
+      ..className = 'social-input';
+    det.appendChild(select);
+    for (final m in _members) {
+      final u = (m['user'] as Map?)?.cast<String, dynamic>() ?? m;
+      final uid = (u['id'] as num?)?.toInt() ?? 0;
+      if (uid == 0) continue;
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = '$uid'
+        ..textContent = socialUserName(u);
+      select.appendChild(opt);
+    }
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-primary'
+      ..type = 'button'
+      ..textContent = 'Propose guild';
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        final guildName = name.value.trim();
+        final invitee = int.tryParse(select.value) ?? 0;
+        if (guildName.isEmpty || invitee == 0) return;
+        btn.disabled = true;
+        final ok = await _village.guildProposeFor(
+            _slug!, guildName, invitee);
+        btn.disabled = false;
+        if (ok) _selectTab('guilds');
+      }());
+    }.toJS);
+    det.appendChild(btn);
+    return det;
   }
 
   HTMLDivElement _guildCard(Map<String, dynamic> g) {
     final card = document.createElement('div') as HTMLDivElement
       ..className = 'social-listing';
-    final members = (g['members'] as List? ?? const []);
+    final members = (g['members'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .where((m) => '${m['status'] ?? 'joined'}' != 'invited')
+        .toList();
     final head = document.createElement('div') as HTMLDivElement
       ..className = 'social-post-head';
     head.append(document.createElement('strong') as HTMLElement
@@ -589,6 +687,12 @@ class _SocialCommunity {
       ..className = 'social-listing-meta'
       ..textContent =
           '${members.length} member${members.length == 1 ? '' : 's'}');
+    final myRole = g['my_role'] as String?;
+    if (myRole != null) {
+      head.append(document.createElement('span') as HTMLSpanElement
+        ..className = 'social-role-badge'
+        ..textContent = myRole);
+    }
     card.appendChild(head);
     final desc = (g['description'] as String?) ??
         (g['tagline'] as String?) ??
@@ -599,6 +703,72 @@ class _SocialCommunity {
         ..className = 'social-post-body'
         ..textContent = desc);
     }
+    if (members.isNotEmpty) {
+      final names = document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-listing-meta'
+        ..textContent = members
+            .map((m) => '${m['user_name'] ?? 'Member'}'
+                '${m['role'] == 'founder' ? ' ★' : ''}')
+            .join(' · ');
+      card.appendChild(names);
+    }
+    // Officers can invite community members who aren't in the guild.
+    final gid = (g['id'] as num?)?.toInt() ?? 0;
+    if ((myRole == 'founder' || myRole == 'officer') && gid > 0) {
+      card.appendChild(_guildInviteRow(g, members));
+    }
     return card;
+  }
+
+  /// Officer invite picker — members of this community not yet in
+  /// the guild (joined or invited).
+  HTMLDetailsElement _guildInviteRow(
+      Map<String, dynamic> g, List<Map<String, dynamic>> members) {
+    final gid = (g['id'] as num?)?.toInt() ?? 0;
+    final inGuild = members
+        .map((m) => (m['user_id'] as num?)?.toInt())
+        .whereType<int>()
+        .toSet();
+    final det = document.createElement('details') as HTMLDetailsElement
+      ..className = 'social-create';
+    det.append(document.createElement('summary') as HTMLElement
+      ..textContent = 'Invite a member');
+    final select = document.createElement('select') as HTMLSelectElement
+      ..className = 'social-input';
+    var options = 0;
+    for (final m in _members) {
+      final u = (m['user'] as Map?)?.cast<String, dynamic>() ?? m;
+      final uid = (u['id'] as num?)?.toInt() ?? 0;
+      if (uid == 0 || inGuild.contains(uid)) continue;
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = '$uid'
+        ..textContent = socialUserName(u);
+      select.appendChild(opt);
+      options++;
+    }
+    if (options == 0) {
+      det.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-note'
+        ..textContent = 'Everyone here is already in the guild.');
+      return det;
+    }
+    det.appendChild(select);
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-small'
+      ..type = 'button'
+      ..textContent = 'Invite';
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        final target = int.tryParse(select.value) ?? 0;
+        if (target == 0) return;
+        btn.disabled = true;
+        final ok = await _village.guildAction(gid, 'invite',
+            userId: target, village: _slug);
+        btn.disabled = false;
+        if (ok) _selectTab('guilds');
+      }());
+    }.toJS);
+    det.appendChild(btn);
+    return det;
   }
 }

@@ -2875,3 +2875,18 @@ a.node-card:hover {
 }
 .social-group-member:hover { background: rgba(255, 255, 255, 0.06); }
 .social-group-member input[type="checkbox"] { accent-color: #8ab4f8; }
+
+/* Notifications */
+.social-notifications { margin-bottom: 10px; }
+.social-notif-badge { margin-left: 6px; }
+.social-notification {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.social-notification-unread { background: rgba(138, 180, 248, 0.10); }
+.social-notification-link { cursor: pointer; }
+.social-notification-link:hover { background: rgba(255, 255, 255, 0.06); }

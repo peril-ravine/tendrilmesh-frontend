@@ -6,6 +6,8 @@ import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
 
+import '../../application/services/realtime_service.dart';
+import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
@@ -28,6 +30,7 @@ class _SocialChat {
   late final ApiClient _client;
   late final SocialService _service;
   Timer? _timer;
+  StreamSubscription<Map<String, dynamic>>? _liveSub;
 
   late final HTMLDivElement _wrap;
   late final HTMLDivElement _list;
@@ -59,14 +62,149 @@ class _SocialChat {
     layout.appendChild(_list);
     layout.appendChild(_thread);
     _wrap.appendChild(_note);
+    _wrap.appendChild(_notificationsPanel());
     _wrap.appendChild(layout);
 
     unawaited(_boot());
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _connectLive();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!web.document.hidden) unawaited(_refresh());
     });
-    onWidgetRemoved(_wrap, () => _timer?.cancel());
+    onWidgetRemoved(_wrap, () {
+      _timer?.cancel();
+      unawaited(_liveSub?.cancel() ?? Future.value());
+    });
     return _wrap;
+  }
+
+  /// Live pings from the node's social channel — messages and
+  /// notifications trigger a refresh; polling remains as fallback.
+  void _connectLive() {
+    try {
+      final realtime = locator.get<RealtimeService>();
+      if (!realtime.isLive) return;
+      final domainMeta = document
+          .querySelector('meta[name="domain"]') as HTMLMetaElement?;
+      final host = domainMeta?.content ?? window.location.hostname;
+      realtime.subscribe('social-updates.$host');
+      _liveSub = realtime.events.listen((event) {
+        if (!_wrap.isConnected) return;
+        unawaited(_refresh());
+      });
+    } catch (_) {}
+  }
+
+  // ------------------------------------------------------------------
+  // Notifications
+  // ------------------------------------------------------------------
+
+  HTMLDetailsElement _notificationsPanel() {
+    final det = document.createElement('details') as HTMLDetailsElement
+      ..className = 'social-create social-notifications';
+    final summary = document.createElement('summary') as HTMLElement
+      ..textContent = 'Notifications';
+    det.appendChild(summary);
+    final badge = document.createElement('span') as HTMLSpanElement
+      ..className = 'social-conv-unread social-notif-badge';
+    summary.appendChild(badge);
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'social-friend-picker';
+    det.appendChild(box);
+    det.addEventListener('toggle', (web.Event _) {
+      if (det.open) unawaited(_renderNotifications(box, badge));
+    }.toJS);
+    unawaited(_renderNotifications(box, badge));
+    return det;
+  }
+
+  Future<void> _renderNotifications(
+      HTMLDivElement box, HTMLSpanElement badge) async {
+    final res = await _service.notifications();
+    if (!box.isConnected) return;
+    final unread = (res?['unread'] as num?)?.toInt() ?? 0;
+    badge.textContent = unread > 0 ? '$unread' : '';
+    badge.style.display = unread > 0 ? '' : 'none';
+    box.textContent = '';
+    final items = (res?['data'] as List? ?? const [])
+        .whereType<Map>()
+        .map((n) => n.cast<String, dynamic>())
+        .take(20)
+        .toList();
+    if (items.isEmpty) {
+      box.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-note'
+        ..textContent = 'Nothing yet.');
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    for (final n in items) {
+      box.appendChild(_notificationRow(n, now));
+    }
+    final clearBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-small'
+      ..type = 'button'
+      ..textContent = 'Mark all read';
+    clearBtn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        clearBtn.disabled = true;
+        if (await _service.markAllNotificationsRead()) {
+          unawaited(_renderNotifications(box, badge));
+        }
+        clearBtn.disabled = false;
+      }());
+    }.toJS);
+    box.appendChild(clearBtn);
+  }
+
+  HTMLDivElement _notificationRow(Map<String, dynamic> n, int now) {
+    final row = document.createElement('div') as HTMLDivElement
+      ..className = 'social-result social-notification';
+    if (n['read_at'] == null) row.classList.add('social-notification-unread');
+    final data = (n['data'] as Map?)?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final type = '${n['type'] ?? ''}';
+    final text = switch (type) {
+      'message.new' =>
+        '${data['sender_name'] ?? 'Someone'}: ${data['preview'] ?? 'sent you a message'}',
+      'market.inquiry' =>
+        '${data['from_name'] ?? 'Someone'} inquired about "${data['title'] ?? 'a listing'}"',
+      'guild.invite' =>
+        'Invited to the ${data['guild_name'] ?? 'guild'} guild',
+      _ => type.replaceAll('.', ' '),
+    };
+    row.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-conv-title'
+      ..textContent = text);
+    row.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-post-when'
+      ..textContent = socialWhen(
+          socialParseTs('${n['created_at'] ?? ''}'), now));
+    final nid = (n['id'] as num?)?.toInt();
+    // Guild invites deep-link into the community's guilds tab.
+    final village = data['village'] as String?;
+    if (type == 'guild.invite' && village != null && village.isNotEmpty) {
+      row.classList.add('social-notification-link');
+      row.addEventListener('click', (web.MouseEvent _) {
+        window.location.href =
+            '/social/community?slug=${Uri.encodeQueryComponent(village)}';
+      }.toJS);
+    }
+    if (nid != null && n['read_at'] == null) {
+      row.addEventListener('click', (web.MouseEvent _) {
+        unawaited(() async {
+          await _service.markNotificationRead(nid);
+          final det = row.closest('details') as HTMLDetailsElement?;
+          final badge =
+              det?.querySelector('.social-notif-badge') as HTMLSpanElement?;
+          final box = det?.querySelector('.social-friend-picker')
+              as HTMLDivElement?;
+          if (box != null && badge != null) {
+            unawaited(_renderNotifications(box, badge));
+          }
+        }());
+      }.toJS);
+    }
+    return row;
   }
 
   Future<void> _boot() async {

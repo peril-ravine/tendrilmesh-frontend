@@ -527,10 +527,27 @@ class VillageService {
   }
 
   /// Guild actions: accept/decline an invite, invite a member, leave.
-  Future<bool> guildAction(int id, String action, {int? userId}) async {
+  /// [village] overrides the configured slug (community-space calls).
+  Future<bool> guildAction(int id, String action,
+      {int? userId, String? village}) async {
     try {
-      await _apiClient.postJson('/village/guilds/$id/$action${_qs()}',
+      final q = village != null
+          ? '?village=${Uri.encodeQueryComponent(village)}'
+          : _qs();
+      await _apiClient.postJson('/village/guilds/$id/$action$q',
           body: userId != null ? {'user_id': userId} : const {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Found a guild in an explicit village/community slug.
+  Future<bool> guildProposeFor(String slug, String name, int inviteeId) async {
+    try {
+      await _apiClient.postJson(
+          '/village/guilds?village=${Uri.encodeQueryComponent(slug)}',
+          body: {'name': name, 'invitee_id': inviteeId});
       return true;
     } catch (_) {
       return false;

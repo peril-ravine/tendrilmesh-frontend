@@ -169,6 +169,16 @@ class SocialService {
     }
   }
 
+  /// Edit own post body — authors only.
+  Future<bool> updatePost(int postId, String body) async {
+    try {
+      await _api.patch('/social/posts/$postId', body: {'body': body});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Delete a post — author, community mayor, or node admin.
   Future<bool> deletePost(int postId) async {
     try {
@@ -347,6 +357,35 @@ class SocialService {
   Future<bool> markConversationRead(int id) async {
     try {
       await _api.postJson('/conversations/$id/read', body: {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Notifications — `{data: [...], unread}`; items carry `type`
+  /// (`message.new`, `market.inquiry`, …) and a decoded `data` map.
+  Future<Map<String, dynamic>?> notifications({bool unread = false}) async {
+    try {
+      return await _api.getJson(
+          '/notifications${unread ? '?unread=1' : ''}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> markNotificationRead(int id) async {
+    try {
+      await _api.postJson('/notifications/$id/read', body: {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> markAllNotificationsRead() async {
+    try {
+      await _api.postJson('/notifications/read-all', body: {});
       return true;
     } catch (_) {
       return false;

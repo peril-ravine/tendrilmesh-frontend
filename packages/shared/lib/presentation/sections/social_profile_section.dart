@@ -214,6 +214,11 @@ class _SocialProfile {
             if (id == null) return;
             if (await _service.deletePost(id)) unawaited(_boot());
           },
+          onEdit: (post, body) async {
+            final id = (post['id'] as num?)?.toInt();
+            if (id == null) return;
+            if (await _service.updatePost(id, body)) unawaited(_boot());
+          },
           onReport: (post, reason) async {
             final id = (post['id'] as num?)?.toInt();
             if (id == null) return;

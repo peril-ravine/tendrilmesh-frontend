@@ -212,7 +212,9 @@ HTMLDivElement socialPostCard(Map<String, dynamic> post,
     FutureOr<void> Function(Map<String, dynamic> post)? onDelete,
     FutureOr<void> Function(Map<String, dynamic> post, String? reason)?
         onReport,
-    FutureOr<void> Function(Map<String, dynamic> post)? onResolve}) {
+    FutureOr<void> Function(Map<String, dynamic> post)? onResolve,
+    FutureOr<void> Function(Map<String, dynamic> post, String body)?
+        onEdit}) {
   final card = document.createElement('div') as HTMLDivElement
     ..className = 'social-post';
   final kind = '${post['kind'] ?? 'post'}';
@@ -286,6 +288,16 @@ HTMLDivElement socialPostCard(Map<String, dynamic> post,
     final resolved = post['resolved_at'] != null;
     addBtn(resolved ? 'Reopen' : 'Resolve', 'social-btn-resolve',
         () => onResolve(post));
+  }
+  if (post['can_edit'] == true && onEdit != null) {
+    addBtn('Edit', '', () async {
+      final current = '${post['body'] ?? ''}';
+      final next = window.prompt('Edit post:', current);
+      if (next == null || next.trim().isEmpty || next.trim() == current) {
+        return;
+      }
+      await onEdit(post, next.trim());
+    });
   }
   if (post['can_delete'] == true && onDelete != null) {
     addBtn('Delete', 'social-btn-danger', () async {

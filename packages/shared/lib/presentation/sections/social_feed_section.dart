@@ -269,6 +269,11 @@ class _SocialFeed {
           if (id == null) return;
           if (await _service.deletePost(id)) unawaited(_refresh());
         },
+        onEdit: (p, body) async {
+          final id = (p['id'] as num?)?.toInt();
+          if (id == null) return;
+          if (await _service.updatePost(id, body)) unawaited(_refresh());
+        },
         onReport: (p, reason) async {
           final id = (p['id'] as num?)?.toInt();
           if (id == null) return;
