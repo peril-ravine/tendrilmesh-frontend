@@ -1243,7 +1243,11 @@ class VillageFirstPerson {
   /// small hash jitter; ~10% of plots read as pale glades, ~10% as
   /// darker thicket floor.
   static int _wildSubColor(_Wild w, int sx, int sz) {
-    final base = wildGroundColor(w.biome);
+    // River cells keep a reed-bank floor in first person — the water
+    // itself is the channel quad from _wildWater. Painting the whole
+    // tile water-blue made walkable banks read as a lake you could
+    // stroll across (the atlas map still shows rivers as water).
+    final base = w.biome == 'river' ? 0x6E8A55 : wildGroundColor(w.biome);
     final roll = _wildSubRoll(w, sx, sz);
     final r = roll % 10;
     if (r == 0) return shadeRgb(base, 1.14); // glade
@@ -1517,7 +1521,9 @@ class VillageFirstPerson {
         final pw = 5 + rnd.nextDouble() * 4;
         final pd = 3.5 + rnd.nextDouble() * 3;
         _quadFace(w.faces, px, pz, pw, pd, 0x4E7E8E);
-        w.pools.add((px, pz, math.max(pw, pd) / 2));
+        // Cover the quad's corners — a max-side radius leaves the
+        // rectangle's corners walkable water.
+        w.pools.add((px, pz, 0.5 * math.sqrt(pw * pw + pd * pd)));
       }
       return;
     }
