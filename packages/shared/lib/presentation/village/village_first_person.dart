@@ -6,6 +6,8 @@ import 'dart:math' as math;
 
 import 'package:web/web.dart';
 
+import '../../domain/village_scene/village_scene_generator.dart';
+import '../../domain/village_scene/village_scene_model.dart';
 import '../../widgets/village/village_prefs.dart';
 import '../sections/client_portal_common.dart';
 import '../../widgets/widget_lifecycle.dart';
@@ -68,65 +70,34 @@ class VillageFirstPerson {
   static const double _turnSpeed = 2.4; // rad/sec
   static const double _fov = 1.1;
 
+  /// Plaza template boxes — data lives in the domain scene model
+  /// (G.2); tree trunks are appended from [villageTrees] so this list
+  /// is byte-for-byte the layout the renderer always used.
   static final List<_Box> _boxes = [
-    _Box('bulletin_board', 'Bulletin Board', -6, -10, 3.2, 2.4, 2.6, 0xE8C86A,
-        shape: 'hip'),
-    _Box('hall', 'The Hall', 0, -11, 5.0, 3.6, 3.4, 0xC87A4A,
-        roofScale: 1.35),
-    _Box('commons', 'The Commons', -10, 1, 3.0, 3.0, 2.2, 0x7AB86A,
-        shape: 'hip'),
-    _Box('guild_hall', 'Guild Hall', 10, 1, 3.4, 3.0, 2.8, 0x9A7AC8,
-        shape: 'spire'),
-    _Box('well', 'The Well', 0, -2, 1.6, 1.6, 1.0, 0x8A8A96, detailed: false),
-    _Box('well_post1', '', -0.55, -2, 0.14, 0.14, 1.15, 0x6B4A2A,
-        detailed: false),
-    _Box('well_post2', '', 0.55, -2, 0.14, 0.14, 1.15, 0x6B4A2A,
-        detailed: false),
-    _Box('chimney_cap', '', 1.6, -11.7, 0.8, 0.8, 0.18, 0x7A4A2A,
-        detailed: false, y0: 4.55),
-    // Plaza fence: posts + rails on all four sides, gaps at the paths.
-    _Box('fence_n1', '', -5, -7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
-    _Box('fence_n2', '', 5, -7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
-    _Box('fence_s1', '', -5, 7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
-    _Box('fence_s2', '', 5, 7, 6, 0.14, 0.85, 0x8B6F4A, detailed: false),
-    _Box('fence_w1', '', -7, -5, 0.14, 6, 0.85, 0x8B6F4A, detailed: false),
-    _Box('fence_w2', '', -7, 5, 0.14, 6, 0.85, 0x8B6F4A, detailed: false),
-    _Box('fence_e1', '', 7, -5, 0.14, 6, 0.85, 0x8B6F4A, detailed: false),
-    _Box('fence_e2', '', 7, 5, 0.14, 6, 0.85, 0x8B6F4A, detailed: false),
-    // Hall chimney poking through the north roof slope.
-    _Box('chimney', '', 1.6, -11.7, 0.55, 0.55, 1.5, 0xA0522D,
-        detailed: false, y0: 3.1),
-    // Signposts beside each plaza gate: wooden post + painted board.
-    _Box('sign_n', '', 1.9, -6.9, 0.12, 0.12, 1.3, 0x6B4A2A, detailed: false),
-    _Box('sign_n_b', '', 1.9, -6.9, 1.1, 0.08, 0.32, 0xC87A4A,
-        detailed: false, y0: 1.02, solid: false),
-    _Box('sign_s', '', -1.9, 6.9, 0.12, 0.12, 1.3, 0x6B4A2A, detailed: false),
-    _Box('sign_s_b', '', -1.9, 6.9, 1.1, 0.08, 0.32, 0x7AB86A,
-        detailed: false, y0: 1.02, solid: false),
-    _Box('sign_w', '', -6.9, -1.9, 0.12, 0.12, 1.3, 0x6B4A2A, detailed: false),
-    _Box('sign_w_b', '', -6.9, -1.9, 0.08, 1.1, 0.32, 0x9A7AC8,
-        detailed: false, y0: 1.02, solid: false),
-    _Box('sign_e', '', 6.9, 1.9, 0.12, 0.12, 1.3, 0x6B4A2A, detailed: false),
-    _Box('sign_e_b', '', 6.9, 1.9, 0.08, 1.1, 0.32, 0xE8C86A,
-        detailed: false, y0: 1.02, solid: false),
-    // Tree trunks (foliage cones are added separately).
-    _Box('tree1', '', -14, -6, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
-        shape: 'cylinder'),
-    _Box('tree2', '', -13, 7, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
-        shape: 'cylinder'),
-    _Box('tree3', '', -4, -14, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
-        shape: 'cylinder'),
-    _Box('tree4', '', 5, -14, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
-        shape: 'cylinder'),
-    _Box('tree5', '', 14, -8, 0.5, 0.5, 1.0, 0x6B4A2A, detailed: false,
-        shape: 'cylinder'),
-    _Box('tree6', '', 15, 9, 0.5, 0.5, 1.2, 0x6B4A2A, detailed: false,
-        shape: 'cylinder'),
-    _Box('tree7', '', -15, 11, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
-        shape: 'cylinder'),
-    _Box('tree8', '', 8, 13, 0.5, 0.5, 1.0, 0x6B4A2A, detailed: false,
-        shape: 'cylinder'),
+    for (final e in villagePlazaEntities) _boxFromEntity(e),
+    for (var i = 0; i < villageTrees.length; i++)
+      _Box('tree${i + 1}', '', villageTrees[i].$1, villageTrees[i].$2, 0.5,
+          0.5, villageTreeTrunkHeights[i], 0x6B4A2A,
+          detailed: false, shape: 'cylinder'),
   ];
+
+  /// Entity → renderer box record.
+  static _Box _boxFromEntity(VillageSceneEntity e) => _Box(
+        e.id,
+        e.label,
+        e.x,
+        e.z,
+        e.w,
+        e.d,
+        e.h,
+        e.color,
+        detailed: e.detailed,
+        y0: e.y0,
+        solid: e.solid,
+        shape: e.shape,
+        roofScale: e.roofScale,
+        lot: e.lot,
+      );
 
   /// Spaces reachable via the E-key proximity interaction.
   static const _enterable = {
@@ -136,20 +107,11 @@ class VillageFirstPerson {
     'guild_hall',
   };
 
-  /// Trees: position + fairy species. Silhouettes differ per kind —
-  /// pine (two-tier cones), spruce (three tiers), maple (wide dome),
-  /// oak (big rounded crown), fern (flat frond fan), spiral shrub
-  /// (stacked offset cones).
-  static const _trees = <(double, double, String)>[
-    (-14, -6, 'pine'),
-    (-13, 7, 'spruce'),
-    (-4, -14, 'maple'),
-    (5, -14, 'oak'),
-    (14, -8, 'fern'),
-    (15, 9, 'spiral'),
-    (-15, 11, 'pine'),
-    (8, 13, 'fern'),
-  ];
+  /// Trees: position + fairy species (domain scene data, G.2).
+  /// Silhouettes differ per kind — pine (two-tier cones), spruce
+  /// (three tiers), maple (wide dome), oak (big rounded crown), fern
+  /// (flat frond fan), spiral shrub (stacked offset cones).
+  static const List<(double, double, String)> _trees = villageTrees;
 
   /// Approximate canopy radius per species, for occlusion/probes.
   static const _kindRadius = {
@@ -820,24 +782,12 @@ class VillageFirstPerson {
   int get _cottageCount =>
       ((_vitals['cottages'] as num?)?.toInt() ?? 6).clamp(0, 40);
 
-  /// Tent-camp positions for a village tile — a seeded cluster on the
-  /// south-east verge in loose rows, like a real canvas town. Cached
-  /// per tile via the face-cache signature (count changes rebuild).
-  List<(double, double)> _tentSpots(_Tile t) {
-    final rnd = math.Random(wildHash(t.gx, t.gy, 77));
-    final cx = 13.0 + rnd.nextDouble() * 5 - 2.5;
-    final cz = 13.0 + rnd.nextDouble() * 5 - 2.5;
-    final out = <(double, double)>[];
-    for (var r = 0; r < 3; r++) {
-      for (var c = 0; c < 4; c++) {
-        out.add((
-          cx + (c - 1.5) * 2.6 + (rnd.nextDouble() - 0.5),
-          cz + (r - 1) * 2.4 + (rnd.nextDouble() - 0.5),
-        ));
-      }
-    }
-    return out;
-  }
+  /// Tent-camp positions for a village tile — emitted by the scene
+  /// generator (seeded cluster on the south-east verge).
+  List<(double, double)> _tentSpots(_Tile t) => [
+        for (final e in _sceneFor(t).entities)
+          if (e.kind == 'tent') (e.x, e.z),
+      ];
 
   /// Cache-key fragment for construction state (self tile only).
   String get _constructionSig {
@@ -857,12 +807,13 @@ class VillageFirstPerson {
       return {'kind': 'cottage', 'title': 'Cottage', 'worker': 'Resident'};
     }
     if (id == 'watchtower') return null; // ladder tower — no interior
-    final tier = _civicTiers.where((e) => e.$2 == id).firstOrNull;
+    final tier =
+        villageCivicTiers.where((e) => e.id == id).firstOrNull;
     if (tier == null) return null;
     return {
       'kind': id,
-      'title': tier.$3,
-      'worker': tier.$10,
+      'title': tier.label,
+      'worker': tier.worker,
     };
   }
 
@@ -1056,7 +1007,7 @@ class VillageFirstPerson {
           continue;
         }
         _boxFaces(b, local, det, tile.style);
-        for (final p in _civicProps(b)) {
+        for (final p in _civicPropsFor(tile, b.id)) {
           _boxFaces(p, local, det, tile.style);
         }
         // House-level lot: a packed-earth pad under each finished
@@ -1699,154 +1650,65 @@ class VillageFirstPerson {
     ], rgb));
   }
 
-  /// Per-village street-grid direction — seeded so each settlement's
-  /// main street runs a different bearing.
-  double _pathAngle(_Tile t) => (wildHash(t.gx, t.gy, 53) % 6283) / 1000.0;
+  /// Scene generator + per-layout cache — the domain layer (G.2)
+  /// owns all deterministic layout: street plans, domiciles, civic
+  /// tiers, NPC cottages, pending sites and tents.
+  static const _sceneGen = VillageSceneGenerator();
+  final Map<String, VillageSceneTile> _sceneCache = {};
+
+  /// Home-village dynamic state for scene generation (self tile only).
+  VillageSceneHomeState get _homeState => VillageSceneHomeState(
+        cottageCount: _cottageCount,
+        constructionLoaded: _constructionLoaded,
+        constructionProgress: _constructionProgress,
+        tentCount: _tentCount,
+      );
+
+  /// Generated scene for [t] — cached on the same signature the old
+  /// per-function caches used, plus tent count.
+  VillageSceneTile _sceneFor(_Tile t) => _sceneCache.putIfAbsent(
+      '${_layoutKey(t)}:t\$_tentCount',
+      () => _sceneGen.generate(
+            VillageSceneTileSpec(
+              gx: t.gx,
+              gy: t.gy,
+              name: t.name,
+              self: t.self,
+              members: t.members,
+              guilds: t.guilds,
+              market: t.market,
+              theme: t.theme,
+              slug: t.slug,
+            ),
+            home: t.self ? _homeState : null,
+          ));
+
+  /// Grown-building boxes of the given scene [kinds] for [t].
+  List<_Box> _grownBoxes(_Tile t, Set<String> kinds) => [
+        for (final e in _sceneFor(t).entities)
+          if (kinds.contains(e.kind)) _boxFromEntity(e),
+      ];
+
+  /// Civic dressing props for building [id] on [t] — emitted by the
+  /// scene generator as `civic_prop` entities keyed by parentId.
+  List<_Box> _civicPropsFor(_Tile t, String id) => [
+        for (final e in _sceneFor(t).entities)
+          if (e.parentId == id) _boxFromEntity(e),
+      ];
 
   /// Cache key covering everything the street plan depends on: atlas
   /// position, population (domiciles + civic unlocks) and the home
   /// village's housing/construction state (cottages + pending sites).
   String _layoutKey(_Tile t) =>
       '${t.gx},${t.gy}:${t.members}:${t.market > 0 ? 1 : 0}:'
-      '${t.self ? '$_cottageCount:${_constructionSig}' : ''}';
+      '${t.self ? '$_cottageCount:$_constructionSig' : ''}';
 
-  /// Estimated building count used to decide whether the cross street
-  /// has been warranted yet — domiciles + unlocked civic tiers + NPC
-  /// cottages/sites. Deliberately does NOT call [_civicFor]/
-  /// [_domicilesFor] (they consume [_streetSlots], which consumes the
-  /// plan — calling them here would recurse).
-  int _estBuildingCount(_Tile t) {
-    var n = math.min(t.members, 10); // domiciles
-    for (final tier in _civicTiers) {
-      if (t.members >= tier.$1
-          || (tier.$2 == 'market' && t.market > 0)
-          || (tier.$2 == 'storehouse' &&
-              t.self &&
-              (_constructionProgress['storehouse'] ?? 0.0) > 0.0)) {
-        n++;
-      }
-    }
-    if (t.self) {
-      n += _cottageCount;
-      for (final id in _constructionProgress.keys) {
-        if (id.replaceAll(RegExp(r'-\d+$'), '') == 'cottage' &&
-            (_constructionProgress[id] ?? 1.0) < 1.0) {
-          n++;
-        }
-      }
-    }
-    return n;
-  }
-
-  final Map<String, List<List<(double, double)>>> _planCache = {};
-
-  /// A village's street plan as tile-local polylines. Every village
-  /// starts with a single main street — a seeded curve that winds
-  /// through the plaza (and the well beside it) edge to edge. Once the
-  /// settlement has more than eight buildings a second street joins,
-  /// roughly perpendicular, so the lane network grows with the town.
-  List<List<(double, double)>> _streetPlan(_Tile t) {
-    return _planCache.putIfAbsent(_layoutKey(t), () {
-      final streets = <List<(double, double)>>[
-        _streetCurve(t.gx, t.gy, 61, _pathAngle(t)),
+  /// A village's street plan as tile-local polylines, from the
+  /// generated scene model.
+  List<List<(double, double)>> _streetPlan(_Tile t) => [
+        for (final line in _sceneFor(t).streets)
+          [for (final p in line) (p[0], p[1])],
       ];
-      if (_estBuildingCount(t) > 8) {
-        // Cross street — perpendicular bearing with a seeded skew so
-        // it crosses the main lane at the plaza at a village-specific
-        // angle rather than always a perfect grid.
-        final skew = _pathAngle(t) +
-            math.pi / 2 +
-            ((wildHash(t.gx, t.gy, 67) % 628) / 1000.0 - 0.314);
-        streets.add(_streetCurve(t.gx, t.gy, 67, skew));
-      }
-      return streets;
-    });
-  }
-
-  /// One curving street: a smooth harmonic bow along bearing [ang],
-  /// sampled edge to edge. All bows vanish at the tile center so the
-  /// lane always crosses the town square instead of missing it.
-  List<(double, double)> _streetCurve(
-      int gx, int gy, int salt, double ang) {
-    final ux = math.cos(ang), uz = math.sin(ang);
-    final vx = -uz, vz = ux;
-    final b1 = ((wildHash(gx, gy, salt) % 2000) / 1000.0 - 1.0) * 4.6;
-    final b2 = ((wildHash(gx, gy, salt + 1) % 2000) / 1000.0 - 1.0) * 2.2;
-    final b3 = ((wildHash(gx, gy, salt + 2) % 2000) / 1000.0 - 1.0) * 1.1;
-    const l = 30.0;
-    final pts = <(double, double)>[];
-    for (var i = 0; i <= 12; i++) {
-      final f = -1.0 + 2.0 * i / 12; // -1..1 along the street
-      final off = b1 * math.sin(f * math.pi) +
-          b2 * math.sin(f * 2 * math.pi) +
-          b3 * math.sin(f * 3 * math.pi);
-      pts.add((ux * f * l + vx * off, uz * f * l + vz * off));
-    }
-    return pts;
-  }
-
-  /// Deterministic street-frontage slots sampled along the village's
-  /// street plan — stations every ~3 units on both sides of each lane.
-  /// Each record is a point ON the lane plus the unit normal pointing
-  /// to that side; [_frontagePos] turns it into a building centre so
-  /// walls sit against the road instead of floating in a field.
-  /// Ordered shuffled — callers take the first slots that fit.
-  List<_Frontage> _streetSlots(_Tile t, math.Random rnd) {
-    final out = <_Frontage>[];
-    for (final line in _streetPlan(t)) {
-      var dist = 0.0;
-      var px = line.first.$1, pz = line.first.$2;
-      var side = 1.0;
-      for (var i = 1; i < line.length; i++) {
-        final q = line[i];
-        final dx = q.$1 - px, dz = q.$2 - pz;
-        final l = math.sqrt(dx * dx + dz * dz);
-        if (l < 0.01) {
-          px = q.$1;
-          pz = q.$2;
-          continue;
-        }
-        final tx = dx / l, tz = dz / l;
-        final nx = -tz, nz = tx;
-        var d = 3.0 - (dist % 3.0);
-        while (d <= l) {
-          final sx = px + tx * d, sz = pz + tz * d;
-          // Station bound keeps the frontage offset inside the tile.
-          if (sx.abs() <= 16.5 && sz.abs() <= 16.5) {
-            for (final s in [side, -side]) {
-              out.add((sx: sx, sz: sz, nx: nx * s, nz: nz * s));
-            }
-          }
-          side = -side;
-          d += 3.0;
-        }
-        dist += l;
-        px = q.$1;
-        pz = q.$2;
-      }
-    }
-    out.shuffle(rnd);
-    return out;
-  }
-
-  /// Dirt lane half-width and wall setback — buildings front the
-  /// street with their face ~[_frontGap] off the lane edge.
-  static const double _laneHalf = 1.6;
-  static const double _frontGap = 0.3;
-
-  /// Tile-local centre for a building of depth [d] on frontage record
-  /// [s]: the street face lands just off the lane edge, with a little
-  /// along-street jitter so rows don't form a ruler edge.
-  (double, double) _frontagePos(_Frontage s, double d, math.Random rnd) {
-    final dist = _laneHalf +
-        _frontGap +
-        d / 2 +
-        (rnd.nextDouble() - 0.5) * 0.3;
-    // Tangent along the street = the frontage normal rotated -90°.
-    final tx = s.nz, tz = -s.nx;
-    final j = (rnd.nextDouble() - 0.5) * 1.1;
-    return (s.sx + s.nx * dist + tx * j, s.sz + s.nz * dist + tz * j);
-  }
 
   /// Distance from a tile-local point to the nearest street segment —
   /// used to keep ground scatter off the lanes.
@@ -1868,53 +1730,8 @@ class VillageFirstPerson {
   final Map<String, List<_Box>> _domCache = {};
 
   List<_Box> _domicilesFor(_Tile t) {
-    return _domCache.putIfAbsent(_layoutKey(t), () {
-      final out = <_Box>[];
-      if (t.members <= 0) return out;
-      final rnd = math.Random(wildHash(t.gx, t.gy, 29));
-      const palette = [
-        0xC8A06A, 0xB8895A, 0xA8B088, 0xC8B090, 0x9A8AB8, 0xB08A6A,
-      ];
-      for (final s in _streetSlots(t, rnd)) {
-        if (out.length >= math.min(t.members, 10)) break;
-        final w = 1.9 + rnd.nextDouble() * 0.7;
-        final d = 1.7 + rnd.nextDouble() * 0.5;
-        final h = 1.6 + rnd.nextDouble() * 0.5;
-        final (x, z) = _frontagePos(s, d, rnd);
-        var bad = false;
-        for (final b in _boxes) {
-          if (b.solid &&
-              b.y0 <= 1.2 &&
-              (x - b.x).abs() < b.w / 2 + 1.1 &&
-              (z - b.z).abs() < b.d / 2 + 1.1) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        for (final tr in _trees) {
-          final dx = x - tr.$1, dz = z - tr.$2;
-          if (dx * dx + dz * dz < 5.5) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        for (final d in out) {
-          if ((x - d.x).abs() < 3.4 && (z - d.z).abs() < 3.4) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        final i = out.length;
-        out.add(_Box('domicile_$i', 'Cottage', x, z, w, d, h,
-            palette[i % palette.length],
-            shape: 'gable', roofScale: 0.7,
-            lot: _lotId(t.gx, t.gy, x, z)));
-      }
-      return out;
-    });
+    return _domCache.putIfAbsent(
+        _layoutKey(t), () => _grownBoxes(t, const {'domicile'}));
   }
 
   /// NPC cottages — homes for the founding roster (tavern pair,
@@ -1922,308 +1739,34 @@ class VillageFirstPerson {
   /// Count comes from the vitals poll; slots are deterministic
   /// street frontage seeded apart from member domiciles. Only the
   /// home village reports vitals, so peer tiles show none.
+  /// ([avoid] is retained for call-site compatibility — placement
+  /// avoidance is computed inside the scene generator.)
   final Map<String, List<_Box>> _npcHomeCache = {};
 
   List<_Box> _npcCottagesFor(_Tile t, List<_Box> avoid) {
     if (!t.self) return const [];
     final n = _cottageCount;
-    return _npcHomeCache.putIfAbsent('${_layoutKey(t)}:$n', () {
-      final out = <_Box>[];
-      final rnd = math.Random(wildHash(t.gx, t.gy, 53));
-      const palette = [
-        0xB08A5A, 0xA89070, 0xC0A080, 0x98886A, 0xB89A68, 0xA89878,
-      ];
-      for (final s in _streetSlots(t, rnd)) {
-        if (out.length >= n) break;
-        final w = 1.8 + rnd.nextDouble() * 0.6;
-        final d = 1.6 + rnd.nextDouble() * 0.5;
-        final h = 1.5 + rnd.nextDouble() * 0.4;
-        final (x, z) = _frontagePos(s, d, rnd);
-        var bad = false;
-        for (final b in _boxes) {
-          if (b.solid &&
-              b.y0 <= 1.2 &&
-              (x - b.x).abs() < b.w / 2 + 1.1 &&
-              (z - b.z).abs() < b.d / 2 + 1.1) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        for (final tr in _trees) {
-          final dx = x - tr.$1, dz = z - tr.$2;
-          if (dx * dx + dz * dz < 5.5) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        for (final d in avoid) {
-          if ((x - d.x).abs() < d.w / 2 + 1.2 &&
-              (z - d.z).abs() < d.d / 2 + 1.2) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        for (final d in out) {
-          if ((x - d.x).abs() < 3.4 && (z - d.z).abs() < 3.4) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        final i = out.length;
-        out.add(_Box('npc_home_$i', 'Cottage', x, z, w, d, h,
-            palette[i % palette.length],
-            shape: 'gable', roofScale: 0.65,
-            lot: _lotId(t.gx, t.gy, x, z)));
-      }
-      return out;
-    });
+    return _npcHomeCache.putIfAbsent('${_layoutKey(t)}:$n',
+        () => _grownBoxes(t, const {'npc_home'}));
   }
 
   /// Cottage sites the worker crew is raising — construction-map
   /// entries whose id is a cottage variant and not yet done. They
   /// keep their backend ids so progress lookups line up.
+  /// ([avoid] retained for call-site compatibility.)
   List<_Box> _pendingCottageSites(_Tile t, List<_Box> avoid) {
-    if (!t.self || !_constructionLoaded) return const [];
-    final ids = _constructionProgress.keys
-        .where((id) =>
-            id.replaceAll(RegExp(r'-\d+$'), '') == 'cottage' &&
-            (_constructionProgress[id] ?? 1.0) < 1.0)
-        .toList()
-      ..sort();
-    if (ids.isEmpty) return const [];
-    final rnd = math.Random(wildHash(t.gx, t.gy, 59));
-    final slots = _streetSlots(t, rnd);
-    final out = <_Box>[];
-    var si = 0;
-    for (final id in ids) {
-      var placed = false;
-      while (si < slots.length && !placed) {
-        final s = slots[si++];
-        final (x, z) = _frontagePos(s, 1.8, rnd);
-        var bad = false;
-        for (final b in _boxes) {
-          if (b.solid &&
-              (x - b.x).abs() < b.w / 2 + 1.2 &&
-              (z - b.z).abs() < b.d / 2 + 1.2) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        for (final d in avoid) {
-          if ((x - d.x).abs() < d.w / 2 + 1.3 &&
-              (z - d.z).abs() < d.d / 2 + 1.3) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        for (final d in out) {
-          if ((x - d.x).abs() < 3.4 && (z - d.z).abs() < 3.4) {
-            bad = true;
-            break;
-          }
-        }
-        if (bad) continue;
-        out.add(_Box(id, 'Cottage', x, z, 2.0, 1.8, 1.5, 0x9A7B58,
-            shape: 'gable', roofScale: 0.65,
-            lot: _lotId(t.gx, t.gy, x, z)));
-        placed = true;
-      }
-      if (!placed) break;
-    }
-    return out;
+    if (!t.self) return const [];
+    return _grownBoxes(t, const {'cottage_site'});
   }
-
-  /// Civic buildings unlocked as a village grows — deterministic seeded
-  /// ring slots like domiciles, appearing at member thresholds so the
-  /// settlement visibly develops. Each tier employs a worker NPC who
-  /// patrols the doorstep. Same coords on every client.
-  ///
-  /// Tuple: (minMembers, id, label, w, d, h, color, shape, roofScale,
-  /// workerName).
-  static const _civicTiers = [
-    // The tavern is the village's front door — always present, staffed
-    // by the barkeep, even before the first member signs.
-    (0, 'tavern', 'The Gilded Tankard', 3.6, 2.8, 2.6, 0xC87A4A, 'gable',
-        1.0, 'Barkeep Mae'),
-    (2, 'smithy', 'Smithy', 2.6, 2.2, 2.0, 0x6B4A35, 'gable', 0.8,
-        'Smith Bram'),
-    (3, 'mill', 'Windmill', 2.4, 2.4, 3.6, 0x9A8A6A, 'spire', 1.0,
-        'Miller Tom'),
-    (4, 'school', 'Schoolhouse', 2.8, 2.4, 2.6, 0xE8D8A0, 'gable', 0.9,
-        'Teacher Ivy'),
-    (5, 'market', 'Market', 3.4, 2.6, 2.3, 0x8A6F4D, 'hip', 0.7,
-        'Grocer Fen'),
-    (6, 'shop', 'Shop', 2.6, 2.2, 2.4, 0x7A9AB8, 'gable', 0.9,
-        'Shopkeeper Pell'),
-    (8, 'watchtower', 'Watchtower', 1.9, 1.9, 4.8, 0x7A6A55, 'spire', 1.2,
-        'Watchman Holt'),
-    (10, 'chapel', 'Chapel', 3.0, 3.6, 3.4, 0xB8A88A, 'gable', 1.1,
-        'Caretaker Sage'),
-    // The storehouse is not member-gated — the server queues it once
-    // stockpiles fill, and _civicFor admits it via construction state.
-    (999, 'storehouse', 'Storehouse', 3.0, 2.8, 2.7, 0x9A7B58, 'gable',
-        0.9, 'Steward Oss'),
-  ];
-
-  /// Workplace accessory props rendered at each civic building —
-  /// forge, mill sails, bell, awning, stall, etc. Non-solid dressing.
-  static List<_Box> _civicProps(_Box b) => switch (b.id) {
-        'tavern' => [
-            _Box('', '', b.x + b.w / 2 + 0.5, b.z - b.d / 4, 0.55, 0.55,
-                0.7, 0x8A6A45,
-                detailed: false, solid: false),
-            _Box('', '', b.x - b.w / 2 - 0.35, b.z + b.d / 4, 0.12, 0.12,
-                1.5, 0x6B4A2A,
-                detailed: false, solid: false),
-            _Box('', '', b.x - b.w / 2 - 0.35, b.z + b.d / 4, 1.0, 0.07,
-                0.34, 0xE8C86A,
-                detailed: false, solid: false, y0: 1.05),
-          ],
-        'smithy' => [
-            _Box('', '', b.x + b.w / 2 + 0.45, b.z + b.d / 2 - 0.3, 0.6,
-                0.45, 0.5, 0x4A4A52,
-                detailed: false, solid: false),
-            _Box('', '', b.x, b.z, 0.6, 0.6, 1.1, 0xA0522D,
-                detailed: false, solid: false, y0: b.h),
-          ],
-        'mill' => [
-            _Box('', '', b.x + b.w / 2 + 0.15, b.z, 0.1, 0.1, 1.6, 0x6B4A2A,
-                detailed: false, solid: false, y0: b.h * 0.55),
-            _Box('', '', b.x + b.w / 2 + 0.15, b.z, 1.5, 0.08, 0.28,
-                0xE8D8A0,
-                detailed: false, solid: false, y0: b.h * 0.62),
-            _Box('', '', b.x + b.w / 2 + 0.15, b.z, 0.28, 0.08, 1.5,
-                0xE8D8A0,
-                detailed: false, solid: false, y0: b.h * 0.62),
-          ],
-        'school' => [
-            _Box('', '', b.x - b.w / 2 - 0.3, b.z - b.d / 4, 0.12, 0.12,
-                1.6, 0x6B4A2A,
-                detailed: false, solid: false),
-            _Box('', '', b.x - b.w / 2 - 0.3, b.z - b.d / 4, 0.8, 0.06,
-                0.4, 0xC84A4A,
-                detailed: false, solid: false, y0: 1.35),
-          ],
-        'shop' => [
-            _Box('', '', b.x + b.w / 4, b.z + b.d / 2 + 0.3, 0.8, 0.5,
-                0.55, 0xA87848,
-                detailed: false, solid: false),
-            _Box('', '', b.x - b.w / 4, b.z + b.d / 2 + 0.3, 0.8, 0.5,
-                0.55, 0x8A9AB8,
-                detailed: false, solid: false),
-          ],
-        'market' => [
-            _Box('', '', b.x - b.w / 4, b.z + b.d / 2 + 0.35, 1.4, 0.6,
-                0.6, 0x8A6F4D,
-                detailed: false, solid: false),
-            _Box('', '', b.x + b.w / 4, b.z + b.d / 2 + 0.35, 1.4, 0.6,
-                0.6, 0x8A6F4D,
-                detailed: false, solid: false),
-          ],
-        'watchtower' => [
-            _Box('', '', b.x + b.w / 2 + 0.3, b.z, 0.1, b.d * 0.8, 0.08,
-                0x6B4A2A,
-                detailed: false, solid: false, y0: b.h * 0.8),
-            _Box('', '', b.x - b.w / 2 - 0.3, b.z, 0.1, b.d * 0.8, 0.08,
-                0x6B4A2A,
-                detailed: false, solid: false, y0: b.h * 0.8),
-          ],
-        'chapel' => [
-            _Box('', '', b.x - b.w / 2 - 0.3, b.z + b.d / 4, 0.4, 0.4,
-                0.9, 0xD8C890,
-                detailed: false, solid: false),
-            _Box('', '', b.x + b.w / 2 + 0.3, b.z - b.d / 4, 0.4, 0.4,
-                0.9, 0xD8C890,
-                detailed: false, solid: false),
-          ],
-        'storehouse' => [
-            // Supply crates and barrels stacked by the door.
-            _Box('', '', b.x + b.w / 2 + 0.45, b.z + b.d / 4, 0.7, 0.7,
-                0.7, 0x8A6238,
-                detailed: false, solid: false),
-            _Box('', '', b.x + b.w / 2 + 0.5, b.z + b.d / 4 + 0.75, 0.55,
-                0.55, 0.55, 0xA8793F,
-                detailed: false, solid: false),
-            _Box('', '', b.x - b.w / 2 - 0.4, b.z - b.d / 4, 0.45, 0.45,
-                0.8, 0x6B4A2A,
-                detailed: false, solid: false),
-            _Box('', '', b.x - b.w / 2 - 0.4, b.z - b.d / 4 + 0.6, 0.45,
-                0.45, 0.8, 0x7A5230,
-                detailed: false, solid: false),
-          ],
-        _ => const [],
-      };
 
   final Map<String, List<_Box>> _civicCache = {};
 
+  /// Civic buildings unlocked as a village grows — deterministic seeded
+  /// street-frontage slots like domiciles, appearing at member
+  /// thresholds so the settlement visibly develops.
   List<_Box> _civicFor(_Tile t) {
-    return _civicCache.putIfAbsent(_layoutKey(t), () {
-      final out = <_Box>[];
-      final doms = _domicilesFor(t);
-      final rnd = math.Random(wildHash(t.gx, t.gy, 41));
-      final slots = _streetSlots(t, rnd);
-      for (final tier in _civicTiers) {
-        if (t.members < tier.$1
-            && !(tier.$2 == 'market' && t.market > 0)
-            && !(tier.$2 == 'storehouse' &&
-                t.self &&
-                (_constructionProgress['storehouse'] ?? 0.0) > 0.0)) {
-          continue;
-        }
-        var placed = false;
-        for (final s in slots) {
-          if (placed) break;
-          final (x, z) = _frontagePos(s, tier.$5, rnd);
-          var bad = false;
-          bool near(double bx, double bz, double bw, double bd,
-              double pad) {
-            return (x - bx).abs() < bw / 2 + pad &&
-                (z - bz).abs() < bd / 2 + pad;
-          }
-          for (final b in _boxes) {
-            if (b.solid && near(b.x, b.z, b.w, b.d, 1.2)) {
-              bad = true;
-              break;
-            }
-          }
-          if (bad) continue;
-          for (final tr in _trees) {
-            final dx = x - tr.$1, dz = z - tr.$2;
-            if (dx * dx + dz * dz < 6.0) {
-              bad = true;
-              break;
-            }
-          }
-          if (bad) continue;
-          for (final d in doms) {
-            if (near(d.x, d.z, d.w, d.d, 1.4)) {
-              bad = true;
-              break;
-            }
-          }
-          if (bad) continue;
-          for (final c in out) {
-            if (near(c.x, c.z, c.w, c.d, 1.6)) {
-              bad = true;
-              break;
-            }
-          }
-          if (bad) continue;
-          out.add(_Box(tier.$2, tier.$3, x, z, tier.$4, tier.$5, tier.$6,
-              tier.$7,
-              shape: tier.$8, roofScale: tier.$9,
-              lot: _lotId(t.gx, t.gy, x, z)));
-          placed = true;
-        }
-      }
-      return out;
-    });
+    return _civicCache.putIfAbsent(
+        _layoutKey(t), () => _grownBoxes(t, const {'civic'}));
   }
 
   /// Tile containing world position [x]/[z], or null off-atlas.
@@ -3602,10 +3145,6 @@ class VillageFirstPerson {
   /// the atlas cell plus an 8×8 sub-cell index (5.5 world units per
   /// lot — about a cottage footprint). Stable across clients because
   /// placement is deterministic.
-  static String _lotId(int gx, int gy, double x, double z) {
-    int lot(double v) => (((v + 22) / 5.5).floor()).clamp(0, 7);
-    return '$gx,$gy.${lot(x)}.${lot(z)}';
-  }
 
   /// Whether a world position sits on water terrain — hub terrain
   /// wins, wild-tile biome is the fallback (same rule as terrain
@@ -5021,14 +4560,15 @@ class VillageFirstPerson {
     // a doorstep loop routed around the structure itself.
     _workers.clear();
     for (final b in _civicFor(home)) {
-      final tier = _civicTiers.where((t) => t.$2 == b.id).firstOrNull;
+      final tier =
+          villageCivicTiers.where((t) => t.id == b.id).firstOrNull;
       if (tier == null) continue;
       // Unfinished buildings get a builder crew instead of their
       // assigned worker — the worker moves in once the build is done.
       final done = _grownDone(home, b);
       final workerName = done
-          ? tier.$10
-          : 'Builder ${tier.$10.substring(tier.$10.indexOf(' ') + 1)}';
+          ? tier.worker
+          : 'Builder ${tier.worker.substring(tier.worker.indexOf(' ') + 1)}';
       final wk = _Wanderer(workerName, 0.85,
           wildHash(home.gx, home.gy, b.id.hashCode % 97).toDouble());
       final (wTask, wCoat, wApron) =
@@ -7281,9 +6821,6 @@ class _Tile {
   double get oz => gy * VillageFirstPerson._tilePitch;
 }
 
-/// A street-frontage slot: a point on the lane plus the unit normal
-/// toward one side. [_frontagePos] offsets it into a building centre.
-typedef _Frontage = ({double sx, double sz, double nx, double nz});
 
 class _Box {
   const _Box(this.id, this.label, this.x, this.z, this.w, this.d, this.h,

@@ -8,6 +8,8 @@ import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
+import '../../domain/village_scene/village_scene_generator.dart';
+import '../../domain/village_scene/village_scene_model.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
@@ -28,19 +30,6 @@ class _VillageMap {
   final Section section;
   static const double _tilePitch = 44.0;
 
-  /// Tile-local village layout — mirrors the world template rendered by
-  /// village_first_person.dart (buildings, well, trees, plaza fence).
-  static const _buildings = <(double, double, double, double, int, String)>[
-    (-6, -10, 3.2, 2.4, 0xE8C86A, 'Board'),
-    (0, -11, 5.0, 3.6, 0xC87A4A, 'Hall'),
-    (-10, 1, 3.0, 3.0, 0x7AB86A, 'Commons'),
-    (10, 1, 3.4, 3.0, 0x9A7AC8, 'Guild'),
-  ];
-  static const _well = (0.0, -2.0);
-  static const _trees = <(double, double)>[
-    (-14, -6), (-13, 7), (-4, -14), (5, -14),
-    (14, -8), (15, 9), (-15, 11), (8, 13),
-  ];
 
   late final ApiClient _client;
   Timer? _atlasTimer;
@@ -49,6 +38,11 @@ class _VillageMap {
   List<Map<String, dynamic>> _villages = const [];
   List<Map<String, dynamic>> _roads = const [];
   List<Map<String, dynamic>> _nodes = const [];
+
+  /// G.2 scene model cache — village hex glyphs consume the same
+  /// deterministic layout the first-person renderer uses.
+  static const _sceneGen = VillageSceneGenerator();
+  final Map<String, VillageSceneTile> _sceneCache = {};
 
   /// Hub world-map terrain ('gx,gy' → terrain id); empty → local
   /// hash biomes.
@@ -440,6 +434,46 @@ class _VillageMap {
   }
 
   /// Per-theme atlas colors: (hex base, path, tree dots).
+  /// Generated scene for atlas village record [v] — same inputs the
+  /// first-person renderer uses, so map glyphs sit where the 3D world
+  /// actually places buildings.
+  VillageSceneTile _sceneForVillage(Map<String, dynamic> v) {
+    final geo = (v['geo'] as Map?)?.cast<String, dynamic>() ?? {};
+    final gx = (geo['x'] as num?)?.toInt() ?? 0;
+    final gz = (geo['y'] as num?)?.toInt() ?? 0;
+    final self = v['self'] == true;
+    final cons = (v['construction'] as List? ?? const [])
+        .map((e) => e.toString())
+        .toSet();
+    final key = '$gx,$gz:${v['member_count']}:${v['market']}:'
+        '${v['guild_count']}:${self ? cons.join(',') : ''}';
+    return _sceneCache.putIfAbsent(
+        key,
+        () => _sceneGen.generate(
+              VillageSceneTileSpec(
+                gx: gx,
+                gy: gz,
+                name: v['name']?.toString() ?? 'Village',
+                self: self,
+                members: (v['member_count'] as num?)?.toInt() ?? 0,
+                guilds: (v['guild_count'] as num?)?.toInt() ?? 0,
+                market: (v['market'] as num?)?.toInt() ?? 0,
+                theme: v['theme']?.toString() ?? 'meadow',
+                slug: v['slug']?.toString(),
+              ),
+              home: self
+                  ? VillageSceneHomeState(
+                      cottageCount: 0,
+                      constructionLoaded: true,
+                      constructionProgress: {
+                        for (final id in cons) id: 0.5,
+                      },
+                      tentCount: 0,
+                    )
+                  : null,
+            ));
+  }
+
   static (String, String, List<String>) _tilePalette(String theme) =>
       switch (theme) {
         'fairy' => (
@@ -827,16 +861,39 @@ class _VillageMap {
       fenceSeg(-7, -7, -7, -2); fenceSeg(-7, 2, -7, 7);
       fenceSeg(7, -7, 7, -2); fenceSeg(7, 2, 7, 7);
 
-      // Buildings — Hall needs a second resident, Guild Hall needs a
-      // guild (published listings stand in until guild entities land).
-      final mcHide = (v['member_count'] as num?)?.toInt() ?? 0;
-      final guilds = (v['guild_count'] as num?)?.toInt() ?? 0;
-      for (final b in _buildings) {
-        if (b.$6 == 'Hall' && mcHide < 2) continue;
-        if (b.$6 == 'Guild' && guilds <= 0) continue;
-        final bx = lx(b.$1 - b.$3 / 2), bz = lz(b.$2 - b.$4 / 2);
-        final bw = b.$3 * u, bh = b.$4 * u;
-        ctx.fillStyle = hexOf(b.$5).toJS;
+      // Scene model (G.2): village glyphs consume the same
+      // deterministic layout the first-person renderer uses —
+      // gating (members/guilds) is already applied by the generator.
+      final sceneEntities = _sceneForVillage(v).entities;
+      const civicGlyphs = {
+        'tavern': 'T',
+        'smithy': 'S',
+        'mill': 'W',
+        'school': 'H',
+        'market': 'M',
+        'shop': 'P',
+        'watchtower': 'T',
+        'chapel': 'C',
+        'storehouse': 'H',
+      };
+      const shortLabels = {
+        'bulletin_board': 'Board',
+        'hall': 'Hall',
+        'commons': 'Commons',
+        'guild_hall': 'Guild',
+      };
+      final cons = (v['construction'] as List?)
+              ?.map((e) => e.toString())
+              .toSet() ??
+          const <String>{};
+
+      // Labeled core plaza buildings.
+      for (final b in sceneEntities.where((e) => e.kind == 'core')) {
+        final tag = shortLabels[b.id];
+        if (tag == null) continue;
+        final bx = lx(b.x - b.w / 2), bz = lz(b.z - b.d / 2);
+        final bw = b.w * u, bh = b.d * u;
+        ctx.fillStyle = hexOf(b.color).toJS;
         ctx.fillRect(bx, bz, bw, bh);
         ctx.strokeStyle = 'rgba(0,0,0,0.35)'.toJS;
         ctx.lineWidth = 1;
@@ -845,104 +902,80 @@ class _VillageMap {
           ctx.fillStyle = 'rgba(255,255,255,0.85)'.toJS;
           ctx.font = '8px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(b.$6, bx + bw / 2, bz + bh / 2 + 3);
+          ctx.fillText(tag, bx + bw / 2, bz + bh / 2 + 3);
         }
       }
 
       // Well.
-      ctx.fillStyle = '#8A8A96'.toJS;
-      ctx.beginPath();
-      ctx.arc(lx(_well.$1), lz(_well.$2), math.max(2.0, u * 0.8), 0,
-          math.pi * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#6B4A2A'.toJS;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      for (final b in sceneEntities.where((e) => e.id == 'well')) {
+        ctx.fillStyle = '#8A8A96'.toJS;
+        ctx.beginPath();
+        ctx.arc(lx(b.x), lz(b.z), math.max(2.0, u * 0.8), 0,
+            math.pi * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#6B4A2A'.toJS;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
 
       // Trees.
-      for (var i = 0; i < _trees.length; i++) {
-        final tr = _trees[i];
-        ctx.fillStyle = tilePal.$3[i % tilePal.$3.length].toJS;
+      var ti = 0;
+      for (final b in sceneEntities.where((e) => e.kind == 'tree')) {
+        ctx.fillStyle =
+            tilePal.$3[ti % tilePal.$3.length].toJS;
+        ti++;
         ctx.beginPath();
-        ctx.arc(lx(tr.$1), lz(tr.$2), math.max(1.5, u * 0.55), 0,
+        ctx.arc(lx(b.x), lz(b.z), math.max(1.5, u * 0.55), 0,
             math.pi * 2);
         ctx.fill();
       }
 
-      // Civic growth: seeded markers in the same 13–19 unit ring the
-      // 3D village uses for civic buildings + domiciles. Thresholds
-      // mirror _civicTiers in village_first_person.dart.
-      final mcG = (v['member_count'] as num?)?.toInt() ?? 0;
-      final cons = (v['construction'] as List?)
-              ?.map((e) => e.toString())
-              .toSet() ??
-          const <String>{};
-      const civic = [
-        (0, 'tavern', 'T', 0xC87A4A), // tavern — always present
-        (2, 'smithy', 'S', 0x6B4A35), // smithy
-        (3, 'mill', 'W', 0x9A8A6A), // windmill
-        (4, 'school', 'H', 0xE8D8A0), // schoolhouse
-        (5, 'market', 'M', 0x8A6F4D), // market
-        (6, 'shop', 'P', 0x7A9AB8), // shop
-        (8, 'watchtower', 'T', 0x7A6A55), // watchtower
-        (10, 'chapel', 'C', 0xB8A88A), // chapel
-        // Storehouse is resource-queued, not member-gated — it only
-        // appears while the server has it under construction.
-        (999, 'storehouse', 'H', 0x9A7B58),
-      ];
-      var slot = 0;
-      for (final (minM, bid, glyph, col) in civic) {
-        if (mcG < minM && !(bid == 'storehouse' && cons.contains(bid))) {
-          continue;
-        }
-        final building = cons.contains(bid);
-        final hsh = wildHash(gx, gz, 41 + slot * 7);
-        final ang = (hsh % 6283) / 1000.0;
-        final rad = 13.0 + (hsh % 600) / 100.0;
-        var wx = rad * math.cos(ang), wz = rad * math.sin(ang);
-        if (wx.abs() > 19.5) wx = wx.sign * 19.5;
-        if (wz.abs() > 19.5) wz = wz.sign * 19.5;
-        final bx = lx(wx), bz = lz(wz);
-        final sz = math.max(3.0, u * 1.5);
+      // Civic buildings + pending cottage sites at their real
+      // street-frontage positions; unfinished ids draw dashed.
+      void siteMarker(double wx, double wz, double w, double d,
+          int color, String? glyph, bool building) {
+        final bx = lx(wx - w / 2), bz = lz(wz - d / 2);
+        final bw = math.max(3.0, w * u), bh = math.max(3.0, d * u);
         if (building) {
-          // Under construction: dashed outline + muted fill so sites
-          // read differently from finished civic buildings.
           ctx.fillStyle = 'rgba(140,130,115,0.5)'.toJS;
-          ctx.fillRect(bx - sz / 2, bz - sz / 2, sz, sz);
+          ctx.fillRect(bx, bz, bw, bh);
           ctx.strokeStyle = 'rgba(90,80,65,0.8)'.toJS;
           ctx.setLineDash([3.0.toJS, 2.0.toJS].toJS);
-          ctx.strokeRect(bx - sz / 2, bz - sz / 2, sz, sz);
+          ctx.strokeRect(bx, bz, bw, bh);
           ctx.setLineDash(<JSNumber>[].toJS);
           if (r > 34) {
             ctx.fillStyle = 'rgba(60,50,40,0.9)'.toJS;
-            ctx.font = '${math.max(6.0, sz * 0.7).round()}px sans-serif';
+            ctx.font = '${math.max(6.0, bw * 0.7).round()}px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('…', bx, bz + sz * 0.3);
+            ctx.fillText('…', bx + bw / 2, bz + bh * 0.3);
           }
         } else {
-          ctx.fillStyle = hexOf(col).toJS;
-          ctx.fillRect(bx - sz / 2, bz - sz / 2, sz, sz);
+          ctx.fillStyle = hexOf(color).toJS;
+          ctx.fillRect(bx, bz, bw, bh);
           ctx.strokeStyle = 'rgba(0,0,0,0.4)'.toJS;
-          ctx.strokeRect(bx - sz / 2, bz - sz / 2, sz, sz);
-          if (r > 34) {
+          ctx.strokeRect(bx, bz, bw, bh);
+          if (glyph != null && r > 34) {
             ctx.fillStyle = 'rgba(255,248,230,0.9)'.toJS;
-            ctx.font = '${math.max(6.0, sz * 0.7).round()}px sans-serif';
+            ctx.font = '${math.max(6.0, bw * 0.7).round()}px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(glyph, bx, bz + sz * 0.3);
+            ctx.fillText(glyph, bx + bw / 2, bz + bh * 0.3);
           }
         }
-        slot++;
       }
-      // Domicile house lots — one per member, capped so huge villages
-      // stay readable; clustered on a tighter seeded ring. Each gets
-      // its own plated sub-tile with a gabled house glyph, so houses
-      // read as individual lots rather than dots.
-      final doms = mcG.clamp(0, 24);
-      for (var i = 0; i < doms; i++) {
-        final hsh = wildHash(gx, gz, 97 + i * 13);
-        final ang = (hsh % 6283) / 1000.0;
-        final rad = 8.0 + (hsh % 400) / 100.0;
-        final bx = lx(rad * math.cos(ang)), bz = lz(rad * math.sin(ang));
+
+      for (final e in sceneEntities) {
+        if (e.kind == 'civic') {
+          siteMarker(e.x, e.z, e.w, e.d, e.color,
+              civicGlyphs[e.id], cons.contains(e.id));
+        } else if (e.kind == 'cottage_site') {
+          siteMarker(e.x, e.z, e.w, e.d, e.color, null, true);
+        }
+      }
+
+      // Domicile house lots at their real frontage positions — each
+      // gets its plated sub-tile with a gabled house glyph.
+      for (final e in sceneEntities.where((e) => e.kind == 'domicile')) {
+        final bx = lx(e.x), bz = lz(e.z);
         final hs = math.max(2.6, u * 0.85);
         // Lot plate.
         ctx.fillStyle = 'rgba(226,205,160,0.35)'.toJS;
@@ -950,10 +983,8 @@ class _VillageMap {
         ctx.strokeStyle = 'rgba(120,100,70,0.45)'.toJS;
         ctx.lineWidth = 0.8;
         ctx.strokeRect(bx - hs * 1.2, bz - hs * 1.2, hs * 2.4, hs * 2.4);
-        // House body + roof.
-        ctx.fillStyle =
-            hexOf(villageDomicilePalette[i % villageDomicilePalette.length])
-                .toJS;
+        // House body + roof (scene palette matches the domicile palette).
+        ctx.fillStyle = hexOf(e.color).toJS;
         ctx.fillRect(bx - hs * 0.8, bz - hs * 0.55, hs * 1.6, hs * 1.3);
         ctx.fillStyle = 'rgba(74,52,34,0.85)'.toJS;
         ctx.fillRect(bx - hs * 0.5, bz - hs * 0.85, hs, hs * 0.4);

@@ -8,6 +8,8 @@ import 'package:web/web.dart';
 import '../../application/services/realtime_service.dart';
 import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
+import '../../domain/village_scene/village_scene_generator.dart';
+import '../../domain/village_scene/village_scene_model.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
@@ -49,13 +51,19 @@ class _VillageScene {
     'reeve': 5,
   };
 
-  // Buildings: fixed world positions (x east, z south).
-  static const _buildings = <String, Map<String, Object>>{
-    'bulletin_board': {'label': 'Bulletin Board', 'x': -6.0, 'z': -6.0},
-    'hall': {'label': 'The Hall', 'x': 0.0, 'z': -7.0},
-    'commons': {'label': 'The Commons', 'x': -8.0, 'z': 2.0},
-    'guild_hall': {'label': 'Guild Hall', 'x': 8.0, 'z': 2.0},
+  /// Enterable core buildings — ids match the first-person scene's
+  /// `_enterable` set; positions come from the generated scene model
+  /// (G.2) so this schematic sits where the 3D world places them.
+  static const _enterableIds = {
+    'bulletin_board',
+    'hall',
+    'commons',
+    'guild_hall',
   };
+  static const _sceneGen = VillageSceneGenerator();
+  VillageSceneTile? _sceneTile;
+  int _guildCount = 0;
+  int _marketCount = 0;
 
   late final ApiClient _client;
   late final String _host;
@@ -290,6 +298,22 @@ class _VillageScene {
     if (info == null || !_container.isConnected) return;
     final v = info['village'] as Map? ?? {};
     _memberCount = (info['member_count'] as num?)?.toInt() ?? 0;
+    _guildCount = (info['guild_count'] as num?)?.toInt() ?? 0;
+    _marketCount = (info['market'] as num?)?.toInt() ?? 0;
+    _sceneTile = _sceneGen.generate(
+      VillageSceneTileSpec(
+        gx: 0,
+        gy: 0,
+        name: v['name']?.toString() ?? 'The Village',
+        self: true,
+        members: _memberCount,
+        guilds: _guildCount,
+        market: _marketCount,
+        theme: info['theme']?.toString() ?? 'meadow',
+        slug: _villageSlug,
+      ),
+      home: const VillageSceneHomeState(cottageCount: 6),
+    );
     _subtitle.textContent =
         '${v['name'] ?? 'The Village'} · ${info['member_count'] ?? 0} villagers';
     // Server-configured theme (node admin setting) overrides site content.
@@ -346,23 +370,26 @@ class _VillageScene {
 
   void paintBuildings() {
     _removeAll('.village-building');
-    _buildings.forEach((key, b) {
+    final tile = _sceneTile;
+    if (tile == null) return;
+    for (final e in tile.entities) {
+      if (e.kind != 'core' || !_enterableIds.contains(e.id)) continue;
       final el = document.createElement('button') as HTMLButtonElement
-        ..className = 'village-building${key == _activeSpace ? ' active' : ''}'
+        ..className = 'village-building${e.id == _activeSpace ? ' active' : ''}'
         ..type = 'button'
-        ..style.left = '${50 + (b['x'] as double) * 4}%'
-        ..style.top = '${50 + (b['z'] as double) * 4}%';
+        ..style.left = '${50 + e.x * 4}%'
+        ..style.top = '${50 + e.z * 4}%';
       final label = document.createElement('span') as HTMLSpanElement
         ..className = 'village-building-label'
-        ..textContent = b['label'] as String;
+        ..textContent = e.label;
       el.appendChild(label);
       el.onClick.listen((_) {
-        _activeSpace = key;
+        _activeSpace = e.id;
         paintBuildings();
         renderPanel();
       });
       _scene.appendChild(el);
-    });
+    }
   }
 
   void paintAvatars() {

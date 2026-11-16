@@ -3,6 +3,10 @@
 /// cell coordinates alone — no server state required.
 library;
 
+import '../../domain/village/village_hash.dart';
+
+export '../../domain/village/village_hash.dart' show wildHash;
+
 /// Biome ids in priority order for hash lookup.
 const wildBiomes = [
   'meadow',
@@ -12,16 +16,6 @@ const wildBiomes = [
   'mountain',
   'desert',
 ];
-
-/// Stable integer hash of a grid cell (+ optional salt). Same inputs
-/// always produce the same value on every platform.
-int wildHash(int gx, int gy, [int salt = 0]) {
-  var h = gx * 0x8da6b343 ^ gy * 0xd8163841 ^ salt * 0x9e3779b9;
-  h = (h ^ (h >> 16)) * 0x45d9f3b;
-  h = (h ^ (h >> 16)) * 0x45d9f3b;
-  h ^= h >> 16;
-  return h.abs();
-}
 
 /// Biome for an atlas cell, or null when [occupied] contains 'gx,gy'
 /// (a village lives there instead).
