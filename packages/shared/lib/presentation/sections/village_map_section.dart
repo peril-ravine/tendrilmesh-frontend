@@ -207,10 +207,12 @@ class _VillageMap {
           .map((c) => c.toString())
           .join(', ');
       final pop = m['population'];
+      final out = m['out'];
       final row = document.createElement('div') as HTMLDivElement
         ..textContent =
-            '${m['name']} · ${m['theme']} · ${m['member_count']} members'
-            '${pop is num ? ' · ~$pop out' : ''}'
+            '${m['name']} · ${m['theme']} · '
+            '${pop is num ? '$pop' : m['member_count']} residents'
+            '${out is num ? ' · ~$out out' : ''}'
             '${construction.isNotEmpty ? ' · raising: $construction' : ''}'
         ..style.cssText = 'padding:1px 0;white-space:nowrap;overflow:hidden;'
             'text-overflow:ellipsis';
