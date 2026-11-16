@@ -2827,6 +2827,10 @@ class VillageFirstPerson {
   double _exploreAcc = 0;
   String? _lastExploreKey;
 
+  /// Node cells already foraged this session — prevents re-debiting
+  /// the same resource node on every cell re-entry.
+  final Set<String> _exploreHarvested = {};
+
   void _recordExplored() {
     String? key;
     String label = '';
@@ -2853,6 +2857,23 @@ class VillageFirstPerson {
     VillagePrefs.recordExplored(key, label);
     if (isNew && label.isNotEmpty) {
       _noteFind('Discovered $label');
+    }
+    // Resource nodes: charting a cell with a harvestable node gathers
+    // a modest take into the village stockpiles — explorers forage as
+    // they go. Once per cell per session; node stock regrows over
+    // time so later visits can draw again.
+    final node = _nodes[key.substring(2)];
+    if (node != null && _exploreHarvested.add(key.substring(2))) {
+      final kind = '${node['kind'] ?? 'goods'}';
+      unawaited(api
+          .post('/village/nodes/harvest', body: {
+            'debits': [
+              {'cell': key.substring(2), 'kind': kind, 'amount': 5.0}
+            ]
+          })
+          .then((_) {
+        _noteFind('Gathered ${node['name'] ?? kind} while exploring');
+      }).catchError((_) {}));
     }
   }
 
