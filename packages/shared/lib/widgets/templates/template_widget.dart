@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
@@ -23,6 +24,14 @@ import 'dart:js_interop';
 ///                      the whole template context)
 ///   interval   number  poll seconds (default 30)
 ///   width/height/styles  standard widget chrome
+///
+/// Interactivity — after each render, the widget wires declarative
+/// hooks inside the template HTML (mustache renders the attributes,
+/// so per-row values like {{id}} arrive already resolved):
+///   [data-post="/api/path"]   click → POST (or data-method verb) then refresh
+///   [data-body='{"k":1}']     optional JSON body for the request
+///   [data-confirm="msg"]      window.confirm before firing
+///   [data-refresh]           click → re-run the data tick (no request)
 HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '560px';
   final String h = config['height'] != null ? '${config['height']}px' : '420px';
@@ -82,6 +91,72 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       // Keep the last good render on transient API failures.
     }
   }
+
+  Future<void> _fireAction(Element el, String url) async {
+    try {
+      final api = locator.get<ApiClient>();
+      final method = (el.getAttribute('data-method') ?? 'POST').toUpperCase();
+      final bodyAttr = el.getAttribute('data-body');
+      Map<String, dynamic>? body;
+      if (bodyAttr != null && bodyAttr.trim().isNotEmpty) {
+        final decoded = jsonDecode(bodyAttr);
+        if (decoded is Map) {
+          body = Map<String, dynamic>.from(decoded);
+        }
+      }
+      switch (method) {
+        case 'GET':
+          await api.getJson(url);
+        case 'PUT':
+          await api.putJson(url, body: body ?? {});
+        case 'PATCH':
+          await api.patchJson(url, body: body ?? {});
+        case 'DELETE':
+          await api.delete(url);
+        default:
+          await api.postJson(url, body: body ?? {});
+      }
+      await tick();
+    } catch (_) {
+      // Action failed — leave current render; user can refresh manually.
+    }
+  }
+
+  /// Delegated click handler for declarative action hooks rendered
+  /// into the template: [data-post] fires an API call then refreshes;
+  /// [data-refresh] just re-runs the tick. Registered once on [pane] —
+  /// innerHTML replacement doesn't disturb it.
+  void _wireActions() {
+    pane.addEventListener('click', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final actionable = target.closest('[data-post],[data-refresh]');
+      if (actionable == null) {
+        return;
+      }
+      final url = actionable.getAttribute('data-post');
+      if (url == null || url.isEmpty) {
+        if (actionable.hasAttribute('data-refresh')) {
+          unawaited(tick());
+        }
+        return;
+      }
+      if (actionable is HTMLAnchorElement) {
+        event.preventDefault();
+      }
+      final confirmMsg = actionable.getAttribute('data-confirm');
+      if (confirmMsg != null &&
+          confirmMsg.isNotEmpty &&
+          !window.confirm(confirmMsg)) {
+        return;
+      }
+      unawaited(_fireAction(actionable, url));
+    }).toJS);
+  }
+
+  _wireActions();
 
   // Resolve the template, then start polling for data.
   unawaited(() async {

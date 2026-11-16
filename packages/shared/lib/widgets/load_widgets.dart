@@ -307,17 +307,17 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         final configMap = {...config_config, ...config_content};
         configMap['_widgetId'] = key;
 
-        // G.1: apps without a dedicated renderer fall back to the
-        // server-driven template widget when their config names a
-        // `template` — new widgets can ship as site-definition +
-        // template alone.
-        final widgetEntry = availableWidgets[key] ??
-            (configMap['template'] != null
-                ? {
-                    'renderer': (Map<String, dynamic> c) =>
-                        initializeTemplateWidget(c),
-                  }
-                : null);
+        // G.1: `config.template` takes precedence over the registry —
+        // any app (new or migrated) can render server-driven chrome.
+        // Apps with no renderer at all still load when they declare a
+        // template, so new widgets ship as site-def + template alone.
+        final templateEntry = {
+          'renderer': (Map<String, dynamic> c) =>
+              initializeTemplateWidget(c),
+        };
+        final widgetEntry = configMap['template'] != null
+            ? templateEntry
+            : availableWidgets[key];
         if (widgetEntry == null) {
           TrellisLogger.warn('No renderer for widget: $key');
           return;
