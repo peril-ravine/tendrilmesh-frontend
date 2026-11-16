@@ -373,6 +373,7 @@ class VillageFirstPerson {
 
   // RPG HUD — bottom-left vitals bars + satchel (character sheet).
   late HTMLDivElement _status;
+  late HTMLDivElement _statusName;
   final Map<String, HTMLDivElement> _statusFills = {};
   late HTMLDivElement _satchelPanel;
   late HTMLDivElement _pagesPanel;
@@ -482,6 +483,9 @@ class VillageFirstPerson {
     host.appendChild(_controls);
     _status = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-status';
+    _statusName = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-status-name';
+    _status.appendChild(_statusName);
     for (final (icon, key, label) in [
       ('🍖', 'food', 'Food'),
       ('💧', 'water', 'Water'),
@@ -2462,6 +2466,8 @@ class VillageFirstPerson {
   /// 0–100 from the throttled vitals poll; dashes until it lands.
   void _updateStatus() {
     if (!_status.isConnected) return;
+    _statusName.textContent =
+        '${VillagePrefs.avatarName(theme.id)} · $_myRole';
     _statusFills.forEach((key, el) {
       final v = (_vitals[key] as num?)?.toDouble();
       final pct = v == null ? 0 : v.clamp(0, 100).round();
