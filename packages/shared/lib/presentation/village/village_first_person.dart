@@ -110,14 +110,22 @@ class VillageFirstPerson {
     _Box('sign_e_b', '', 6.9, 1.9, 0.08, 1.1, 0.32, 0xE8C86A,
         detailed: false, y0: 1.02, solid: false),
     // Tree trunks (foliage cones are added separately).
-    _Box('tree1', '', -14, -6, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
-    _Box('tree2', '', -13, 7, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
-    _Box('tree3', '', -4, -14, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
-    _Box('tree4', '', 5, -14, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
-    _Box('tree5', '', 14, -8, 0.5, 0.5, 1.0, 0x6B4A2A, detailed: false),
-    _Box('tree6', '', 15, 9, 0.5, 0.5, 1.2, 0x6B4A2A, detailed: false),
-    _Box('tree7', '', -15, 11, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false),
-    _Box('tree8', '', 8, 13, 0.5, 0.5, 1.0, 0x6B4A2A, detailed: false),
+    _Box('tree1', '', -14, -6, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
+        shape: 'cylinder'),
+    _Box('tree2', '', -13, 7, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
+        shape: 'cylinder'),
+    _Box('tree3', '', -4, -14, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
+        shape: 'cylinder'),
+    _Box('tree4', '', 5, -14, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
+        shape: 'cylinder'),
+    _Box('tree5', '', 14, -8, 0.5, 0.5, 1.0, 0x6B4A2A, detailed: false,
+        shape: 'cylinder'),
+    _Box('tree6', '', 15, 9, 0.5, 0.5, 1.2, 0x6B4A2A, detailed: false,
+        shape: 'cylinder'),
+    _Box('tree7', '', -15, 11, 0.5, 0.5, 2.4, 0x6B4A2A, detailed: false,
+        shape: 'cylinder'),
+    _Box('tree8', '', 8, 13, 0.5, 0.5, 1.0, 0x6B4A2A, detailed: false,
+        shape: 'cylinder'),
   ];
 
   /// Spaces reachable via the E-key proximity interaction.
@@ -1267,7 +1275,7 @@ class VillageFirstPerson {
     void tree(double x, double z, String kind) {
       final shrub = kind == 'fern' || kind == 'spiral';
       w.boxes.add(_Box('', '', x, z, 0.5, 0.5, shrub ? 1.0 : 2.3,
-          0x6B4A2A, detailed: false));
+          0x6B4A2A, detailed: false, shape: 'cylinder'));
       _treeFaces(kind, x, z, leaf, w.faces);
       if (!shrub) _branchFaces(x, z, w.faces);
     }
@@ -1303,6 +1311,8 @@ class VillageFirstPerson {
         _coneFaces(x, z, h * 0.72, h * 1.18, r * 0.38, 0xF4F8FF, w.faces,
             sides: 8);
       }
+      // Solid ground — you walk around hills/mountains, not through.
+      w.obstacles.add((x, z, r * 0.85));
     }
 
     switch (w.biome) {
@@ -1357,7 +1367,7 @@ class VillageFirstPerson {
         for (var i = 0; i < 3; i++) {
           spot((x, z) {
             w.boxes.add(_Box('', '', x, z, 0.4, 0.4, 2.6, 0x5E4632,
-                detailed: false));
+                detailed: false, shape: 'cylinder'));
             _branchFaces(x, z, w.faces);
           });
         }
@@ -2896,6 +2906,11 @@ class VillageFirstPerson {
           return true;
         }
       }
+      for (final o in wld.obstacles) {
+        final dx = x - o.$1, dz = z - o.$2;
+        final orad = o.$3 + r;
+        if (dx * dx + dz * dz < orad * orad) return true;
+      }
     }
     return false;
   }
@@ -2929,6 +2944,11 @@ class VillageFirstPerson {
             (z - b.z).abs() < b.d / 2 + r) {
           return true;
         }
+      }
+      for (final o in wld.obstacles) {
+        final dx = x - o.$1, dz = z - o.$2;
+        final orad = o.$3 + r;
+        if (dx * dx + dz * dz < orad * orad) return true;
       }
     }
     return false;
@@ -3612,6 +3632,11 @@ class VillageFirstPerson {
     final y0 = b.y0;
     final y1 = b.y0 + b.h;
     final base = th.buildings[b.id] ?? b.color;
+    if (b.shape == 'cylinder') {
+      _cylinderFaces(b.x, b.z, y0, y1, math.min(b.w, b.d) / 2, base, out,
+          tex: 'wood');
+      return;
+    }
     // Texture per structure: brick chimney, stone well, wood fences and
     // trunks, plaster+timber on inhabited buildings.
     final String? wallTex = switch (b.id) {
@@ -3849,8 +3874,9 @@ class VillageFirstPerson {
       List<_Face> out) {
     switch (kind) {
       case 'spruce':
-        // Three tight tiers, darkest at the bottom.
-        _coneFaces(cx, cz, 2.4, 3.7, 1.35, _shade(leaf, 0.75), out);
+        // Three tight tiers, darkest at the bottom. First tier dips
+        // below the trunk top so the skirt edge meets the trunk.
+        _coneFaces(cx, cz, 2.2, 3.7, 1.35, _shade(leaf, 0.75), out);
         _coneFaces(cx, cz, 3.2, 4.5, 1.0, _shade(leaf, 0.9), out);
         _coneFaces(cx, cz, 3.9, 5.3, 0.65, leaf, out);
       case 'maple':
@@ -3861,7 +3887,7 @@ class VillageFirstPerson {
             out, sides: 7);
       case 'oak':
         // Big rounded crown with a side lobe, likewise grounded.
-        _coneFaces(cx, cz, 2.3, 4.3, 1.9, leaf, out, sides: 7);
+        _coneFaces(cx, cz, 2.2, 4.3, 1.9, leaf, out, sides: 7);
         _coneFaces(cx - 0.5, cz + 0.4, 3.0, 4.4, 1.2, _shade(leaf, 1.1),
             out, sides: 7);
       case 'fern':
@@ -3870,13 +3896,20 @@ class VillageFirstPerson {
             sides: 7);
       case 'spiral':
         // Shrub stacked in a spiral — each tier offset around center.
-        _coneFaces(cx, cz, 1.4, 2.3, 0.85, leaf, out);
-        _coneFaces(cx + 0.35, cz, 2.1, 3.0, 0.7, _shade(leaf, 1.1), out);
-        _coneFaces(cx - 0.3, cz + 0.25, 2.8, 3.6, 0.55, _shade(leaf, 0.9),
+        // First tier starts inside the stubby shrub trunk.
+        _coneFaces(cx, cz, 0.9, 1.8, 0.85, leaf, out);
+        _coneFaces(cx + 0.35, cz, 1.6, 2.5, 0.7, _shade(leaf, 1.1), out);
+        _coneFaces(cx - 0.3, cz + 0.25, 2.3, 3.1, 0.55, _shade(leaf, 0.9),
             out);
       default: // 'pine'
-        _coneFaces(cx, cz, 2.4, 4.0, 1.4, leaf, out);
+        _coneFaces(cx, cz, 2.2, 4.0, 1.4, leaf, out);
         _coneFaces(cx, cz, 3.4, 5.0, 0.9, _shade(leaf, 1.15), out);
+    }
+    // Leader pole: cones are open shells, so without a core the canopy
+    // reads as a skirt hovering over the trunk. A thin pole up into the
+    // foliage ties trunk to crown.
+    if (kind != 'fern' && kind != 'spiral') {
+      _cylinderFaces(cx, cz, 1.6, 3.5, 0.16, 0x6B4A2A, out, sides: 5);
     }
   }
 
@@ -3908,6 +3941,42 @@ class VillageFirstPerson {
         [cx + dx + px * 0.4, yTip, cz + dz + pz * 0.4],
         [cx + dx * 1.15, yTip + 0.25, cz + dz * 1.15],
       ], _shade(wood, 0.7)));
+    }
+  }
+
+  /// Tapered cylinder: N-sided prism from [y0] to [y1], radius [r] at
+  /// the base narrowing to 80% at the top, with a cap so the trunk
+  /// doesn't read as a hollow shell. Used for tree trunks and leader
+  /// poles inside canopies.
+  void _cylinderFaces(double cx, double cz, double y0, double y1, double r,
+      int rgb, List<_Face> out,
+      {int sides = 8, String? tex}) {
+    final n = sides;
+    final rt = r * 0.8;
+    final ring0 = <List<double>>[];
+    final ring1 = <List<double>>[];
+    for (var i = 0; i < n; i++) {
+      final a = i * 2 * math.pi / n;
+      final ca = math.cos(a), sa = math.sin(a);
+      ring0.add([cx + r * ca, y0, cz + r * sa]);
+      ring1.add([cx + rt * ca, y1, cz + rt * sa]);
+    }
+    for (var i = 0; i < n; i++) {
+      final j = (i + 1) % n;
+      final a = (i + 0.5) * 2 * math.pi / n;
+      final nx = math.cos(a), nz = math.sin(a);
+      out.add(_Face([ring0[i], ring0[j], ring1[j], ring1[i]],
+          _lit(rgb, nx, 0, nz), tex: tex));
+    }
+    // Top cap — slight dome-ish center point reads as a cut trunk.
+    final capY = y1 + 0.02;
+    for (var i = 0; i < n; i++) {
+      final j = (i + 1) % n;
+      out.add(_Face([
+        [cx, capY, cz],
+        [ring1[j][0], y1, ring1[j][2]],
+        [ring1[i][0], y1, ring1[i][2]],
+      ], _shade(rgb, 1.15)));
     }
   }
 
@@ -7186,6 +7255,10 @@ class _Wild {
   /// [_wildWater] so walkers can treat water as unwalkable.
   final List<(double, double, double)> pools = [];
   final List<(double, double, double, double, double)> channels = [];
+
+  /// Solid terrain obstacles — (x, z, radius) circles for hills and
+  /// mountain cones that block walking but have no box footprint.
+  final List<(double, double, double)> obstacles = [];
 }
 
 /// An inspectable ground object seeded beside an explorer's sweep
