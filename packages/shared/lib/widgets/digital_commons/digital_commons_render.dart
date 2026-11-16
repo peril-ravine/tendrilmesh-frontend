@@ -430,6 +430,67 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
     return wrap;
   }
 
+  /// Inline purchase-inquiry form for a Market listing. [onDone]
+  /// re-renders the tab after a successful send.
+  HTMLDivElement _marketInquireForm(int id, void Function() onDone) {
+    final wrap = document.createElement('div') as HTMLDivElement
+      ..style.marginTop = '6px';
+    final toggle = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-small'
+      ..textContent = 'Inquire';
+    final form = document.createElement('div') as HTMLDivElement
+      ..style.display = 'none'
+      ..style.flexDirection = 'column'
+      ..style.gap = '6px'
+      ..style.marginTop = '6px'
+      ..style.maxWidth = '420px';
+    final msg = document.createElement('textarea') as HTMLTextAreaElement
+      ..className = 'form-input'
+      ..placeholder = 'Interested? Ask the seller about price, '
+          'availability, or booking…'
+      ..rows = 2;
+    final status = document.createElement('div') as HTMLDivElement
+      ..className = 'content-item-meta';
+    final send = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-primary'
+      ..textContent = 'Send inquiry';
+
+    send.addEventListener(
+        'click',
+        ((Event e) {
+          final text = msg.value.trim();
+          if (text.isEmpty) {
+            status.textContent = 'Write a message first.';
+            return;
+          }
+          send.disabled = true;
+          status.textContent = 'Sending…';
+          villageService!.marketInquire(id, text).then((err) {
+            if (err == null) {
+              onDone();
+            } else {
+              send.disabled = false;
+              status.textContent = 'Could not send: $err';
+            }
+          });
+        }).toJS);
+
+    toggle.addEventListener(
+        'click',
+        ((Event e) {
+          final show = form.style.display == 'none';
+          form.style.display = show ? 'flex' : 'none';
+          toggle.textContent = show ? 'Close' : 'Inquire';
+        }).toJS);
+
+    form.append(msg);
+    form.append(send);
+    form.append(status);
+    wrap.append(toggle);
+    wrap.append(form);
+    return wrap;
+  }
+
   // ----- The Market tab — services and products advertised by the
   // node's businesses and villagers. Members post listings; authors,
   // leadership and admins may remove them (`can_delete` comes from
@@ -527,6 +588,30 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
         }
         if (actions.firstChild != null) {
           cardEl.append(actions);
+        }
+        // Purchase inquiries: members can inquire; the author and
+        // leadership see the messages (API strips them otherwise).
+        if (l['can_inquire'] == true && l['id'] is int) {
+          cardEl.appendChild(_marketInquireForm(
+              (l['id'] as num).toInt(), renderMarket));
+        }
+        final inquiries = l['inquiries'];
+        if (inquiries is List && inquiries.isNotEmpty) {
+          final box = document.createElement('div') as HTMLDivElement
+            ..className = 'content-item-meta'
+            ..style.marginTop = '6px';
+          box.append(document.createElement('div') as HTMLDivElement
+            ..textContent = '💬 ${inquiries.length} '
+                'inquir${inquiries.length == 1 ? 'y' : 'ies'}');
+          for (final iq in inquiries.whereType<Map>()) {
+            final m = iq.cast<String, dynamic>();
+            box.append(document.createElement('div') as HTMLDivElement
+              ..className = 'content-item-meta'
+              ..style.paddingLeft = '10px'
+              ..textContent =
+                  '${m['from_name'] ?? 'A villager'}: ${m['message'] ?? ''}');
+          }
+          cardEl.append(box);
         }
         pane.append(cardEl);
       }

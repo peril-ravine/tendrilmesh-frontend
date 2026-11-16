@@ -660,6 +660,19 @@ class VillageService {
     }
   }
 
+  /// Send a purchase/booking inquiry on a Market listing (village
+  /// members; not the author). Returns the API error message on
+  /// failure so the UI can show why (duplicate, own listing, limit).
+  Future<String?> marketInquire(int id, String message) async {
+    try {
+      await _apiClient.postJson('/village/market/$id/inquire${_qs()}',
+          body: {'message': message});
+      return null;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
   /// Village happenings feed — joins, petitions, trade, construction,
   /// roads and vitals events, newest first. Members only.
   Future<Map<String, dynamic>?> newsGet() async {
