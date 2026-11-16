@@ -1,0 +1,185 @@
+import '../../infrastructure/api_client.dart';
+
+/// Client for `/api/social/*` — profiles, friend graph, the
+/// 3-degree feed, directory search, and topic communities.
+/// Construct with the section's ApiClient (same pattern as the
+/// village sections — meta-tag base URL + storage auth).
+class SocialService {
+  SocialService(this._api);
+
+  final ApiClient _api;
+
+  /// `{user, onboarded, friend_count, villages}` — 401 when anonymous.
+  Future<Map<String, dynamic>> me() => _api.getJson('/social/me');
+
+  /// Complete onboarding: optional bio + friend picks.
+  Future<Map<String, dynamic>?> onboarding(
+      {String? bio, List<int> followIds = const []}) async {
+    try {
+      return await _api.postJson('/social/onboarding', body: {
+        if (bio != null && bio.isNotEmpty) 'bio': bio,
+        'follow_ids': followIds,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Update own bio.
+  Future<bool> updateBio(String bio) async {
+    try {
+      await _api.postJson('/social/profile', body: {'bio': bio});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Directory search — `{users: [...]}` with follow_status each.
+  Future<List<Map<String, dynamic>>> directory(String q) async {
+    try {
+      final res = await _api.getJson('/social/directory?q=${Uri.encodeQueryComponent(q)}');
+      return (res['users'] as List? ?? const [])
+          .whereType<Map>()
+          .map((u) => u.cast<String, dynamic>())
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Friend suggestions — village co-members not yet connected.
+  Future<List<Map<String, dynamic>>> suggestions() async {
+    try {
+      final res = await _api.getJson('/social/suggestions');
+      return (res['suggestions'] as List? ?? const [])
+          .whereType<Map>()
+          .map((u) => u.cast<String, dynamic>())
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// `{follows, counts}` — dir is `following` or `followers`.
+  Future<Map<String, dynamic>?> follows(String dir,
+      {String? status}) async {
+    try {
+      final q = 'dir=$dir${status != null ? '&status=$status' : ''}';
+      return await _api.getJson('/social/follows?$q');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Send a friend request; mutual pending auto-accepts server-side.
+  /// Returns the resulting status string (`friends`/`requested`) or null.
+  Future<String?> follow(int userId) async {
+    try {
+      final res = await _api.postJson('/social/follow/$userId', body: {});
+      return res['status']?.toString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Accept an incoming friend request.
+  Future<bool> acceptFollow(int userId) async {
+    try {
+      await _api.postJson('/social/follow/$userId/accept', body: {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Remove the connection (unfriend / cancel request) both ways.
+  Future<bool> unfollow(int userId) async {
+    try {
+      await _api.delete('/social/follow/$userId');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Public profile — `{user, villages, friend_count, posts,
+  /// follow_status, is_self}`.
+  Future<Map<String, dynamic>?> profile(int userId) async {
+    try {
+      return await _api.getJson('/social/profile/$userId');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 3-degree feed — `{posts, counts}`; posts carry `degree`.
+  Future<Map<String, dynamic>?> feed({int limit = 50}) async {
+    try {
+      return await _api.getJson('/social/feed?limit=$limit');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Community feed — `{posts, community}`; members only.
+  Future<Map<String, dynamic>?> communityFeed(String slug) async {
+    try {
+      return await _api.getJson('/social/communities/$slug/feed');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Create a status or community post. Returns the post or null.
+  Future<Map<String, dynamic>?> createPost(String body,
+      {int? communityId}) async {
+    try {
+      final res = await _api.postJson('/social/posts', body: {
+        'body': body,
+        if (communityId != null) 'community_id': communityId,
+      });
+      final post = res['post'];
+      return post is Map ? post.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// `{communities: [...]}` — topic communities with member_count.
+  Future<List<Map<String, dynamic>>> communities() async {
+    try {
+      final res = await _api.getJson('/social/communities');
+      return (res['communities'] as List? ?? const [])
+          .whereType<Map>()
+          .map((c) => c.cast<String, dynamic>())
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Create a topic community — `{community}` on success.
+  Future<Map<String, dynamic>?> createCommunity(
+      String name, String description) async {
+    try {
+      return await _api.postJson('/social/communities', body: {
+        'name': name,
+        'description': description,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Join/leave a community — returns `{member, role}`.
+  Future<Map<String, dynamic>?> communityMembership(
+      String slug, String action) async {
+    try {
+      return await _api.postJson('/social/communities/$slug/$action',
+          body: {});
+    } catch (_) {
+      return null;
+    }
+  }
+}
