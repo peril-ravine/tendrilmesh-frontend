@@ -1,6 +1,7 @@
 library trellis_shared.application.realtime_service;
 
 import 'dart:async';
+import 'package:web/web.dart' as web;
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/websocket_client.dart';
 import '../../infrastructure/logger.dart';
@@ -62,6 +63,8 @@ class RealtimeService {
     if (_pollers.containsKey(eventName)) return; // already polling
 
     Future<void> tick() async {
+      // Hidden tabs don't poll — events catch up on the next visible tick.
+      if (web.document.hidden) return;
       try {
         final raw = await _apiClient.get(endpoint);
         _events.add({'event': eventName, 'data': raw, 'source': 'poll'});

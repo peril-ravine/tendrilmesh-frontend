@@ -130,12 +130,15 @@ class _VillageMap {
     unawaited(_refreshAtlas());
     unawaited(_refreshPresence());
     unawaited(_refreshPositions());
-    _atlasTimer =
-        Timer.periodic(const Duration(seconds: 30), (_) => _refreshAtlas());
-    _presenceTimer = Timer.periodic(
-        const Duration(seconds: 4), (_) => _refreshPresence());
-    _posTimer = Timer.periodic(
-        const Duration(seconds: 15), (_) => _refreshPositions());
+    _atlasTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!web.document.hidden) unawaited(_refreshAtlas());
+    });
+    _presenceTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!web.document.hidden) unawaited(_refreshPresence());
+    });
+    _posTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!web.document.hidden) unawaited(_refreshPositions());
+    });
     _frameTimer();
     onWidgetRemoved(_wrap, () {
       _atlasTimer?.cancel();
@@ -307,7 +310,7 @@ class _VillageMap {
   Timer? _frame;
   void _frameTimer() {
     _frame = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (_wrap.isConnected) _draw();
+      if (_wrap.isConnected && !web.document.hidden) _draw();
     });
     onWidgetRemoved(_wrap, () => _frame?.cancel());
   }

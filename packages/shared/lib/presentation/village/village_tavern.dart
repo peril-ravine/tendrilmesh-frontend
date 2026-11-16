@@ -165,12 +165,15 @@ class VillageTavern {
 
     unawaited(_load());
     _bindInput(host);
-    _presenceTimer =
-        Timer.periodic(const Duration(seconds: 5), (_) => _pollPresence());
-    _vitalsTimer =
-        Timer.periodic(const Duration(seconds: 60), (_) => _pollVitals());
-    _frameTimer =
-        Timer.periodic(const Duration(milliseconds: 33), (_) => _frame());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!document.hidden) unawaited(_pollPresence());
+    });
+    _vitalsTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (!document.hidden) unawaited(_pollVitals());
+    });
+    _frameTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
+      if (!document.hidden) _frame();
+    });
     onWidgetRemoved(host, dispose);
   }
 

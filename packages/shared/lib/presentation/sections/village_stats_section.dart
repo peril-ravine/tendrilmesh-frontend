@@ -70,7 +70,9 @@ class _VillageStats {
     unawaited(_refresh());
     final seconds = (content['refreshSeconds'] as num?)?.toInt() ?? 60;
     _timer = Timer.periodic(
-        Duration(seconds: seconds.clamp(15, 600)), (_) => _refresh());
+        Duration(seconds: seconds.clamp(15, 600)), (_) {
+      if (!document.hidden) unawaited(_refresh());
+    });
     onWidgetRemoved(container, () => _timer?.cancel());
 
     return container;

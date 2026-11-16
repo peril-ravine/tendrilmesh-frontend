@@ -260,6 +260,7 @@ Element renderFeedListSection(
           pollTimer.cancel();
           return;
         }
+        if (document.hidden) return;
         unawaited(refreshFeed());
       });
       onWidgetRemoved(container, pollTimer.cancel);
@@ -561,6 +562,7 @@ Element _liveStats(ApiClient client) {
       timer.cancel();
       return;
     }
+    if (document.hidden) return;
     unawaited(fetch());
   });
 

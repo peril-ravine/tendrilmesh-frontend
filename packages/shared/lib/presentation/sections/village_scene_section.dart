@@ -886,12 +886,12 @@ class _VillageScene {
   void _startTimers() {
     // Presence heartbeat + refresh; cheap REST fallback when sockets are down.
     _heartbeat = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!_container.isConnected) return;
+      if (!_container.isConnected || document.hidden) return;
       unawaited(sendPresence());
       unawaited(refreshPresence());
     });
     _refreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (!_container.isConnected) return;
+      if (!_container.isConnected || document.hidden) return;
       unawaited(refreshInfo());
     });
 

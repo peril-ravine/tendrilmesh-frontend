@@ -545,8 +545,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     box.append(walkLabel!);
     pane.append(box);
     _drawWalkthrough();
-    walkTimer ??= Timer.periodic(
-        const Duration(milliseconds: 700), (_) => _drawWalkthrough());
+    walkTimer ??= Timer.periodic(const Duration(milliseconds: 700), (_) {
+      if (!document.hidden) _drawWalkthrough();
+    });
   }
 
   // ------------------------------------------------------------------

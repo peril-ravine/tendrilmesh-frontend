@@ -512,19 +512,23 @@ class VillageFirstPerson {
     _syncWanderUi();
     unawaited(_checkMembership());
     _auditWorld();
-    _gapTimer =
-        Timer.periodic(const Duration(milliseconds: 400), (_) => _npcGapTick());
-    _gapFlushTimer = Timer.periodic(
-        const Duration(seconds: 20), (_) => _flushGaps());
-    _knownTimer =
-        Timer.periodic(const Duration(seconds: 2), (_) => _drawKnownHud());
+    _gapTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
+      if (!document.hidden) _npcGapTick();
+    });
+    _gapFlushTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!document.hidden) unawaited(_flushGaps());
+    });
+    _knownTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!document.hidden) _drawKnownHud();
+    });
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is CanvasRenderingContext2D ? rawCtx : null;
 
     unawaited(_loadAtlas(host));
     _bindInput(host);
-    _presenceTimer =
-        Timer.periodic(const Duration(seconds: 5), (_) => _presenceTick());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!document.hidden) unawaited(_presenceTick());
+    });
     _startFrameLoop();
     unawaited(_presenceTick());
     onWidgetRemoved(host, dispose);

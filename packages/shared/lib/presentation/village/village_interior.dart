@@ -84,8 +84,9 @@ class VillageInterior {
 
     _buildRoom();
     _bindInput(host);
-    _frameTimer = Timer.periodic(
-        const Duration(milliseconds: 33), (_) => _frame());
+    _frameTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
+      if (!document.hidden) _frame();
+    });
   }
 
   void dispose() {

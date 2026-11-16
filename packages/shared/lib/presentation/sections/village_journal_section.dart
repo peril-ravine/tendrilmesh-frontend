@@ -60,8 +60,9 @@ class _VillageJournal {
     _wrap.appendChild(_list);
 
     unawaited(_refresh());
-    _timer =
-        Timer.periodic(const Duration(seconds: 30), (_) => _refresh());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!web.document.hidden) unawaited(_refresh());
+    });
     _connectLive();
     onWidgetRemoved(_wrap, () {
       _timer?.cancel();

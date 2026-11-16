@@ -254,8 +254,9 @@ class OpaOverviewView extends OpaView {
       final seconds = _reps
           .map((r) => r.refreshSeconds)
           .reduce((a, b) => a < b ? a : b);
-      _repTimer = Timer.periodic(
-          Duration(seconds: seconds), (_) => unawaited(_refreshReps()));
+      _repTimer = Timer.periodic(Duration(seconds: seconds), (_) {
+        if (!web.document.hidden) unawaited(_refreshReps());
+      });
     }
 
     // Repaint when capability probes resolve so quick actions drop tabs
