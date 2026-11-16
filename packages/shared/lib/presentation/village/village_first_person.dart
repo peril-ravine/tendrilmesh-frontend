@@ -357,6 +357,7 @@ class VillageFirstPerson {
   late HTMLButtonElement _joinBtn;
   late HTMLButtonElement _journalBtn;
   late HTMLButtonElement _satchelBtn;
+  late HTMLButtonElement _pagesBtn;
   late HTMLDivElement _controls;
   late HTMLDivElement _compassNeedle;
   double _lastCompassDeg = -999;
@@ -366,6 +367,7 @@ class VillageFirstPerson {
   late HTMLDivElement _status;
   final Map<String, HTMLDivElement> _statusFills = {};
   late HTMLDivElement _satchelPanel;
+  late HTMLDivElement _pagesPanel;
   bool _satchelOpen = false;
   String _myRole = 'Stranger';
 
@@ -463,6 +465,12 @@ class VillageFirstPerson {
       ..textContent = 'Satchel';
     _satchelBtn.onClick.listen((_) => _toggleSatchel());
     _controls.appendChild(_satchelBtn);
+    _pagesBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-wander-btn village-pages-btn'
+      ..type = 'button'
+      ..textContent = 'Pages';
+    _pagesBtn.onClick.listen((_) => _togglePages());
+    _controls.appendChild(_pagesBtn);
     host.appendChild(_controls);
     _status = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-status';
@@ -507,6 +515,9 @@ class VillageFirstPerson {
     _satchelPanel = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-avatar village-fp-satchel';
     host.appendChild(_satchelPanel);
+    _pagesPanel = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-avatar village-fp-pages';
+    host.appendChild(_pagesPanel);
     _renderSatchel();
     _updateStatus();
     _syncWanderUi();
@@ -2257,6 +2268,32 @@ class VillageFirstPerson {
     _satchelPanel.classList.toggle('open', _satchelOpen);
     _satchelBtn.classList.toggle('active', _satchelOpen);
     if (_satchelOpen) _renderSatchel();
+  }
+
+  /// Pages menu — the chromeless public face still needs a way back
+  /// to the site's other pages. Rebuilt on each open so the member
+  /// link appears once /village/me resolves.
+  void _togglePages() {
+    final open = _pagesPanel.classList.toggle('open');
+    _pagesBtn.classList.toggle('active', open);
+    if (!open) return;
+    _pagesPanel.textContent = '';
+    _pagesPanel.appendChild(document.createElement('div') as HTMLDivElement
+      ..className = 'village-subhead'
+      ..textContent = 'Village pages');
+    void link(String label, String href) {
+      final a = document.createElement('a') as HTMLAnchorElement
+        ..className = 'village-fp-page-link'
+        ..href = href
+        ..textContent = label;
+      _pagesPanel.appendChild(a);
+    }
+    link('The Atlas — world map', '/map');
+    link('Village Journal — news & notices', '/journal');
+    link('The Village — walkthrough view', '/village');
+    if (api.isAuthenticated) {
+      link('Dashboard — account & widgets', '/dashboard');
+    }
   }
 
   /// Character-sheet panel: who you are, what you've charted, who's

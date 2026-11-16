@@ -1596,6 +1596,24 @@ textarea.contact-input { min-height: 140px; resize: vertical; }
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
+/* Pages menu — site navigation from the chromeless public face.
+   Sits above the known-lands minimap (bottom-right). */
+.village-fp-pages {
+  top: auto;
+  bottom: 130px;
+  right: 10px;
+  width: 210px;
+}
+.village-fp-page-link {
+  display: block;
+  padding: 5px 2px;
+  color: #e8dcc0;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.village-fp-page-link:hover {
+  color: #fff;
+}
 /* Satchel — character sheet, RPG inventory-panel look. */
 .village-fp-satchel {
   top: auto;
