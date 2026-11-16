@@ -614,8 +614,9 @@ class VillageService {
     }
   }
 
-  /// The Market — node business listings. Public read; admins post
-  /// and remove via [marketPost]/[marketDelete].
+  /// The Market — node business + villager listings. Public read;
+  /// villagers post via [marketPost] and authors/leadership/admins
+  /// remove via [marketDelete] (`can_delete` flags eligible rows).
   Future<Map<String, dynamic>?> marketList() async {
     try {
       return await _apiClient.getJson('/village/market${_qs()}');
@@ -624,7 +625,7 @@ class VillageService {
     }
   }
 
-  /// Advertise a service or product on The Market (node admins).
+  /// Advertise a service or product on The Market (village members).
   Future<bool> marketPost({
     required String title,
     String? business,
@@ -649,7 +650,7 @@ class VillageService {
     }
   }
 
-  /// Remove a Market listing (node admins).
+  /// Remove a Market listing (author, elder+, or admin).
   Future<bool> marketDelete(int id) async {
     try {
       await _apiClient.delete('/village/market/$id${_qs()}');

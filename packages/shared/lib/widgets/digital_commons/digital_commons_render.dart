@@ -331,22 +331,139 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
     });
   }
 
+  /// Collapsible "Post a listing" form for village members.
+  /// [onPosted] re-renders the tab so the new card appears immediately.
+  HTMLDivElement _marketPostForm(void Function() onPosted) {
+    final wrap = document.createElement('div') as HTMLDivElement
+      ..style.marginBottom = '12px';
+    final toggle = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-small'
+      ..textContent = 'Post a listing';
+    final form = document.createElement('div') as HTMLDivElement
+      ..style.display = 'none'
+      ..style.flexDirection = 'column'
+      ..style.gap = '8px'
+      ..style.marginTop = '8px'
+      ..style.maxWidth = '520px';
+
+    final titleInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'Title *'
+      ..maxLength = 140;
+    final businessInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'Business / stall name (default: The village)';
+    final categorySelect = document.createElement('select') as HTMLSelectElement
+      ..className = 'form-select';
+    for (final c in const [
+      'general', 'goods', 'services', 'food', 'health', 'art', 'other'
+    ]) {
+      categorySelect.appendChild(
+          (document.createElement('option') as HTMLOptionElement)
+            ..value = c
+            ..text = c);
+    }
+    final priceInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'Price (e.g. \$20/hr, free, trade)';
+    final urlInput = document.createElement('input') as HTMLInputElement
+      ..className = 'form-input'
+      ..placeholder = 'Link (optional)';
+    final descInput = document.createElement('textarea') as HTMLTextAreaElement
+      ..className = 'form-input'
+      ..placeholder = 'Description (optional)'
+      ..rows = 2;
+    final status = document.createElement('div') as HTMLDivElement
+      ..className = 'content-item-meta';
+    final submit = document.createElement('button') as HTMLButtonElement
+      ..className = 'btn-primary'
+      ..textContent = 'Post to The Market';
+
+    submit.addEventListener(
+        'click',
+        ((Event e) {
+          final title = titleInput.value.trim();
+          if (title.isEmpty) {
+            status.textContent = 'A title is required.';
+            return;
+          }
+          submit.disabled = true;
+          status.textContent = 'Posting…';
+          villageService!
+              .marketPost(
+                title: title,
+                business: businessInput.value.trim(),
+                category: categorySelect.value,
+                price: priceInput.value.trim(),
+                url: urlInput.value.trim(),
+                description: descInput.value.trim(),
+              )
+              .then((ok) {
+            if (ok) {
+              onPosted();
+            } else {
+              submit.disabled = false;
+              status.textContent =
+                  'Could not post — check the listing limit.';
+            }
+          });
+        }).toJS);
+
+    toggle.addEventListener(
+        'click',
+        ((Event e) {
+          final show = form.style.display == 'none';
+          form.style.display = show ? 'flex' : 'none';
+          toggle.textContent = show ? 'Close' : 'Post a listing';
+        }).toJS);
+
+    form.append(titleInput);
+    form.append(businessInput);
+    form.append(categorySelect);
+    form.append(priceInput);
+    form.append(urlInput);
+    form.append(descInput);
+    form.append(submit);
+    form.append(status);
+    wrap.append(toggle);
+    wrap.append(form);
+    return wrap;
+  }
+
   // ----- The Market tab — services and products advertised by the
-  // node's businesses. Read-only here; admins manage listings via the
-  // village API.
+  // node's businesses and villagers. Members post listings; authors,
+  // leadership and admins may remove them (`can_delete` comes from
+  // the API). Federated peer listings are read-only here.
   void renderMarket() {
     loading();
     villageService ??= VillageService();
-    villageService!.marketList().then((res) {
+    Future.wait([
+      villageService!.marketList(),
+      // Membership gates the post form — anonymous/non-members get a
+      // read-only market. me() throws 401 for strangers.
+      villageService!.me().then<Map<String, dynamic>?>((m) => m)
+          .catchError((_) => null),
+    ]).then((results) {
       pane.textContent = '';
+      final res = results[0];
+      final meRes = results[1];
+      final isMember = meRes?['member'] != null;
       final listings = (res?['listings'] as List? ?? const [])
           .whereType<Map>()
           .map((l) => l.cast<String, dynamic>())
           .toList();
+
+      if (isMember) {
+        pane.appendChild(_marketPostForm(renderMarket));
+      }
       if (listings.isEmpty) {
-        pane.textContent =
-            'The Market is empty — node businesses can advertise '
-            'services and products here.';
+        pane.appendChild(document.createElement('div') as HTMLDivElement
+          ..className = 'content-item-meta'
+          ..textContent = isMember
+              ? 'The Market is empty — be the first to advertise '
+                  'a service or product.'
+              : 'The Market is empty — villagers can advertise '
+                  'services and products here.');
         return;
       }
       for (final l in listings) {
@@ -358,17 +475,27 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
           ..textContent = '🏪 ${l['title'] ?? '(untitled)'}'
               '${(l['price'] as String?)?.isNotEmpty == true ? ' — ${l['price']}' : ''}';
         cardEl.append(title);
+        var meta =
+            '${l['business'] ?? 'The village'} · ${l['category'] ?? 'general'}';
+        final author = (l['author_name'] as String?)?.trim() ?? '';
+        if (author.isNotEmpty) {
+          meta += ' · by $author';
+        }
+        meta +=
+            '${(l['origin'] as String?)?.isNotEmpty == true ? ' · via ${l['origin']}' : ''}';
         cardEl.append(document.createElement('div') as HTMLDivElement
           ..className = 'content-item-meta'
-          ..textContent =
-              '${l['business'] ?? 'The village'} · ${l['category'] ?? 'general'}'
-              '${(l['origin'] as String?)?.isNotEmpty == true ? ' · via ${l['origin']}' : ''}');
+          ..textContent = meta);
         final desc = (l['description'] as String?)?.trim() ?? '';
         if (desc.isNotEmpty) {
           cardEl.append(document.createElement('div') as HTMLDivElement
             ..className = 'content-item-meta'
             ..textContent = desc);
         }
+        final actions = document.createElement('div') as HTMLDivElement;
+        actions.style.display = 'flex';
+        actions.style.gap = '8px';
+        actions.style.marginTop = '6px';
         final url = (l['url'] as String?)?.trim() ?? '';
         if (url.isNotEmpty) {
           final link = document.createElement('a') as HTMLAnchorElement
@@ -376,7 +503,30 @@ HTMLDivElement initializeDigitalCommonsRenderer(Map<String, dynamic> config) {
             ..textContent = 'Visit →'
             ..href = url
             ..target = '_blank';
-          cardEl.append(link);
+          actions.append(link);
+        }
+        if (l['can_delete'] == true && l['id'] is int) {
+          final del = document.createElement('button') as HTMLButtonElement
+            ..className = 'btn-small'
+            ..textContent = 'Remove';
+          final id = (l['id'] as num).toInt();
+          del.addEventListener(
+              'click',
+              ((Event e) {
+                del.disabled = true;
+                villageService!.marketDelete(id).then((ok) {
+                  if (ok) {
+                    renderMarket();
+                  } else {
+                    del.disabled = false;
+                    notify.announce('Could not remove listing.');
+                  }
+                });
+              }).toJS);
+          actions.append(del);
+        }
+        if (actions.firstChild != null) {
+          cardEl.append(actions);
         }
         pane.append(cardEl);
       }
