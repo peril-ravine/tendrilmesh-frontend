@@ -175,6 +175,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderSocialProfileSection
   },
+  'socialCommunity': {
+    'category': 'Frontend',
+    'renderer': renderSocialCommunitySection
+  },
   'villageGateway': {
     'category': 'Frontend',
     'renderer': renderVillageGatewaySection

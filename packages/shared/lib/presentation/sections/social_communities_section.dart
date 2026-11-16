@@ -139,7 +139,7 @@ class _SocialCommunities {
       ..className = 'social-community-head';
     head.append(document.createElement('a') as HTMLAnchorElement
       ..className = 'social-community-name'
-      ..href = '/social/feed?community=${c['slug']}'
+      ..href = '/social/community?slug=${c['slug']}'
       ..textContent = '${c['name'] ?? 'Community'}');
     head.append(document.createElement('span') as HTMLSpanElement
       ..className = 'social-community-count'

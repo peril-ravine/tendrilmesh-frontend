@@ -660,6 +660,70 @@ class VillageService {
     }
   }
 
+  /// Community-scoped Market variants — [slug] is a village or topic
+  /// community slug. Scoped listings never appear in the global feed.
+  Future<Map<String, dynamic>?> marketListScoped(String slug) async {
+    try {
+      return await _apiClient.getJson(
+          '/village/market?community=${Uri.encodeQueryComponent(slug)}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Post a listing into a community market (community members).
+  Future<bool> marketPostScoped(String slug, {
+    required String title,
+    String? business,
+    String? description,
+    String? price,
+    String? url,
+    String? category,
+  }) async {
+    try {
+      await _apiClient.postJson(
+          '/village/market?community=${Uri.encodeQueryComponent(slug)}',
+          body: {
+            'title': title,
+            if (business != null && business.isNotEmpty) 'business': business,
+            if (description != null && description.isNotEmpty)
+              'description': description,
+            if (price != null && price.isNotEmpty) 'price': price,
+            if (url != null && url.isNotEmpty) 'url': url,
+            if (category != null && category.isNotEmpty) 'category': category,
+          });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Remove a community-market listing (author, leadership, admin).
+  Future<bool> marketDeleteScoped(String slug, int id) async {
+    try {
+      await _apiClient.delete(
+          '/village/market/$id?village=${Uri.encodeQueryComponent(slug)}');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Inquire on a community-market listing. Returns the API error
+  /// message on failure so the UI can show why.
+  Future<String?> marketInquireScoped(
+      String slug, int id, String message) async {
+    try {
+      await _apiClient.postJson(
+          '/village/market/$id/inquire'
+          '?village=${Uri.encodeQueryComponent(slug)}',
+          body: {'message': message});
+      return null;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
   /// Send a purchase/booking inquiry on a Market listing (village
   /// members; not the author). Returns the API error message on
   /// failure so the UI can show why (duplicate, own listing, limit).

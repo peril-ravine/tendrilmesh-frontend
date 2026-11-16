@@ -26,6 +26,12 @@ HTMLSpanElement socialAvatar(Map<String, dynamic> user,
   return el;
 }
 
+/// Server timestamps are 'YYYY-MM-DD HH:MM:SS' UTC → epoch seconds.
+int socialParseTs(String raw) {
+  final dt = DateTime.tryParse(raw.replaceFirst(' ', 'T') + 'Z');
+  return (dt?.millisecondsSinceEpoch ?? 0) ~/ 1000;
+}
+
 /// "2h" / "3d" / date — same convention as the village journal.
 String socialWhen(int ts, [int? nowSec]) {
   final now = nowSec ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;

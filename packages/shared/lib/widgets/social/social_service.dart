@@ -122,23 +122,52 @@ class SocialService {
     }
   }
 
-  /// Community feed — `{posts, community}`; members only.
-  Future<Map<String, dynamic>?> communityFeed(String slug) async {
+  /// Community detail — `{community, members, my_role}`; public.
+  Future<Map<String, dynamic>?> community(String slug) async {
     try {
-      return await _api.getJson('/social/communities/$slug/feed');
+      return await _api.getJson('/social/communities/$slug');
     } catch (_) {
       return null;
     }
   }
 
-  /// Create a status or community post. Returns the post or null.
+  /// Community feed — `{posts, community}`; members only.
+  /// [kind] filters the board: `post` (default), `help,give`, `circle`.
+  Future<Map<String, dynamic>?> communityFeed(String slug,
+      {String? kind}) async {
+    try {
+      final q = kind == null ? '' : '?kind=${Uri.encodeQueryComponent(kind)}';
+      return await _api.getJson('/social/communities/$slug/feed$q');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Create a status or community post. [kind] is `post` (default),
+  /// `help`, `give`, or `circle` — non-post kinds require
+  /// [communityId]. Returns the post or null.
   Future<Map<String, dynamic>?> createPost(String body,
-      {int? communityId}) async {
+      {int? communityId, String kind = 'post'}) async {
     try {
       final res = await _api.postJson('/social/posts', body: {
         'body': body,
+        'kind': kind,
         if (communityId != null) 'community_id': communityId,
       });
+      final post = res['post'];
+      return post is Map ? post.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Circle facilitator action — resolve/reopen a circle post.
+  /// Returns the updated post or null (non-facilitators get 403).
+  Future<Map<String, dynamic>?> resolvePost(String slug, int postId) async {
+    try {
+      final res = await _api.postJson(
+          '/social/communities/$slug/posts/$postId/resolve',
+          body: {});
       final post = res['post'];
       return post is Map ? post.cast<String, dynamic>() : null;
     } catch (_) {

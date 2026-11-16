@@ -57,6 +57,7 @@ export 'sections/social_onboarding_section.dart';
 export 'sections/social_directory_section.dart';
 export 'sections/social_communities_section.dart';
 export 'sections/social_profile_section.dart';
+export 'sections/social_community_section.dart';
 export 'sections/village_gateway_section.dart';
 export 'sections/village_stats_section.dart';
 export 'sections/node_showcase_section.dart';

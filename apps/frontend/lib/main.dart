@@ -59,6 +59,9 @@ class TrellisFrontend {
       // Hydrate any persisted tokens so an authenticated visitor gets
       // DB-merged rendering content (see _renderCurrentPage).
       _apiClient.initializeFromStorage();
+      // Public pages also build services (VillageService, SocialService
+      // dependents) that resolve ApiClient through the locator.
+      locator.register<ApiClient>(apiClient);
       _configService = ConfigService(apiClient: apiClient);
       TrellisLogger.info('API client initialized');
 

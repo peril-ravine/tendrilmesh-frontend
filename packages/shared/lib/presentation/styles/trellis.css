@@ -2645,3 +2645,99 @@ a.node-card:hover {
   padding: 0.15rem 0.7rem;
   font-size: 0.82rem;
 }
+
+/* /social/community — My Villages space */
+.social-community-head-block {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 12px;
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
+.social-community-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.social-community-desc { margin: 0.4rem 0 0; opacity: 0.85; }
+.social-community-meta {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+.social-role-badge {
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 999px;
+  padding: 0.15rem 0.7rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.social-tabs {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  padding-bottom: 0.5rem;
+}
+.social-tab {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  padding: 0.35rem 0.9rem;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.social-tab:hover { opacity: 1; }
+.social-tab-active {
+  opacity: 1;
+  border-color: rgba(128, 128, 128, 0.45);
+  background: rgba(128, 128, 128, 0.12);
+}
+.social-board { display: flex; flex-direction: column; gap: 0.6rem; }
+.social-kind-badge {
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.75rem;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+}
+.social-kind-help { border-color: #7fae7f; color: #9fd09f; }
+.social-kind-give { border-color: #7fa8c9; color: #9cc4e8; }
+.social-kind-circle { border-color: #b08fd0; color: #cfaee8; }
+.social-kind-resolved {
+  border-color: #8a8a8a;
+  color: #a8a8a8;
+  text-decoration: line-through;
+}
+.social-post-help { border-left: 3px solid #7fae7f; }
+.social-post-give { border-left: 3px solid #7fa8c9; }
+.social-post-circle { border-left: 3px solid #b08fd0; }
+.social-btn-small { padding: 0.2rem 0.7rem; font-size: 0.85rem; }
+.social-btn-danger { border-color: rgba(200, 90, 90, 0.6); color: #e0a0a0; }
+.social-listing {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+}
+.social-listing-price {
+  font-weight: 600;
+  color: #e8c87a;
+}
+.social-listing-meta { font-size: 0.82rem; opacity: 0.7; margin: 0.15rem 0; }
+.social-listing-inquiry {
+  font-size: 0.85rem;
+  border-left: 2px solid rgba(128, 128, 128, 0.35);
+  padding-left: 0.5rem;
+  margin: 0.2rem 0;
+}
+.social-listing-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+}
