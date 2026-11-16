@@ -50,6 +50,7 @@ class _SocialCommunity {
     'market': 'Market',
     'help': 'Help & Give',
     'circle': 'Circle',
+    'guilds': 'Guilds',
   };
 
   Element mount() {
@@ -191,7 +192,10 @@ class _SocialCommunity {
 
   void _renderTabs() {
     _tabs.textContent = '';
+    // Guilds are a geo-village institution — topic communities skip it.
+    final isGeo = '${_community?['kind'] ?? 'topic'}' == 'geo';
     for (final entry in _tabLabels.entries) {
+      if (entry.key == 'guilds' && !isGeo) continue;
       final btn = document.createElement('button') as HTMLButtonElement
         ..className = 'social-tab'
         ..type = 'button'
@@ -223,6 +227,8 @@ class _SocialCommunity {
         unawaited(_loadPosts('help,give', _helpGivePane()));
       case 'circle':
         unawaited(_loadPosts('circle', _circlePane()));
+      case 'guilds':
+        unawaited(_loadGuilds());
       default:
         unawaited(_loadPosts('post', _feedPane()));
     }
@@ -502,100 +508,85 @@ class _SocialCommunity {
   }
 
   HTMLDivElement _listingCard(Map<String, dynamic> l) {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    return socialListingCard(l,
+        now: now,
+        onInquire: _signedIn
+            ? (id) async {
+                final msg = window.prompt('Message to the seller:');
+                if (msg == null || msg.trim().isEmpty) return;
+                final err = await _village.marketInquireScoped(
+                    _slug!, id, msg.trim());
+                if (err != null) {
+                  _note.textContent = err;
+                  _note.style.display = '';
+                } else {
+                  _selectTab('market');
+                }
+              }
+            : null,
+        onDelete: (id) async {
+          final ok = await _village.marketDeleteScoped(_slug!, id);
+          if (ok) {
+            _selectTab('market');
+          }
+        });
+  }
+
+  // ------------------------------------------------------------------
+  // Guilds — geo villages only (village institutions, not topic boards)
+  // ------------------------------------------------------------------
+
+  Future<void> _loadGuilds() async {
+    if (!_gatePane()) return;
+    final shell = _boardShell('Loading guilds…');
+    _pane.appendChild(shell);
+    final res = await _village.guildsFor(_slug!);
+    if (!_wrap.isConnected) return;
+    shell.textContent = '';
+    if (res == null) {
+      shell.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-note'
+        ..textContent = 'Could not load guilds.');
+      return;
+    }
+    final guilds = (res['guilds'] as List? ?? const [])
+        .whereType<Map>()
+        .map((g) => g.cast<String, dynamic>())
+        .toList();
+    if (guilds.isEmpty) {
+      shell.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-note'
+        ..textContent = 'No guilds yet — villagers form them in the village.');
+      return;
+    }
+    for (final g in guilds) {
+      shell.appendChild(_guildCard(g));
+    }
+  }
+
+  HTMLDivElement _guildCard(Map<String, dynamic> g) {
     final card = document.createElement('div') as HTMLDivElement
       ..className = 'social-listing';
+    final members = (g['members'] as List? ?? const []);
     final head = document.createElement('div') as HTMLDivElement
       ..className = 'social-post-head';
     head.append(document.createElement('strong') as HTMLElement
-      ..textContent = '${l['title'] ?? 'Listing'}');
-    final price = (l['price'] as String?) ?? '';
-    if (price.isNotEmpty) {
-      head.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-listing-price'
-        ..textContent = price);
-    }
-    final when = l['created_at'];
+      ..textContent = '${g['name'] ?? 'Guild'}');
     head.append(document.createElement('span') as HTMLSpanElement
-      ..className = 'social-post-when'
-      ..textContent = when is String
-          ? socialWhen(socialParseTs(when))
-          : '');
+      ..className = 'social-listing-meta'
+      ..textContent =
+          '${members.length} member${members.length == 1 ? '' : 's'}');
     card.appendChild(head);
-    final author = (l['author_name'] as String?) ?? '';
-    if (author.isNotEmpty) {
-      card.append(document.createElement('p') as HTMLParagraphElement
-        ..className = 'social-listing-meta'
-        ..textContent = 'by $author');
-    }
-    final desc = (l['description'] as String?) ?? '';
+    final desc = (g['description'] as String?) ??
+        (g['tagline'] as String?) ??
+        (g['rules'] as String?) ??
+        '';
     if (desc.isNotEmpty) {
       card.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'social-post-body'
         ..textContent = desc);
     }
-    final actions = document.createElement('div') as HTMLDivElement
-      ..className = 'social-listing-actions';
-    final inquiries = (l['inquiry_count'] as num?)?.toInt() ?? 0;
-    if (inquiries > 0) {
-      actions.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'social-listing-meta'
-        ..textContent = '$inquiries inquiry${inquiries == 1 ? '' : 'ies'}');
-    }
-    // Inquiries thread for managers.
-    final rawInquiries = l['inquiries'];
-    if (rawInquiries is List && rawInquiries.isNotEmpty) {
-      for (final iq in rawInquiries.whereType<Map>()) {
-        final m = iq.cast<String, dynamic>();
-        actions.append(document.createElement('p') as HTMLParagraphElement
-          ..className = 'social-listing-inquiry'
-          ..textContent =
-              '${m['from_name'] ?? 'Someone'}: ${m['message'] ?? ''}');
-      }
-    }
-    final lid = (l['id'] as num?)?.toInt() ?? 0;
-    if (l['can_inquire'] == true && _signedIn) {
-      final btn = document.createElement('button') as HTMLButtonElement
-        ..className = 'social-btn social-btn-small'
-        ..type = 'button'
-        ..textContent = 'Inquire';
-      btn.addEventListener('click', (web.MouseEvent _) {
-        unawaited(() async {
-          final msg = window.prompt('Message to the seller:');
-          if (msg == null || msg.trim().isEmpty) return;
-          btn.disabled = true;
-          final err = await _village.marketInquireScoped(
-              _slug!, lid, msg.trim());
-          btn.disabled = false;
-          if (err == null) {
-            btn.textContent = 'Inquired ✓';
-            btn.disabled = true;
-          } else {
-            _note.textContent = err;
-            _note.style.display = '';
-          }
-        }());
-      }.toJS);
-      actions.appendChild(btn);
-    }
-    if (l['can_delete'] == true) {
-      final btn = document.createElement('button') as HTMLButtonElement
-        ..className = 'social-btn social-btn-small social-btn-danger'
-        ..type = 'button'
-        ..textContent = 'Remove';
-      btn.addEventListener('click', (web.MouseEvent _) {
-        unawaited(() async {
-          btn.disabled = true;
-          final ok = await _village.marketDeleteScoped(_slug!, lid);
-          if (ok) {
-            _selectTab('market');
-          } else {
-            btn.disabled = false;
-          }
-        }());
-      }.toJS);
-      actions.appendChild(btn);
-    }
-    if (actions.hasChildNodes()) card.appendChild(actions);
     return card;
   }
 }

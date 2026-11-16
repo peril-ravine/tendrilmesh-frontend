@@ -496,6 +496,16 @@ class VillageService {
     }
   }
 
+  /// Guild entities for an explicit village/community slug.
+  Future<Map<String, dynamic>?> guildsFor(String slug) async {
+    try {
+      return await _apiClient.getJson(
+          '/village/guilds?village=${Uri.encodeQueryComponent(slug)}');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Guild entities: active guilds with members + my pending invites.
   Future<Map<String, dynamic>?> guildsGet() async {
     try {

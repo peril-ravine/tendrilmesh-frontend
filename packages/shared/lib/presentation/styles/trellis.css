@@ -2741,3 +2741,103 @@ a.node-card:hover {
   flex-wrap: wrap;
   margin-top: 0.4rem;
 }
+
+/* /social bulletin + market + chat */
+.social-kind-bulletin {
+  border-color: #d8b45a;
+  color: #e8cf8a;
+}
+.social-post-bulletin { border-left: 3px solid #d8b45a; }
+.social-listings { display: flex; flex-direction: column; gap: 0.6rem; }
+.social-chat-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: 0.75rem;
+  min-height: 320px;
+}
+@media (max-width: 720px) {
+  .social-chat-layout { grid-template-columns: 1fr; }
+}
+.social-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  border-radius: 10px;
+  padding: 0.5rem;
+  align-content: start;
+}
+.social-conv {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  cursor: pointer;
+}
+.social-conv:hover { background: rgba(128, 128, 128, 0.1); }
+.social-conv-active {
+  border-color: rgba(128, 128, 128, 0.45);
+  background: rgba(128, 128, 128, 0.12);
+}
+.social-conv-title { font-weight: 600; font-size: 0.92rem; }
+.social-conv-preview {
+  font-size: 0.8rem;
+  opacity: 0.65;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.social-conv-unread {
+  align-self: flex-start;
+  background: #b05050;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  padding: 0.05rem 0.45rem;
+}
+.social-friend-picker { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.4rem; }
+.social-friend-row { flex-direction: row; align-items: center; gap: 0.5rem; }
+.social-chat-thread {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  border-radius: 10px;
+  min-height: 320px;
+}
+.social-thread-title {
+  padding: 0.6rem 0.9rem;
+  font-weight: 600;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+}
+.social-thread-messages {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.75rem 0.9rem;
+  overflow-y: auto;
+  max-height: 50vh;
+}
+.social-msg {
+  align-self: flex-start;
+  max-width: 75%;
+  background: rgba(128, 128, 128, 0.12);
+  border-radius: 12px;
+  padding: 0.4rem 0.7rem;
+}
+.social-msg-mine {
+  align-self: flex-end;
+  background: rgba(90, 140, 200, 0.22);
+}
+.social-msg-sender { font-size: 0.75rem; opacity: 0.65; display: block; }
+.social-msg-body { margin: 0.1rem 0; white-space: pre-wrap; word-break: break-word; }
+.social-msg-when { font-size: 0.7rem; opacity: 0.55; display: block; text-align: right; }
+.social-msg-composer { border-top: 1px solid rgba(128, 128, 128, 0.2); padding: 0.5rem 0.75rem; }
+.social-msg-composer input { flex: 1; }

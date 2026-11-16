@@ -1,0 +1,293 @@
+library trellis_shared.presentation.sections.social_chat;
+
+import 'dart:async';
+import 'dart:js_interop';
+
+import 'package:web/web.dart' as web;
+import 'package:web/web.dart';
+
+import '../../domain/entities/section.dart';
+import '../../domain/value_objects/design_tokens.dart';
+import '../../infrastructure/api_client.dart';
+import '../../widgets/social/social_service.dart';
+import '../../widgets/social/social_widgets.dart';
+import '../../widgets/widget_lifecycle.dart';
+
+/// /social/chat — user chat over the node's conversation API.
+/// Friends list powers the new-chat picker; threads poll every 15s
+/// (realtime channel for conversations is a later upgrade).
+Element renderSocialChatSection(
+    Section section, DesignTokens? designTokens) {
+  return _SocialChat(section).mount();
+}
+
+class _SocialChat {
+  _SocialChat(this.section);
+
+  final Section section;
+  late final ApiClient _client;
+  late final SocialService _service;
+  Timer? _timer;
+
+  late final HTMLDivElement _wrap;
+  late final HTMLDivElement _list;
+  late final HTMLDivElement _thread;
+  late final HTMLParagraphElement _note;
+  int? _openId;
+  int _myId = 0;
+
+  Element mount() {
+    final apiMeta =
+        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
+    if (apiMeta == null) return document.createElement('div');
+    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _service = SocialService(_client);
+
+    _wrap = document.createElement('div') as HTMLDivElement
+      ..className = 'social-chat trellis-widget-content';
+    _wrap.appendChild(document.createElement('h2') as HTMLHeadingElement
+      ..className = 'social-title'
+      ..textContent = 'Messages');
+    _note = document.createElement('p') as HTMLParagraphElement
+      ..className = 'social-note';
+    final layout = document.createElement('div') as HTMLDivElement
+      ..className = 'social-chat-layout';
+    _list = document.createElement('div') as HTMLDivElement
+      ..className = 'social-chat-list';
+    _thread = document.createElement('div') as HTMLDivElement
+      ..className = 'social-chat-thread';
+    layout.appendChild(_list);
+    layout.appendChild(_thread);
+    _wrap.appendChild(_note);
+    _wrap.appendChild(layout);
+
+    unawaited(_boot());
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!web.document.hidden) unawaited(_refresh());
+    });
+    onWidgetRemoved(_wrap, () => _timer?.cancel());
+    return _wrap;
+  }
+
+  Future<void> _boot() async {
+    try {
+      final me = await _service.me();
+      _myId = (me['user']?['id'] as num?)?.toInt() ?? 0;
+    } catch (_) {
+      _note.textContent = 'Sign in to use messages.';
+      _note.style.display = '';
+      return;
+    }
+    await _refreshList();
+  }
+
+  Future<void> _refresh() async {
+    if (!_wrap.isConnected) return;
+    await _refreshList(silent: true);
+    if (_openId != null) await _openThread(_openId!, silent: true);
+  }
+
+  // ------------------------------------------------------------------
+  // Conversation list + new chat
+  // ------------------------------------------------------------------
+
+  Future<void> _refreshList({bool silent = false}) async {
+    final convs = await _service.conversations();
+    if (!_wrap.isConnected) return;
+    _list.textContent = '';
+    if (!silent && convs.isEmpty) {
+      _note.textContent = 'No conversations yet — start one with a friend.';
+      _note.style.display = '';
+    } else if (!silent) {
+      _note.style.display = 'none';
+    }
+    for (final c in convs) {
+      _list.appendChild(_convRow(c));
+    }
+    _list.appendChild(_newChatPanel());
+  }
+
+  String _convTitle(Map<String, dynamic> c) {
+    final subject = (c['subject'] as String?) ?? '';
+    if (subject.isNotEmpty) return subject;
+    return switch (c['type']) {
+      'group' => 'Group chat',
+      'support' => 'Support',
+      _ => 'Direct message',
+    };
+  }
+
+  HTMLButtonElement _convRow(Map<String, dynamic> c) {
+    final id = (c['id'] as num?)?.toInt() ?? 0;
+    final unread = (c['unread_count'] as num?)?.toInt() ?? 0;
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-conv'
+      ..type = 'button';
+    if (id == _openId) btn.classList.add('social-conv-active');
+    btn.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-conv-title'
+      ..textContent = _convTitle(c));
+    final preview = (c['last_message'] as String?) ?? '';
+    if (preview.isNotEmpty) {
+      btn.append(document.createElement('span') as HTMLSpanElement
+        ..className = 'social-conv-preview'
+        ..textContent = preview);
+    }
+    if (unread > 0) {
+      btn.append(document.createElement('span') as HTMLSpanElement
+        ..className = 'social-conv-unread'
+        ..textContent = '$unread');
+    }
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        _openId = id;
+        await _openThread(id);
+        unawaited(_refreshList(silent: true));
+      }());
+    }.toJS);
+    return btn;
+  }
+
+  HTMLDetailsElement _newChatPanel() {
+    final det = document.createElement('details') as HTMLDetailsElement
+      ..className = 'social-create social-new-chat';
+    det.append(document.createElement('summary') as HTMLElement
+      ..textContent = 'New message');
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'social-friend-picker';
+    det.appendChild(box);
+    unawaited(() async {
+      final friends = await _service.friends();
+      if (!det.isConnected) return;
+      box.textContent = '';
+      if (friends.isEmpty) {
+        box.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'social-note'
+          ..textContent = 'Add friends first — the directory is on /social.');
+        return;
+      }
+      for (final f in friends) {
+        box.appendChild(_friendRow(f));
+      }
+    }());
+    return det;
+  }
+
+  HTMLButtonElement _friendRow(Map<String, dynamic> user) {
+    final id = (user['id'] as num?)?.toInt() ?? 0;
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-conv social-friend-row'
+      ..type = 'button';
+    btn.appendChild(socialAvatar(user));
+    btn.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-conv-title'
+      ..textContent = socialUserName(user));
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        btn.disabled = true;
+        final conv = await _service.startConversation(id);
+        btn.disabled = false;
+        if (conv != null) {
+          final cid = (conv['id'] as num?)?.toInt();
+          if (cid != null) {
+            _openId = cid;
+            await _openThread(cid);
+            unawaited(_refreshList(silent: true));
+          }
+        }
+      }());
+    }.toJS);
+    return btn;
+  }
+
+  // ------------------------------------------------------------------
+  // Thread
+  // ------------------------------------------------------------------
+
+  Future<void> _openThread(int id, {bool silent = false}) async {
+    final conv = await _service.conversation(id);
+    if (!_wrap.isConnected) return;
+    _thread.textContent = '';
+    if (conv == null) {
+      _thread.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-note'
+        ..textContent = 'Conversation unavailable.');
+      return;
+    }
+    unawaited(_service.markConversationRead(id));
+
+    final title = document.createElement('div') as HTMLDivElement
+      ..className = 'social-thread-title'
+      ..textContent = _convTitle(conv);
+    _thread.appendChild(title);
+
+    final msgs = (conv['messages'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .toList();
+    final scroller = document.createElement('div') as HTMLDivElement
+      ..className = 'social-thread-messages';
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    for (final m in msgs) {
+      scroller.appendChild(_msgBubble(m, now));
+    }
+    _thread.appendChild(scroller);
+    scroller.scrollTop = scroller.scrollHeight.toDouble();
+    _thread.appendChild(_msgComposer(id));
+  }
+
+  HTMLDivElement _msgBubble(Map<String, dynamic> m, int now) {
+    final mine = (m['sender_id'] as num?)?.toInt() == _myId;
+    final row = document.createElement('div') as HTMLDivElement
+      ..className = mine ? 'social-msg social-msg-mine' : 'social-msg';
+    row.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-msg-sender'
+      ..textContent = mine
+          ? 'You'
+          : '${m['sender_name'] ?? 'Someone'}');
+    row.append(document.createElement('p') as HTMLParagraphElement
+      ..className = 'social-msg-body'
+      ..textContent = '${m['body'] ?? ''}');
+    row.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-msg-when'
+      ..textContent = socialWhen(socialParseTs('${m['created_at'] ?? ''}'), now));
+    return row;
+  }
+
+  HTMLDivElement _msgComposer(int conversationId) {
+    final box = document.createElement('div') as HTMLDivElement
+      ..className = 'social-composer social-msg-composer';
+    final input = document.createElement('input') as HTMLInputElement
+      ..className = 'social-input'
+      ..type = 'text'
+      ..maxLength = 10000
+      ..placeholder = 'Write a message…';
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-primary'
+      ..type = 'button'
+      ..textContent = 'Send';
+    void send() {
+      unawaited(() async {
+        final body = input.value.trim();
+        if (body.isEmpty) return;
+        btn.disabled = true;
+        final msg = await _service.sendMessage(conversationId, body);
+        btn.disabled = false;
+        if (msg != null) {
+          input.value = '';
+          unawaited(_openThread(conversationId, silent: true));
+        }
+      }());
+    }
+
+    btn.addEventListener('click', (web.MouseEvent _) {
+      send();
+    }.toJS);
+    input.addEventListener('keydown', (web.KeyboardEvent e) {
+      if (e.key == 'Enter') send();
+    }.toJS);
+    box.appendChild(input);
+    box.appendChild(btn);
+    return box;
+  }
+}

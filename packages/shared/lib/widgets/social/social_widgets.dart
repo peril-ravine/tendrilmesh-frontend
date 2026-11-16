@@ -99,6 +99,108 @@ HTMLButtonElement socialFollowButton(
   return btn;
 }
 
+/// Market listing card — shared by the community Market tab and the
+/// global /social Market board. [onInquire]/[onDelete] are optional
+/// async callbacks (caller owns the service call + error surfacing);
+/// buttons only render when the listing flags allow and a callback
+/// is provided.
+HTMLDivElement socialListingCard(Map<String, dynamic> l,
+    {FutureOr<void> Function(int id)? onInquire,
+    FutureOr<void> Function(int id)? onDelete,
+    int now = 0}) {
+  final card = document.createElement('div') as HTMLDivElement
+    ..className = 'social-listing';
+  final head = document.createElement('div') as HTMLDivElement
+    ..className = 'social-post-head';
+  head.append(document.createElement('strong') as HTMLElement
+    ..textContent = '${l['title'] ?? 'Listing'}');
+  final price = (l['price'] as String?) ?? '';
+  if (price.isNotEmpty) {
+    head.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-listing-price'
+      ..textContent = price);
+  }
+  final business = (l['business'] as String?) ?? '';
+  if (business.isNotEmpty && business != 'The village') {
+    head.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-listing-meta'
+      ..textContent = business);
+  }
+  final when = l['created_at'];
+  head.append(document.createElement('span') as HTMLSpanElement
+    ..className = 'social-post-when'
+    ..textContent = when is String ? socialWhen(socialParseTs(when), now) : '');
+  card.appendChild(head);
+  final author = (l['author_name'] as String?) ?? '';
+  if (author.isNotEmpty) {
+    card.append(document.createElement('p') as HTMLParagraphElement
+      ..className = 'social-listing-meta'
+      ..textContent = 'by $author');
+  }
+  final origin = (l['origin'] as String?) ?? '';
+  if (origin.isNotEmpty) {
+    card.append(document.createElement('p') as HTMLParagraphElement
+      ..className = 'social-listing-meta'
+      ..textContent = 'via $origin');
+  }
+  final desc = (l['description'] as String?) ?? '';
+  if (desc.isNotEmpty) {
+    card.append(document.createElement('p') as HTMLParagraphElement
+      ..className = 'social-post-body'
+      ..textContent = desc);
+  }
+  final actions = document.createElement('div') as HTMLDivElement
+    ..className = 'social-listing-actions';
+  final inquiries = (l['inquiry_count'] as num?)?.toInt() ?? 0;
+  if (inquiries > 0) {
+    actions.append(document.createElement('span') as HTMLSpanElement
+      ..className = 'social-listing-meta'
+      ..textContent = '$inquiries inquiry${inquiries == 1 ? '' : 'ies'}');
+  }
+  final rawInquiries = l['inquiries'];
+  if (rawInquiries is List && rawInquiries.isNotEmpty) {
+    for (final iq in rawInquiries.whereType<Map>()) {
+      final m = iq.cast<String, dynamic>();
+      actions.append(document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-listing-inquiry'
+        ..textContent =
+            '${m['from_name'] ?? 'Someone'}: ${m['message'] ?? ''}');
+    }
+  }
+  final lid = l['id'];
+  final localId = lid is int ? lid : (lid is num ? lid.toInt() : null);
+  if (l['can_inquire'] == true && onInquire != null && localId != null) {
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-small'
+      ..type = 'button'
+      ..textContent = 'Inquire';
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        final msg = window.prompt('Message to the seller:');
+        if (msg == null || msg.trim().isEmpty) return;
+        btn.disabled = true;
+        await onInquire(localId);
+      }());
+    }.toJS);
+    actions.appendChild(btn);
+  }
+  if (l['can_delete'] == true && onDelete != null && localId != null) {
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-btn social-btn-small social-btn-danger'
+      ..type = 'button'
+      ..textContent = 'Remove';
+    btn.addEventListener('click', (web.MouseEvent _) {
+      unawaited(() async {
+        btn.disabled = true;
+        await onDelete(localId);
+      }());
+    }.toJS);
+    actions.appendChild(btn);
+  }
+  if (actions.hasChildNodes()) card.appendChild(actions);
+  return card;
+}
+
 /// Compact user chip: avatar + name (+ optional meta text).
 HTMLAnchorElement socialUserChip(Map<String, dynamic> user,
     {String? meta}) {

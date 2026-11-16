@@ -114,9 +114,12 @@ class SocialService {
   }
 
   /// 3-degree feed — `{posts, counts}`; posts carry `degree`.
-  Future<Map<String, dynamic>?> feed({int limit = 50}) async {
+  /// 3-degree feed. [kind] filters the board (`bulletin` for the
+  /// announcement board); default shows all global kinds.
+  Future<Map<String, dynamic>?> feed({int limit = 50, String? kind}) async {
     try {
-      return await _api.getJson('/social/feed?limit=$limit');
+      final q = kind == null ? '' : '&kind=${Uri.encodeQueryComponent(kind)}';
+      return await _api.getJson('/social/feed?limit=$limit$q');
     } catch (_) {
       return null;
     }
@@ -210,5 +213,98 @@ class SocialService {
     } catch (_) {
       return null;
     }
+  }
+
+  // ------------------------------------------------------------------
+  // User chat — direct/group conversations (MessagingApi surface)
+  // ------------------------------------------------------------------
+
+  /// `{data: [conversation…]}` — my conversations, newest activity first.
+  Future<List<Map<String, dynamic>>> conversations() async {
+    try {
+      final res = await _api.getJson('/conversations');
+      return (res['data'] as List? ?? const [])
+          .whereType<Map>()
+          .map((c) => c.cast<String, dynamic>())
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Full conversation with messages — null when not a participant.
+  Future<Map<String, dynamic>?> conversation(int id) async {
+    try {
+      return await _api.getJson('/conversations/$id');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Start (or fetch) a direct conversation with [userId].
+  Future<Map<String, dynamic>?> startConversation(int userId) async {
+    try {
+      final res = await _api.postJson('/conversations', body: {
+        'type': 'direct',
+        'participant_ids': [userId],
+      });
+      final conv = res['conversation'];
+      return conv is Map ? conv.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Send a chat message. Returns the created message or null.
+  Future<Map<String, dynamic>?> sendMessage(
+      int conversationId, String body) async {
+    try {
+      final res = await _api.postJson(
+          '/conversations/$conversationId/messages',
+          body: {'body': body});
+      final msg = res['message'];
+      return msg is Map ? msg.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Mark a conversation read for me.
+  Future<bool> markConversationRead(int id) async {
+    try {
+      await _api.postJson('/conversations/$id/read', body: {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Accepted friends for the new-chat picker — merges both edge
+  /// directions (either side may have initiated the request).
+  /// Items carry `other` = the friend's public user map.
+  Future<List<Map<String, dynamic>>> friends() async {
+    Future<List<Map<String, dynamic>>> dir(String d) async {
+      try {
+        final res = await _api.getJson(
+            '/social/follows?dir=$d&status=accepted');
+        return (res['follows'] as List? ?? const [])
+            .whereType<Map>()
+            .map((f) => f.cast<String, dynamic>())
+            .toList();
+      } catch (_) {
+        return const [];
+      }
+    }
+
+    final out = <int, Map<String, dynamic>>{};
+    for (final f in [...await dir('following'), ...await dir('followers')]) {
+      final other = f['other'];
+      if (other is Map) {
+        final u = other.cast<String, dynamic>();
+        final id = (u['id'] as num?)?.toInt();
+        if (id != null) out[id] = u;
+      }
+    }
+    return out.values.toList();
   }
 }
