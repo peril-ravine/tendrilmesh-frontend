@@ -517,6 +517,125 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       unawaited(_fireAction(sel, url, extraBody: {field: value}));
     }).toJS);
 
+    // Drag-to-paint grids (availability_editor): cells carry
+    // [data-paint] + data-day/data-min/data-date. mousedown starts a
+    // gesture when vars.tool is set (palette buttons use data-var);
+    // mouseenter on same-day cells extends it; window mouseup posts
+    // {kind: vars.tool, schedule_type: 'date', date, start_min,
+    // end_min, ...vars} to the [data-paint-post] container URL.
+    // tool 'vacation' posts an immediate full-day block on mousedown.
+    Map<String, dynamic>? paintGesture;
+    void paintRange() {
+      if (paintGesture == null) {
+        return;
+      }
+      final cells = pane.querySelectorAll('[data-paint]');
+      final lo = (paintGesture!['lo'] as int);
+      final hi = (paintGesture!['hi'] as int);
+      final day = paintGesture!['day'];
+      for (var i = 0; i < cells.length; i++) {
+        final c = cells.item(i);
+        if (c is! HTMLElement) {
+          continue;
+        }
+        final inRange = c.getAttribute('data-day') == day &&
+            (int.tryParse(c.getAttribute('data-min') ?? '') ?? -1) >= lo &&
+            (int.tryParse(c.getAttribute('data-min') ?? '') ?? -1) < hi;
+        c.style.outline =
+            inRange ? '1px solid rgba(90,160,90,0.8)' : '';
+      }
+    }
+
+    pane.addEventListener('mousedown', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final cell = target.closest('[data-paint]');
+      if (cell == null) {
+        return;
+      }
+      final tool = vars['tool'] ?? '';
+      if (tool.isEmpty) {
+        return;
+      }
+      final day = cell.getAttribute('data-day') ?? '';
+      final min = int.tryParse(cell.getAttribute('data-min') ?? '') ?? 0;
+      final date = cell.getAttribute('data-date') ?? '';
+      final post = cell.closest('[data-paint-post]')?.getAttribute('data-paint-post') ??
+          pane.querySelector('[data-paint-post]')?.getAttribute('data-paint-post') ?? '';
+      if (post.isEmpty) {
+        return;
+      }
+      if (tool == 'vacation') {
+        unawaited(_fireAction(cell, post, extraBody: {
+          'kind': 'off',
+          'schedule_type': 'date',
+          'date': date,
+          'start_min': 0,
+          'end_min': 1440,
+          'provider_id': vars['pid'] ?? '',
+        }));
+        return;
+      }
+      paintGesture = {
+        'day': day,
+        'date': date,
+        'start': min,
+        'cur': min,
+        'post': post,
+        'kind': tool,
+      };
+      paintRange();
+    }).toJS);
+
+    pane.addEventListener('mouseover', ((Event event) {
+      if (paintGesture == null) {
+        return;
+      }
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final cell = target.closest('[data-paint]');
+      if (cell == null ||
+          cell.getAttribute('data-day') != paintGesture!['day']) {
+        return;
+      }
+      final min = int.tryParse(cell.getAttribute('data-min') ?? '');
+      if (min != null) {
+        paintGesture!['cur'] = min;
+        final s = paintGesture!['start'] as int;
+        final c = min;
+        paintGesture!['lo'] = s < c ? s : c;
+        paintGesture!['hi'] = (s < c ? c : s) + 30;
+        paintRange();
+      }
+    }).toJS);
+
+    window.addEventListener('mouseup', ((Event event) {
+      if (paintGesture == null) {
+        return;
+      }
+      final g = paintGesture!;
+      paintGesture = null;
+      final cells = pane.querySelectorAll('[data-paint]');
+      for (var i = 0; i < cells.length; i++) {
+        final c = cells.item(i);
+        if (c is HTMLElement) {
+          c.style.outline = '';
+        }
+      }
+      unawaited(_fireAction(pane, g['post'] as String, extraBody: {
+        'kind': g['kind'],
+        'schedule_type': 'date',
+        'date': g['date'],
+        'start_min': g['lo'] ?? g['start'],
+        'end_min': g['hi'] ?? ((g['start'] as int) + 30),
+        'provider_id': vars['pid'] ?? '',
+      }));
+    }).toJS);
+
     // On-demand detail inspector: [data-detail] fetches JSON and
     // renders it generically into the scope's [data-detail-out].
     pane.addEventListener('click', ((Event event) {
