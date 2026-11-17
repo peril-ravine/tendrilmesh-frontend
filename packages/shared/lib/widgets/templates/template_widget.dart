@@ -141,6 +141,37 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
   }
 
+  /// Client-side channel probes (diagnostics): elements marked
+  /// [data-probe] with data-probe-url are fetched with timing; the row
+  /// shows ✓/✗ + latency or the error, mirroring WidgetSmokeService.
+  Future<void> _runProbes() async {
+    final rows = pane.querySelectorAll('[data-probe-url]');
+    if (rows.length == 0) {
+      return;
+    }
+    final api = locator.get<ApiClient>();
+    for (var i = 0; i < rows.length; i++) {
+      final el = rows.item(i);
+      if (el is! HTMLElement) {
+        continue;
+      }
+      final url = el.getAttribute('data-probe-url') ?? '';
+      final label = el.getAttribute('data-probe-label') ?? url;
+      if (url.isEmpty) {
+        continue;
+      }
+      final sw = Stopwatch()..start();
+      try {
+        await api.get(url).timeout(const Duration(seconds: 10));
+        el.setAttribute('class', 'diagnostics-check diagnostics-pass');
+        el.textContent = '✓ $label — ${sw.elapsedMilliseconds}ms';
+      } catch (e) {
+        el.setAttribute('class', 'diagnostics-check diagnostics-fail');
+        el.textContent = '✗ $label — ${'$e'.split('\n').first}';
+      }
+    }
+  }
+
   Future<void> tick() async {
     if (disposed || templateHtml == null) {
       return;
@@ -153,6 +184,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       pane.innerHTML =
           TemplateRenderer.render(templateHtml!, context).toJS;
       applyTab(activeTabId);
+      unawaited(_runProbes());
     } catch (e) {
       // Keep the last good render on transient API failures.
     }
