@@ -48,6 +48,14 @@ import 'dart:js_interop';
 ///                             [data-detail-scope] [data-detail-out]
 ///                             element (on-demand inspectors: intake
 ///                             review, node metrics, record detail)
+///   [data-upload="/api/path"] click → multipart upload: collects named
+///                             fields from the closest [data-form] (or
+///                             pane), merges widget {{vars}}, and posts
+///                             the scope's first <input type=file> under
+///                             its data-file/name (default "file")
+///   [data-download="/api/path"] click → authenticated GET streamed to a
+///                             browser download; [data-download-as="name"]
+///                             overrides the saved filename
 HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '560px';
   final String h = config['height'] != null ? '${config['height']}px' : '420px';
@@ -156,6 +164,9 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       final name = f.getAttribute('name');
       if (name == null || name.isEmpty || f.hasAttribute('disabled')) {
         continue;
+      }
+      if (f is HTMLInputElement && f.type == 'file') {
+        continue; // file parts go through data-upload, not text bodies
       }
       if (f is HTMLInputElement
           && (f.type == 'checkbox' || f.type == 'radio')) {
@@ -272,6 +283,78 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
 
 
 
+
+  /// Multipart upload for [data-upload]: named fields come from the
+  /// closest [data-form] scope (same rules as data-collect), widget
+  /// vars are merged in (so {{pid}}-style selects reach the body), and
+  /// the scope's first <input type=file> is sent under its
+  /// data-file/name (default "file").
+  Future<void> _fireUpload(Element el, String url) async {
+    try {
+      final scope = el.closest('[data-form]') ?? pane;
+      final fileInput = scope.querySelector('input[type="file"]');
+      if (fileInput is! HTMLInputElement ||
+          fileInput.files == null ||
+          fileInput.files!.length == 0) {
+        return;
+      }
+      final file = fileInput.files!.item(0)!;
+      final fieldName = fileInput.getAttribute('data-file') ??
+          fileInput.getAttribute('name') ??
+          'file';
+      final fields = <String, String>{};
+      _collectFields(el).forEach((k, v) {
+        if (v != null) {
+          fields[k] = '$v';
+        }
+      });
+      vars.forEach((k, v) => fields[k] = v);
+      await locator
+          .get<ApiClient>()
+          .uploadFile(url, file, fieldName, fields: fields);
+      await tick();
+    } catch (_) {
+      // Upload failed — leave current render.
+    }
+  }
+
+  /// Authenticated file download for [data-download]: the API requires
+  /// a Bearer token, so a plain <a href> won't work — fetch the bytes
+  /// and hand them to a blob-URL anchor instead.
+  Future<void> _fireDownload(Element el, String url) async {
+    try {
+      final api = locator.get<ApiClient>();
+      final token = api.token;
+      if (token == null) {
+        return;
+      }
+      final absolute = url.startsWith('http') ? url : '${api.baseUrl}$url';
+      final resp = await window.fetch(
+        absolute.toJS,
+        RequestInit(
+          method: 'GET',
+          headers: {'Authorization': 'Bearer $token'}.jsify() as JSObject,
+        ),
+      ).toDart;
+      if (!resp.ok) {
+        return;
+      }
+      final blob = await resp.blob().toDart;
+      final objectUrl = URL.createObjectURL(blob);
+      final name = el.getAttribute('data-download-as') ??
+          url.split('/').where((s) => s.isNotEmpty).lastOrNull ??
+          'download';
+      final a = document.createElement('a') as HTMLAnchorElement
+        ..href = objectUrl
+        ..download = name;
+      document.body?.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (_) {
+      // Download failed — leave current render.
+    }
+  }
 
   /// Delegated click handler for declarative action hooks rendered
   /// into the template: [data-post] fires an API call then refreshes;
@@ -402,6 +485,48 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
           }
         }
       }());
+    }).toJS);
+
+    // Multipart uploads: [data-upload] posts the scope's file input
+    // plus collected fields and widget vars.
+    pane.addEventListener('click', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final up = target.closest('[data-upload]');
+      if (up == null) {
+        return;
+      }
+      if (up is HTMLAnchorElement) {
+        event.preventDefault();
+      }
+      final url = up.getAttribute('data-upload');
+      if (url == null || url.isEmpty) {
+        return;
+      }
+      unawaited(_fireUpload(up, url));
+    }).toJS);
+
+    // Authenticated downloads: [data-download] streams the endpoint
+    // through the API token into a browser save dialog.
+    pane.addEventListener('click', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final dl = target.closest('[data-download]');
+      if (dl == null) {
+        return;
+      }
+      if (dl is HTMLAnchorElement) {
+        event.preventDefault();
+      }
+      final url = dl.getAttribute('data-download');
+      if (url == null || url.isEmpty) {
+        return;
+      }
+      unawaited(_fireDownload(dl, url));
     }).toJS);
 
     pane.addEventListener('input', onFieldInput.toJS);
