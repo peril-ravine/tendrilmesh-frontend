@@ -43,6 +43,11 @@ import 'dart:js_interop';
 ///   [data-collect]            on the action element (or its closest
 ///                             [data-form] ancestor) → gather named
 ///                             input/select/textarea values into the body
+///   [data-detail="/api/path"] click → GET the path and render the JSON
+///                             generically into the closest
+///                             [data-detail-scope] [data-detail-out]
+///                             element (on-demand inspectors: intake
+///                             review, node metrics, record detail)
 HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '560px';
   final String h = config['height'] != null ? '${config['height']}px' : '420px';
@@ -134,6 +139,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
   }
 
+
   /// Gather named controls inside the action's [data-form] scope
   /// (or the whole widget pane) into a request body. Checkboxes and
   /// radios contribute '1'/''; everything else contributes .value.
@@ -218,6 +224,54 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       // Action failed — leave current render; user can refresh manually.
     }
   }
+
+  String _humanizeKey(String key) {
+    final words = key.replaceAll(RegExp(r'[_\-]+'), ' ').trim();
+    if (words.isEmpty) {
+      return key;
+    }
+
+    return words[0].toUpperCase() + words.substring(1);
+  }
+  /// Generic JSON → HTML for [data-detail] inspectors: maps become
+  /// key/value rows (keys humanized), lists join with separators,
+  /// deep nesting falls back to JSON text. Depth-capped at 3.
+  String _detailHtml(Object? data, int depth) {
+    String esc(Object? v) => (v?.toString() ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    if (data == null) {
+      return '<span class="tpl-detail-empty">—</span>';
+    }
+    if (data is Map) {
+      if (data.isEmpty) {
+        return '<span class="tpl-detail-empty">(empty)</span>';
+      }
+      final buf = StringBuffer('<div class="tpl-detail">');
+      data.forEach((k, v) {
+        buf.write('<div class="tpl-detail-row"><span class="tpl-detail-key">'
+            '${esc(_humanizeKey(k.toString()))}</span>'
+            '<span class="tpl-detail-val">${_detailHtml(v, depth + 1)}</span></div>');
+      });
+      buf.write('</div>');
+      return buf.toString();
+    }
+    if (data is List) {
+      if (data.isEmpty) {
+        return '<span class="tpl-detail-empty">(empty)</span>';
+      }
+      return data.map((e) => _detailHtml(e, depth + 1)).join(', ');
+    }
+    if (depth > 3) {
+      return esc(jsonEncode(data));
+    }
+    return esc(data);
+  }
+
+
+
 
   /// Delegated click handler for declarative action hooks rendered
   /// into the template: [data-post] fires an API call then refreshes;
@@ -308,9 +362,52 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }
     }
 
+    // On-demand detail inspector: [data-detail] fetches JSON and
+    // renders it generically into the scope's [data-detail-out].
+    pane.addEventListener('click', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final det = target.closest('[data-detail]');
+      if (det == null) {
+        return;
+      }
+      if (det is HTMLAnchorElement) {
+        event.preventDefault();
+      }
+      final url = det.getAttribute('data-detail');
+      if (url == null || url.isEmpty) {
+        return;
+      }
+      final scope = det.closest('[data-detail-scope]') ?? pane;
+      final out = scope.querySelector('[data-detail-out]');
+      if (out == null) {
+        return;
+      }
+      // Templates may ship the panel hidden — reveal on first use.
+      if (out is HTMLElement) {
+        out.style.display = '';
+      }
+      out.textContent = 'Loading…';
+      unawaited(() async {
+        try {
+          final data = await locator.get<ApiClient>().getJson(url);
+          if (!disposed) {
+            out.innerHTML = _detailHtml(data, 0).toJS;
+          }
+        } catch (_) {
+          if (!disposed) {
+            out.textContent = 'Failed to load detail.';
+          }
+        }
+      }());
+    }).toJS);
+
     pane.addEventListener('input', onFieldInput.toJS);
     pane.addEventListener('change', onFieldInput.toJS);
   }
+
 
   _wireActions();
 
@@ -354,7 +451,9 @@ Future<Map<String, dynamic>> _fetchContext(
       out = out.replaceAll('{{${k}}}',
           Uri.encodeQueryComponent(v));
     });
-    return out;
+    // Unresolved vars (e.g. provider_id={{pid}} before the user picks
+    // one) collapse to empty — backends treat empty as "default".
+    return out.replaceAll(RegExp(r'\{\{[^}]+\}\}'), '');
   }
 
   final data = config['data'];
