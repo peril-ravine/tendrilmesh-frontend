@@ -483,4 +483,162 @@ const Map<String, String> bundledTemplates = {
   {{else}}<p style="opacity:0.7;font-size:0.85rem;">No song-project links yet.</p>{{/each}}
 </div>
 ''',
+  'user_management': '''
+<div data-detail-scope>
+  <div style="display:flex;gap:8px;align-items:center;padding:4px 0 10px;">
+    <input type="text" data-set="q" data-refresh placeholder="Search name or email…"
+      style="flex:1;padding:6px 10px;background:var(--bg-secondary,#1a1a1a);border:1px solid var(--border);border-radius:4px;color:inherit;font-size:0.85rem;">
+    <select data-set="role" data-refresh
+      style="padding:6px 8px;background:var(--bg-secondary,#1a1a1a);border:1px solid var(--border);border-radius:4px;color:inherit;font-size:0.85rem;">
+      <option value="">All roles</option>
+      {{#each users.assignable_roles}}<option value="{{.}}">{{.}}</option>{{/each}}
+    </select>
+  </div>
+
+  <table class="data-table" style="width:100%;border-collapse:collapse;font-size:0.85rem;">
+    <thead>
+      <tr style="text-align:left;opacity:0.7;">
+        <th style="padding:4px 6px;">ID</th><th style="padding:4px 6px;">Name</th>
+        <th style="padding:4px 6px;">Email</th><th style="padding:4px 6px;">Role</th>
+        <th style="padding:4px 6px;">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each users.data}}
+      <tr style="border-top:1px solid rgba(128,128,128,0.12);">
+        <td style="padding:6px;">{{id}}</td>
+        <td style="padding:6px;">{{name}}</td>
+        <td style="padding:6px;">{{email}}</td>
+        <td style="padding:6px;" data-form>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <select name="role" style="padding:3px 6px;font-size:0.8rem;">
+              {{#each role_options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{value}}</option>{{/each}}
+            </select>
+            <button type="button" class="trellis-btn trellis-btn-sm"
+              data-method="PUT" data-collect data-post="/users/{{id}}/role">Set</button>
+          </div>
+        </td>
+        <td style="padding:6px;">
+          <button type="button" class="trellis-btn trellis-btn-sm" title="View permissions"
+            data-detail="/users/{{id}}/permissions">🔑</button>
+          <button type="button" class="trellis-btn trellis-btn-sm"
+            data-method="PUT" data-prompt="Permissions for {{email}} (comma-separated):"
+            data-prompt-field="permissions" data-post="/users/{{id}}/permissions">Perms</button>
+          <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
+            data-method="DELETE" data-post="/users/{{id}}"
+            data-confirm="Delete user {{email}}?">Delete</button>
+        </td>
+      </tr>
+      {{else}}<tr><td colspan="5" style="padding:12px;opacity:0.7;">No users match the current filters.</td></tr>{{/each}}
+    </tbody>
+  </table>
+
+  <div data-detail-out style="margin-top:10px;display:none;"></div>
+
+  <details style="margin-top:14px;">
+    <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">+ Add User</summary>
+    <div data-form style="margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;display:flex;gap:6px;flex-wrap:wrap;">
+      <input name="name" placeholder="Name *" required style="padding:5px 8px;font-size:0.8rem;min-width:140px;">
+      <input name="email" type="email" placeholder="Email *" required style="padding:5px 8px;font-size:0.8rem;min-width:180px;">
+      <input name="password" type="password" placeholder="Password *" required style="padding:5px 8px;font-size:0.8rem;min-width:140px;">
+      <input name="password_confirmation" type="password" placeholder="Confirm password *" required style="padding:5px 8px;font-size:0.8rem;min-width:140px;">
+      <select name="role" style="padding:5px 8px;font-size:0.8rem;">
+        {{#each users.assignable_roles}}<option value="{{.}}">{{.}}</option>{{/each}}
+      </select>
+      <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/users">Create</button>
+    </div>
+  </details>
+</div>
+''',
+  'profile': '''
+<div data-form>
+  {{#each schema.profile_fields}}
+    {{#ifeq type image}}
+    <div style="margin-bottom:14px;text-align:center;">
+      <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
+      {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:6px;">{{description}}</div>{{/if}}
+      <img src="{{#if user.avatar_url}}{{user.avatar_url}}{{else}}/assets/user/blank_avatar.jpg{{/if}}"
+        style="width:100px;height:100px;object-fit:cover;border-radius:4px;margin-bottom:8px;">
+      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+        {{#if user.avatar_url}}
+        <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
+          data-method="DELETE" data-post="/profile/avatar">Remove Avatar</button>
+        {{/if}}
+        <details style="display:inline-block;">
+          <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">Upload New Avatar</summary>
+          <div style="margin-top:6px;">
+            <input type="file" name="avatar" data-file="avatar" accept="image/*" style="font-size:0.8rem;">
+            <button type="button" class="trellis-btn trellis-btn-sm" data-upload="/profile/avatar">Upload</button>
+          </div>
+        </details>
+        <details style="display:inline-block;">
+          <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">Choose from Existing</summary>
+          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+            {{#each assets}}
+            <div style="text-align:center;">
+              <img src="{{url}}" style="width:48px;height:48px;object-fit:cover;border-radius:4px;display:block;">
+              <button type="button" class="trellis-btn trellis-btn-sm"
+                data-method="POST" data-post="/profile/avatar/set"
+                data-body='{"asset_id":{{id}}}'>Use</button>
+            </div>
+            {{else}}<span style="font-size:0.8rem;opacity:0.6;">No image assets found.</span>{{/each}}
+          </div>
+        </details>
+      </div>
+    </div>
+    {{else}}
+    {{#ifeq type textarea}}
+    <div style="margin-bottom:12px;">
+      <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
+      {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:4px;">{{description}}</div>{{/if}}
+      <textarea name="{{name}}" class="trellis-input"
+        style="width:100%;min-height:80px;box-sizing:border-box;"{{#if maxLength}} maxlength="{{maxLength}}"{{/if}}>{{value}}</textarea>
+    </div>
+    {{else}}
+    {{#ifeq type url}}
+    <div style="margin-bottom:12px;">
+      <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
+      {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:4px;">{{description}}</div>{{/if}}
+      <input type="url" name="{{name}}" value="{{value}}" class="trellis-input" style="width:100%;box-sizing:border-box;">
+    </div>
+    {{else}}
+    {{#ifeq type email}}
+    <div style="margin-bottom:12px;">
+      <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
+      {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:4px;">{{description}}</div>{{/if}}
+      <input type="email" name="{{name}}" value="{{value}}" class="trellis-input" style="width:100%;box-sizing:border-box;">
+    </div>
+    {{else}}
+    <div style="margin-bottom:12px;">
+      <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
+      {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:4px;">{{description}}</div>{{/if}}
+      <input type="text" name="{{name}}" value="{{value}}" class="trellis-input" style="width:100%;box-sizing:border-box;">
+    </div>
+    {{/ifeq}}
+    {{/ifeq}}
+    {{/ifeq}}
+    {{/ifeq}}
+  {{/each}}
+
+  <div style="margin-bottom:12px;">
+    <label style="display:block;margin-bottom:4px;">Name *</label>
+    <input type="text" name="name" value="{{user.name}}" required class="trellis-input" style="width:100%;box-sizing:border-box;">
+  </div>
+  <div style="margin-bottom:12px;">
+    <label style="display:block;margin-bottom:4px;">Email *</label>
+    <input type="email" name="email" value="{{user.email}}" required class="trellis-input" style="width:100%;box-sizing:border-box;">
+  </div>
+  <div style="margin-bottom:12px;">
+    <label style="display:block;margin-bottom:4px;">New password (leave blank to keep)</label>
+    <input type="password" name="password" autocomplete="new-password" class="trellis-input" style="width:100%;box-sizing:border-box;">
+  </div>
+  <div style="margin-bottom:12px;">
+    <label style="display:block;margin-bottom:4px;">Confirm new password</label>
+    <input type="password" name="password_confirmation" autocomplete="new-password" class="trellis-input" style="width:100%;box-sizing:border-box;">
+  </div>
+
+  <button type="button" class="trellis-btn trellis-btn-sm" data-collect
+    data-method="PUT" data-post="/auth/profile">Save Profile</button>
+</div>
+''',
 };
