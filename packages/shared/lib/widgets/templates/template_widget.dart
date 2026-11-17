@@ -23,6 +23,8 @@ import 'dart:js_interop';
 ///                      context (for widgets whose API already returns
 ///                      the whole template context)
 ///   interval   number  poll seconds (default 30)
+///   vars       map     seed values for {{var}} endpoint tokens —
+///                      e.g. {"days": "7"} before any data-set fires
 ///   width/height/styles  standard widget chrome
 ///
 /// Interactivity — after each render, the widget wires declarative
@@ -106,7 +108,13 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   String? activeTabId;
   // Query vars set by [data-set] controls — substituted into data
   // endpoint paths as {{var}} at fetch time (search boxes, filters).
-  final vars = <String, String>{};
+  // `config.vars` seeds initial values (e.g. {"days": "7"}) so
+  // {{var}} tokens resolve before the user touches a control.
+  final vars = <String, String>{
+    if (config['vars'] is Map)
+      for (final e in (config['vars'] as Map).entries)
+        e.key.toString(): '${e.value}',
+  };
   Timer? varRefreshTimer;
 
   /// Show the pane matching [id] (null → leave template defaults).
