@@ -636,6 +636,89 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }));
     }).toJS);
 
+    // Drag-from-palette drops (site_configurator): [data-drag-type]
+    // items are draggable and carry their type on dataTransfer;
+    // [data-drop-post] zones accept the drop and POST
+    // {id: '<type>-<ts>', type, ...data-drop-body} — {{var}} tokens in
+    // the URL resolve from widget vars at drop time.
+    String resolveDropUrl(String url) {
+      return url.replaceAllMapped(
+          RegExp(r'\{\{(\w+)\}\}'), (m) => '${vars[m[1] ?? ''] ?? ''}');
+    }
+
+    pane.addEventListener('dragstart', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final item = target.closest('[data-drag-type]');
+      if (item == null) {
+        return;
+      }
+      final dragEvent = event as DragEvent;
+      final dt = dragEvent.dataTransfer;
+      if (dt != null) {
+        dt.setData('text/plain', item.getAttribute('data-drag-type')!);
+        dt.setData('application/x-trellis-type',
+            item.getAttribute('data-drag-type')!);
+        dt.effectAllowed = 'copy';
+      }
+    }).toJS);
+
+    pane.addEventListener('dragover', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      if (target.closest('[data-drop-post]') != null) {
+        event.preventDefault();
+        final dt = (event as DragEvent).dataTransfer;
+        if (dt != null) {
+          dt.dropEffect = 'copy';
+        }
+      }
+    }).toJS);
+
+    pane.addEventListener('drop', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final zone = target.closest('[data-drop-post]');
+      if (zone == null) {
+        return;
+      }
+      event.preventDefault();
+      final dt = (event as DragEvent).dataTransfer;
+      if (dt == null) {
+        return;
+      }
+      final type = dt.getData('application/x-trellis-type');
+      final fallback = dt.getData('text/plain');
+      final dragged = (type.isNotEmpty) ? type : fallback;
+      if (dragged.isEmpty) {
+        return;
+      }
+      final url = resolveDropUrl(zone.getAttribute('data-drop-post') ?? '');
+      if (url.isEmpty) {
+        return;
+      }
+      var bodyAttr = zone.getAttribute('data-drop-body');
+      Map<String, dynamic> extra = const {};
+      if (bodyAttr != null && bodyAttr.trim().isNotEmpty) {
+        bodyAttr = resolveDropUrl(bodyAttr);
+        final decoded = jsonDecode(bodyAttr);
+        if (decoded is Map) {
+          extra = Map<String, dynamic>.from(decoded);
+        }
+      }
+      unawaited(_fireAction(zone, url, extraBody: {
+        'id': '$dragged-${DateTime.now().millisecondsSinceEpoch}',
+        'type': dragged,
+        ...extra,
+      }));
+    }).toJS);
+
     // On-demand detail inspector: [data-detail] fetches JSON and
     // renders it generically into the scope's [data-detail-out].
     pane.addEventListener('click', ((Event event) {
