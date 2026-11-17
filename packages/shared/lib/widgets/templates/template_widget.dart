@@ -193,7 +193,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     return out;
   }
 
-  Future<void> _fireAction(Element el, String url) async {
+  Future<void> _fireAction(Element el, String url,
+      {Map<String, dynamic>? extraBody}) async {
     try {
       final api = locator.get<ApiClient>();
       final method = (el.getAttribute('data-method') ?? 'POST').toUpperCase();
@@ -228,6 +229,9 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         }
       } else if (body != null && body.isEmpty) {
         body = null;
+      }
+      if (extraBody != null) {
+        body = {...?body, ...extraBody};
       }
       switch (method) {
         case 'GET':
@@ -485,6 +489,33 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         });
       }
     }
+
+    // Select-driven actions: [data-change-post] on a <select>/<input>
+    // fires the request on change with the picked value merged as
+    // {data-change-field: value} (default field "value"), then
+    // refreshes — role pickers, status switches.
+    pane.addEventListener('change', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final sel = target.closest('[data-change-post]');
+      if (sel == null) {
+        return;
+      }
+      final url = sel.getAttribute('data-change-post');
+      if (url == null || url.isEmpty) {
+        return;
+      }
+      final field = sel.getAttribute('data-change-field') ?? 'value';
+      String value = '';
+      if (target is HTMLSelectElement) {
+        value = target.value;
+      } else if (target is HTMLInputElement) {
+        value = target.value;
+      }
+      unawaited(_fireAction(sel, url, extraBody: {field: value}));
+    }).toJS);
 
     // On-demand detail inspector: [data-detail] fetches JSON and
     // renders it generically into the scope's [data-detail-out].
