@@ -14,7 +14,24 @@ const Map<String, String> bundledTemplates = {
     <div class="tpl-vs-identity">
       <span class="tpl-vs-name">{{me.user.name}}</span>
       <span class="tpl-vs-meta">{{me.friend_count}} friends · {{me.villages.length}} villages</span>
+    
+  {{#if me.is_admin}}
+    <div class="tpl-vs-reports" style="margin-top:10px;border-top:1px solid var(--border,#333);padding-top:8px;">
+      <div class="tpl-vs-meta" style="margin-bottom:4px;">Reports ({{reports.open_count}} open)</div>
+      {{#each reports.reports}}
+        <div class="tpl-vs-post" style="flex-direction:column;align-items:stretch;">
+          <span class="tpl-vs-body">{{post_body}}</span>
+          <span class="tpl-vs-meta">by {{author_name}} · reported by {{reporter_name}}{{#if reason}} · {{reason}}{{/if}}{{#if post_deleted}} · post deleted{{/if}}</span>
+          <span>
+            {{#ifeq reviewed false}}<button type="button" data-post="/social/admin/reports/{{id}}/resolve">Resolve</button>{{else}}<button type="button" data-post="/social/admin/reports/{{id}}/reopen">Reopen</button>{{/ifeq}}
+          </span>
+        </div>
+      {{else}}
+        <div class="tpl-vs-meta">No open reports.</div>
+      {{/each}}
     </div>
+  {{/if}}
+</div>
   {{/if}}
   <div class="tpl-vs-stats">
     <span>{{feed.counts.friends}} friends</span>
@@ -36,81 +53,23 @@ const Map<String, String> bundledTemplates = {
   {{else}}
     <p class="tpl-vs-empty">No posts yet — <a href="/social">say hello</a>.</p>
   {{/if}}
-</div>''',
-  'website_requests': '''
-<div class="tab-container" style="display:flex;gap:4px;margin-bottom:12px;">
-  <button type="button" class="tab-button active" data-tab="pending">Pending</button>
-  <button type="button" class="tab-button" data-tab="provisioned">Provisioned</button>
-  <button type="button" class="tab-button" data-tab="rejected">Rejected</button>
-  <button type="button" class="tab-button" data-tab="all">All</button>
-</div>
 
-<div data-tab-pane="pending">
-  {{#each pending.data}}
-  <div class="content-item" style="margin-bottom:10px;">
-    <div class="content-item-title">{{business_name}} · {{website_type}}</div>
-    <div class="content-item-meta">{{contact_name}} &lt;{{contact_email}}&gt; · status: {{status}}</div>
-    {{#if requested_config}}
-    <div class="content-item-meta">
-      {{#each requested_config.pages}}<span class="wr-tag">{{this}}</span> {{/each}}
-      {{#each requested_config.features}}<span class="wr-tag">{{this}}</span> {{/each}}
-      {{#if requested_config.plan}}plan: {{requested_config.plan}}{{/if}}
+  {{#if me.is_admin}}
+    <div class="tpl-vs-reports" style="margin-top:10px;border-top:1px solid var(--border,#333);padding-top:8px;">
+      <div class="tpl-vs-meta" style="margin-bottom:4px;">Reports ({{reports.open_count}} open)</div>
+      {{#each reports.reports}}
+        <div class="tpl-vs-post" style="flex-direction:column;align-items:stretch;">
+          <span class="tpl-vs-body">{{post_body}}</span>
+          <span class="tpl-vs-meta">by {{author_name}} · reported by {{reporter_name}}{{#if reason}} · {{reason}}{{/if}}{{#if post_deleted}} · post deleted{{/if}}</span>
+          <span>
+            {{#ifeq reviewed false}}<button type="button" data-post="/social/admin/reports/{{id}}/resolve">Resolve</button>{{else}}<button type="button" data-post="/social/admin/reports/{{id}}/reopen">Reopen</button>{{/ifeq}}
+          </span>
+        </div>
+      {{else}}
+        <div class="tpl-vs-meta">No open reports.</div>
+      {{/each}}
     </div>
-    {{/if}}
-    {{#if website.domain}}<div class="content-item-meta">Provisioned: {{website.domain}} ({{website.status}})</div>{{/if}}
-    {{#if notes}}<div class="content-item-meta">Note: {{notes}}</div>{{/if}}
-    <div style="display:flex;gap:8px;margin-top:8px;">
-      <button type="button" class="btn-primary btn-small"
-        data-method="PUT" data-post="/admin/website-requests/{{id}}/approve"
-        data-prompt="Domain for the provisioned site:"
-        data-prompt-field="domain">✔ Approve</button>
-      <button type="button" class="btn-danger btn-small"
-        data-method="PUT" data-post="/admin/website-requests/{{id}}/reject"
-        data-prompt="Reason for rejection (optional):"
-        data-prompt-field="notes">✖ Reject</button>
-    </div>
-  </div>
-  {{else}}
-  <div class="content-item-meta">No pending requests.</div>
-  {{/each}}
-</div>
-
-<div data-tab-pane="provisioned" style="display:none;">
-  {{#each provisioned.data}}
-  <div class="content-item" style="margin-bottom:10px;">
-    <div class="content-item-title">{{business_name}} · {{website_type}}</div>
-    <div class="content-item-meta">{{contact_name}} &lt;{{contact_email}}&gt; · status: {{status}}</div>
-    {{#if website.domain}}<div class="content-item-meta">Provisioned: {{website.domain}} ({{website.status}})</div>{{/if}}
-    {{#if notes}}<div class="content-item-meta">Note: {{notes}}</div>{{/if}}
-  </div>
-  {{else}}
-  <div class="content-item-meta">No provisioned requests.</div>
-  {{/each}}
-</div>
-
-<div data-tab-pane="rejected" style="display:none;">
-  {{#each rejected.data}}
-  <div class="content-item" style="margin-bottom:10px;">
-    <div class="content-item-title">{{business_name}} · {{website_type}}</div>
-    <div class="content-item-meta">{{contact_name}} &lt;{{contact_email}}&gt; · status: {{status}}</div>
-    {{#if notes}}<div class="content-item-meta">Note: {{notes}}</div>{{/if}}
-  </div>
-  {{else}}
-  <div class="content-item-meta">No rejected requests.</div>
-  {{/each}}
-</div>
-
-<div data-tab-pane="all" style="display:none;">
-  {{#each all.data}}
-  <div class="content-item" style="margin-bottom:10px;">
-    <div class="content-item-title">{{business_name}} · {{website_type}}</div>
-    <div class="content-item-meta">{{contact_name}} &lt;{{contact_email}}&gt; · status: {{status}}</div>
-    {{#if website.domain}}<div class="content-item-meta">Provisioned: {{website.domain}} ({{website.status}})</div>{{/if}}
-    {{#if notes}}<div class="content-item-meta">Note: {{notes}}</div>{{/if}}
-  </div>
-  {{else}}
-  <div class="content-item-meta">No requests yet.</div>
-  {{/each}}
+  {{/if}}
 </div>
 ''',
   'node_monitor': '''
