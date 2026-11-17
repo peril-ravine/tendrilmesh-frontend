@@ -3470,4 +3470,9 @@ class _WidgetFpApi implements VillageFpApi {
 
   @override
   bool get isAuthenticated => _client.token != null;
+
+  /// Dashboard context — the fp session is the Trellis account itself,
+  /// so no logout affordance is exposed inside the widget.
+  @override
+  void Function()? get logout => null;
 }

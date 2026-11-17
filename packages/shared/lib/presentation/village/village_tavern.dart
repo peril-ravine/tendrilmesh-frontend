@@ -29,6 +29,7 @@ class VillageTavern {
     this.theme = VillageTheme.meadow,
     this.onLeave,
     this.atlasHref = '/map',
+    this.showAuthControls = false,
   });
 
   final VillageFpApi api;
@@ -41,6 +42,11 @@ class VillageTavern {
   /// Where the "chart the atlas" link points — `/map` on village sites,
   /// an in-page anchor when the atlas is embedded alongside the tavern.
   final String atlasHref;
+
+  /// Public surfaces offer session controls — Sign in for strangers,
+  /// Log out for members. The dashboard widget leaves this off: its
+  /// session is the Trellis account itself.
+  final bool showAuthControls;
 
   // Camera state — spawn facing the fireplace/back wall (yaw π looks -z).
   double _x = 0, _z = 3.5, _yaw = math.pi, _pitch = 0;
@@ -174,6 +180,14 @@ class VillageTavern {
       signIn.addEventListener('click',
           ((web.MouseEvent _) => showPortalSignIn()).toJS);
       host.appendChild(signIn);
+    } else if (showAuthControls && api.logout != null) {
+      final out = web.document.createElement('button')
+          as HTMLButtonElement
+        ..className = 'village-leave-btn village-signout-btn'
+        ..textContent = 'Log out';
+      out.addEventListener('click',
+          ((web.MouseEvent _) => api.logout?.call()).toJS);
+      host.appendChild(out);
     }
 
     final rawCtx = _canvas.getContext('2d');

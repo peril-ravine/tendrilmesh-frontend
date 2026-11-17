@@ -17,6 +17,7 @@ import '../../widgets/village/village_prefs.dart';
 import '../../widgets/widget_lifecycle.dart';
 import '../village/village_first_person.dart';
 import '../village/village_interior.dart';
+import 'client_portal_common.dart';
 import '../village/village_tavern.dart';
 
 /// The Village scene — a cartoon top-down village where visitors see each
@@ -156,6 +157,7 @@ class _VillageScene {
         api: _SceneApi(this),
         villageSlug: _villageSlug,
         theme: VillageTheme.byName(content['theme']?.toString()),
+        showAuthControls: true,
       );
       tavern.mount(_scene);
       onWidgetRemoved(_container, () => tavern.dispose());
@@ -191,6 +193,7 @@ class _VillageScene {
       spawnX: spawnX,
       spawnZ: spawnZ,
       startSpace: content['startSpace']?.toString(),
+      showAuthControls: true,
       onOpenSpace: (space, interior) {
         if (interior != null) {
           _enterInterior(space, interior);
@@ -229,6 +232,7 @@ class _VillageScene {
         villageSlug: _villageSlug,
         theme: theme,
         onLeave: _exitInterior,
+        showAuthControls: true,
       );
       _interior = tavern;
       tavern.mount(_scene);
@@ -954,4 +958,8 @@ class _SceneApi implements VillageFpApi {
 
   @override
   bool get isAuthenticated => _scene._client.token != null;
+
+  @override
+  void Function()? get logout =>
+      () => portalSignOut(_scene._client);
 }

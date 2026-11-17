@@ -35,6 +35,7 @@ class VillageFirstPerson {
     this.spawnX,
     this.spawnZ,
     this.startSpace,
+    this.showAuthControls = false,
   });
 
   /// API surface — the section passes its ApiClient-backed helpers.
@@ -51,6 +52,12 @@ class VillageFirstPerson {
   /// Optional building to step inside once the world has loaded — the
   /// public face starts visitors in the tavern (`startSpace: 'tavern'`).
   final String? startSpace;
+
+  /// Public surfaces (site pages, gateway tavern) show a Sign in /
+  /// Log out button; the dashboard widget leaves this off — there the
+  /// fp session IS the Trellis account session and can't be logged
+  /// out from inside the village.
+  final bool showAuthControls;
 
   /// Visual theme — palettes, foliage, building colors, ambient props.
   /// Mutable: the section refreshes it when `/village/info` reports the
@@ -366,6 +373,7 @@ class VillageFirstPerson {
   late HTMLButtonElement _journalBtn;
   late HTMLButtonElement _satchelBtn;
   late HTMLButtonElement _pagesBtn;
+  HTMLButtonElement? _authBtn;
   late HTMLDivElement _controls;
   late HTMLDivElement _compassNeedle;
   double _lastCompassDeg = -999;
@@ -480,6 +488,14 @@ class VillageFirstPerson {
       ..textContent = 'Pages';
     _pagesBtn.onClick.listen((_) => _togglePages());
     _controls.appendChild(_pagesBtn);
+    if (showAuthControls) {
+      _authBtn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-wander-btn village-auth-btn'
+        ..type = 'button';
+      _authBtn!.onClick.listen((_) => _onAuthTap());
+      _controls.appendChild(_authBtn!);
+      _syncAuthBtn();
+    }
     host.appendChild(_controls);
     _status = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-status';
@@ -1566,6 +1582,7 @@ class VillageFirstPerson {
   Future<void> _checkMembership() async {
     try {
       if (!_joinBtn.isConnected) return;
+      _syncAuthBtn();
       if (!api.isAuthenticated) {
         _joinBtn.removeAttribute('hidden');
         _joinBtn.textContent = 'Sign in';
@@ -1583,6 +1600,28 @@ class VillageFirstPerson {
       }
       _renderSatchel();
     } catch (_) {}
+  }
+
+  /// Auth button tap: anonymous visitors get the shared sign-in /
+  /// create-account modal; signed-in visitors on public surfaces log
+  /// out (dashboard contexts never render this button).
+  void _onAuthTap() {
+    if (!api.isAuthenticated) {
+      showPortalSignIn();
+      return;
+    }
+    api.logout?.call();
+  }
+
+  /// Keeps the auth button labelled for the current session state.
+  void _syncAuthBtn() {
+    final btn = _authBtn;
+    if (btn == null || !btn.isConnected) return;
+    if (api.isAuthenticated) {
+      btn.textContent = 'Log out';
+    } else {
+      btn.textContent = 'Sign in';
+    }
   }
 
   /// Join tap: strangers get the sign-in modal first (petitions need
@@ -1694,6 +1733,7 @@ class VillageFirstPerson {
   /// 0–100 from the throttled vitals poll; dashes until it lands.
   void _updateStatus() {
     if (!_status.isConnected) return;
+    _syncAuthBtn();
     _statusName.textContent =
         '${VillagePrefs.avatarName(theme.id)} · $_myRole';
     _statusFills.forEach((key, el) {
@@ -6459,6 +6499,11 @@ abstract class VillageFpApi {
   /// guests; account-gated actions (join petitions, prefs sync) branch
   /// on this.
   bool get isAuthenticated => false;
+
+  /// Ends the session — public surfaces wire this to token cleanup +
+  /// reload; embedded dashboard contexts leave it null because the fp
+  /// session is bound to the Trellis account, not a village login.
+  void Function()? get logout => null;
 }
 
 /// One village's slot on the shared atlas grid.

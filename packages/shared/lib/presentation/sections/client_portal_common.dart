@@ -61,6 +61,13 @@ void showPortalSignIn() {
   document.body?.append(renderLoginModalSection());
 }
 
+/// Clear the session and reload so every surface falls back to guest
+/// mode consistently (presence keys, cached membership, HUD state).
+void portalSignOut(ApiClient client) {
+  client.clearTokens();
+  window.location.reload();
+}
+
 /// Section content map helper — content may be a Map or absent.
 Map<String, dynamic> portalContent(Section section) {
   return section.content is Map

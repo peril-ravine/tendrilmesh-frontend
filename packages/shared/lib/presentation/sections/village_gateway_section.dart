@@ -10,6 +10,7 @@ import '../../infrastructure/api_client.dart';
 import '../../widgets/widget_lifecycle.dart';
 import '../village/village_first_person.dart' show VillageFpApi, VillageTheme;
 import '../village/village_tavern.dart';
+import 'client_portal_common.dart';
 
 /// The Village gateway — embeds the tavern first-person scene on the
 /// public page when the configured Village hub is reachable.
@@ -106,6 +107,7 @@ class _VillageGateway {
       villageSlug: village,
       theme: VillageTheme.byName(content['theme']?.toString()),
       atlasHref: content['atlasHref']?.toString() ?? '/map',
+      showAuthControls: true,
     );
     tavern.mount(_stage);
     onWidgetRemoved(_stage, tavern.dispose);
@@ -143,4 +145,7 @@ class _GatewayApi implements VillageFpApi {
 
   @override
   bool get isAuthenticated => _client.token != null;
+
+  @override
+  void Function()? get logout => () => portalSignOut(_client);
 }
