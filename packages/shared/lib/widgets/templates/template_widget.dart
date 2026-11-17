@@ -31,7 +31,12 @@ import 'dart:js_interop';
 ///   [data-post="/api/path"]   click → POST (or data-method verb) then refresh
 ///   [data-body='{"k":1}']     optional JSON body for the request
 ///   [data-confirm="msg"]      window.confirm before firing
+///   [data-prompt="msg"]       window.prompt before firing; the answer is
+///   [data-prompt-field="k"]   merged into the request body under [k]
+///                             (empty answers are omitted)
 ///   [data-refresh]           click → re-run the data tick (no request)
+///   [data-tab="pane-id"]      click → show the [data-tab-pane] with that id
+///                             and mark the tab active (client-side only)
 HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '560px';
   final String h = config['height'] != null ? '${config['height']}px' : '420px';
@@ -76,6 +81,32 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   var templateSource = 'none';
   var disposed = false;
 
+  String? activeTabId;
+
+  /// Show the pane matching [id] (null → leave template defaults).
+  /// Re-applied after every render so polls don't reset the tab.
+  void applyTab(String? id) {
+    if (id == null) {
+      return;
+    }
+    final tabs = pane.querySelectorAll('[data-tab]');
+    for (var i = 0; i < tabs.length; i++) {
+      final t = tabs.item(i);
+      if (t is Element) {
+        t.classList.toggle('active',
+            t.getAttribute('data-tab') == id);
+      }
+    }
+    final panes = pane.querySelectorAll('[data-tab-pane]');
+    for (var i = 0; i < panes.length; i++) {
+      final p = panes.item(i);
+      if (p is HTMLElement) {
+        p.style.display =
+            p.getAttribute('data-tab-pane') == id ? '' : 'none';
+      }
+    }
+  }
+
   Future<void> tick() async {
     if (disposed || templateHtml == null) {
       return;
@@ -87,6 +118,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }
       pane.innerHTML =
           TemplateRenderer.render(templateHtml!, context).toJS;
+      applyTab(activeTabId);
     } catch (e) {
       // Keep the last good render on transient API failures.
     }
@@ -96,12 +128,30 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     try {
       final api = locator.get<ApiClient>();
       final method = (el.getAttribute('data-method') ?? 'POST').toUpperCase();
+      // Optional prompt → body field (approve domain, reject note…).
+      final promptMsg = el.getAttribute('data-prompt');
+      String? promptValue;
+      if (promptMsg != null && promptMsg.isNotEmpty) {
+        promptValue = window.prompt(promptMsg,
+            el.getAttribute('data-prompt-default') ?? '');
+        if (promptValue == null) {
+          return; // cancelled — abort the action entirely
+        }
+      }
       final bodyAttr = el.getAttribute('data-body');
       Map<String, dynamic>? body;
-      if (bodyAttr != null && bodyAttr.trim().isNotEmpty) {
-        final decoded = jsonDecode(bodyAttr);
-        if (decoded is Map) {
-          body = Map<String, dynamic>.from(decoded);
+      if ((bodyAttr != null && bodyAttr.trim().isNotEmpty)
+          || promptValue != null) {
+        body = <String, dynamic>{};
+        if (bodyAttr != null && bodyAttr.trim().isNotEmpty) {
+          final decoded = jsonDecode(bodyAttr);
+          if (decoded is Map) {
+            body = Map<String, dynamic>.from(decoded);
+          }
+        }
+        final field = el.getAttribute('data-prompt-field') ?? 'value';
+        if (promptValue != null && promptValue.trim().isNotEmpty) {
+          body[field] = promptValue.trim();
         }
       }
       switch (method) {
@@ -153,6 +203,26 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         return;
       }
       unawaited(_fireAction(actionable, url));
+    }).toJS);
+
+    // Client-side tabs: [data-tab="id"] shows the matching
+    // [data-tab-pane="id"] inside this widget and marks the tab
+    // active. Pure DOM — no request, no re-render.
+    pane.addEventListener('click', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final tab = target.closest('[data-tab]');
+      if (tab == null) {
+        return;
+      }
+      final id = tab.getAttribute('data-tab');
+      if (id == null || id.isEmpty) {
+        return;
+      }
+      activeTabId = id;
+      applyTab(id);
     }).toJS);
   }
 
