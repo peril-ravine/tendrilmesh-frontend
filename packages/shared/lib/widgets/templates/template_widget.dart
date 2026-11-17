@@ -40,6 +40,9 @@ import 'dart:js_interop';
 ///   [data-set="var"]          input/change → store the control's value as
 ///   [data-refresh]            template var {{var}}; with data-refresh also
 ///                             re-runs the data tick (debounced)
+///   [data-var="k=v;k2=v2"]    click → set widget vars to the (already
+///                             template-rendered) values, then re-run the
+///                             data tick — declarative navigation/state
 ///   [data-collect]            on the action element (or its closest
 ///                             [data-form] ancestor) → gather named
 ///                             input/select/textarea values into the body
@@ -407,6 +410,36 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }
       activeTabId = id;
       applyTab(id);
+    }).toJS);
+
+    // Declarative state/navigation: [data-var="k=v;k2=v2"] sets widget
+    // vars (values arrive template-rendered, so {{field}} resolves
+    // per-row) then re-runs the data tick.
+    pane.addEventListener('click', ((Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final setter = target.closest('[data-var]');
+      if (setter == null) {
+        return;
+      }
+      if (setter is HTMLAnchorElement) {
+        event.preventDefault();
+      }
+      final spec = setter.getAttribute('data-var');
+      if (spec == null || spec.isEmpty) {
+        return;
+      }
+      for (final pair in spec.split(';')) {
+        final eq = pair.indexOf('=');
+        if (eq <= 0) {
+          continue;
+        }
+        vars[pair.substring(0, eq).trim()] =
+            pair.substring(eq + 1).trim();
+      }
+      unawaited(tick());
     }).toJS);
 
     // Query vars: [data-set] controls write their value into `vars`
