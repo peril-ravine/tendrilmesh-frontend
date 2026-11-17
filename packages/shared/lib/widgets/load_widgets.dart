@@ -9,117 +9,7 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeLogViewerRenderer(config);
     }
   },
-  'server_log_viewer': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeServerLogViewerRenderer(config);
-    }
-  },
   // content_manager deprecated - use individual content widgets instead
-  'user_management': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeUserManagerRenderer(config);
-    }
-  },
-  'profile': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeProfileManagerRenderer(config);
-    }
-  },
-  'site_configurator': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeSiteConfiguratorRenderer(config);
-    }
-  },
-  'node_monitor': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeNodeMonitorRenderer(config);
-    }
-  },
-  'diagnostics': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeDiagnosticsRenderer(config);
-    }
-  },
-  'website_traffic_analytics': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeWebsiteTrafficAnalyticsRenderer(config);
-    }
-  },
-  'digital_commons': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeDigitalCommonsRenderer(config);
-    }
-  },
-  'reputation_trust': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeReputationTrustRenderer(config);
-    }
-  },
-  'website_requests': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeWebsiteRequestsRenderer(config);
-    }
-  },
-  'messages': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeMessagesRenderer(config);
-    }
-  },
-  'commerce_admin': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeCommerceAdminRenderer(config);
-    }
-  },
-  'timeline_manager': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeTimelineManagerRenderer(config);
-    }
-  },
-  'booking_manager': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeBookingManagerRenderer(config);
-    }
-  },
-  'treatment_notes': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeTreatmentNotesRenderer(config);
-    }
-  },
-  'client_manager': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeClientManagerRenderer(config);
-    }
-  },
-  'documents': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeDocumentsRenderer(config);
-    }
-  },
-  'page_sections': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializePageSectionsRenderer(config);
-    }
-  },
-  'schedule_calendar': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeScheduleCalendarRenderer(config);
-    }
-  },
-  'availability_editor': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeAvailabilityEditorRenderer(config);
-    }
-  },
-  'venues': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeVenuesRenderer(config);
-    }
-  },
-  'music_manager': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeMusicManagerRenderer(config);
-    }
-  },
   // OPA-view widgets — each card embeds the full OPA tab view (tile
   // grid + CRUD modal) inside the grid layouts. The backing view is
   // selected per key; `statuses`/`series`/`comments`/`support` map onto
@@ -184,11 +74,6 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeVillageRenderer(config);
     }
   },
-  'remote_admin': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeRemoteAdminRenderer(config);
-    }
-  }
 };
 
 void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
