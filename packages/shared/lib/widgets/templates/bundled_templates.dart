@@ -483,6 +483,12 @@ const Map<String, String> bundledTemplates = {
           <button type="button" class="trellis-btn trellis-btn-sm"
             data-method="PUT" data-prompt="Permissions for {{email}} (comma-separated):"
             data-prompt-field="permissions" data-post="/users/{{id}}/permissions">Perms</button>
+          <button type="button" class="trellis-btn trellis-btn-sm" title="Grant badge"
+            data-method="PUT" data-prompt="Badge to grant {{email}}:"
+            data-prompt-field="badge" data-post="/users/{{id}}/badges">Badge</button>
+          <button type="button" class="trellis-btn trellis-btn-sm" title="Revoke badge"
+            data-method="DELETE" data-prompt="Badge to revoke from {{email}}:"
+            data-prompt-field="badge" data-post="/users/{{id}}/badges">Revoke</button>
           <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
             data-method="DELETE" data-post="/users/{{id}}"
             data-confirm="Delete user {{email}}?">Delete</button>
@@ -1921,5 +1927,68 @@ const Map<String, String> bundledTemplates = {
 <div data-probe-url="/reputation/token" data-probe-label="Reputation">…</div>
 <div data-probe-url="/digital-commons/resources" data-probe-label="Digital commons">…</div>
 <div data-probe-url="/admin/diagnostics" data-probe-label="Diagnostics">…</div>
+''',
+
+  'workflow_board': '''
+<div class="tab-container" style="display:flex;gap:4px;margin-bottom:12px;">
+  <button type="button" class="tab-button active" data-tab="board">Board</button>
+  <button type="button" class="tab-button" data-tab="start">Start Instance</button>
+</div>
+
+<div data-tab-pane="board">
+  {{#each board}}
+  <div class="content-item" style="margin-bottom:10px;">
+    <div class="content-item-title">{{name}} <span class="content-item-meta">({{key}})</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 8px;">
+      {{#each stages}}
+      <span class="wf-stage{{#ifeq terminal true}} wf-stage-terminal{{/ifeq}}" style="font-size:0.72rem;padding:2px 8px;border-radius:10px;border:1px solid rgba(128,128,128,0.35);opacity:{{#ifeq terminal true}}0.75{{else}}1{{/ifeq}};">{{label}}</span>
+      {{/each}}
+    </div>
+    {{#each instances}}
+    <div style="border-left:3px solid rgba(90,140,90,0.6);padding:4px 8px;margin:4px 0;background:rgba(255,255,255,0.03);">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong>#{{id}}</strong>
+        <span class="content-item-meta">{{subject_type}}{{#if subject_id}} · {{subject_id}}{{/if}}</span>
+        <span class="wf-stage" style="font-size:0.72rem;padding:2px 8px;border-radius:10px;border:1px solid rgba(90,140,220,0.5);">{{stage_label}}</span>
+        <span class="content-item-meta">{{updated_at}}</span>
+      </div>
+      <div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;">
+        {{#each allowed_targets}}
+        <button type="button" class="tab-button" style="font-size:0.72rem;"
+          data-post="/api/workflows/instances/{{id}}/transition"
+          data-body='{"to":"{{to}}"}'
+          data-prompt="Note (optional)"
+          data-prompt-field="note"
+          data-confirm="Move to {{label}}?">→ {{label}}</button>
+        {{else}}
+        <span class="content-item-meta" style="font-size:0.72rem;">no actions available to you</span>
+        {{/each}}
+        <button type="button" class="tab-button" style="font-size:0.72rem;opacity:0.7;"
+          data-detail="/api/workflows/instances/{{id}}"
+          data-detail-out="wf-detail-{{id}}">history</button>
+      </div>
+      <div data-detail-scope data-detail-out="wf-detail-{{id}}" style="margin-top:4px;"></div>
+    </div>
+    {{else}}
+    <div class="content-item-meta" style="font-size:0.8rem;">No active instances.</div>
+    {{/each}}
+  </div>
+  {{else}}
+  <div class="content-item-meta">No workflow definitions yet.</div>
+  {{/each}}
+</div>
+
+<div data-tab-pane="start" style="display:none;">
+  <form data-form data-post="/api/workflows/instances" data-collect style="display:grid;gap:8px;max-width:520px;">
+    <label>Pipeline
+      <select name="workflow" required>
+        {{#each board}}<option value="{{key}}">{{name}}</option>{{/each}}
+      </select>
+    </label>
+    <label>Subject type <input name="subject_type" value="generic" /></label>
+    <label>Subject ID <input name="subject_id" /></label>
+    <button type="submit" class="tab-button">Start instance</button>
+  </form>
+</div>
 ''',
 };
