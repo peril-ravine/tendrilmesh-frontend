@@ -79,6 +79,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeGeoMapRenderer(config);
     }
   },
+  'zoom_viewer': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeZoomViewerRenderer(config);
+    }
+  },
 };
 
 void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
