@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:test/test.dart';
+import 'package:trellis_shared/domain/village_scene/village_scene_editor.dart';
 import 'package:trellis_shared/domain/village_scene/village_scene_generator.dart';
 import 'package:trellis_shared/domain/village_scene/village_scene_model.dart';
 
@@ -183,5 +184,202 @@ void main() {
         jsonDecode(json) as Map<String, dynamic>);
     expect(back.version, VillageSceneModel.current);
     expect(jsonEncode(back.toJson()), json);
+  });
+
+  // -- G.2b: wild tiles, actors, interiors, tavern --------------------
+
+  test('wild tiles: deterministic per cell + biome props', () {
+    const wspec = VillageWildSpec(gx: 2, gy: -1, biome: 'forest');
+    final a = gen.generateWild(wspec);
+    final b = gen.generateWild(wspec);
+    expect(jsonEncode(a.toJson()), jsonEncode(b.toJson()));
+    expect(a.kind, 'wild');
+    expect(a.biome, 'forest');
+    expect(a.entities.where((e) => e.kind == 'tree').length, greaterThan(5));
+    expect(a.tracks, isNotEmpty);
+  });
+
+  test('wild tiles: water + node dressing per biome/kind', () {
+    final river = gen.generateWild(
+        const VillageWildSpec(gx: 0, gy: 0, biome: 'river'));
+    expect(river.water.channels, isNotEmpty);
+
+    final farmNode = gen.generateWild(const VillageWildSpec(
+        gx: 1, gy: 1, biome: 'farm', nodeKind: 'grain'));
+    expect(farmNode.entities.where((e) => e.variant == 'crop'),
+        isNotEmpty);
+    expect(farmNode.entities.where((e) => e.variant == 'fence'),
+        isNotEmpty);
+
+    final quarry = gen.generateWild(const VillageWildSpec(
+        gx: 2, gy: 2, biome: 'mountain', nodeKind: 'ore'));
+    expect(quarry.entities.where((e) => e.variant == 'headframe'),
+        isNotEmpty);
+    expect(quarry.entities.where((e) => e.variant == 'adit'),
+        hasLength(2));
+  });
+
+  test('wild tile JSON round-trips', () {
+    final t = gen.generateWild(const VillageWildSpec(
+        gx: -3, gy: 4, biome: 'swamp', nodeKind: 'lumber'));
+    final back = VillageSceneTile.fromJson(
+        jsonDecode(jsonEncode(t.toJson())) as Map<String, dynamic>);
+    expect(jsonEncode(back.toJson()), jsonEncode(t.toJson()));
+  });
+
+  test('actors: self tile carries the roster, peers do not', () {
+    final self = gen.generate(spec(members: 3), home: null);
+    final kinds = self.actors.map((a) => a.kind).toSet();
+    expect(kinds, containsAll(['npc', 'squirrel', 'wanderer']));
+    expect(self.actors.where((a) => a.kind == 'squirrel'), hasLength(3));
+
+    final peer = gen.generate(spec(members: 3, self: false), home: null);
+    expect(peer.actors, isEmpty);
+  });
+
+  test('custom entities merge into the self tile only', () {
+    const home = VillageSceneHomeState(customEntities: [
+      VillageSceneEntity(
+          id: 'player_shed',
+          kind: 'custom',
+          label: 'Shed',
+          x: 5,
+          z: 5,
+          w: 2,
+          d: 2,
+          h: 2,
+          color: 0xAA7744),
+    ]);
+    final self = gen.generate(spec(members: 2), home: home);
+    expect(self.entities.map((e) => e.id), contains('player_shed'));
+    final peer = gen.generate(spec(members: 2, self: false), home: home);
+    expect(peer.entities.map((e) => e.id), isNot(contains('player_shed')));
+  });
+
+  test('interior: per-kind furniture + solids + worker spot', () {
+    const ispec = VillageInteriorSpec(
+        kind: 'smithy',
+        title: 'Smithy',
+        wallColor: 0xE0D4B8,
+        floorColor: 0x9A7A52,
+        workerName: 'Smith Bram');
+    final a = gen.generateInterior(ispec);
+    final b = gen.generateInterior(ispec);
+    expect(jsonEncode(a.toJson()), jsonEncode(b.toJson()));
+    expect(a.boxes, isNotEmpty);
+    expect(a.solids, isNotEmpty);
+    expect(a.npcs.single[2], 'Smith Bram');
+    expect(a.polys, hasLength(1)); // forge glow
+
+    final chapel = gen.generateInterior(const VillageInteriorSpec(
+        kind: 'chapel',
+        title: 'Chapel',
+        wallColor: 0xE0D4B8,
+        floorColor: 0x9A7A52));
+    expect(chapel.boxes.length, greaterThan(a.boxes.length));
+  });
+
+  test('tavern layout: tables, barrels, staff, spots', () {
+    final tv = gen.generateTavern();
+    expect(tv.tables, hasLength(3));
+    expect(tv.barrels, hasLength(3));
+    expect(tv.boxes.length, greaterThan(20));
+    expect(tv.npcs, hasLength(4));
+    expect(tv.seatSpots, isNotEmpty);
+    expect(tv.standSpots, isNotEmpty);
+    // Deterministic.
+    expect(jsonEncode(tv.toJson()),
+        jsonEncode(gen.generateTavern().toJson()));
+  });
+
+  test('v2 model JSON round-trips with wild/interior/actor fields', () {
+    final wild = gen.generateWild(const VillageWildSpec(
+        gx: 5, gy: -2, biome: 'meadow'));
+    final model = VillageSceneModel(tiles: [
+      gen.generate(spec(members: 4, guilds: 1), home: null),
+      wild,
+    ]);
+    final json = jsonEncode(model.toJson());
+    final back = VillageSceneModel.fromJson(
+        jsonDecode(json) as Map<String, dynamic>);
+    expect(back.version, VillageSceneModel.current);
+    expect(jsonEncode(back.toJson()), json);
+    expect(back.tiles[1].actors, isEmpty);
+    expect(back.tiles[0].actors, isNotEmpty);
+  });
+
+  // -- G.2b: manipulation surface ------------------------------------
+
+  const shed = VillageSceneEntity(
+      id: 'shed_1',
+      kind: 'custom',
+      label: 'Shed',
+      x: 3,
+      z: 4,
+      w: 2,
+      d: 2,
+      h: 2,
+      color: 0xAA7744);
+
+  test('editor: upsert adds, replaces by id, synthesizes missing tile', () {
+    final model = VillageSceneModel(tiles: [
+      gen.generate(spec(members: 2), home: null),
+    ]);
+    final withShed = upsertSceneEntity(model, 0, 0, shed);
+    expect(withShed.tiles.single.entities.map((e) => e.id),
+        contains('shed_1'));
+
+    const shed2 = VillageSceneEntity(
+        id: 'shed_1',
+        kind: 'custom',
+        label: 'Big Shed',
+        x: 5,
+        z: 5,
+        w: 3,
+        d: 3,
+        h: 3,
+        color: 0xAA7744);
+    final replaced = upsertSceneEntity(withShed, 0, 0, shed2);
+    final sheds = replaced.tiles.single.entities
+        .where((e) => e.id == 'shed_1')
+        .toList();
+    expect(sheds, hasLength(1));
+    expect(sheds.single.label, 'Big Shed');
+
+    final other = upsertSceneEntity(model, 7, -3, shed);
+    expect(other.tiles.last.gx, 7);
+    expect(other.tiles.last.kind, 'custom');
+    // Original model untouched (immutable ops).
+    expect(model.tiles.single.entities.map((e) => e.id),
+        isNot(contains('shed_1')));
+  });
+
+  test('editor: remove deletes by id, no-ops when absent', () {
+    var model = VillageSceneModel(tiles: [
+      gen.generate(spec(members: 2), home: null),
+    ]);
+    model = upsertSceneEntity(model, 0, 0, shed);
+    final removed = removeSceneEntity(model, 0, 0, 'shed_1');
+    expect(removed.tiles.single.entities.map((e) => e.id),
+        isNot(contains('shed_1')));
+    expect(identical(removeSceneEntity(removed, 0, 0, 'shed_1'),
+        removed), isTrue);
+    expect(identical(removeSceneEntity(model, 9, 9, 'shed_1'), model),
+        isTrue);
+  });
+
+  test('editor: custom overlay round-trips through JSON', () {
+    var model = VillageSceneModel(tiles: [
+      gen.generate(spec(members: 2), home: null),
+    ]);
+    model = setSceneCustom(model, 0, 0, const [shed]);
+    model = setSceneCustom(model, 1, 1, const [shed]);
+    model = setSceneCustom(model, 1, 1, const []);
+    expect(model.custom.keys, ['0,0']);
+    final json = jsonEncode(model.toJson());
+    final back = VillageSceneModel.fromJson(
+        jsonDecode(json) as Map<String, dynamic>);
+    expect(jsonEncode(back.toJson()), json);
+    expect(back.custom['0,0']!.single.id, 'shed_1');
   });
 }

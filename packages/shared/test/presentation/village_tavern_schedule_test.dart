@@ -1,4 +1,4 @@
-import 'package:trellis_shared/presentation/village/village_tavern_schedule.dart';
+import 'package:trellis_shared/domain/village/village_tavern_schedule.dart';
 import 'package:test/test.dart';
 
 void main() {

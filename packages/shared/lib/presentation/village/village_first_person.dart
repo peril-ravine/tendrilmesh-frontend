@@ -212,32 +212,15 @@ class VillageFirstPerson {
   // Ambient villager NPCs on deterministic waypoint loops. Position is a
   // pure function of wall-clock time, so every browser window renders the
   // same villagers in the same places. Their routes are audited on mount —
-  // any leg that clips geometry is reported as a world gap.
-  // Jobbed villagers (miller, smith, teacher, shopkeeper…) appear as
-  // workers stationed at their civic buildings — see [_workers].
-  final List<_Npc> _npcs = [
-    _Npc('Elder Oak', 0.7, const [(-1, -7.9), (1, -7.9), (1, -8.4), (-1, -8.4)]),
-    // Explorers sweep their half of the tile systematically — June
-    // spirals outward ring by ring (pathfinder frontier), Kit
-    // lawnmowers row by row (survey sweep). Loops are generated from
-    // the walkable patrol grid in [_ensureNpcPaths], so unreachable
-    // space and pathing breaks surface as world-gap reports
-    // attributed to them.
-    _Npc('Pathfinder June', 1.0, const [],
-        waitScale: 0.02,
-        explorer: true, explorerWest: true, explorerSpiral: true),
-    _Npc('Surveyor Kit', 0.8, const [],
-        waitScale: 0.02,
-        explorer: true, explorerWest: false),
-  ];
+  // Ambient cast — populated from the self tile's scene actors
+  // (G.2b). The domain generator owns the roster; this file owns
+  // posing, pathing and runtime behavior.
+  final List<_Npc> _npcs = [];
 
   // Cross-tile wanderers — peddlers who walk village-to-village along
   // world-space A* routes through countryside and neighboring
   // settlements. Routes rebuild when the atlas or village sizes change.
-  final List<_Wanderer> _wanderers = [
-    _Wanderer('Peddler Fern', 1.0, 0.0),
-    _Wanderer('Tinker Joss', 0.9, 400.0),
-  ];
+  final List<_Wanderer> _wanderers = [];
 
   /// Worker NPCs — one per civic building on the home tile, each
   /// patrolling a small loop at their workplace doorstep. Rebuilt with
@@ -246,46 +229,101 @@ class VillageFirstPerson {
 
   // Ground-foraging birds — hop between seed points on the grass,
   // pause to peck, then flutter on. Deterministic like the NPCs.
-  final List<_Npc> _forageBirds = [
-    _Npc('bird', 1.4, const [(-12, 10), (-8, 10), (-8, 13), (-12, 13)],
-        waitScale: 2.2, phaseOffset: 5.0),
-    _Npc('bird', 1.2, const [(10, -12), (14, -12), (14, -9), (10, -9)],
-        waitScale: 2.6, phaseOffset: 17.0),
-    _Npc('bird', 1.5, const [(-14, -11), (-11, -11), (-11, -8), (-14, -8)],
-        waitScale: 2.0, phaseOffset: 29.0),
-  ];
+  final List<_Npc> _forageBirds = [];
 
   // Squirrels — deterministic behavior scripts: scamper, freeze and
   // look around, change direction, run up a tree, sit on a branch,
   // leap to a roof, run the ridge, inspect a hole/gap (reported to the
   // hub), then hop down and hide a nut. Pure functions of elapsed
   // time, so every client sees identical motion.
-  final List<_Squirrel> _squirrels = [
-    _Squirrel(
-        idx: 0, period: 64, phase: 0.0,
-        ground: const [(-15.2, -4.8), (-12.8, -4.8), (-12.8, -7.2), (-15.2, -7.2)],
-        treeX: -14, treeZ: -6,
-        branch: const (-13.2, 2.3, -5.2),
-        roofA: const (-11.4, 3.0, 0.4), roofB: const (-8.6, 3.0, 1.6),
-        spot: const (-10.0, 1.0), spotY: 3.0, spotLabel: 'The Commons',
-        descend: const (-13.0, -5.0)),
-    _Squirrel(
-        idx: 1, period: 71, phase: 0.37,
-        ground: const [(3.8, -15.2), (6.2, -15.2), (6.2, -12.8), (3.8, -12.8)],
-        treeX: 5, treeZ: -14,
-        branch: const (4.2, 2.3, -13.2),
-        roofA: const (-2.3, 3.4, -12.6), roofB: const (2.3, 3.4, -9.4),
-        spot: const (0.0, -11.0), spotY: 3.4, spotLabel: 'The Hall',
-        descend: const (4.0, -13.0)),
-    _Squirrel(
-        idx: 2, period: 58, phase: 0.61,
-        ground: const [(-5.2, -13.2), (-2.8, -13.2), (-2.8, -10.8), (-5.2, -10.8)],
-        treeX: -4, treeZ: -14,
-        branch: const (-3.2, 2.3, -13.2),
-        roofA: const (-7.4, 2.5, -10.4), roofB: const (-4.6, 2.5, -9.6),
-        spot: const (-6.0, -10.0), spotY: 2.5, spotLabel: 'the Bulletin Board',
-        descend: const (-4.5, -12.0)),
-  ];
+  final List<_Squirrel> _squirrels = [];
+  bool _actorsSynced = false;
+
+  /// Populate the ambient cast from the self tile's scene actors.
+  /// Runs once after the atlas loads — the roster is constant, so
+  /// later scene regenerations (member growth etc.) don't reshuffle
+  /// live actors.
+  void _syncActors() {
+    if (_actorsSynced) return;
+    _Tile? self;
+    for (final t in _tiles) {
+      if (t.self) {
+        self = t;
+        break;
+      }
+    }
+    if (self == null) return;
+    final actors = _sceneFor(self).actors;
+    if (actors.isEmpty) return;
+    _actorsSynced = true;
+    _npcs.clear();
+    _forageBirds.clear();
+    _squirrels.clear();
+    _wanderers.clear();
+    var sq = 0;
+    for (final a in actors) {
+      switch (a.kind) {
+        case 'npc':
+          _npcs.add(_npcFromActor(a));
+        case 'bird':
+          _forageBirds.add(_npcFromActor(a));
+        case 'squirrel':
+          _squirrels.add(_squirrelFromActor(a, sq++));
+        case 'wanderer':
+          _wanderers.add(_Wanderer(a.name, a.speed, a.phase ?? 0.0));
+      }
+    }
+  }
+
+  _Npc _npcFromActor(VillageSceneActor a) => _Npc(
+        a.name,
+        a.speed,
+        [
+          for (final p in a.loop) (p[0].toDouble(), p[1].toDouble()),
+        ],
+        waitScale: a.waitScale,
+        phaseOffset: a.phase,
+        explorer: a.params['explorer'] == true,
+        explorerWest: a.params['explorerWest'] == true,
+        explorerSpiral: a.params['explorerSpiral'] == true,
+      );
+
+  _Squirrel _squirrelFromActor(VillageSceneActor a, int idx) {
+    final p = a.params;
+    List<(double, double)> pts(String key) => [
+          for (final pt in (p[key] as List? ?? const []))
+            ((pt[0] as num).toDouble(), (pt[1] as num).toDouble()),
+        ];
+    (double, double, double) triple(String key) {
+      final v = p[key] as List;
+      return (
+        (v[0] as num).toDouble(),
+        (v[1] as num).toDouble(),
+        (v[2] as num).toDouble()
+      );
+    }
+
+    (double, double) pair(String key) {
+      final v = p[key] as List;
+      return ((v[0] as num).toDouble(), (v[1] as num).toDouble());
+    }
+
+    return _Squirrel(
+      idx: idx,
+      period: (p['period'] as num).toDouble(),
+      phase: (p['phase'] as num? ?? 0).toDouble(),
+      ground: pts('ground'),
+      treeX: (p['treeX'] as num).toDouble(),
+      treeZ: (p['treeZ'] as num).toDouble(),
+      branch: triple('branch'),
+      roofA: triple('roofA'),
+      roofB: triple('roofB'),
+      spot: pair('spot'),
+      spotY: (p['spotY'] as num).toDouble(),
+      spotLabel: p['spotLabel'] as String? ?? '',
+      descend: pair('descend'),
+    );
+  }
 
   // World-gap reports — mount audit plus live NPC checks, deduplicated.
   // New reports are batched to `POST /village/gaps` so the node can store
@@ -931,7 +969,20 @@ class VillageFirstPerson {
           _nodes['$nx,$ny'] = n.cast<String, dynamic>();
         }
       } catch (_) {}
+      // Published scene doc — its `custom` overlay merges into
+      // generated tiles/wild cells below (G.2b editor surface).
+      try {
+        final sd = await api.getJson('/village/scene');
+        final doc = VillageSceneModel.fromJson(
+            Map<String, dynamic>.from(sd as Map));
+        _publishedCustom = doc.custom;
+        if (_publishedCustom.isNotEmpty) {
+          _sceneCache.clear();
+          _wildCache.clear();
+        }
+      } catch (_) {}
       _wild = _buildWildTiles();
+      _syncActors();
       _wanderRouteCache = null;
       if (spawnX == null && spawnZ == null) {
         _x = _offX;
@@ -1087,89 +1138,111 @@ class VillageFirstPerson {
     return out;
   }
 
+  /// Materialize a wild tile from the domain scene model (G.2b).
+  /// The generator owns all deterministic layout — tracks, water,
+  /// biome dressing and resource-node scenes — in tile-local coords;
+  /// this adapter offsets them into world space and rebuilds the
+  /// renderer's face/box records. Prop boxes stay collision-only,
+  /// matching the original imperative build (only barn, trees, hills
+  /// and snag branches ever produced faces).
   _Wild _buildWild(int gx, int gy, String biome) {
+    final tile = _sceneGen.generateWild(VillageWildSpec(
+      gx: gx,
+      gy: gy,
+      biome: biome,
+      nodeKind: _nodes['$gx,$gy']?['kind'] as String?,
+      occupied: {for (final t in _tiles) '${t.gx},${t.gy}'},
+    ));
     final w = _Wild(gx, gy, biome);
-    final rnd = math.Random(wildHash(gx, gy, 7));
-    final cx = w.ox, cz = w.oz;
-
-    // Dirt tracks: from every village-adjacent edge to a wandering
-    // center point, plus one onward lane to a random outer edge —
-    // lanes that make sense between settlements. Tracks wind: each
-    // leg is subdivided with seeded perpendicular jitter (endpoints
-    // stay exact so lanes still connect the villages).
-    final occupied = {for (final t in _tiles) '${t.gx},${t.gy}'};
-    final center = (cx + (rnd.nextDouble() - 0.5) * 7,
-        cz + (rnd.nextDouble() - 0.5) * 7);
-    void track(double x1, double z1, double x2, double z2) {
-      final dx = x2 - x1, dz = z2 - z1;
-      final l = math.sqrt(dx * dx + dz * dz);
-      if (l < 1) {
-        w.paths.add((x1, z1, x2, z2));
-        return;
-      }
-      final nx = -dz / l, nz = dx / l;
-      var px = x1, pz = z1;
-      for (var i = 1; i <= 3; i++) {
-        final f = i / 3;
-        final j = i == 3 ? 0.0 : (rnd.nextDouble() - 0.5) * l * 0.3;
-        final mx = x1 + dx * f + nx * j, mz = z1 + dz * f + nz * j;
-        w.paths.add((px, pz, mx, mz));
-        px = mx;
-        pz = mz;
-      }
+    final leaf = wildLeafColor(biome);
+    for (final e in tile.entities) {
+      _addWildEntity(w, e, leaf);
     }
-
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
-        if (dx == 0 && dy == 0) continue;
-        if (!occupied.contains('${gx + dx},${gy + dy}')) continue;
-        final ex = cx + (dx != 0 ? dx * 21.0 : 0);
-        final ez = cz + (dy != 0 ? dy * 21.0 : 0);
-        track(ex, ez, center.$1, center.$2);
-      }
+    // Published-scene custom overlay (editor/player-built entities).
+    for (final e in _publishedCustom['$gx,$gy'] ?? const []) {
+      _addWildEntity(w, e, leaf);
     }
-    // Onward lane through the tile to a random edge midpoint.
-    final side = rnd.nextInt(4);
-    final (ox2, oz2) = switch (side) {
-      0 => (cx + 21.0, cz + (rnd.nextDouble() - 0.5) * 40),
-      1 => (cx - 21.0, cz + (rnd.nextDouble() - 0.5) * 40),
-      2 => (cx + (rnd.nextDouble() - 0.5) * 40, cz + 21.0),
-      _ => (cx + (rnd.nextDouble() - 0.5) * 40, cz - 21.0),
-    };
-    track(center.$1, center.$2, ox2, oz2);
-
-    // Water before props — scattered dressing must stay out of it.
-    _wildWater(w, rnd);
-    _wildProps(w, rnd);
+    for (final q in tile.quads) {
+      _wildQuadFace(w, q);
+    }
+    for (final tr in tile.tracks) {
+      w.paths.add((tr[0] + w.ox, tr[1] + w.oz, tr[2] + w.ox,
+          tr[3] + w.oz));
+    }
+    for (final p in tile.water.pools) {
+      w.pools.add((p[0] + w.ox, p[1] + w.oz, p[2]));
+    }
+    for (final c in tile.water.channels) {
+      w.channels.add(
+          (c[0] + w.ox, c[1] + w.oz, c[2] + w.ox, c[3] + w.oz, c[4]));
+    }
+    for (final o in tile.obstacles) {
+      w.obstacles.add((o.x + w.ox, o.z + w.oz, o.r));
+    }
     return w;
   }
 
-  /// A point beside a random dirt track on [w] — used to site farms
-  /// (and anything else that belongs on the lane). Returns null when
-  /// the tile has no tracks.
-  (double, double)? _wildPathSide(_Wild w, math.Random rnd) {
-    if (w.paths.isEmpty) return null;
-    final p = w.paths[rnd.nextInt(w.paths.length)];
-    final dx = p.$3 - p.$1, dz = p.$4 - p.$2;
-    final l = math.sqrt(dx * dx + dz * dz);
-    if (l < 0.01) return null;
-    final f = 0.25 + rnd.nextDouble() * 0.5;
-    final side = rnd.nextBool() ? 1.0 : -1.0;
-    final off = 3.6 + rnd.nextDouble() * 2.4;
-    return (
-      p.$1 + dx * f + (-dz / l) * off * side,
-      p.$2 + dz * f + (dx / l) * off * side,
-    );
+  /// Materialize one scene entity into [w]'s boxes/faces/obstacles.
+  /// Shared by generated wild content and the published `custom`
+  /// overlay — custom entities render through the same path, so a
+  /// `solid` custom prop blocks movement exactly like generated ones.
+  void _addWildEntity(_Wild w, VillageSceneEntity e, int leaf) {
+    final bx = e.x + w.ox, bz = e.z + w.oz;
+    if (e.kind == 'hill') {
+      _coneFaces(bx, bz, e.y0, e.y0 + e.h, e.w / 2, e.color, w.faces,
+          sides: 8);
+      if (e.meta['snow'] == true) {
+        _coneFaces(bx, bz, e.h * 0.72, e.h * 1.18, e.w * 0.19,
+            0xF4F8FF, w.faces, sides: 8);
+      }
+      return;
+    }
+    final b = _Box(e.id, e.label, bx, bz, e.w, e.d, e.h, e.color,
+        detailed: e.detailed,
+        y0: e.y0,
+        solid: e.solid,
+        shape: e.shape,
+        roofScale: e.roofScale,
+        lot: e.lot);
+    w.boxes.add(b);
+    if (e.kind == 'tree') {
+      _treeFaces(e.species ?? 'oak', bx, bz, leaf, w.faces);
+      if (e.species != 'fern' && e.species != 'spiral') {
+        _branchFaces(bx, bz, w.faces);
+      }
+      return;
+    }
+    if (e.variant == 'barn') {
+      final det = <_Face>[];
+      _boxFaces(b, w.faces, det, theme);
+      w.faces.addAll(det);
+    }
+    if (e.variant == 'snag') _branchFaces(bx, bz, w.faces);
   }
 
-  /// True when [x]/[z] (world coords) sits on [w]'s dirt tracks.
-  bool _onWildPath(_Wild w, double x, double z) {
-    for (final p in w.paths) {
-      if (_segDistToPoint(p.$1, p.$2, p.$3, p.$4, x, z) < 1.7) {
-        return true;
-      }
+  /// One model quad as a ground face in world coords — axis-aligned
+  /// quads keep the original `_quadFace` winding, angled stream
+  /// segments keep the original `_streamSeg` winding.
+  void _wildQuadFace(_Wild w, VillageSceneQuad q) {
+    final cx = q.x + w.ox, cz = q.z + w.oz;
+    if (q.angle == 0) {
+      w.faces.add(_Face([
+        [cx - q.w / 2, q.y, cz - q.d / 2],
+        [cx + q.w / 2, q.y, cz - q.d / 2],
+        [cx + q.w / 2, q.y, cz + q.d / 2],
+        [cx - q.w / 2, q.y, cz + q.d / 2],
+      ], q.color));
+      return;
     }
-    return false;
+    final dx = math.cos(q.angle), dz = math.sin(q.angle);
+    final ux = -dz * q.d / 2, uz = dx * q.d / 2;
+    final hx = dx * q.w / 2, hz = dz * q.w / 2;
+    w.faces.add(_Face([
+      [cx - hx + ux, q.y, cz - hz + uz],
+      [cx - hx - ux, q.y, cz - hz - uz],
+      [cx + hx - ux, q.y, cz + hz - uz],
+      [cx + hx + ux, q.y, cz + hz + uz],
+    ], q.color));
   }
 
   /// Sub-cell granularity: each wild atlas cell is conceptually a
@@ -1177,18 +1250,6 @@ class VillageFirstPerson {
   /// [wildSubRoll] gives that plot a deterministic roll — glades stay
   /// clear, thickets stay dense, everything else jitters the tint.
   static const int _wildSubN = 3;
-
-  /// Plot indices (0..2 per axis) containing world point [x]/[z]
-  /// inside wild tile [w].
-  static (int, int) _wildSubIndex(_Wild w, double x, double z) {
-    final sx = (((x - w.ox + 22) / 44) * _wildSubN)
-        .floor()
-        .clamp(0, _wildSubN - 1);
-    final sz = (((z - w.oz + 22) / 44) * _wildSubN)
-        .floor()
-        .clamp(0, _wildSubN - 1);
-    return (sx, sz);
-  }
 
   /// Deterministic roll for one sub-cell plot of [w].
   static int _wildSubRoll(_Wild w, int sx, int sz) =>
@@ -1225,377 +1286,6 @@ class VillageFirstPerson {
     return shadeRgb(base, 1 + j * 0.012);
   }
 
-  /// Scatter solid props + flat ground details per biome. Positions
-  /// keep clear of the dirt tracks and tile edges.
-  void _wildProps(_Wild w, math.Random rnd) {
-    final leaf = wildLeafColor(w.biome);
-    final kinds = ['pine', 'spruce', 'maple', 'oak', 'fern', 'spiral'];
-
-    void tree(double x, double z, String kind) {
-      final shrub = kind == 'fern' || kind == 'spiral';
-      w.boxes.add(_Box('', '', x, z, 0.5, 0.5, shrub ? 1.0 : 2.3,
-          0x6B4A2A, detailed: false, shape: 'cylinder'));
-      _treeFaces(kind, x, z, leaf, w.faces);
-      if (!shrub) _branchFaces(x, z, w.faces);
-    }
-
-    void rock(double x, double z, double s) {
-      w.boxes.add(_Box('', '', x, z, s, s * 0.8, s * 0.55, 0x8A8A92,
-          detailed: false));
-    }
-
-    void spot(void Function(double, double) place) {
-      for (var tries = 0; tries < 24; tries++) {
-        final x = w.ox + (rnd.nextDouble() - 0.5) * 38;
-        final z = w.oz + (rnd.nextDouble() - 0.5) * 38;
-        if ((x - w.ox).abs() > 19 || (z - w.oz).abs() > 19) continue;
-        if (_onWildPath(w, x, z)) continue;
-        if (_wildWaterAt(w, x, z)) continue;
-        // Sub-cell clustering: glade plots reject most scatter so
-        // woodland/fields break into thickets and clearings instead
-        // of dusting the tile uniformly.
-        final (sx, sz) = _wildSubIndex(w, x, z);
-        if (_wildSubRoll(w, sx, sz) % 5 == 0 && rnd.nextInt(10) < 7) {
-          continue;
-        }
-        place(x, z);
-        return;
-      }
-    }
-
-    void hill(double x, double z, double r, double h, int color,
-        {bool snow = false}) {
-      _coneFaces(x, z, 0, h, r, color, w.faces, sides: 8);
-      if (snow) {
-        _coneFaces(x, z, h * 0.72, h * 1.18, r * 0.38, 0xF4F8FF, w.faces,
-            sides: 8);
-      }
-      // Solid ground — you walk around hills/mountains, not through.
-      w.obstacles.add((x, z, r * 0.85));
-    }
-
-    switch (w.biome) {
-      case 'forest':
-        for (var i = 0; i < 13; i++) {
-          spot((x, z) => tree(x, z, kinds[rnd.nextInt(kinds.length)]));
-        }
-        spot((x, z) => hill(x, z, 6 + rnd.nextDouble() * 3,
-            1.1 + rnd.nextDouble() * 0.8, 0x3E7C3A));
-        spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 2,
-            0.9 + rnd.nextDouble() * 0.6, 0x4E8F43));
-      case 'farm':
-        // Barn + crop fields with tilled rows. The barn sits beside a
-        // dirt track where the lane allows — farms grow on the road.
-        (double, double)? barnPos;
-        for (var tries = 0; tries < 20 && barnPos == null; tries++) {
-          final p = _wildPathSide(w, rnd);
-          if (p == null) break;
-          if ((p.$1 - w.ox).abs() > 16 || (p.$2 - w.oz).abs() > 16) {
-            continue;
-          }
-          if (_wildWaterAt(w, p.$1, p.$2)) continue;
-          barnPos = p;
-        }
-        barnPos ??= (
-          w.ox + (rnd.nextDouble() - 0.5) * 10,
-          w.oz + (rnd.nextDouble() - 0.5) * 10,
-        );
-        final bx = barnPos.$1;
-        final bz = barnPos.$2;
-        final barn = _Box('barn', 'Barn', bx, bz, 4.2, 3.2, 2.6, 0x9A4A3A,
-            shape: 'gable', roofScale: 0.8);
-        w.boxes.add(barn);
-        final det = <_Face>[];
-        _boxFaces(barn, w.faces, det, theme);
-        w.faces.addAll(det);
-        for (var f = 0; f < 3; f++) {
-          final fx = w.ox - 14 + f * 9.0 + rnd.nextDouble() * 2;
-          final fz = w.oz + 6 + rnd.nextDouble() * 8;
-          final fw = 6.5 + rnd.nextDouble() * 2, fd = 4.0 + rnd.nextDouble();
-          _quadFace(w.faces, fx, fz, fw, fd, 0x8AB84E);
-          for (var r = 0; r < 4; r++) {
-            _quadFace(w.faces, fx - fw / 2 + 0.5,
-                fz - fd / 2 + 0.6 + r * (fd - 1.2) / 3, fw - 1.0, 0.35,
-                0x7AA03E);
-          }
-        }
-        spot((x, z) => tree(x, z, 'oak'));
-        spot((x, z) => tree(x, z, 'pine'));
-      case 'swamp':
-        // Pools are added by _wildWater; here: dead snags + reeds.
-        for (var i = 0; i < 3; i++) {
-          spot((x, z) {
-            w.boxes.add(_Box('', '', x, z, 0.4, 0.4, 2.6, 0x5E4632,
-                detailed: false, shape: 'cylinder'));
-            _branchFaces(x, z, w.faces);
-          });
-        }
-        for (var i = 0; i < 14; i++) {
-          spot((x, z) {
-            w.boxes.add(_Box('', '', x, z, 0.09, 0.09, 1.1 + rnd.nextDouble(),
-                0x4E7A3E, detailed: false, solid: false));
-          });
-        }
-      case 'mountain':
-        for (var i = 0; i < 7; i++) {
-          spot((x, z) => rock(x, z, 0.9 + rnd.nextDouble() * 1.4));
-        }
-        for (var i = 0; i < 5; i++) {
-          spot((x, z) => tree(x, z, 'pine'));
-        }
-        spot((x, z) => hill(x, z, 7 + rnd.nextDouble() * 3,
-            2.2 + rnd.nextDouble() * 1.2, 0x6E7E62, snow: true));
-        spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 2,
-            1.6 + rnd.nextDouble(), 0x7A8B6A, snow: true));
-      case 'hill':
-        for (var i = 0; i < 3; i++) {
-          spot((x, z) => tree(x, z, kinds[rnd.nextInt(kinds.length)]));
-        }
-        for (var i = 0; i < 3; i++) {
-          spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 3,
-              1.2 + rnd.nextDouble() * 1.0, 0x5E9A50));
-        }
-        spot((x, z) => rock(x, z, 0.7 + rnd.nextDouble() * 0.8));
-      case 'river':
-        // Stepping stones across the channel + bank reeds.
-        for (var i = 0; i < 5; i++) {
-          final sx = w.ox - 12 + i * 6.0;
-          final sz = w.oz + (rnd.nextDouble() - 0.5) * 8;
-          _quadFace(w.faces, sx, sz, 1.4, 1.0, 0x9A958A, y: 0.06);
-        }
-        for (var i = 0; i < 10; i++) {
-          spot((x, z) {
-            w.boxes.add(_Box('', '', x, z, 0.09, 0.09,
-                0.9 + rnd.nextDouble() * 0.5, 0x4E7A3E,
-                detailed: false, solid: false));
-          });
-        }
-      case 'desert':
-        for (var i = 0; i < 5; i++) {
-          spot((x, z) {
-            w.boxes.add(_Box('', '', x, z, 0.55, 0.55,
-                1.6 + rnd.nextDouble() * 0.9, 0x3E8E4E, detailed: false));
-            w.boxes.add(_Box('', '', x + 0.5, z, 0.4, 0.4, 0.9, 0x3E8E4E,
-                detailed: false));
-          });
-        }
-        for (var i = 0; i < 6; i++) {
-          spot((x, z) => hill(x, z, 3.5 + rnd.nextDouble() * 2.5,
-              0.5 + rnd.nextDouble() * 0.4, 0xE8CC8A));
-        }
-        spot((x, z) => rock(x, z, 0.8 + rnd.nextDouble()));
-      default: // meadow
-        for (var i = 0; i < 6; i++) {
-          spot((x, z) => tree(x, z, kinds[rnd.nextInt(kinds.length)]));
-        }
-        spot((x, z) => hill(x, z, 5 + rnd.nextDouble() * 3,
-            0.9 + rnd.nextDouble() * 0.7, 0x4E8F43));
-    }
-
-    // Resource-node dressing: each kind reads as a place, not scattered
-    // props — fenced fields with crop rows, terraced quarry cuts, a
-    // headframe over the adit, a woodlot of stumps and felled trunks.
-    final node = _nodes['${w.gx},${w.gy}'];
-    if (node != null) {
-      switch (node['kind']) {
-        case 'grain':
-          _farmScene(w, rnd, hill);
-        case 'fiber':
-          _fiberScene(w, rnd);
-        case 'stone':
-          _quarryScene(w, rnd, spot, rock, hill, adit: false);
-        case 'ore':
-          _quarryScene(w, rnd, spot, rock, hill, adit: true);
-        default: // lumber
-          _woodlotScene(w, rnd, spot);
-      }
-    }
-  }
-
-  /// Bounded field scene centred on the tile: tilled soil, crop rows,
-  /// a post-and-rail fence, a scarecrow and a haystack. Crops and fence
-  /// are non-solid — you can walk the rows like a farmer.
-  void _farmScene(_Wild w, math.Random rnd,
-      void Function(double, double, double, double, int) hill) {
-    const fx = 15.0, fz = 13.0; // field half-extents
-    final cx = w.ox + (rnd.nextDouble() - 0.5) * 4;
-    final cz = w.oz + (rnd.nextDouble() - 0.5) * 4;
-    _quadFace(w.faces, cx, cz, fx * 2, fz * 2, 0x4E3B28, y: 0.06);
-    // Crop rows running the long way — wheat gold and young green.
-    for (var r = -5; r <= 5; r++) {
-      w.boxes.add(_Box('', '', cx, cz + r * (fz * 2 - 4) / 10, fx * 2 - 2,
-          0.9, 0.55, r.isEven ? 0xC8A83A : 0x7A9A3A,
-          detailed: false, solid: false));
-    }
-    // Post-and-rail fence around the field edge.
-    for (var x = -fx; x <= fx; x += 3.75) {
-      for (final sz in [-fz, fz]) {
-        w.boxes.add(_Box('', '', cx + x, cz + sz, 0.16, 0.16, 1.0,
-            0x6B4A2A, detailed: false, solid: false));
-      }
-    }
-    for (var z = -fz + 3.75; z < fz; z += 3.75) {
-      for (final sx in [-fx, fx]) {
-        w.boxes.add(_Box('', '', cx + sx, cz + z, 0.16, 0.16, 1.0,
-            0x6B4A2A, detailed: false, solid: false));
-      }
-    }
-    // Scarecrow in the rows + haystack by the fence.
-    w.boxes.add(_Box('', '', cx - fx + 2, cz - fz + 3, 0.14, 0.14, 2.1,
-        0x6B4A2A, detailed: false, solid: false));
-    w.boxes.add(_Box('', '', cx - fx + 2, cz - fz + 3, 1.6, 0.12, 0.12,
-        0x6B4A2A, detailed: false, solid: false, y0: 1.7));
-    w.boxes.add(_Box('', '', cx - fx + 2, cz - fz + 3, 0.3, 0.3, 0.3,
-        0xD8B84A, detailed: false, solid: false, y0: 2.0));
-    hill(cx + fx - 2, cz + fz - 3, 1.5, 1.7, 0xD8B84A);
-  }
-
-  /// Fibre field — same tilled plot as a farm but planted with tall
-  /// flax/reed rows in blue-green instead of grain.
-  void _fiberScene(_Wild w, math.Random rnd) {
-    const fx = 14.0, fz = 12.0;
-    final cx = w.ox + (rnd.nextDouble() - 0.5) * 4;
-    final cz = w.oz + (rnd.nextDouble() - 0.5) * 4;
-    _quadFace(w.faces, cx, cz, fx * 2, fz * 2, 0x46543A, y: 0.06);
-    for (var r = -5; r <= 5; r++) {
-      w.boxes.add(_Box('', '', cx, cz + r * (fz * 2 - 4) / 10, fx * 2 - 2,
-          0.5, 2.2 + (r % 3).abs() * 0.3, 0x6A8A9A,
-          detailed: false, solid: false));
-    }
-  }
-
-  /// Worked stone/ore cut: stepped rock walls terraced into the tile,
-  /// rubble at the foot, a dirt floor and a haul track. [adit] adds a
-  /// headframe and dark shaft mouths for ore.
-  void _quarryScene(_Wild w, math.Random rnd,
-      void Function(void Function(double, double)) spot,
-      void Function(double, double, double) rock,
-      void Function(double, double, double, double, int) hill,
-      {required bool adit}) {
-    // Terraced cut faces stepping down toward the pit floor.
-    final tones = [0x7A7E86, 0x8A8E96, 0x6E727A];
-    for (var i = 0; i < 3; i++) {
-      final wx = w.ox - 14 + i * 5 + rnd.nextDouble() * 2;
-      final wz = w.oz - 14 + i * 5;
-      w.boxes.add(_Box('', '', wx, wz, 30 - i * 4, 2.4 + i * 0.5, 1.5,
-          tones[i], detailed: false));
-    }
-    // Pit floor + spoil heap.
-    _quadFace(w.faces, w.ox, w.oz + 8, 26, 12, 0x6E6250, y: 0.06);
-    hill(w.ox + 12, w.oz + 12, 3.2, 2.2, 0x7A7E86);
-    // Rubble scattered by the walls.
-    for (var i = 0; i < 7; i++) {
-      spot((x, z) => rock(x, z, 0.4 + rnd.nextDouble() * 0.7));
-    }
-    if (adit) {
-      // Headframe over the adit — four legs and a top house.
-      final hx = w.ox - 4, hz = w.oz - 12;
-      for (final (dx, dz) in [(-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)]) {
-        w.boxes.add(_Box('', '', hx + dx, hz + dz, 0.28, 0.28, 4.2,
-            0x5A4632, detailed: false));
-      }
-      w.boxes.add(_Box('', '', hx, hz, 3.4, 0.4, 3.4, 0x6E5238,
-          detailed: false, y0: 4.2));
-      // Ore cart beside the headframe.
-      w.boxes.add(_Box('', '', hx + 3, hz + 1, 1.4, 0.9, 0.8, 0x4E5258,
-          detailed: false));
-      w.boxes.add(_Box('', '', hx + 3, hz + 1.6, 1.4, 0.15, 0.15, 0x2E3238,
-          detailed: false, y0: 0.4));
-      // Dark adit mouths in the cut face.
-      for (final ax in [-8.0, 2.0]) {
-        w.boxes.add(_Box('', '', w.ox + ax, w.oz - 15, 1.3, 0.5, 1.6,
-            0x2E3238, detailed: false));
-      }
-    }
-  }
-
-  /// Woodlot: felling stumps, stacked logs, felled trunks and a plank
-  /// pile — a working woodlot rather than a random copse.
-  void _woodlotScene(_Wild w, math.Random rnd,
-      void Function(void Function(double, double)) spot) {
-    for (var i = 0; i < 6; i++) {
-      spot((x, z) {
-        w.boxes.add(_Box('', '', x, z, 0.85, 0.85, 0.55, 0x6B4A2A,
-            detailed: false));
-        _quadFace(w.faces, x, z, 0.9, 0.9, 0xC8A068, y: 0.57);
-      });
-    }
-    // Log piles — three rounds side by side on a skid.
-    for (var p = 0; p < 2; p++) {
-      spot((x, z) {
-        w.boxes.add(_Box('', '', x, z, 3.4, 0.7, 0.55, 0x8A6238,
-            detailed: false));
-        for (var l = 0; l < 3; l++) {
-          w.boxes.add(_Box('', '', x, z - 0.7 + l * 0.7, 3.0, 0.55, 0.4,
-              0xA8793F, detailed: false, y0: 0.35 + (l % 2) * 0.25));
-        }
-      });
-    }
-    // Felled trunks — long cylinders-ish boxes with branch stubs.
-    for (var i = 0; i < 2; i++) {
-      spot((x, z) {
-        w.boxes.add(_Box('', '', x, z, 4.2, 0.55, 0.55, 0x7A5230,
-            detailed: false, y0: 0.28));
-        w.boxes.add(_Box('', '', x + 1.2, z, 0.5, 0.4, 1.4, 0x6B4A2A,
-            detailed: false));
-      });
-    }
-  }
-
-  /// Water features: swamp pools everywhere it applies, plus a
-  /// meandering stream crossing meadow/forest/farm tiles. Every feature
-  /// is also recorded on [w] so pathing and movement treat water as
-  /// unwalkable.
-  void _wildWater(_Wild w, math.Random rnd) {
-    if (w.biome == 'river') {
-      // Sunlit channel down the middle of the water tile.
-      _quadFace(w.faces, w.ox, w.oz, 40, 3.2, 0x7FB4CC, y: 0.04);
-      w.channels.add((w.ox - 20, w.oz, w.ox + 20, w.oz, 1.7));
-      return;
-    }
-    if (w.biome == 'swamp') {
-      for (var i = 0; i < 3; i++) {
-        final px = w.ox + (rnd.nextDouble() - 0.5) * 26;
-        final pz = w.oz + (rnd.nextDouble() - 0.5) * 26;
-        final pw = 5 + rnd.nextDouble() * 4;
-        final pd = 3.5 + rnd.nextDouble() * 3;
-        _quadFace(w.faces, px, pz, pw, pd, 0x4E7E8E);
-        // Cover the quad's corners — a max-side radius leaves the
-        // rectangle's corners walkable water.
-        w.pools.add((px, pz, 0.5 * math.sqrt(pw * pw + pd * pd)));
-      }
-      return;
-    }
-    if (w.biome != 'meadow' && w.biome != 'forest' && w.biome != 'farm') {
-      return;
-    }
-    if (rnd.nextDouble() > 0.45) return; // not every tile has a stream
-    // Meander edge → edge with perpendicular jitter.
-    final horizontal = rnd.nextBool();
-    final sx = w.ox + (rnd.nextDouble() - 0.5) * 30;
-    final sz = w.oz + (rnd.nextDouble() - 0.5) * 30;
-    final ex = horizontal
-        ? w.ox + (rnd.nextBool() ? 21.0 : -21.0)
-        : w.ox + (rnd.nextDouble() - 0.5) * 20;
-    final ez = horizontal
-        ? w.oz + (rnd.nextDouble() - 0.5) * 20
-        : w.oz + (rnd.nextBool() ? 21.0 : -21.0);
-    (double, double)? prev;
-    for (var i = 1; i <= 8; i++) {
-      final f = i / 8;
-      final nx = sx + (ex - sx) * f + (rnd.nextDouble() - 0.5) * 5;
-      final nz = sz + (ez - sz) * f + (rnd.nextDouble() - 0.5) * 5;
-      if (prev != null) {
-        _streamSeg(w.faces, prev.$1, prev.$2, nx, nz);
-        w.channels.add((prev.$1, prev.$2, nx, nz, 0.85));
-      }
-      prev = (nx, nz);
-    }
-    final last = prev ?? (sx, sz);
-    _streamSeg(w.faces, last.$1, last.$2, ex, ez);
-    w.channels.add((last.$1, last.$2, ex, ez, 0.85));
-  }
-
   /// True when world point [x]/[z] sits in [w]'s recorded water —
   /// pools (circles) or channels (segments with a half-width).
   bool _wildWaterAt(_Wild w, double x, double z) {
@@ -1622,22 +1312,6 @@ class VillageFirstPerson {
     return false;
   }
 
-  /// One stream segment as a flat quad, [width] across the flow.
-  void _streamSeg(List<_Face> out, double x1, double z1, double x2,
-      double z2,
-      {double width = 1.3}) {
-    final dx = x2 - x1, dz = z2 - z1;
-    final l = math.sqrt(dx * dx + dz * dz);
-    if (l < 0.01) return;
-    final ox = -dz / l * width / 2, oz = dx / l * width / 2;
-    out.add(_Face([
-      [x1 + ox, 0.045, z1 + oz],
-      [x1 - ox, 0.045, z1 - oz],
-      [x2 - ox, 0.045, z2 - oz],
-      [x2 + ox, 0.045, z2 + oz],
-    ], 0x6FA8C8));
-  }
-
   /// Axis-aligned flat quad on the ground plane (fields, pools).
   void _quadFace(List<_Face> out, double cx, double cz, double w,
       double d, int rgb,
@@ -1656,6 +1330,11 @@ class VillageFirstPerson {
   static const _sceneGen = VillageSceneGenerator();
   final Map<String, VillageSceneTile> _sceneCache = {};
 
+  /// Published scene document's `custom` overlay ('gx,gy' → entities)
+  /// fetched from `/api/village/scene` — editor/player-built content
+  /// merged into generated tiles and wild cells (G.2b).
+  Map<String, List<VillageSceneEntity>> _publishedCustom = {};
+
   /// Home-village dynamic state for scene generation (self tile only).
   VillageSceneHomeState get _homeState => VillageSceneHomeState(
         cottageCount: _cottageCount,
@@ -1665,23 +1344,31 @@ class VillageFirstPerson {
       );
 
   /// Generated scene for [t] — cached on the same signature the old
-  /// per-function caches used, plus tent count.
+  /// per-function caches used, plus tent count. Published custom
+  /// entities merge in at generation time so cache hits stay correct.
   VillageSceneTile _sceneFor(_Tile t) => _sceneCache.putIfAbsent(
       '${_layoutKey(t)}:t\$_tentCount',
-      () => _sceneGen.generate(
-            VillageSceneTileSpec(
-              gx: t.gx,
-              gy: t.gy,
-              name: t.name,
-              self: t.self,
-              members: t.members,
-              guilds: t.guilds,
-              market: t.market,
-              theme: t.theme,
-              slug: t.slug,
-            ),
-            home: t.self ? _homeState : null,
-          ));
+      () {
+        final tile = _sceneGen.generate(
+          VillageSceneTileSpec(
+            gx: t.gx,
+            gy: t.gy,
+            name: t.name,
+            self: t.self,
+            members: t.members,
+            guilds: t.guilds,
+            market: t.market,
+            theme: t.theme,
+            slug: t.slug,
+          ),
+          home: t.self ? _homeState : null,
+        );
+        final customs = _publishedCustom['${t.gx},${t.gy}'];
+        if (customs != null && customs.isNotEmpty) {
+          tile.entities.addAll(customs);
+        }
+        return tile;
+      });
 
   /// Grown-building boxes of the given scene [kinds] for [t].
   List<_Box> _grownBoxes(_Tile t, Set<String> kinds) => [

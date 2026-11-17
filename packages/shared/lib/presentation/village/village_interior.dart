@@ -7,6 +7,8 @@ import 'dart:math' as math;
 import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
 
+import '../../domain/village_scene/village_scene_generator.dart';
+import '../../domain/village_scene/village_scene_model.dart';
 import 'village_figure.dart';
 import 'village_first_person.dart' show VillageTheme;
 
@@ -61,6 +63,21 @@ class VillageInterior {
   late final List<({List<List<double>> verts, int color, double shade})>
       _faces;
   late final List<({double x, double z, String name})> _npcSpots;
+
+  /// Furniture/worker/solid layout from the domain scene model (G.2b)
+  /// — the room shell (floor, walls, door, window, hearth) stays
+  /// renderer-side since it's architectural, not authored content.
+  static const _sceneGen = VillageSceneGenerator();
+  late final VillageSceneInterior _layout = _sceneGen.generateInterior(
+        VillageInteriorSpec(
+          kind: kind,
+          title: title,
+          wallColor: _wallColor,
+          floorColor: _floorColor,
+          workerName: workerName,
+          seed: seed,
+        ),
+      );
 
   void mount(HTMLDivElement host) {
     host.classList.add('village-fp');
@@ -152,7 +169,6 @@ class VillageInterior {
     final hw = _roomW / 2, hd = _roomD / 2;
     final wall = _wallColor;
     final floorWood = _floorColor;
-    final rnd = math.Random(seed);
 
     // Floor — wood planks (stripes via alternating quads).
     for (var i = 0; i < 9; i++) {
@@ -233,62 +249,16 @@ class VillageInterior {
       [-hw + 0.82, 1.1, -0.9],
     ], 0xFF9A3C, 1.8);
 
-    _furnish(rnd, floorWood);
-  }
-
-  void _furnish(math.Random rnd, int wood) {
-    switch (kind) {
-      case 'cottage':
-        _box(1.8, -1.2, 1.8, 1.0, 0, 0.75, wood); // table
-        _box(1.8, -2.0, 0.4, 0.4, 0, 0.45, _shadeInt(wood, 0.7));
-        _box(1.8, -0.4, 0.4, 0.4, 0, 0.45, _shadeInt(wood, 0.7));
-        _box(-2.6, -2.4, 1.4, 2.0, 0, 0.6, _shadeInt(wood, 0.75)); // bed
-        _box(3.4, 2.2, 0.9, 0.9, 0, 1.1, 0x8A5A3A); // shelf
-        _npcSpots.add((x: 0.6, z: -1.4, name: workerName ?? 'Resident'));
-      case 'smithy':
-        _box(-2.2, -1.8, 1.0, 0.6, 0, 0.9, 0x4A4A52); // anvil block
-        _box(-1.4, -2.2, 0.5, 0.5, 0, 0.5, 0x33333A); // forge
-        _quad([
-          [-1.65, 0.3, -1.95],
-          [-1.15, 0.3, -1.95],
-          [-1.15, 0.8, -1.95],
-          [-1.65, 0.8, -1.95],
-        ], 0xFF8A2A, 1.9);
-        _box(2.4, -2.3, 1.6, 0.8, 0, 0.9, wood); // workbench
-        _npcSpots.add((x: -1.8, z: -1.2, name: workerName ?? 'Smith'));
-      case 'mill':
-        _box(-2.4, -1.6, 1.2, 1.2, 0, 0.5, 0x9A8A6A); // millstone
-        _box(2.2, -1.8, 1.4, 0.9, 0, 1.0, wood); // bin
-        _box(0.4, -2.4, 0.8, 0.8, 0, 0.7, 0xC8B080); // grain sack
-        _npcSpots.add((x: -1.6, z: -0.8, name: workerName ?? 'Miller'));
-      case 'school':
-        _box(-1.6, -1.8, 1.6, 0.8, 0, 0.7, wood); // desk
-        _box(1.8, -1.8, 1.6, 0.8, 0, 0.7, wood);
-        _box(0, -2.9, 2.4, 0.5, 0, 1.1, 0x8A6A45); // bookshelf
-        _box(-3.2, 1.8, 0.8, 0.8, 0, 0.5, 0x6B5A8A); // rug-ish crate
-        _npcSpots.add((x: 0, z: -2.2, name: workerName ?? 'Teacher'));
-      case 'shop':
-        _box(0, -2.2, 2.6, 0.7, 0, 1.0, 0x7A5A3A); // counter
-        _box(-2.6, -1.4, 0.8, 0.6, 0, 0.5, 0x8A9AB8);
-        _box(2.6, -1.4, 0.8, 0.6, 0, 0.5, 0xA87848);
-        _box(-2.8, 1.6, 0.9, 0.9, 0, 1.0, wood); // till
-        _npcSpots.add((x: 0.8, z: -1.6, name: workerName ?? 'Shopkeeper'));
-      case 'market':
-        _box(-2.0, -1.6, 1.4, 0.8, 0, 0.75, wood);
-        _box(2.0, -1.6, 1.4, 0.8, 0, 0.75, wood);
-        _box(0, -0.6, 1.2, 0.7, 0, 0.6, 0x8A6F4D);
-        _box(-3.0, 1.4, 0.7, 0.7, 0, 0.55, 0x6FA84F); // produce crate
-        _npcSpots.add((x: 0, z: -1.2, name: workerName ?? 'Grocer'));
-      case 'chapel':
-        _box(0, -2.6, 0.8, 1.6, 0, 0.9, 0xD8C890); // altar
-        _box(-2.2, -1.8, 0.5, 1.4, 0, 0.45, 0x8A6A45); // pew
-        _box(2.2, -1.8, 0.5, 1.4, 0, 0.45, 0x8A6A45);
-        _box(-2.2, 0.4, 0.5, 1.4, 0, 0.45, 0x8A6A45);
-        _box(2.2, 0.4, 0.5, 1.4, 0, 0.45, 0x8A6A45);
-        _npcSpots.add((x: 0, z: -1.4, name: workerName ?? 'Caretaker'));
-      default:
-        _box(0, -1.8, 1.6, 0.9, 0, 0.75, wood);
-        _npcSpots.add((x: 1.5, z: -1.0, name: workerName ?? 'Resident'));
+    // Furnish from the scene model — furniture boxes, glow polys,
+    // worker spot and collision footprints.
+    for (final e in _layout.boxes) {
+      _box(e.x, e.z, e.w, e.d, e.y0, e.h, e.color);
+    }
+    for (final p in _layout.polys) {
+      _faces.add((verts: p.verts, color: p.color, shade: p.shade));
+    }
+    for (final n in _layout.npcs) {
+      _npcSpots.add((x: n[0] as double, z: n[1] as double, name: n[2] as String));
     }
   }
 
@@ -387,45 +357,11 @@ class VillageInterior {
     }
   }
 
-  /// Solid prop footprints (cx, cz, hw, hd) per kind — mirrors _furnish.
-  late final List<(double, double, double, double)> _solidSpots =
-      _buildSolids();
-
-  List<(double, double, double, double)> _buildSolids() => switch (kind) {
-        'cottage' => [
-            (1.8, -1.2, 0.9, 0.5),
-            (-2.6, -2.4, 0.7, 1.0),
-            (3.4, 2.2, 0.45, 0.45),
-          ],
-        'smithy' => [
-            (-2.2, -1.8, 0.5, 0.3),
-            (-1.4, -2.2, 0.25, 0.25),
-            (2.4, -2.3, 0.8, 0.4),
-          ],
-        'mill' => [(-2.4, -1.6, 0.6, 0.6), (2.2, -1.8, 0.7, 0.45)],
-        'school' => [
-            (-1.6, -1.8, 0.8, 0.4),
-            (1.8, -1.8, 0.8, 0.4),
-            (0, -2.9, 1.2, 0.25),
-          ],
-        'shop' => [
-            (0, -2.2, 1.3, 0.35),
-            (-2.8, 1.6, 0.45, 0.45),
-          ],
-        'market' => [
-            (-2.0, -1.6, 0.7, 0.4),
-            (2.0, -1.6, 0.7, 0.4),
-            (0, -0.6, 0.6, 0.35),
-          ],
-        'chapel' => [
-            (0, -2.6, 0.4, 0.8),
-            (-2.2, -1.8, 0.25, 0.7),
-            (2.2, -1.8, 0.25, 0.7),
-            (-2.2, 0.4, 0.25, 0.7),
-            (2.2, 0.4, 0.25, 0.7),
-          ],
-        _ => [(0, -1.8, 0.8, 0.45)],
-      };
+  /// Solid prop footprints (cx, cz, hw, hd) — from the scene model.
+  late final List<(double, double, double, double)> _solidSpots = [
+        for (final s in _layout.solids)
+          (s[0], s[1], s[2], s[3]),
+      ];
 
   (double, double)? _project(List<double> p, double w, double h) {
     final cp = math.cos(_pitch), sp = math.sin(_pitch);

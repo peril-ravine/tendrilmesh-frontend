@@ -7,12 +7,14 @@ import 'dart:math' as math;
 import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
 
+import '../../domain/village_scene/village_scene_generator.dart';
+import '../../domain/village_scene/village_scene_model.dart';
 import '../../widgets/widget_lifecycle.dart';
 import '../sections/client_portal_common.dart';
 import '../village/village_first_person.dart'
     show VillageFpApi, VillageTheme;
 import 'village_figure.dart';
-import 'village_tavern_schedule.dart';
+import '../../domain/village/village_tavern_schedule.dart';
 
 /// The Gateway tavern — a first-person interior scene where visitors land
 /// from the public face. The node picks a connected village (weighted by
@@ -56,25 +58,39 @@ class VillageTavern {
   /// keeps patrons home on the worst nights.
   double _strain = 0;
 
+  /// Tavern furniture + staff layout from the domain scene model
+  /// (G.2b). Architectural dressing (timber framing, wainscot, glow
+  /// quads, fire) stays renderer-side.
+  static final VillageSceneTavern _layout =
+      const VillageSceneGenerator().generateTavern();
+
   // Deterministic local patrons — each keeps a patrol loop for off
   // hours and holds a post (seat, bar, hearth) during their shift.
+  // Roster comes from the scene model; posing/scheduling stays here.
   static final List<_TavernNpc> _locals = [
-    _TavernNpc('Marta', 'patron', 0.5,
-        const [(-4, -1), (3, -1), (3, 2), (-4, 2)],
-        seatIndex: 0, shifts: const [(17.0, 26.0)]),
-    _TavernNpc('Oswin', 'server', 0.4,
-        const [(4, -2), (5.5, -2), (5.5, 1), (4, 1)],
-        shifts: const [(16.0, 25.0)]),
-    _TavernNpc('Petra', 'patron', 0.45,
-        const [(-5, 3), (-1, 3), (-1, 4), (-5, 4)],
-        seatIndex: 8, shifts: const [(18.5, 27.5)]),
-    _TavernNpc('Wren', 'bard', 0.35,
-        const [(-1.5, -3.0), (-0.5, -2.0), (0.8, -2.8)],
-        shifts: const [(17.0, 25.5)]),
+    for (final a in _layout.npcs) _npcFromScene(a),
   ];
 
-  static const _barSpot = (5.2, -3.4);
-  static const _hearthSpot = (-2.6, -3.3);
+  static _TavernNpc _npcFromScene(VillageSceneActor a) {
+    final p = a.params;
+    return _TavernNpc(
+      a.name,
+      p['role'] as String? ?? 'patron',
+      a.speed,
+      [
+        for (final pt in a.loop)
+          (pt[0].toDouble(), pt[1].toDouble()),
+      ],
+      seatIndex: p['seatIndex'] as int?,
+      shifts: [
+        for (final s in (p['shifts'] as List? ?? const []))
+          ((s[0] as num).toDouble(), (s[1] as num).toDouble()),
+      ],
+    );
+  }
+
+  static final _barSpot = (_layout.barSpot[0], _layout.barSpot[1]);
+  static final _hearthSpot = (_layout.hearthSpot[0], _layout.hearthSpot[1]);
 
   late HTMLCanvasElement _canvas;
   late HTMLDivElement _hint;
@@ -347,16 +363,14 @@ class VillageTavern {
     return false;
   }
 
-  static const _tables = <(double, double, double, double)>[
-    (-3.5, -1.5, 2.2, 1.4),
-    (2.5, 0.5, 2.2, 1.4),
-    (-0.5, 3.0, 2.0, 1.3),
-  ];
-  static const _barrels = <(double, double, double)>[
-    (5.8, -3.8, 0.45),
-    (6.2, -2.9, 0.4),
-    (-6.0, 4.0, 0.45),
-  ];
+  static List<(double, double, double, double)> get _tables => [
+        for (final t in _layout.tables)
+          (t[0], t[1], t[2], t[3]),
+      ];
+  static List<(double, double, double)> get _barrels => [
+        for (final b in _layout.barrels)
+          (b[0], b[1], b[2]),
+      ];
 
   void dispose() {
     _presenceTimer?.cancel();
@@ -468,21 +482,14 @@ class VillageTavern {
       }
     }
 
-    // Room shell: floor, ceiling, 4 walls (plaster + timber top rail).
-    addBox(0, 0, 14.4, 10.4, -0.2, 0.2, '#6e6252'); // stone floor slab
-    addBox(-4.2, -4.9, 3.4, 0.5, 0, 2.6, '#544a3e'); // stone fireplace
-    addBox(5.9, -4.6, 1.0, 0.6, 0, 1.1, '#4c3d2c'); // bar nook
-    for (final tb in _tables) {
-      addBox(tb.$1, tb.$2, tb.$3, tb.$4, 0.72, 0.08, '#8a5a33'); // top
-      addBox(tb.$1, tb.$2, tb.$3 * 0.7, tb.$4 * 0.7, 0, 0.72, '#5f3f24'); // base
+    // Furniture from the scene model (G.2b) — floor slab, fireplace,
+    // bar nook, tables, barrels, beams, threshold, sills, mantel,
+    // bar fittings, chandelier, tankards, benches.
+    for (final e in _layout.boxes) {
+      addBox(e.x, e.z, e.w, e.d, e.y0, e.h,
+          '#${e.color.toRadixString(16).padLeft(6, '0')}');
     }
-    for (final b in _barrels) {
-      addBox(b.$1, b.$2, b.$3 * 2, b.$3 * 2, 0, 0.9, '#7d5a36');
-    }
-    // Ceiling beams.
-    for (var i = -2; i <= 2; i++) {
-      addBox(i * 2.6, 0, 0.35, 10.6, 2.9, 0.25, '#4a3520', y1: 3.15);
-    }
+
     // Walls as quads (back wall has door + windows cut by drawing frames).
     void wallQuad(
         double x1, double z1, double x2, double z2, double y0, double y1,
@@ -567,66 +574,19 @@ class VillageTavern {
     // Open door leaf (angled quad) + threshold step.
     wallQuad(-0.9, -5.0, -0.1, -4.1, 0, 2.1, '#6b4a2f');
     wallQuad(-0.9, -5.0, -0.1, -4.1, 1.9, 2.1, '#5a3d28');
-    addBox(0, -4.35, 1.5, 0.45, 0, 0.07, '#5a5248');
 
     // Window frames — mullions, sill, and a slightly larger glow.
     for (final wcx in [-5.0, 5.5]) {
       wallQuad(wcx - 0.05, -5.16, wcx + 0.05, -5.16, 1.1, 2.3, beamC);
       wallQuad(wcx - 0.45, -5.16, wcx + 0.45, -5.16, 1.68, 1.76, beamC);
-      addBox(wcx, -5.25, 1.1, 0.18, 1.05, 0.07, '#8a6f4d');
     }
 
-    // Fireplace mantel + andirons + side candles.
-    addBox(-4.2, -5.02, 3.4, 0.5, 1.02, 0.13, '#5f3f24');
-    addBox(-4.2, -4.9, 2.4, 0.3, 0, 0.22, '#3a2c1c'); // firebox dark
-    for (final cx in [-5.2, -3.2]) {
-      addBox(cx, -4.95, 0.09, 0.09, 1.15, 0.22, '#e8e0c8');
-    }
-
-    // Bar counter along the east wall + bottles + back shelf.
-    addBox(6.35, -3.4, 1.7, 2.4, 0, 1.02, '#6b4a2f');
-    addBox(6.35, -3.4, 1.85, 2.55, 1.02, 0.07, '#8a5a33');
-    const bottleCols = ['#3f7d3a', '#7a3a2e', '#2e4a7a', '#a8802e'];
-    for (var i = 0; i < 4; i++) {
-      addBox(5.9 + (i % 2) * 0.9, -4.2 + (i ~/ 2) * 0.9, 0.16, 0.16,
-          1.09, 0.26 + (i % 3) * 0.05, bottleCols[i]);
-    }
     wallQuad(7.14, -4.7, 7.14, -1.9, 1.45, 1.52, '#5f3f24');
-    for (var i = 0; i < 3; i++) {
-      addBox(7.0, -4.3 + i * 0.8, 0.14, 0.14, 1.52, 0.3, bottleCols[(i + 1) % 4]);
-    }
-    // Bar stools.
-    for (final sz in [-4.3, -2.5]) {
-      addBox(5.4, sz, 0.5, 0.5, 0, 0.55, '#4a3520');
-    }
-
-    // Chandelier — chain, ring of candles, brass hub.
-    addBox(0, 0, 0.06, 0.06, 2.35, 0.65, '#3a2c1c');
-    addBox(0, 0, 0.5, 0.5, 2.28, 0.1, '#8a6f3a');
-    for (var i = 0; i < 8; i++) {
-      final a = i * math.pi / 4;
-      addBox(math.cos(a) * 0.72, math.sin(a) * 0.72, 0.07, 0.07,
-          2.32, 0.24, '#e8e0c8');
-    }
-
-    // Tankards + plates on the tables.
-    for (final tb in _tables) {
-      addBox(tb.$1 + 0.55, tb.$2 - 0.25, 0.15, 0.15, 0.8, 0.16,
-          '#c8a86a');
-      addBox(tb.$1 - 0.5, tb.$2 + 0.3, 0.28, 0.28, 0.8, 0.03,
-          '#d8d0c0');
-    }
-
     // Stone floor grid lines.
     for (var gx = -6.0; gx <= 6.0; gx += 2.4) {
       hQuad(gx, -5.1, gx + 0.07, 5.1, 0.008, 'rgba(0,0,0,0.10)');
       hQuad(-7.1, gx, 7.1, gx + 0.07, 0.008, 'rgba(0,0,0,0.10)');
     }
-
-    // Wall benches.
-    addBox(-4.5, 4.7, 3.4, 0.45, 0, 0.45, '#6b4a2f');
-    addBox(4.5, 4.7, 3.4, 0.45, 0, 0.45, '#6b4a2f');
-    addBox(-6.9, -1.5, 0.45, 2.6, 0, 0.45, '#6b4a2f');
 
     // Sort + paint.
     faces.sort((a, b) => b.depth.compareTo(a.depth));
