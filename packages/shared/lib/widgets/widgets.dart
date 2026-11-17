@@ -1,3 +1,4 @@
+export 'geo_map/geo_map_render.dart';
 export 'log_viewer/ui_log_viewer_render.dart';
 export 'log_viewer/ui_log_viewer_service.dart';
 export 'opa_view/opa_view_render.dart';

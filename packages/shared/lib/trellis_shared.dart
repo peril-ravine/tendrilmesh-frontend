@@ -26,6 +26,7 @@ export 'application/services/analytics_service.dart';
 export 'application/services/service_locator.dart';
 export 'application/services/style_resolver.dart';
 export 'application/services/widget_poller.dart';
+export 'application/services/offline_outbox.dart';
 
 // Infrastructure
 export 'infrastructure/api_client.dart';
