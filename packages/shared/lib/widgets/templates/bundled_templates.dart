@@ -113,4 +113,149 @@ const Map<String, String> bundledTemplates = {
   {{/each}}
 </div>
 ''',
+  'node_monitor': '''
+<div class="tab-container" style="display:flex;gap:4px;margin-bottom:12px;">
+  <button type="button" class="tab-button active" data-tab="nodes">Nodes</button>
+  <button type="button" class="tab-button" data-tab="summary">Summary</button>
+  <button type="button" class="tab-button" data-tab="topology">Topology</button>
+  <button type="button" class="tab-button" data-tab="histogram">Histogram</button>
+</div>
+
+<div data-tab-pane="nodes">
+  {{#if nodes.self}}
+  <div class="content-item-meta" style="margin-bottom:8px;">
+    This host: {{nodes.self.host}} · uptime {{nodes.self.uptime_label}}
+  </div>
+  {{/if}}
+  {{#each nodes.nodes}}
+  <div class="content-item" style="margin-bottom:6px;">
+    <div class="content-item-title">{{display_name}}</div>
+    <div class="content-item-meta">
+      {{address}}:{{port}} · {{access_level}} · ★{{reputation_score}}
+      {{#if trust_label}}· trust {{trust_label}}{{/if}}
+      · {{geographic_region}}
+      · <span class="nm-status nm-status-{{status}}">{{status}}</span>
+    </div>
+  </div>
+  {{else}}
+  <div class="content-item-meta">No nodes registered yet.</div>
+  {{/each}}
+</div>
+
+<div data-tab-pane="summary" style="display:none;">
+  <div style="display:flex;gap:12px;margin-bottom:16px;">
+    <div class="content-item" style="flex:1;text-align:center;">
+      <div style="font-size:1.6rem;font-weight:bold;">{{summary.nodes.total}}</div>
+      <div class="content-item-meta">Total nodes</div>
+    </div>
+    <div class="content-item" style="flex:1;text-align:center;">
+      <div style="font-size:1.6rem;font-weight:bold;">{{summary.nodes.active}}</div>
+      <div class="content-item-meta">Active</div>
+    </div>
+    <div class="content-item" style="flex:1;text-align:center;">
+      <div style="font-size:1.6rem;font-weight:bold;">{{summary.nodes.recently_seen_24h}}</div>
+      <div class="content-item-meta">Seen 24h</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:12px;margin-bottom:16px;">
+    <div class="content-item" style="flex:1;text-align:center;">
+      <div style="font-size:1.6rem;font-weight:bold;">{{summary.trust_relationships.active}}</div>
+      <div class="content-item-meta">Active trust</div>
+    </div>
+    <div class="content-item" style="flex:1;text-align:center;">
+      <div style="font-size:1.6rem;font-weight:bold;">{{summary.trust_relationships.total}}</div>
+      <div class="content-item-meta">Total trust</div>
+    </div>
+  </div>
+  <h4>Reputation distribution</h4>
+  <table class="data-table">
+    {{#each summary.reputation_distribution_rows}}
+    <tr><td>{{tier}}</td><td>{{count}}</td></tr>
+    {{/each}}
+  </table>
+</div>
+
+<div data-tab-pane="topology" style="display:none;">
+  <h4>Active nodes ({{topology.nodes.length}})</h4>
+  {{#each topology.nodes}}
+  <div class="content-item" style="margin-bottom:6px;">
+    <div class="content-item-title">{{label}}</div>
+    <div class="content-item-meta">{{tier}} · ★{{reputation}} · {{region}}</div>
+  </div>
+  {{else}}
+  <div class="content-item-meta">No active nodes.</div>
+  {{/each}}
+  <h4 style="margin-top:16px;">Trust edges ({{topology.edges.length}})</h4>
+  {{#each topology.edges}}
+  <div class="content-item" style="margin-bottom:6px;">
+    <div class="content-item-meta">#{{from}} → #{{to}} · {{#if weight}}{{weight}}{{else}}untrusted{{/if}}</div>
+  </div>
+  {{else}}
+  <div class="content-item-meta">No active trust relationships.</div>
+  {{/each}}
+</div>
+
+<div data-tab-pane="histogram" style="display:none;">
+  {{#each histogram.histogram_rows}}
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+    <span style="width:64px;font-size:0.8rem;">{{bucket}}</span>
+    <div style="flex:1;background:var(--surface-2,#eee);border-radius:3px;">
+      <div style="width:{{pct}}%;height:16px;background:var(--primary);border-radius:3px;"></div>
+    </div>
+    <span style="width:40px;text-align:right;font-size:0.8rem;">{{count}}</span>
+  </div>
+  {{else}}
+  <div class="content-item-meta">No reputation data.</div>
+  {{/each}}
+</div>
+''',
+  'venues': '''
+<input type="search" data-set="q" data-refresh
+  placeholder="Search venues…"
+  style="width:100%;margin-bottom:8px;padding:5px 8px;background:var(--bg-secondary,#1a1a1a);border:1px solid var(--border);border-radius:4px;color:inherit;font-size:0.8rem;">
+
+<details data-form style="margin-bottom:10px;">
+  <summary style="cursor:pointer;font-size:0.85rem;">+ New venue</summary>
+  <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+    <input name="name" type="text" placeholder="Name *" class="venues-input">
+    <input name="location" type="text" placeholder="Location (city, region)">
+    <input name="address" type="text" placeholder="Address">
+    <input name="notes" type="text" placeholder="Notes">
+    <input type="hidden" name="status" value="active">
+    <div>
+      <button type="button" class="trellis-btn trellis-btn-sm"
+        data-post="/admin/venues" data-collect>Create venue</button>
+    </div>
+  </div>
+</details>
+
+{{#each venues.data}}
+<div class="venues-row" style="margin-bottom:8px;">
+  <div style="display:flex;align-items:center;gap:8px;">
+    <strong>{{name}}</strong>
+    <span class="venues-status-tag" style="font-size:0.7rem;opacity:0.7;">{{status}}</span>
+  </div>
+  <div class="venues-row-meta" style="font-size:0.78rem;opacity:0.75;">
+    {{location}}{{#if location}}{{#if address}} · {{/if}}{{/if}}{{address}}
+  </div>
+  <div style="display:flex;gap:6px;margin-top:4px;">
+    {{#ifeq status active}}
+    <button type="button" class="trellis-btn trellis-btn-sm"
+      data-method="PUT" data-post="/admin/venues/{{id}}"
+      data-body='{"status":"archived"}'>Archive</button>
+    {{/ifeq}}
+    {{#ifeq status archived}}
+    <button type="button" class="trellis-btn trellis-btn-sm"
+      data-method="PUT" data-post="/admin/venues/{{id}}"
+      data-body='{"status":"active"}'>Restore</button>
+    {{/ifeq}}
+    <button type="button" class="trellis-btn trellis-btn-sm venues-delete"
+      data-method="DELETE" data-post="/admin/venues/{{id}}"
+      data-confirm="Delete this venue?">Delete</button>
+  </div>
+</div>
+{{else}}
+<p class="venues-empty" style="opacity:0.7;">No venues yet.</p>
+{{/each}}
+''',
 };

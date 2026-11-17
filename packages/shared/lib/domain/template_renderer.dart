@@ -263,10 +263,14 @@ class _Renderer {
     return closers.contains(name) ? end + 2 : null;
   }
 
-  /// `each items` → ('each','items'); `if cond`/`user` → ('if', ...).
+  /// `each items` → ('each','items'); `if cond`/`user` → ('if', ...);
+  /// `if_eq status active` → ('ifeq','status active').
   (String, String) _sectionSpec(String spec) {
     if (spec.startsWith('each ')) {
       return ('each', spec.substring(5).trim());
+    }
+    if (spec.startsWith('ifeq ')) {
+      return ('ifeq', spec.substring(5).trim());
     }
     if (spec.startsWith('if ')) {
       return ('if', spec.substring(3).trim());
@@ -295,6 +299,20 @@ class _Renderer {
   }
 
   String _renderSection(_Section section, _Ctx ctx) {
+    // Equality section: {{#ifeq field literal}} — the right side is a
+    // literal string (templates can't compare two lookups).
+    if (section.kind == 'ifeq') {
+      final sp = section.name.indexOf(' ');
+      final left = ctx.lookup(sp < 0 ? section.name : section.name.substring(0, sp));
+      final right = sp < 0 ? '' : section.name.substring(sp + 1).trim();
+      if (_stringify(left) == right) {
+        return _renderNodes(section.children, ctx);
+      }
+
+      return section.inverse != null
+          ? _renderNodes(section.inverse!, ctx) : '';
+    }
+
     final value = ctx.lookup(section.name);
 
     if (section.kind == 'each') {

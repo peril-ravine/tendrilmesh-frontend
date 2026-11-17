@@ -2908,3 +2908,13 @@ a.node-card:hover {
 }
 .tpl-vs-more, .tpl-vs-empty a { color: #8ab4f8; }
 .tpl-vs-empty { color: var(--text-muted, #9aa88f); }
+
+/* Template-migrated widgets: node monitor + website requests */
+.nm-status { font-weight: 600; }
+.nm-status-active { color: var(--primary, #7ec98f); }
+.nm-status-degraded { color: var(--warning, #e8b04b); }
+.nm-status-offline { color: var(--danger, #e08a8a); }
+.wr-tag {
+  display: inline-block; background: var(--surface-2, rgba(255,255,255,0.06));
+  border-radius: 3px; padding: 1px 6px; margin-right: 4px; font-size: 11px;
+}

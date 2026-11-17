@@ -79,4 +79,18 @@ void main() {
   test('unclosed section renders rest as body', () {
     expect(TemplateRenderer.render('{{#if x}}hi', {'x': true}), 'hi');
   });
+
+test('ifeq renders on literal match with else inverse', () {
+  final out = TemplateRenderer.render(
+    '{{#each items}}{{#ifeq status active}}A{{else}}I{{/ifeq}};{{/each}}',
+    {
+      'items': [
+        {'status': 'active'},
+        {'status': 'archived'},
+      ],
+    },
+  );
+  expect(out, 'A;I;');
+});
+
 }

@@ -37,6 +37,12 @@ import 'dart:js_interop';
 ///   [data-refresh]           click → re-run the data tick (no request)
 ///   [data-tab="pane-id"]      click → show the [data-tab-pane] with that id
 ///                             and mark the tab active (client-side only)
+///   [data-set="var"]          input/change → store the control's value as
+///   [data-refresh]            template var {{var}}; with data-refresh also
+///                             re-runs the data tick (debounced)
+///   [data-collect]            on the action element (or its closest
+///                             [data-form] ancestor) → gather named
+///                             input/select/textarea values into the body
 HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final String w = config['width'] != null ? '${config['width']}px' : '560px';
   final String h = config['height'] != null ? '${config['height']}px' : '420px';
@@ -82,6 +88,10 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   var disposed = false;
 
   String? activeTabId;
+  // Query vars set by [data-set] controls — substituted into data
+  // endpoint paths as {{var}} at fetch time (search boxes, filters).
+  final vars = <String, String>{};
+  Timer? varRefreshTimer;
 
   /// Show the pane matching [id] (null → leave template defaults).
   /// Re-applied after every render so polls don't reset the tab.
@@ -112,7 +122,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       return;
     }
     try {
-      final context = await _fetchContext(config);
+      final context = await _fetchContext(config, vars);
       if (disposed) {
         return;
       }
@@ -122,6 +132,37 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     } catch (e) {
       // Keep the last good render on transient API failures.
     }
+  }
+
+  /// Gather named controls inside the action's [data-form] scope
+  /// (or the whole widget pane) into a request body. Checkboxes and
+  /// radios contribute '1'/''; everything else contributes .value.
+  Map<String, dynamic> _collectFields(Element el) {
+    final scope = el.closest('[data-form]') ?? pane;
+    final out = <String, dynamic>{};
+    final fields = scope.querySelectorAll(
+        'input[name],select[name],textarea[name]');
+    for (var i = 0; i < fields.length; i++) {
+      final f = fields.item(i);
+      if (f is! Element) {
+        continue;
+      }
+      final name = f.getAttribute('name');
+      if (name == null || name.isEmpty || f.hasAttribute('disabled')) {
+        continue;
+      }
+      if (f is HTMLInputElement
+          && (f.type == 'checkbox' || f.type == 'radio')) {
+        out[name] = f.checked ? '1' : '';
+      } else if (f is HTMLInputElement) {
+        out[name] = f.value;
+      } else if (f is HTMLSelectElement) {
+        out[name] = f.value;
+      } else if (f is HTMLTextAreaElement) {
+        out[name] = f.value;
+      }
+    }
+    return out;
   }
 
   Future<void> _fireAction(Element el, String url) async {
@@ -140,19 +181,25 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }
       final bodyAttr = el.getAttribute('data-body');
       Map<String, dynamic>? body;
+      if (el.hasAttribute('data-collect')) {
+        body = _collectFields(el);
+      }
       if ((bodyAttr != null && bodyAttr.trim().isNotEmpty)
           || promptValue != null) {
-        body = <String, dynamic>{};
+        body ??= <String, dynamic>{};
         if (bodyAttr != null && bodyAttr.trim().isNotEmpty) {
           final decoded = jsonDecode(bodyAttr);
           if (decoded is Map) {
-            body = Map<String, dynamic>.from(decoded);
+            final staticBody = Map<String, dynamic>.from(decoded);
+            body = {...staticBody, ...body};
           }
         }
         final field = el.getAttribute('data-prompt-field') ?? 'value';
         if (promptValue != null && promptValue.trim().isNotEmpty) {
           body[field] = promptValue.trim();
         }
+      } else if (body != null && body.isEmpty) {
+        body = null;
       }
       switch (method) {
         case 'GET':
@@ -224,6 +271,45 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       activeTabId = id;
       applyTab(id);
     }).toJS);
+
+    // Query vars: [data-set] controls write their value into `vars`
+    // (substituted into data endpoint paths as {{var}}); combined
+    // with data-refresh they re-run the tick, debounced for typing.
+    // 'input' covers text fields, 'change' covers selects.
+    void onFieldInput(Event event) {
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final setter = target.closest('[data-set]');
+      if (setter == null) {
+        return;
+      }
+      final name = setter.getAttribute('data-set');
+      if (name == null || name.isEmpty) {
+        return;
+      }
+      String value = '';
+      if (target is HTMLInputElement) {
+        value = target.type == 'checkbox' || target.type == 'radio'
+            ? (target.checked ? '1' : '')
+            : target.value;
+      } else if (target is HTMLSelectElement) {
+        value = target.value;
+      } else if (target is HTMLTextAreaElement) {
+        value = target.value;
+      }
+      vars[name] = value;
+      if (setter.hasAttribute('data-refresh')) {
+        varRefreshTimer?.cancel();
+        varRefreshTimer = Timer(const Duration(milliseconds: 500), () {
+          unawaited(tick());
+        });
+      }
+    }
+
+    pane.addEventListener('input', onFieldInput.toJS);
+    pane.addEventListener('change', onFieldInput.toJS);
   }
 
   _wireActions();
@@ -254,19 +340,33 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
 /// Build the template context from config's `data` map + optional
 /// `dataUrl`. Each endpoint is fetched independently; failures yield an
 /// empty object for that key rather than killing the whole render.
-Future<Map<String, dynamic>> _fetchContext(Map<String, dynamic> config) async {
+Future<Map<String, dynamic>> _fetchContext(
+    Map<String, dynamic> config, Map<String, String> vars) async {
   final api = locator.get<ApiClient>();
   final context = <String, dynamic>{};
+
+  // Substitute {{var}} tokens in endpoint paths — e.g. a search box
+  // bound via data-set="q" turns "/admin/venues?search={{q}}" into a
+  // live-filtered fetch. Values are query-encoded.
+  String resolvePath(String path) {
+    var out = path;
+    vars.forEach((k, v) {
+      out = out.replaceAll('{{${k}}}',
+          Uri.encodeQueryComponent(v));
+    });
+    return out;
+  }
 
   final data = config['data'];
   if (data is Map) {
     await Future.wait(data.entries.map((e) async {
-      final path = e.value?.toString();
-      if (path == null || path.isEmpty) {
+      final raw = e.value?.toString();
+      if (raw == null || raw.isEmpty) {
         return;
       }
       try {
-        context[e.key.toString()] = await api.getJson(path);
+        context[e.key.toString()] =
+            await api.getJson(resolvePath(raw));
       } catch (_) {
         context[e.key.toString()] = <String, dynamic>{};
       }
@@ -276,7 +376,7 @@ Future<Map<String, dynamic>> _fetchContext(Map<String, dynamic> config) async {
   final dataUrl = config['dataUrl']?.toString();
   if (dataUrl != null && dataUrl.isNotEmpty) {
     try {
-      final merged = await api.getJson(dataUrl);
+      final merged = await api.getJson(resolvePath(dataUrl));
       merged.forEach((k, v) => context[k] = v);
     } catch (_) {}
   }
