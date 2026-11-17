@@ -255,7 +255,16 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
 
     // FIX: Loop through dashAppData to send the complete, unmutated application map blocks to the 3D stage
     dashAppData.forEach((key, value) {
-      if (availableWidgets.containsKey(key) && value is Map) {
+      // Template-driven apps have no registry renderer but still mount a
+      // widget element — they must self-register with the canvas stages
+      // exactly like imperative widgets, or they orphan at document.body.
+      final hasTemplate = value is Map &&
+          ((value['config'] is Map &&
+                  (value['config'] as Map)['template'] != null) ||
+              (value['content'] is Map &&
+                  (value['content'] as Map)['template'] != null));
+      if ((availableWidgets.containsKey(key) || hasTemplate) &&
+          value is Map) {
         // 1. Build the internal item configuration structure
         final Map<String, dynamic> itemMap = {
           'id': key,
