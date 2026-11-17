@@ -814,11 +814,11 @@ class VillageFirstPerson {
     return npcs == null ? 0 : npcs.clamp(0, 12);
   }
 
-  /// Finished NPC cottages reported by vitals — the founding roster's
-  /// homes plus worker-raised cottages. Pending sites ride the
-  /// construction map instead.
+  /// Finished worker houses reported by vitals — founding NPCs live
+  /// in the tavern and tents, so cottages only appear once the build
+  /// queue completes them. Pending sites ride the construction map.
   int get _cottageCount =>
-      ((_vitals['cottages'] as num?)?.toInt() ?? 6).clamp(0, 40);
+      ((_vitals['cottages'] as num?)?.toInt() ?? 0).clamp(0, 40);
 
   /// Tent-camp positions for a village tile — emitted by the scene
   /// generator (seeded cluster on the south-east verge).

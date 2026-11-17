@@ -1568,6 +1568,22 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             '${rising.isEmpty ? '' : ', raising: ${rising.join(', ')}'}'
             ' · cottages: $cottages · tents: $tents');
 
+      // Build queue — pending and crewed projects in order.
+      final queue = (v['build_queue'] as List?) ?? const [];
+      if (queue.isNotEmpty) {
+        final parts = queue.map((raw) {
+          final it = raw is Map ? raw.cast<String, dynamic>() : const {};
+          final label = '${it['label'] ?? it['ref'] ?? ''}';
+          final status = '${it['status'] ?? 'queued'}';
+          final pct = status == 'done'
+              ? '' : ' ${(100 * ((it['progress'] as num?) ?? 0)).round()}%';
+          return '$label ${status == 'active' ? '⚒' : '…'}$pct';
+        }).join(' · ');
+        body.append(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..textContent = 'Build queue: $parts.');
+      }
+
       // Work: the founding roster plus whatever the economy implied.
       final crew = _asMap(v['work']) ?? {};
       final work = <String>[
