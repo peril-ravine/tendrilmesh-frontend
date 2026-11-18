@@ -2,7 +2,10 @@ library trellis_shared.presentation.opa.views.widget_view;
 
 import 'package:web/web.dart' as web;
 
+import '../../../application/services/config_service.dart';
+import '../../../application/services/service_locator.dart';
 import '../../../widgets/load_widgets.dart';
+import '../../../widgets/templates/template_widget.dart';
 import '../opa_view.dart';
 
 /// OPA tab backed by a dashboard widget (booking_manager,
@@ -13,6 +16,13 @@ import '../opa_view.dart';
 ///
 /// Widgets own their data loading and refresh; this view just hosts the
 /// widget element for the tab's lifetime.
+///
+/// Resolution order for [widgetId]:
+///   1. `availableWidgets` registry (geo_map, village_*, ...)
+///   2. `site.dashboard.apps[widgetId]` — a dashboard app whose config
+///      declares `template` renders through the generic template widget
+///   3. `widgetId` as a bare template key (bundled/server templates like
+///      booking_manager, schedule_calendar)
 class OpaWidgetView extends OpaView {
   OpaWidgetView(this.widgetId, this.widgetConfig);
 
@@ -26,6 +36,29 @@ class OpaWidgetView extends OpaView {
     return '<div class="opa-widget-host" style="height:100%;overflow:auto;padding:12px"></div>';
   }
 
+  /// Merged config for a dashboard app named [widgetId], or null.
+  Map<String, dynamic>? _appConfig() {
+    try {
+      final dash = locator.get<ConfigService>().cachedConfig.dashboard;
+      final apps = dash['apps'];
+      if (apps is! Map) return null;
+      final app = apps[widgetId];
+      if (app is! Map) return null;
+      final merged = <String, dynamic>{};
+      if (app['config'] is Map) {
+        merged.addAll((app['config'] as Map).cast<String, dynamic>());
+      }
+      if (app['content'] is Map) {
+        merged.addAll((app['content'] as Map).cast<String, dynamic>());
+      }
+      merged['_widgetId'] = widgetId;
+      merged.addAll(widgetConfig);
+      return merged;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void mount() {
     final host = root.querySelector('.opa-widget-host');
@@ -33,15 +66,27 @@ class OpaWidgetView extends OpaView {
 
     final entry = availableWidgets[widgetId];
     final dynamic renderer = entry?['renderer'];
-    if (renderer is! Function) {
-      host.textContent = 'Unknown dashboard widget: $widgetId';
+    if (renderer is Function) {
+      // Widgets size themselves in px; give the host room and let it scroll.
+      final el = renderer(widgetConfig) as web.HTMLElement;
+      _widget = el;
+      host.appendChild(el);
       return;
     }
 
-    // Widgets size themselves in px; give the host room and let it scroll.
-    final el = renderer(widgetConfig) as web.HTMLElement;
-    _widget = el;
-    host.appendChild(el);
+    // Template paths: dashboard app config first (it carries the data
+    // endpoints), then a bare template key for bundled templates.
+    final appConfig = _appConfig();
+    final templateConfig =
+        appConfig != null && appConfig['template'] != null
+            ? appConfig
+            : <String, dynamic>{
+                'template': widgetId,
+                ...widgetConfig,
+                '_widgetId': widgetId,
+              };
+    _widget = initializeTemplateWidget(templateConfig);
+    host.appendChild(_widget!);
   }
 
   @override
