@@ -172,10 +172,14 @@ class AuthService {
     }
 
     _apiClient.onUnauthorized ??= () {
+      // Only bounce to /dashboard when an actual session expired — a visitor
+      // who was never logged in has no session to clear, and reloading would
+      // loop forever (every boot's API calls 401 again).
+      final hadSession = _apiClient.token != null || _currentUser != null;
       clearSession();
       // Only redirect from within the dashboard; the public renderer stays put.
       final path = window.location.pathname;
-      if (path.startsWith('/dashboard')) {
+      if (hadSession && path.startsWith('/dashboard')) {
         window.location.href = '/dashboard';
       }
     };
