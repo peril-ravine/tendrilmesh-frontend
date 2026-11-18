@@ -323,15 +323,23 @@ class OpaOverviewRep {
   /// paginated and content-collection payloads.
   static dynamic extractField(Map<String, dynamic> data, String path) {
     if (path.isEmpty) return data;
+    // Domain-named list keys — APIs return {instances}, {orders}, {items},
+    // {data} depending on the resource.
+    List<dynamic>? firstList() {
+      for (final k in const ['items', 'data', 'instances', 'orders']) {
+        final v = data[k];
+        if (v is List) return v;
+      }
+      return null;
+    }
+
     if (path == '_total' || path == '_count') {
       final t = data['total'] ?? data['total_count'] ?? data['count'];
       if (t is num) return t;
-      final items = data['items'] ?? data['data'];
-      return items is List ? items.length : 0;
+      return firstList()?.length ?? 0;
     }
     if (path == '_items') {
-      final items = data['items'];
-      return items is List ? items.length : 0;
+      return firstList()?.length ?? 0;
     }
     dynamic cur = data;
     for (final part in path.split('.')) {

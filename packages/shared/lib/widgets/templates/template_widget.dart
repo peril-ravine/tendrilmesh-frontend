@@ -1053,7 +1053,13 @@ Future<void> _fireGlobalAction(Element el, String url) async {
       default:
         await api.postJson(url, body: body ?? {});
     }
-    // Optional success feedback: data-done swaps the element's label.
+    // Optional success feedback: data-done swaps the element's label;
+    // data-redirect navigates (post-login landing, etc.).
+    final redirect = el.getAttribute('data-redirect');
+    if (redirect != null && redirect.isNotEmpty) {
+      window.location.href = redirect;
+      return;
+    }
     final done = el.getAttribute('data-done');
     if (done != null && done.isNotEmpty && el is HTMLElement) {
       el.textContent = done;

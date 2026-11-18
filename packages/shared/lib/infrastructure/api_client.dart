@@ -416,7 +416,20 @@ class ApiClient {
   Future<Map<String, dynamic>> postJson(String endpoint,
       {Map<String, dynamic>? body}) async {
     final raw = await post(endpoint, body: body);
-    return jsonDecode(raw) as Map<String, dynamic>;
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    // Auth endpoints (login/register via declarative data-post forms on
+    // public pages) return a session — persist it like AuthService does.
+    if (data['token'] is String && data['refresh_token'] is String) {
+      persistTokens(
+        accessToken: data['token'] as String,
+        refreshToken: data['refresh_token'] as String,
+      );
+      if (data['user'] is Map) {
+        window.localStorage
+            .setItem('current_user', jsonEncode(data['user']));
+      }
+    }
+    return data;
   }
 
   /// PUT returning a decoded JSON object.
