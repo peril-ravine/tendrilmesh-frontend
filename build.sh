@@ -9,12 +9,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR="$SCRIPT_DIR/apps/frontend"
 DASHBOARD_DIR="$SCRIPT_DIR/apps/dashboard"
 CONTROL_SERVER_DIR="$SCRIPT_DIR/../trellis-control"
+# Canonical bundle home: trellis-node ships the compiled apps so every
+# node serves identical WASM from the package — no per-node copies.
+# trellis-control keeps its own public/wasm for its Laravel app.
+NODE_WASM_DIR="$SCRIPT_DIR/../trellis-node/public/wasm"
 PUBLIC_WASM_DIR="$CONTROL_SERVER_DIR/public/wasm"
 
 echo "🔨 Building Trellis Frontend Applications..."
 
-# Create wasm directory in control server if it doesn't exist
-mkdir -p "$PUBLIC_WASM_DIR"
+# Create wasm directories if they don't exist
+mkdir -p "$NODE_WASM_DIR" "$PUBLIC_WASM_DIR"
 
 # Build shared package
 echo "📦 Building shared package..."
@@ -35,6 +39,7 @@ cp "$FRONTEND_DIR/web/main.mjs" "$PUBLIC_WASM_DIR/frontend/"
 cp "$FRONTEND_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/frontend/"
 cp "$FRONTEND_DIR/web/styles.css" "$PUBLIC_WASM_DIR/frontend/"
 cp "$SCRIPT_DIR/packages/shared/lib/presentation/styles/trellis.css" "$PUBLIC_WASM_DIR/frontend/"
+cp -r "$PUBLIC_WASM_DIR/frontend" "$NODE_WASM_DIR/"
 
 # Build dashboard app using dart compile wasm
 echo "🔧 Building dashboard app..."
@@ -49,7 +54,8 @@ cp "$DASHBOARD_DIR/web/main.wasm" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/main.mjs" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/dashboard.css" "$PUBLIC_WASM_DIR/dashboard/"
+cp -r "$PUBLIC_WASM_DIR/dashboard" "$NODE_WASM_DIR/"
 
 echo "✅ Build complete!"
-echo "📁 Frontend assets: $PUBLIC_WASM_DIR/frontend"
-echo "📁 Dashboard assets: $PUBLIC_WASM_DIR/dashboard"
+echo "📁 Canonical bundles: $NODE_WASM_DIR/{frontend,dashboard}"
+echo "📁 Control assets:    $PUBLIC_WASM_DIR/{frontend,dashboard}"
