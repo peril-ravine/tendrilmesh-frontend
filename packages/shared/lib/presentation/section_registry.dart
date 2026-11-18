@@ -77,6 +77,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderFeatureMatrixSection
   },
+  'processSteps': {
+    'category': 'Frontend',
+    'renderer': renderProcessStepsSection
+  },
   'statsCounter': {
     'category': 'Frontend',
     'renderer': renderStatsCounterSection

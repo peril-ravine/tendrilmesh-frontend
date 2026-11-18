@@ -13,9 +13,60 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
   final content = section.content as Map<String, dynamic>?;
   final styles = section.styles;
 
+  final opts = <String, dynamic>{...?content, ...config};
+
+  // Split variant — text block beside a media panel, the most common
+  // marketing-site hero shape. Config: imagePosition 'left'|'right'
+  // (default 'right'); content.image is the media URL.
+  if (opts['variant'] == 'split') {
+    final split = document.createElement('div');
+    split.className = 'hero-split';
+
+    final text = document.createElement('div') as HTMLElement;
+    text.className = 'hero-split-text';
+    if (content?['eyebrow'] != null) {
+      text.appendChild(document.createElement('p') as HTMLElement
+        ..className = 'hero-eyebrow'
+        ..textContent = content!['eyebrow'] as String);
+    }
+    if (content?['heading'] != null) {
+      text.appendChild(document.createElement('h1') as HTMLElement
+        ..className = 'hero-split-title'
+        ..textContent = content!['heading'] as String);
+    }
+    if (content?['subheading'] != null) {
+      text.appendChild(document.createElement('p') as HTMLElement
+        ..className = 'hero-split-tagline'
+        ..textContent = content!['subheading'] as String);
+    }
+    final cta = content?['cta'] as Map<String, dynamic>?;
+    if (cta != null) {
+      final button = document.createElement('a') as HTMLAnchorElement;
+      button.href = cta['link'] as String? ?? '/';
+      button.className = 'cta-button';
+      button.textContent = cta['text'] as String? ?? 'Learn More';
+      text.appendChild(button);
+    }
+
+    final media = document.createElement('div') as HTMLElement;
+    media.className = 'hero-split-media';
+    final imageUrl = content?['image'] as String? ?? '';
+    if (imageUrl.isNotEmpty) {
+      final img = document.createElement('img') as HTMLImageElement;
+      img.src = imageUrl;
+      img.alt = content?['imageAlt'] as String? ?? '';
+      img.className = 'hero-split-img';
+      media.appendChild(img);
+    }
+
+    final imageLeft = (opts['imagePosition'] as String? ?? 'right') == 'left';
+    split.appendChild(imageLeft ? media : text);
+    split.appendChild(imageLeft ? text : media);
+    return split;
+  }
+
   // Banner variant — the bordered mono title block used on perilravine.com's
   // feed homepage (feed.blade.php). No overlay, image, or CTA.
-  final opts = <String, dynamic>{...?content, ...config};
   if (opts['variant'] == 'banner') {
     final banner = document.createElement('div');
     banner.className = 'hero-banner';

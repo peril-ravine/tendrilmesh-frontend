@@ -17,6 +17,7 @@ export 'sections/showcase_galleries_section.dart';
 export 'sections/price_tiers_section.dart';
 export 'sections/masonry_gallery_section.dart';
 export 'sections/member_cards_section.dart';
+export 'sections/process_steps_section.dart';
 export 'sections/event_timeline_section.dart';
 export 'sections/media_modal_section.dart';
 export 'sections/search_bar_section.dart';
