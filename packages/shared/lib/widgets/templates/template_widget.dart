@@ -178,6 +178,11 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
     try {
       final context = await _fetchContext(config, vars);
+      // Widget vars (data-set/data-var state) join the render context so
+      // {{var}} resolves in markup AND data-* attributes — e.g. a picked
+      // tooth id flows into a PATCH body's fields_merge path. API data
+      // wins on key collisions.
+      vars.forEach((k, v) => context.putIfAbsent(k, () => v));
       if (disposed) {
         return;
       }
