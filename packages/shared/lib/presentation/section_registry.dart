@@ -231,6 +231,7 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Booking',
     'renderer': renderClientDocumentsSection
   },
+  'template': {'category': 'Frontend', 'renderer': renderTemplateSection},
 };
 
 /// Section registry for creating UI components

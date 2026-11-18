@@ -72,3 +72,4 @@ export 'sections/client_intake_section.dart';
 export 'sections/client_profile_section.dart';
 export 'sections/client_notifications_section.dart';
 export 'sections/client_documents_section.dart';
+export 'sections/template_section.dart';
