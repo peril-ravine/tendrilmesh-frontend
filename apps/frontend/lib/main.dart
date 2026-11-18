@@ -62,6 +62,9 @@ class TrellisFrontend {
       // Public pages also build services (VillageService, SocialService
       // dependents) that resolve ApiClient through the locator.
       locator.register<ApiClient>(apiClient);
+      // Declarative data-post/data-collect actions also work in raw body
+      // HTML on public pages, not just inside template widgets.
+      wireGlobalTemplateActions();
       _configService = ConfigService(apiClient: apiClient);
       TrellisLogger.info('API client initialized');
 

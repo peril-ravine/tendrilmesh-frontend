@@ -928,3 +928,143 @@ Future<Map<String, dynamic>> _fetchContext(
 
   return context;
 }
+
+// ---------------------------------------------------------------------------
+// Global declarative actions — same hook vocabulary as template widgets,
+// but for elements rendered OUTSIDE a widget pane (e.g. raw HTML in `body`
+// sections on public pages). Elements inside `.template-widget` cards are
+// ignored; their pane-scoped handler owns them (including refresh).
+// ---------------------------------------------------------------------------
+
+bool _globalActionsWired = false;
+
+/// Install the document-level [data-post] delegate once per app.
+/// Safe to call repeatedly.
+void wireGlobalTemplateActions() {
+  if (_globalActionsWired) {
+    return;
+  }
+  _globalActionsWired = true;
+  document.addEventListener('click', ((Event event) {
+    final target = event.target;
+    if (target is! Element) {
+      return;
+    }
+    final actionable = target.closest('[data-post]');
+    if (actionable == null) {
+      return;
+    }
+    if (actionable.closest('.template-widget') != null) {
+      return;
+    }
+    final url = actionable.getAttribute('data-post');
+    if (url == null || url.isEmpty) {
+      return;
+    }
+    if (actionable is HTMLAnchorElement) {
+      event.preventDefault();
+    }
+    final confirmMsg = actionable.getAttribute('data-confirm');
+    if (confirmMsg != null &&
+        confirmMsg.isNotEmpty &&
+        !window.confirm(confirmMsg)) {
+      return;
+    }
+    unawaited(_fireGlobalAction(actionable, url));
+  }).toJS);
+}
+
+Map<String, dynamic> _globalCollectFields(Element el) {
+  final scope = el.closest('[data-form]') ?? el.parentElement ?? el;
+  final out = <String, dynamic>{};
+  final fields =
+      scope.querySelectorAll('input[name],select[name],textarea[name]');
+  for (var i = 0; i < fields.length; i++) {
+    final f = fields.item(i);
+    if (f is! Element) {
+      continue;
+    }
+    final name = f.getAttribute('name');
+    if (name == null || name.isEmpty || f.hasAttribute('disabled')) {
+      continue;
+    }
+    if (f is HTMLInputElement && f.type == 'file') {
+      continue;
+    }
+    if (f is HTMLInputElement &&
+        (f.type == 'checkbox' || f.type == 'radio')) {
+      out[name] = f.checked ? '1' : '';
+    } else if (f is HTMLInputElement) {
+      out[name] = f.value;
+    } else if (f is HTMLSelectElement) {
+      out[name] = f.value;
+    } else if (f is HTMLTextAreaElement) {
+      out[name] = f.value;
+    }
+  }
+  return out;
+}
+
+Future<void> _fireGlobalAction(Element el, String url) async {
+  try {
+    final api = locator.get<ApiClient>();
+    final method = (el.getAttribute('data-method') ?? 'POST').toUpperCase();
+    final promptMsg = el.getAttribute('data-prompt');
+    String? promptValue;
+    if (promptMsg != null && promptMsg.isNotEmpty) {
+      promptValue = window.prompt(
+          promptMsg, el.getAttribute('data-prompt-default') ?? '');
+      if (promptValue == null) {
+        return;
+      }
+    }
+    Map<String, dynamic>? body;
+    if (el.hasAttribute('data-collect')) {
+      body = _globalCollectFields(el);
+    }
+    final bodyAttr = el.getAttribute('data-body');
+    if ((bodyAttr != null && bodyAttr.trim().isNotEmpty) ||
+        promptValue != null) {
+      body ??= <String, dynamic>{};
+      if (bodyAttr != null && bodyAttr.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(bodyAttr);
+          if (decoded is Map) {
+            body = {...Map<String, dynamic>.from(decoded), ...body};
+          }
+        } catch (_) {}
+      }
+      if (promptValue != null && promptValue.trim().isNotEmpty) {
+        body![el.getAttribute('data-prompt-field') ?? 'value'] =
+            promptValue.trim();
+      }
+    } else if (body != null && body.isEmpty) {
+      body = null;
+    }
+    switch (method) {
+      case 'GET':
+        await api.getJson(url);
+      case 'PUT':
+        await api.putJson(url, body: body ?? {});
+      case 'PATCH':
+        await api.patchJson(url, body: body ?? {});
+      case 'DELETE':
+        await api.delete(url);
+      default:
+        await api.postJson(url, body: body ?? {});
+    }
+    // Optional success feedback: data-done swaps the element's label.
+    final done = el.getAttribute('data-done');
+    if (done != null && done.isNotEmpty && el is HTMLElement) {
+      el.textContent = done;
+    }
+    window.dispatchEvent(CustomEvent('trellis:action-done',
+        CustomEventInit(detail: {'url': url}.jsify())));
+  } catch (_) {
+    // Optional failure feedback: data-fail swaps the element's label.
+    final fail = el.getAttribute('data-fail');
+    if (fail != null && fail.isNotEmpty && el is HTMLElement) {
+      el.textContent = fail;
+    }
+  }
+}
