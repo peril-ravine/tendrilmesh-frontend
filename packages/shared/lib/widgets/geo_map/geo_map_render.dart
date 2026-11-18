@@ -17,8 +17,16 @@ import 'package:web/web.dart';
 ///                            (default: tries `color`, then `status`/`state`
 ///                            against `colors`, then default green)
 HTMLDivElement initializeGeoMapRenderer(Map<String, dynamic> config) {
-  final width = config['width'] != null ? '${config['width']}px' : '100%';
-  final height = config['height'] != null ? '${config['height']}px' : '320px';
+  String dim(dynamic v, String fallback) {
+    final s = v?.toString();
+    if (s == null || s.isEmpty) return fallback;
+    return s.endsWith('%') || s.endsWith('px') || s.endsWith('em')
+        ? s
+        : '${s}px';
+  }
+
+  final width = dim(config['width'], '100%');
+  final height = dim(config['height'], '320px');
   final collection = config['collection']?.toString();
   final intervalSeconds = (config['interval'] is num
           ? (config['interval'] as num).toInt()
@@ -86,8 +94,8 @@ Future<void> _load(SVGGElement layer, String svgNs, HTMLDivElement status,
   try {
     final client = locator.get<ApiClient>();
     final endpoint = collection != null && collection.isNotEmpty
-        ? '/api/geo/features?collection=${Uri.encodeComponent(collection)}'
-        : '/api/geo/features';
+        ? '/geo/features?collection=${Uri.encodeComponent(collection)}'
+        : '/geo/features';
     final body = await client.getJson(endpoint);
     final features = (body['features'] as List? ?? [])
         .cast<Map<String, dynamic>>();

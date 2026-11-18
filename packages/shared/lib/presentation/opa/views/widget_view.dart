@@ -64,11 +64,18 @@ class OpaWidgetView extends OpaView {
     final host = root.querySelector('.opa-widget-host');
     if (host == null) return;
 
+    // OPA tabs are full-bleed — default widgets to fill the host;
+    // explicit width/height in the tab config still wins.
+    final sized = <String, dynamic>{
+      'width': '100%',
+      'height': '100%',
+      ...widgetConfig,
+    };
+
     final entry = availableWidgets[widgetId];
     final dynamic renderer = entry?['renderer'];
     if (renderer is Function) {
-      // Widgets size themselves in px; give the host room and let it scroll.
-      final el = renderer(widgetConfig) as web.HTMLElement;
+      final el = renderer(sized) as web.HTMLElement;
       _widget = el;
       host.appendChild(el);
       return;
@@ -79,10 +86,10 @@ class OpaWidgetView extends OpaView {
     final appConfig = _appConfig();
     final templateConfig =
         appConfig != null && appConfig['template'] != null
-            ? appConfig
+            ? <String, dynamic>{...appConfig, ...sized}
             : <String, dynamic>{
                 'template': widgetId,
-                ...widgetConfig,
+                ...sized,
                 '_widgetId': widgetId,
               };
     _widget = initializeTemplateWidget(templateConfig);

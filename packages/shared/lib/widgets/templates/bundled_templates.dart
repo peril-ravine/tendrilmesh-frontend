@@ -1955,7 +1955,7 @@ const Map<String, String> bundledTemplates = {
       <div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;">
         {{#each allowed_targets}}
         <button type="button" class="tab-button" style="font-size:0.72rem;"
-          data-post="/api/workflows/instances/{{id}}/transition"
+          data-post="/workflows/instances/{{id}}/transition"
           data-body='{"to":"{{to}}"}'
           data-prompt="Note (optional)"
           data-prompt-field="note"
@@ -1964,7 +1964,7 @@ const Map<String, String> bundledTemplates = {
         <span class="content-item-meta" style="font-size:0.72rem;">no actions available to you</span>
         {{/each}}
         <button type="button" class="tab-button" style="font-size:0.72rem;opacity:0.7;"
-          data-detail="/api/workflows/instances/{{id}}"
+          data-detail="/workflows/instances/{{id}}"
           data-detail-out="wf-detail-{{id}}">history</button>
       </div>
       <div data-detail-scope data-detail-out="wf-detail-{{id}}" style="margin-top:4px;"></div>
@@ -1979,7 +1979,7 @@ const Map<String, String> bundledTemplates = {
 </div>
 
 <div data-tab-pane="start" style="display:none;">
-  <form data-form data-post="/api/workflows/instances" data-collect style="display:grid;gap:8px;max-width:520px;">
+  <form data-form data-post="/workflows/instances" data-collect style="display:grid;gap:8px;max-width:520px;">
     <label>Pipeline
       <select name="workflow" required>
         {{#each board}}<option value="{{key}}">{{name}}</option>{{/each}}
