@@ -46,6 +46,8 @@ Element renderProductConfiguratorSection(
   final description = content['description'] as String? ?? '';
   final baseImage = content['image'] as String? ?? '';
   final slug = content['slug'] as String? ?? '';
+  final sku = content['sku'] as String? ?? '';
+  final itemKey = sku.isNotEmpty ? sku : slug;
   final currency = content['currency'] as String? ?? '\$';
   final basePriceCents = (content['priceCents'] as num?)?.toInt() ?? 0;
   final baseSpecs = Map<String, dynamic>.from(
@@ -161,7 +163,7 @@ Element renderProductConfiguratorSection(
   final ctaLabel = cta['label'] as String? ?? 'Buy';
   final ctaHref = cta['href'] as String? ?? '';
   final ctaAction = cta['action'] as String? ?? '';
-  if (ctaAction == 'add-cart' && slug.isNotEmpty) {
+  if (ctaAction == 'add-cart' && itemKey.isNotEmpty) {
     final btn = document.createElement('button') as HTMLButtonElement;
     btn.type = 'button';
     btn.className = 'pcfg-cta';
@@ -174,7 +176,7 @@ Element renderProductConfiguratorSection(
               .querySelector('meta[name="api-url"]') as HTMLMetaElement?;
           final api = ApiClient(baseUrl: apiUrl?.content ?? '');
           await api.post('/store/cart/items',
-              body: {'slug': slug, 'qty': 1});
+              body: {'sku': itemKey, 'qty': 1});
           btn.textContent = 'Added ✓';
         } catch (e) {
           btn.textContent = 'Sign in to buy';
