@@ -5,6 +5,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import '../../application/services/auth_service.dart';
 import '../../application/services/config_service.dart';
 import '../../application/services/service_locator.dart';
 import '../../infrastructure/api_client.dart';
@@ -85,17 +86,26 @@ const List<OpaNavItem> opaAllNavItems = [
 /// full registry.
 ///
 /// Entries may be strings (built-in view ids) or objects:
-/// `{id, label?, icon?, widget?, config?}` — `widget` names a dashboard
+/// `{id, label?, icon?, widget?, config?, roles?}` — `widget` names a dashboard
 /// widget (booking_manager, treatment_notes, ...) rendered inside an
-/// [OpaWidgetView] tab for purpose-built tools.
+/// [OpaWidgetView] tab for purpose-built tools. `roles` (and the sibling
+/// `opa.viewRoles` map for string entries) restrict a tab to user roles —
+/// e.g. admin-only views whose endpoints would 403 for members.
 List<OpaNavItem> opaNavItems() {
+  List<OpaNavItem> items;
+  Map<String, List<String>> viewRoles = const {};
   try {
     final dash = locator.get<ConfigService>().cachedConfig.dashboard;
     final opa = dash['opa'] as Map?;
+    final vr = opa?['viewRoles'];
+    if (vr is Map) {
+      viewRoles = vr.map((k, v) => MapEntry(k.toString(),
+          v is List ? v.map((e) => e.toString()).toList() : const <String>[]));
+    }
     final views = opa?['views'] as List?;
     if (views != null && views.isNotEmpty) {
       final byId = {for (final i in opaAllNavItems) i.id: i};
-      final items = <OpaNavItem>[];
+      items = <OpaNavItem>[];
       for (final v in views) {
         if (v is String) {
           final item = byId[v];
@@ -110,10 +120,54 @@ List<OpaNavItem> opaNavItems() {
           ));
         }
       }
-      return items;
+    } else {
+      items = opaAllNavItems;
+    }
+  } catch (_) {
+    items = opaAllNavItems;
+  }
+  return _filterOpaNavByRole(items, viewRoles);
+}
+
+/// Drop tabs the current user can't use. Role lists come from object
+/// entries' `roles` or the `opa.viewRoles` map; absent config = visible
+/// to everyone (member-facing views stay open).
+List<OpaNavItem> _filterOpaNavByRole(
+    List<OpaNavItem> items, Map<String, List<String>> viewRoles) {
+  // Re-read object-entry roles: opaNavItems flattens entries to
+  // OpaNavItem, so role data must be recovered from config here.
+  Map<String, List<String>> entryRoles = const {};
+  try {
+    final dash = locator.get<ConfigService>().cachedConfig.dashboard;
+    final views = (dash['opa'] as Map?)?['views'] as List?;
+    if (views != null) {
+      final roles = <String, List<String>>{};
+      for (final v in views) {
+        if (v is Map) {
+          final id = v['id']?.toString() ?? '';
+          final r = v['roles'];
+          if (id.isNotEmpty && r is List) {
+            roles[id] = r.map((e) => e.toString()).toList();
+          }
+        }
+      }
+      entryRoles = roles;
     }
   } catch (_) {}
-  return opaAllNavItems;
+
+  String? roleValue;
+  try {
+    roleValue = locator.get<AuthService>().userRole?.toStringValue();
+  } catch (_) {}
+  final normalized = roleValue?.toLowerCase() ?? '';
+
+  bool allowed(String id) {
+    final allowed = entryRoles[id] ?? viewRoles[id];
+    if (allowed == null || allowed.isEmpty) return true;
+    return allowed.any((r) => r.toLowerCase() == normalized);
+  }
+
+  return items.where((i) => allowed(i.id)).toList();
 }
 
 /// Widget backing a custom OPA tab, or null for built-in tabs.
@@ -140,10 +194,15 @@ Map<String, dynamic>? opaWidgetTabConfig(String tab) {
 
 /// Default OPA tab — `site.dashboard.opa.default`, else 'overview'.
 String opaDefaultTab() {
+  final items = opaNavItems();
   try {
     final dash = locator.get<ConfigService>().cachedConfig.dashboard;
     final d = (dash['opa'] as Map?)?['default']?.toString();
-    if (d != null && d.isNotEmpty) return d;
+    if (d != null &&
+        d.isNotEmpty &&
+        items.any((i) => i.id == d)) {
+      return d;
+    }
   } catch (_) {}
-  return 'overview';
+  return items.isNotEmpty ? items.first.id : 'overview';
 }

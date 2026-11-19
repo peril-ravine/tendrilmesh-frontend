@@ -98,6 +98,18 @@ class _SocialMarket {
       bar.appendChild(portalSignInButton(
           label: 'Sign in to post listings', cls: 'social-btn'));
       _list.insertBefore(bar, _list.firstChild);
+    } else if (!_canPost) {
+      final bar = document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-note';
+      bar.append(document.createTextNode(
+          'Browsing is open to everyone — posting requires village '
+          'membership. ') as Node);
+      final join = document.createElement('a') as HTMLAnchorElement
+        ..href = '/village'
+        ..textContent = 'Enter the village to join →'
+        ..className = 'social-btn';
+      bar.appendChild(join);
+      _list.insertBefore(bar, _list.firstChild);
     }
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     for (final l in listings) {

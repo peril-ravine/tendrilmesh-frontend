@@ -304,7 +304,12 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     } catch (_) {
       return; // No API client — leave all tabs visible.
     }
-    await Future.wait(opaTabProbes.entries.map((entry) async {
+    // Only probe tabs the user can actually see — role-filtered tabs
+    // would just collect 403s.
+    final visible = opaNavItems().map((i) => i.id).toSet();
+    await Future.wait(opaTabProbes.entries
+        .where((e) => visible.contains(e.key))
+        .map((entry) async {
       try {
         await api!.getJson(entry.value);
       } catch (_) {

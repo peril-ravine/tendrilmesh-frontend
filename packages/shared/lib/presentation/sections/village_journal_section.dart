@@ -11,6 +11,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'client_portal_common.dart';
 
 /// The Village journal — the settlement's happening feed as a
 /// dedicated page: joins, petitions, trade, caravans, construction,
@@ -113,19 +114,41 @@ class _VillageJournal {
     } on web.DOMException catch (e) {
       if (e.name == 'AbortError' || !_wrap.isConnected) return;
       _renderError();
-    } catch (_) {
-      // Keep the last good render on transient failures.
+    } catch (e) {
+      final msg = e.toString();
+      if (msg.contains('HTTP 401') || msg.contains('HTTP 403')) {
+        _renderError();
+      } else if (!_loaded) {
+        // First load failed transiently — say so rather than stay blank.
+        _note.textContent =
+            'The journal could not be loaded — try again.';
+        _note.style.display = '';
+      }
+      // Otherwise keep the last good render on transient failures.
     }
   }
+
+  bool _loaded = false;
 
   void _renderError() {
     _note.textContent =
         'The journal is for villagers — sign in and join the village to read it.';
     _note.style.display = '';
     _list.textContent = '';
+    if (_client.token == null) {
+      _note.append(document.createTextNode(' ') as Node);
+      _note.appendChild(portalSignInButton(cls: 'social-btn'));
+    } else {
+      final join = document.createElement('a') as HTMLAnchorElement
+        ..href = '/village'
+        ..textContent = ' Enter the village →'
+        ..className = 'social-btn';
+      _note.appendChild(join);
+    }
   }
 
   void _render(List<Map<String, dynamic>> items) {
+    _loaded = true;
     if (items.isEmpty) {
       _note.textContent = 'Nothing has been written yet.';
       _note.style.display = '';

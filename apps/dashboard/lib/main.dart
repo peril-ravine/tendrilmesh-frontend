@@ -3,6 +3,7 @@ library trellis_frontend;
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
+import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 
 // Set debug logging for development
 void main() {
@@ -164,6 +165,16 @@ class TrellisDashboard {
       locator.register<WidgetSmokeService>(WidgetSmokeService());
       TrellisLogger.info('WidgetSmokeService registered');
 
+      // Auth gate: every dashboard app requires a role, so an anonymous
+      // visitor can only ever see a broken shell firing 401s — show a
+      // sign-in prompt instead. The shared modal returns to /dashboard.
+      final auth = locator.get<AuthService>();
+      if (!auth.isAuthenticated) {
+        _renderSignInGate();
+        TrellisLogger.initComplete();
+        return;
+      }
+
       // Render initial page
       TrellisLogger.initStep('Rendering dashboard');
       _renderDashboard();
@@ -179,6 +190,33 @@ class TrellisDashboard {
   /// Register all available sections
   int _registerSections() {
     return _sectionRegistry.registerAllSections('Any');
+  }
+
+  /// Anonymous dashboard gate — sign-in prompt instead of a shell whose
+  /// every widget 401s. Uses the shared portal sign-in modal, which
+  /// returns to the current path (/dashboard) on success.
+  void _renderSignInGate() {
+    final container = document.getElementById('app');
+    if (container == null) return;
+    (container as HTMLElement).innerHTML = ''.toJS;
+
+    final gate = document.createElement('div') as HTMLDivElement
+      ..className = 'dashboard-auth-gate'
+      ..style.cssText =
+          'display:flex;flex-direction:column;align-items:center;justify-content:center;'
+          'min-height:60vh;gap:1rem;text-align:center;padding:2rem;';
+    final title = document.createElement('h1') as HTMLHeadingElement
+      ..textContent = 'Sign in to open the dashboard'
+      ..style.cssText = 'font-size:1.5rem;margin:0;';
+    final note = document.createElement('p') as HTMLParagraphElement
+      ..textContent =
+          'The dashboard is for village members and administrators. '
+          'Sign in with your Trellis account to continue.'
+      ..style.cssText = 'opacity:.7;max-width:32rem;margin:0;';
+    gate.appendChild(title);
+    gate.appendChild(note);
+    gate.appendChild(portalSignInButton(label: 'Sign in', cls: 'portal-signin-btn'));
+    container.appendChild(gate);
   }
 
   /// Render the current page
