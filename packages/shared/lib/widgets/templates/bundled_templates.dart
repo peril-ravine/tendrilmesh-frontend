@@ -2074,4 +2074,281 @@ const Map<String, String> bundledTemplates = {
   {{else}}<div class="content-item-meta">No shifts in range.</div>{{/each}}
 </div>
 ''',
+  'catalog_list': '''
+<div class="catalog-list">
+{{#each items}}
+<div style="padding:10px 0;border-bottom:1px solid rgba(128,128,128,0.18);">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;">
+    <strong style="font-size:0.9rem;">{{name}}</strong>
+    <span style="font-size:0.85rem;opacity:0.85;">{{price_cents}} &#162; {{currency}}</span>
+  </div>
+  <div style="font-size:0.75rem;opacity:0.65;margin:2px 0;">
+    {{sku}}{{#if stock}} &middot; stock {{stock}}{{/if}}{{#if compare_at_cents}} &middot; was {{compare_at_cents}} &#162;{{/if}}{{#if active}} &middot; live{{else}} &middot; hidden{{/if}}
+  </div>
+  <div style="font-size:0.78rem;opacity:0.8;">{{description}}</div>
+</div>
+{{else}}<p style="opacity:0.7;font-size:0.85rem;">No catalog items yet.</p>{{/each}}
+
+<h3 style="margin:22px 0 8px;font-size:0.85rem;">Add / update product</h3>
+<form data-form style="display:grid;gap:8px;max-width:520px;">
+  <label>SKU <input name="sku" required placeholder="OP1-FIELD" /></label>
+  <label>Name <input name="name" required /></label>
+  <label>Description <input name="description" /></label>
+  <div style="display:flex;gap:8px;">
+    <label style="flex:1;">Price (&#162;) <input name="price_cents" type="number" min="0" value="0" /></label>
+    <label style="flex:1;">Stock <input name="stock" type="number" min="0" /></label>
+  </div>
+  <label><input type="checkbox" name="active" checked /> Active</label>
+  <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/store/catalog">Save product</button>
+</form>
+</div>
+''',
+  'driver_ledger': '''
+<div class="driver-ledger">
+<h4 style="margin:0 0 8px;">Driver Shifts</h4>
+{{#each shifts.shifts}}
+<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.82rem;">
+  <span><strong>{{label}}</strong> · {{role}}</span><span>{{starts_at}} → {{ends_at}}{{#if note}} · {{note}}{{/if}}</span>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.82rem;">No shifts scheduled.</p>{{/each}}
+<h4 style="margin:16px 0 8px;">Ledger Entries</h4>
+{{#each entries.entries}}
+<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.82rem;">
+  <span>{{memo}} <em>({{ref_type}})</em></span><span>{{posted_at}}</span>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.82rem;">No entries posted.</p>{{/each}}
+</div>
+''',
+  'floorplan': '''
+<svg viewBox="0 0 100 64" style="width:100%;height:auto;display:block;background:#0d1117;border-radius:8px;">
+<text x="2" y="1.8" fill="#7dd3fc" font-size="2.6" font-family="sans-serif" font-weight="bold">COLD STORAGE</text>
+<text x="2" y="27.5" fill="#86efac" font-size="2.6" font-family="sans-serif" font-weight="bold">STORAGE UNITS</text>
+<text x="2" y="45.5" fill="#fbbf24" font-size="2.6" font-family="sans-serif" font-weight="bold">RV YARD</text>
+<rect x="48" y="15" width="24" height="10" rx="1.5" fill="#1e293b" stroke="#475569" stroke-width="0.4"/>
+<text x="50" y="20.5" fill="#94a3b8" font-size="2.4" font-family="sans-serif">Office / Lobby</text>
+{#each features}
+{#ifeq properties.name FZ-2 Walk-in Bay}<g>
+<rect x="2" y="3" width="44" height="22" rx="1.5" stroke="#94a3b8" stroke-width="0.4"
+  fill="{{#ifeq properties.status available}}#14532d{{/ifeq}}{{#ifeq properties.status occupied}}#3f3f46{{/ifeq}}{{#ifeq properties.status}}#7c2d12{{/ifeq}}"/>
+<text x="3.0" y="6.5" fill="#e2e8f0" font-size="2.6" font-family="sans-serif">{{properties.name}} · {{properties.size}}</text>
+<text x="3.0" y="9.5" fill="#cbd5e1" font-size="2.2" font-family="sans-serif">{{properties.price_cents}}¢/mo</text>
+{{#ifeq properties.status available}}<g data-post="/store/cart/items" data-body='{"sku":"cold-bay","qty":1}' style="cursor:pointer;">
+<rect x="3.0" y="21.0" width="42" height="3.4" rx="0.8" fill="#16a34a"/>
+<text x="24.0" y="23.4" fill="#fff" font-size="2.2" text-anchor="middle" font-family="sans-serif">ADD TO CART</text></g>{{/ifeq}}
+{{#ifeq properties.status occupied}}<text x="24.0" y="17.0" fill="#a1a1aa" font-size="2.6" text-anchor="middle" font-family="sans-serif">OCCUPIED</text>{{/ifeq}}
+</g>{{/ifeq}}{#ifeq properties.name FZ-1 Meat Locker}<g>
+<rect x="48" y="3" width="24" height="10" rx="1.5" stroke="#94a3b8" stroke-width="0.4"
+  fill="{{#ifeq properties.status available}}#14532d{{/ifeq}}{{#ifeq properties.status occupied}}#3f3f46{{/ifeq}}{{#ifeq properties.status}}#7c2d12{{/ifeq}}"/>
+<text x="49.0" y="6.5" fill="#e2e8f0" font-size="2.6" font-family="sans-serif">{{properties.name}} · {{properties.size}}</text>
+<text x="49.0" y="9.5" fill="#cbd5e1" font-size="2.2" font-family="sans-serif">{{properties.price_cents}}¢/mo</text>
+{{#ifeq properties.status available}}<g data-post="/store/cart/items" data-body='{"sku":"cold-quarter","qty":1}' style="cursor:pointer;">
+<rect x="49.0" y="9.0" width="22" height="3.4" rx="0.8" fill="#16a34a"/>
+<text x="60.0" y="11.4" fill="#fff" font-size="2.2" text-anchor="middle" font-family="sans-serif">ADD TO CART</text></g>{{/ifeq}}
+{{#ifeq properties.status occupied}}<text x="60.0" y="11.0" fill="#a1a1aa" font-size="2.6" text-anchor="middle" font-family="sans-serif">OCCUPIED</text>{{/ifeq}}
+</g>{{/ifeq}}{#ifeq properties.name U-101 5x5}<g>
+<rect x="2" y="29" width="18" height="14" rx="1.5" stroke="#94a3b8" stroke-width="0.4"
+  fill="{{#ifeq properties.status available}}#14532d{{/ifeq}}{{#ifeq properties.status occupied}}#3f3f46{{/ifeq}}{{#ifeq properties.status}}#7c2d12{{/ifeq}}"/>
+<text x="3.0" y="32.5" fill="#e2e8f0" font-size="2.6" font-family="sans-serif">{{properties.name}} · {{properties.size}}</text>
+<text x="3.0" y="35.5" fill="#cbd5e1" font-size="2.2" font-family="sans-serif">{{properties.price_cents}}¢/mo</text>
+{{#ifeq properties.status available}}<g data-post="/store/cart/items" data-body='{"sku":"unit-5x5","qty":1}' style="cursor:pointer;">
+<rect x="3.0" y="39.0" width="16" height="3.4" rx="0.8" fill="#16a34a"/>
+<text x="11.0" y="41.4" fill="#fff" font-size="2.2" text-anchor="middle" font-family="sans-serif">ADD TO CART</text></g>{{/ifeq}}
+{{#ifeq properties.status occupied}}<text x="11.0" y="39.0" fill="#a1a1aa" font-size="2.6" text-anchor="middle" font-family="sans-serif">OCCUPIED</text>{{/ifeq}}
+</g>{{/ifeq}}{#ifeq properties.name U-102 10x10}<g>
+<rect x="22" y="29" width="18" height="14" rx="1.5" stroke="#94a3b8" stroke-width="0.4"
+  fill="{{#ifeq properties.status available}}#14532d{{/ifeq}}{{#ifeq properties.status occupied}}#3f3f46{{/ifeq}}{{#ifeq properties.status}}#7c2d12{{/ifeq}}"/>
+<text x="23.0" y="32.5" fill="#e2e8f0" font-size="2.6" font-family="sans-serif">{{properties.name}} · {{properties.size}}</text>
+<text x="23.0" y="35.5" fill="#cbd5e1" font-size="2.2" font-family="sans-serif">{{properties.price_cents}}¢/mo</text>
+{{#ifeq properties.status available}}<g data-post="/store/cart/items" data-body='{"sku":"unit-10x10","qty":1}' style="cursor:pointer;">
+<rect x="23.0" y="39.0" width="16" height="3.4" rx="0.8" fill="#16a34a"/>
+<text x="31.0" y="41.4" fill="#fff" font-size="2.2" text-anchor="middle" font-family="sans-serif">ADD TO CART</text></g>{{/ifeq}}
+{{#ifeq properties.status occupied}}<text x="31.0" y="39.0" fill="#a1a1aa" font-size="2.6" text-anchor="middle" font-family="sans-serif">OCCUPIED</text>{{/ifeq}}
+</g>{{/ifeq}}{#ifeq properties.name U-103 10x20}<g>
+<rect x="42" y="29" width="26" height="14" rx="1.5" stroke="#94a3b8" stroke-width="0.4"
+  fill="{{#ifeq properties.status available}}#14532d{{/ifeq}}{{#ifeq properties.status occupied}}#3f3f46{{/ifeq}}{{#ifeq properties.status}}#7c2d12{{/ifeq}}"/>
+<text x="43.0" y="32.5" fill="#e2e8f0" font-size="2.6" font-family="sans-serif">{{properties.name}} · {{properties.size}}</text>
+<text x="43.0" y="35.5" fill="#cbd5e1" font-size="2.2" font-family="sans-serif">{{properties.price_cents}}¢/mo</text>
+{{#ifeq properties.status available}}<g data-post="/store/cart/items" data-body='{"sku":"unit-10x20","qty":1}' style="cursor:pointer;">
+<rect x="43.0" y="39.0" width="24" height="3.4" rx="0.8" fill="#16a34a"/>
+<text x="55.0" y="41.4" fill="#fff" font-size="2.2" text-anchor="middle" font-family="sans-serif">ADD TO CART</text></g>{{/ifeq}}
+{{#ifeq properties.status occupied}}<text x="55.0" y="39.0" fill="#a1a1aa" font-size="2.6" text-anchor="middle" font-family="sans-serif">OCCUPIED</text>{{/ifeq}}
+</g>{{/ifeq}}{#ifeq properties.name RV-1 Spot A}<g>
+<rect x="2" y="47" width="46" height="15" rx="1.5" stroke="#94a3b8" stroke-width="0.4"
+  fill="{{#ifeq properties.status available}}#14532d{{/ifeq}}{{#ifeq properties.status occupied}}#3f3f46{{/ifeq}}{{#ifeq properties.status}}#7c2d12{{/ifeq}}"/>
+<text x="3.0" y="50.5" fill="#e2e8f0" font-size="2.6" font-family="sans-serif">{{properties.name}} · {{properties.size}}</text>
+<text x="3.0" y="53.5" fill="#cbd5e1" font-size="2.2" font-family="sans-serif">{{properties.price_cents}}¢/mo</text>
+{{#ifeq properties.status available}}<g data-post="/store/cart/items" data-body='{"sku":"rv-spot","qty":1}' style="cursor:pointer;">
+<rect x="3.0" y="58.0" width="44" height="3.4" rx="0.8" fill="#16a34a"/>
+<text x="25.0" y="60.4" fill="#fff" font-size="2.2" text-anchor="middle" font-family="sans-serif">ADD TO CART</text></g>{{/ifeq}}
+{{#ifeq properties.status occupied}}<text x="25.0" y="57.5" fill="#a1a1aa" font-size="2.6" text-anchor="middle" font-family="sans-serif">OCCUPIED</text>{{/ifeq}}
+</g>{{/ifeq}}{#ifeq properties.name RV-2 Spot B}<g>
+<rect x="50" y="47" width="46" height="15" rx="1.5" stroke="#94a3b8" stroke-width="0.4"
+  fill="{{#ifeq properties.status available}}#14532d{{/ifeq}}{{#ifeq properties.status occupied}}#3f3f46{{/ifeq}}{{#ifeq properties.status}}#7c2d12{{/ifeq}}"/>
+<text x="51.0" y="50.5" fill="#e2e8f0" font-size="2.6" font-family="sans-serif">{{properties.name}} · {{properties.size}}</text>
+<text x="51.0" y="53.5" fill="#cbd5e1" font-size="2.2" font-family="sans-serif">{{properties.price_cents}}¢/mo</text>
+{{#ifeq properties.status available}}<g data-post="/store/cart/items" data-body='{"sku":"rv-spot","qty":1}' style="cursor:pointer;">
+<rect x="51.0" y="58.0" width="44" height="3.4" rx="0.8" fill="#16a34a"/>
+<text x="73.0" y="60.4" fill="#fff" font-size="2.2" text-anchor="middle" font-family="sans-serif">ADD TO CART</text></g>{{/ifeq}}
+{{#ifeq properties.status occupied}}<text x="73.0" y="57.5" fill="#a1a1aa" font-size="2.6" text-anchor="middle" font-family="sans-serif">OCCUPIED</text>{{/ifeq}}
+</g>{{/ifeq}}
+{else}<text x="4" y="10" fill="#94a3b8" font-size="3" font-family="sans-serif">No units published yet.</text>{/each}
+<text x="2" y="62.5" fill="#64748b" font-size="2.2" font-family="sans-serif">Green = available · Gray = occupied · Amber = cold/RV · Click ADD TO CART on an available unit</text>
+</svg>
+<p style="font-size:0.85rem;margin:10px 0 0;">Units are monthly rentals — added to your cart, then checkout at <a href="/cart">/cart</a>. Sign-in required to rent.</p>
+''',
+  'folio_view': '''
+<div class="folio-view">
+<h4 style="margin:0 0 8px;">My Folio — Orders &amp; Charges</h4>
+{{#each orders}}
+<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.82rem;">
+  <span><strong>#{{order_number}}</strong> · {{created_at}}</span>
+  <span>{{status}} · {{total_cents}}¢</span>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.82rem;">No charges on your folio.</p>{{/each}}
+</div>
+''',
+  'gate_log': '''
+<div class="gate-log">
+<h4 style="margin:0 0 8px;">Orders &amp; Gate Events</h4>
+{{#each orders}}
+<div data-form style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.82rem;">
+  <span><strong>#{{order_number}}</strong> · {{guest_email}} · {{created_at}}</span>
+  <span>{{status}} · {{total_cents}}¢
+    {{#ifeq status pending}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-post="/admin/store/orders/{{id}}/status" data-body='{"status":"paid"}'>Mark paid</button>{{/ifeq}}
+  </span>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.82rem;">No orders yet.</p>{{/each}}
+</div>
+''',
+  'grant_board': '''
+<div class="grant-board">
+<h4 style="margin:0 0 8px;">Grant Drawdown Instances</h4>
+{{#each instances}}
+<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.82rem;">
+  <span><strong>{{subject_type}} #{{subject_id}}</strong> · {{current_stage}}</span>
+  <span>{{status}} · {{updated_at}}</span>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.82rem;">No drawdowns.</p>{{/each}}
+</div>
+''',
+  'housekeeping': '''
+<div class="housekeeping">
+<h4 style="margin:0 0 8px;">Cabin Turnover</h4>
+{{#each features}}
+<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.82rem;">
+  <span><strong>{{properties.name}}</strong> · {{properties.bed_config}}</span>
+  <span>{{#ifeq properties.housekeeping_state dirty}}<span style="color:#e05555;">{{properties.housekeeping_state}}</span>{{/ifeq}}{{#ifeq properties.housekeeping_state cleaning}}<span style="color:#e0a030;">{{properties.housekeeping_state}}</span>{{/ifeq}}{{#ifeq properties.housekeeping_state inspected}}<span style="color:#4a9eff;">{{properties.housekeeping_state}}</span>{{/ifeq}}{{#ifeq properties.housekeeping_state ready}}<span style="color:#4af626;">{{properties.housekeeping_state}}</span>{{/ifeq}}{{#ifeq properties.housekeeping_state}}<span>{{properties.housekeeping_state}}</span>{{/ifeq}}</span>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.82rem;">No cabins.</p>{{/each}}
+</div>
+''',
+  'ledger_view': '''
+<div class="ledger-view">
+<h4 style="margin:0 0 8px;">Trial Balance</h4>
+{{#each tb.accounts}}
+<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(128,128,128,0.1);font-size:0.8rem;">
+  <span><strong>{{code}}</strong> {{name}} <em>({{type}})</em></span>
+  <span>{{balance_cents}}¢</span>
+</div>
+{{/each}}
+<p style="font-size:0.78rem;opacity:0.7;margin:6px 0 14px;">Debits {{tb.total_debits_cents}}¢ · Credits {{tb.total_credits_cents}}¢ · {{#ifeq tb.balanced true}}<span style="color:#4af626;">BALANCED</span>{{/ifeq}}{{#ifeq tb.balanced false}}<span style="color:#e05555;">OUT OF BALANCE</span>{{/ifeq}}</p>
+<h4 style="margin:0 0 8px;">Recent Entries</h4>
+{{#each entries.entries}}
+<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.8rem;">
+  <span>#{{id}} {{memo}} <em>({{ref_type}})</em></span><span>{{posted_at}}</span>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.82rem;">No entries.</p>{{/each}}
+</div>
+''',
+  'odontogram': '''
+<div class="odontogram">
+<div style="margin-bottom:10px;">
+  <label style="font-size:0.75rem;opacity:0.7;">Patient chart: </label>
+  <select data-set="chart" data-refresh style="padding:5px 8px;background:var(--bg-secondary,#1a1a1a);border:1px solid var(--border);border-radius:4px;color:inherit;font-size:0.8rem;">
+    <option value="">Select patient…</option>
+    {{#each charts.items}}<option value="{{id}}">{{label}}</option>{{/each}}
+  </select>
+</div>
+{{#if chart.item}}
+<div style="border:2px solid #334155;border-radius:8px;padding:10px;background:#111827;">
+  <div style="display:flex;justify-content:space-between;gap:8px;">
+    <div style="display:flex;flex-direction:column;gap:3px;">
+      <div style="display:flex;gap:3px;"><div data-var="tooth=18" title="Tooth 18" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 18}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.18}}<span>{{chart.fields.odontogram.18}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=17" title="Tooth 17" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 17}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.17}}<span>{{chart.fields.odontogram.17}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=16" title="Tooth 16" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 16}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.16}}<span>{{chart.fields.odontogram.16}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=15" title="Tooth 15" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 15}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.15}}<span>{{chart.fields.odontogram.15}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=14" title="Tooth 14" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 14}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.14}}<span>{{chart.fields.odontogram.14}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=13" title="Tooth 13" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 13}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.13}}<span>{{chart.fields.odontogram.13}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=12" title="Tooth 12" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 12}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.12}}<span>{{chart.fields.odontogram.12}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=11" title="Tooth 11" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 11}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.11}}<span>{{chart.fields.odontogram.11}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div></div>
+      <div style="display:flex;gap:3px;"><div data-var="tooth=48" title="Tooth 48" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 48}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.48}}<span>{{chart.fields.odontogram.48}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=47" title="Tooth 47" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 47}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.47}}<span>{{chart.fields.odontogram.47}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=46" title="Tooth 46" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 46}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.46}}<span>{{chart.fields.odontogram.46}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=45" title="Tooth 45" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 45}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.45}}<span>{{chart.fields.odontogram.45}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=44" title="Tooth 44" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 44}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.44}}<span>{{chart.fields.odontogram.44}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=43" title="Tooth 43" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 43}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.43}}<span>{{chart.fields.odontogram.43}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=42" title="Tooth 42" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 42}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.42}}<span>{{chart.fields.odontogram.42}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=41" title="Tooth 41" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 41}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.41}}<span>{{chart.fields.odontogram.41}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:3px;">
+      <div style="display:flex;gap:3px;"><div data-var="tooth=21" title="Tooth 21" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 21}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.21}}<span>{{chart.fields.odontogram.21}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=22" title="Tooth 22" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 22}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.22}}<span>{{chart.fields.odontogram.22}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=23" title="Tooth 23" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 23}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.23}}<span>{{chart.fields.odontogram.23}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=24" title="Tooth 24" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 24}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.24}}<span>{{chart.fields.odontogram.24}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=25" title="Tooth 25" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 25}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.25}}<span>{{chart.fields.odontogram.25}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=26" title="Tooth 26" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 26}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.26}}<span>{{chart.fields.odontogram.26}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=27" title="Tooth 27" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 27}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.27}}<span>{{chart.fields.odontogram.27}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=28" title="Tooth 28" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 28}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.28}}<span>{{chart.fields.odontogram.28}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div></div>
+      <div style="display:flex;gap:3px;"><div data-var="tooth=31" title="Tooth 31" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 31}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.31}}<span>{{chart.fields.odontogram.31}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=32" title="Tooth 32" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 32}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.32}}<span>{{chart.fields.odontogram.32}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=33" title="Tooth 33" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 33}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.33}}<span>{{chart.fields.odontogram.33}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=34" title="Tooth 34" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 34}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.34}}<span>{{chart.fields.odontogram.34}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=35" title="Tooth 35" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 35}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.35}}<span>{{chart.fields.odontogram.35}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=36" title="Tooth 36" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 36}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.36}}<span>{{chart.fields.odontogram.36}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=37" title="Tooth 37" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 37}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.37}}<span>{{chart.fields.odontogram.37}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div><div data-var="tooth=38" title="Tooth 38" style="cursor:pointer;min-width:30px;height:34px;border:1px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;background:{{#ifeq tooth 38}}#1e3a5f{{/ifeq}};color:#e2e8f0;">{{#if chart.fields.odontogram.38}}<span>{{chart.fields.odontogram.38}}</span>{{else}}<span style="opacity:0.3">·</span>{{/if}}</div></div>
+    </div>
+  </div>
+  <div style="display:flex;justify-content:space-between;font-size:0.6rem;opacity:0.5;margin-top:4px;"><span>RIGHT</span><span>LEFT</span></div>
+</div>
+{{#if tooth}}
+<div style="margin-top:10px;padding:8px;border:1px solid #334155;border-radius:6px;">
+  <div style="font-size:0.75rem;margin-bottom:6px;">Tooth <strong>{{tooth}}</strong> — set condition:</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+    <button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"MOD"}}}'>Filling</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"AMALGAM"}}}'>Amalgam</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"CROWN"}}}'>Crown</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"SEAL"}}}'>Sealant</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"MISS"}}}'>Missing</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":null}}}'>Clear</button>
+  </div>
+</div>
+{{/if}}
+<p style="font-size:0.72rem;opacity:0.6;margin-top:8px;">Chart fields are vault-encrypted; odontogram is a restricted field.</p>
+{{else}}
+<p style="opacity:0.6;font-size:0.85rem;">Select a patient chart to open the odontogram.</p>
+{{/if}}
+</div>
+''',
+  'order_list': '''
+<div class="order-list">
+{{#each orders}}
+<div data-form style="padding:10px 0;border-bottom:1px solid rgba(128,128,128,0.18);">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;">
+    <strong style="font-size:0.9rem;">{{order_number}}</strong>
+    <span style="font-size:0.85rem;opacity:0.85;">{{total_cents}} &#162; {{currency}}</span>
+  </div>
+  <div style="font-size:0.75rem;opacity:0.65;margin:2px 0 6px;">
+    {{status}} &middot; {{created_at}}{{#if po_number}} &middot; PO {{po_number}}{{/if}}
+  </div>
+  <div style="display:flex;gap:6px;align-items:center;">
+    <select name="status" style="padding:4px 8px;font-size:0.8rem;">
+      <option value="pending"{{#ifeq status pending}} selected{{/ifeq}}>pending</option>
+      <option value="paid"{{#ifeq status paid}} selected{{/ifeq}}>paid</option>
+      <option value="fulfilled"{{#ifeq status fulfilled}} selected{{/ifeq}}>fulfilled</option>
+      <option value="refunded"{{#ifeq status refunded}} selected{{/ifeq}}>refunded</option>
+      <option value="cancelled"{{#ifeq status cancelled}} selected{{/ifeq}}>cancelled</option>
+    </select>
+    <button type="button" class="trellis-btn trellis-btn-sm" data-collect
+      data-method="PUT" data-post="/admin/store/orders/{{id}}/status">Save</button>
+  </div>
+</div>
+{{else}}<p style="opacity:0.7;font-size:0.85rem;">No orders yet.</p>{{/each}}
+</div>
+''',
+  'recall_list': '''
+<div class="recall-list">
+<h4 style="margin:0 0 8px;">Patient Workflow Instances</h4>
+{{#each instances}}
+<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.82rem;">
+  <span><strong>{{subject_type}} #{{subject_id}}</strong> · {{current_stage}}</span>
+  <span>{{status}} · {{updated_at}}</span>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.82rem;">No instances.</p>{{/each}}
+</div>
+''',
+  'store_cart': '''
+<div class="store-cart">
+{{#each items}}
+<div data-form style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.85rem;gap:8px;">
+  <span style="flex:1;"><strong>{{item.name}}</strong> · {{line_total_cents}}¢</span>
+  <input name="qty" type="number" min="0" value="{{qty}}" style="width:56px;padding:4px;border-radius:6px;border:1px solid rgba(128,128,128,0.3);background:transparent;color:inherit;">
+  <button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/store/cart/items/{{id}}" data-collect>Update</button>
+  <button type="button" class="trellis-btn trellis-btn-sm" data-method="DELETE" data-post="/store/cart/items/{{id}}">Remove</button>
+</div>
+{{else}}<p style="opacity:0.6;font-size:0.85rem;">Your cart is empty — pick a unit on the <a href="/units">floorplan</a>.</p>{{/each}}
+<p style="font-size:0.9rem;margin:10px 0;">Subtotal: <strong>{{subtotal_cents}}¢</strong></p>
+<form data-form="checkout" style="display:flex;flex-direction:column;gap:8px;max-width:340px;">
+  <input name="guest_email" type="email" placeholder="Email for receipt" style="padding:7px;border-radius:6px;border:1px solid rgba(128,128,128,0.3);background:transparent;color:inherit;">
+  <button type="button" class="trellis-btn" data-post="/store/checkout" data-collect data-confirm="Place this order?">Checkout</button>
+</form>
+</div>
+''',
 };
