@@ -65,6 +65,10 @@ class VillageTavern {
   HTMLDivElement? _chatBox;
   HTMLInputElement? _chatInput;
   bool _chatOpen = false;
+  // Input listeners removed on dispose — the scene host outlives the
+  // interior, so zombie listeners would keep firing on a dead tavern.
+  web.HTMLElement? _inputHost;
+  JSFunction? _evHostDown, _evDocMove, _evDocUp, _evKeyDown;
   double _lastSayAt = 0;
   Timer? _vitalsTimer;
 
@@ -346,23 +350,27 @@ class VillageTavern {
   }
 
   void _bindInput(HTMLDivElement host) {
-    host.addEventListener('mousedown', ((web.MouseEvent e) {
+    _inputHost = host;
+    _evHostDown = ((web.MouseEvent e) {
       _dragging = true;
       _dragX = e.clientX.toDouble();
       _dragY = e.clientY.toDouble();
-    }).toJS);
-    web.document.addEventListener('mousemove', ((web.MouseEvent e) {
+    }).toJS;
+    host.addEventListener('mousedown', _evHostDown);
+    _evDocMove = ((web.MouseEvent e) {
       if (!_dragging) return;
       _yaw += (e.clientX.toDouble() - _dragX) * 0.01;
       _pitch = (_pitch + (e.clientY.toDouble() - _dragY) * 0.01)
           .clamp(-1.2, 1.2);
       _dragX = e.clientX.toDouble();
       _dragY = e.clientY.toDouble();
-    }).toJS);
-    web.document.addEventListener('mouseup', ((web.MouseEvent e) {
+    }).toJS;
+    web.document.addEventListener('mousemove', _evDocMove);
+    _evDocUp = ((web.MouseEvent e) {
       _dragging = false;
-    }).toJS);
-    host.addEventListener('keydown', ((web.KeyboardEvent e) {
+    }).toJS;
+    web.document.addEventListener('mouseup', _evDocUp);
+    _evKeyDown = ((web.KeyboardEvent e) {
       // Chat owns the keyboard while open; text fields never trigger
       // movement or the leave hotkey.
       // e.target arrives as an untyped JSValue — `is HTMLInputElement`
@@ -403,7 +411,8 @@ class VillageTavern {
       final nz = (_z + mz).clamp(-4.4, 4.4);
       if (!_tavernCollides(nx, _z)) _x = nx;
       if (!_tavernCollides(_x, nz)) _z = nz;
-    }).toJS);
+    }).toJS;
+    host.addEventListener('keydown', _evKeyDown);
   }
 
   /// Simple AABB collision vs tables/barrels inside the tavern room
@@ -437,6 +446,17 @@ class VillageTavern {
     _presenceTimer?.cancel();
     _vitalsTimer?.cancel();
     _frameTimer?.cancel();
+    final host = _inputHost;
+    if (host != null) {
+      if (_evHostDown != null) host.removeEventListener('mousedown', _evHostDown);
+      if (_evKeyDown != null) host.removeEventListener('keydown', _evKeyDown);
+    }
+    if (_evDocMove != null) {
+      web.document.removeEventListener('mousemove', _evDocMove);
+    }
+    if (_evDocUp != null) {
+      web.document.removeEventListener('mouseup', _evDocUp);
+    }
   }
 
   // ------------------------------------------------------------------

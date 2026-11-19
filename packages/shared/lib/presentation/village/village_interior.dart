@@ -71,6 +71,9 @@ class VillageInterior {
   final Set<String> _keys = {};
   Timer? _frameTimer;
   Timer? _beatTimer;
+  // Input listeners removed on dispose — see village_tavern.
+  HTMLDivElement? _inputHost;
+  JSFunction? _evKeyDown, _evKeyUp, _evCanvasDown, _evMouseMove, _evMouseUp;
   double _t = 0;
 
   String get _qs => villageSlug == null || villageSlug!.isEmpty
@@ -135,6 +138,20 @@ class VillageInterior {
     _frameTimer = null;
     _beatTimer?.cancel();
     _beatTimer = null;
+    final host = _inputHost;
+    if (host != null) {
+      if (_evKeyDown != null) host.removeEventListener('keydown', _evKeyDown);
+      if (_evKeyUp != null) host.removeEventListener('keyup', _evKeyUp);
+    }
+    if (_evCanvasDown != null) {
+      _canvas.removeEventListener('mousedown', _evCanvasDown);
+    }
+    if (_evMouseMove != null) {
+      document.removeEventListener('mousemove', _evMouseMove);
+    }
+    if (_evMouseUp != null) {
+      document.removeEventListener('mouseup', _evMouseUp);
+    }
   }
 
   Future<void> _postPresence() async {
@@ -327,27 +344,33 @@ class VillageInterior {
   // ------------------------------------------------------------------
 
   void _bindInput(HTMLDivElement host) {
-    host.addEventListener('keydown', ((KeyboardEvent e) {
+    _inputHost = host;
+    _evKeyDown = ((KeyboardEvent e) {
       _keys.add(e.code);
       if (e.code == 'KeyQ' || e.code == 'Escape') onLeave();
-    }).toJS);
-    host.addEventListener('keyup', ((KeyboardEvent e) => _keys.remove(e.code)).toJS);
+    }).toJS;
+    host.addEventListener('keydown', _evKeyDown);
+    _evKeyUp =
+        ((KeyboardEvent e) => _keys.remove(e.code)).toJS;
+    host.addEventListener('keyup', _evKeyUp);
 
-    _canvas.addEventListener('mousedown', ((MouseEvent e) {
+    _evCanvasDown = ((MouseEvent e) {
       _dragging = true;
       _dragX = e.clientX.toDouble();
       _dragY = e.clientY.toDouble();
-    }).toJS);
-    document.addEventListener('mousemove', ((MouseEvent e) {
+    }).toJS;
+    _canvas.addEventListener('mousedown', _evCanvasDown);
+    _evMouseMove = ((MouseEvent e) {
       if (!_dragging) return;
       _yaw -= (e.clientX.toDouble() - _dragX) * 0.008;
       _pitch = (_pitch - (e.clientY.toDouble() - _dragY) * 0.008)
           .clamp(-1.2, 1.2);
       _dragX = e.clientX.toDouble();
       _dragY = e.clientY.toDouble();
-    }).toJS);
-    document.addEventListener('mouseup',
-        ((MouseEvent e) => _dragging = false).toJS);
+    }).toJS;
+    document.addEventListener('mousemove', _evMouseMove);
+    _evMouseUp = ((MouseEvent e) => _dragging = false).toJS;
+    document.addEventListener('mouseup', _evMouseUp);
   }
 
   void _move(double dt) {

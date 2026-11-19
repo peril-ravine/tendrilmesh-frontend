@@ -357,6 +357,10 @@ class VillageFirstPerson {
   /// old 33ms Timer drifted under browser throttling and juddered.
   int? _rafId;
   bool _disposed = false;
+  // Input listeners are removed on dispose — interiors remount the
+  // scene, and zombie listeners would keep driving a dead avatar.
+  HTMLDivElement? _inputHost;
+  JSFunction? _evKeyDown, _evKeyUp, _evCanvasDown, _evMouseMove, _evMouseUp;
   Timer? _presenceTimer;
   bool _startSpacePending = false;
   double _lastT = 0;
@@ -665,6 +669,20 @@ class VillageFirstPerson {
     _gapTimer?.cancel();
     _gapFlushTimer?.cancel();
     _knownTimer?.cancel();
+    final host = _inputHost;
+    if (host != null) {
+      if (_evKeyDown != null) host.removeEventListener('keydown', _evKeyDown);
+      if (_evKeyUp != null) host.removeEventListener('keyup', _evKeyUp);
+    }
+    if (_evCanvasDown != null) {
+      _canvas.removeEventListener('mousedown', _evCanvasDown);
+    }
+    if (_evMouseMove != null) {
+      document.removeEventListener('mousemove', _evMouseMove);
+    }
+    if (_evMouseUp != null) {
+      document.removeEventListener('mouseup', _evMouseUp);
+    }
     _flushGaps();
   }
 
@@ -673,9 +691,8 @@ class VillageFirstPerson {
   // ------------------------------------------------------------------
 
   void _bindInput(HTMLDivElement host) {
-    host.addEventListener(
-        'keydown',
-        ((KeyboardEvent e) {
+    _inputHost = host;
+    _evKeyDown = ((KeyboardEvent e) {
           // Text fields (chat, avatar name, satchel notes) own the
           // keyboard — hotkeys and movement must not fire while typing.
           // e.target arrives as an untyped JSValue — `is HTMLInputElement`
@@ -697,26 +714,28 @@ class VillageFirstPerson {
           if (k == 'e') _enterNearest();
           if (k == 'v') _toggleWander();
           if (k == 'escape' && _atlasOpen) _closeAtlas();
-        }).toJS);
-    host.addEventListener(
-        'keyup', ((KeyboardEvent e) => _keys.remove(e.key.toLowerCase())).toJS);
-    _canvas.addEventListener(
-        'mousedown',
-        ((MouseEvent e) {
-          _dragging = true;
-          _dragX = e.clientX.toDouble();
-          _dragY = e.clientY.toDouble();
-        }).toJS);
-    document.addEventListener('mousemove', ((MouseEvent e) {
+        }).toJS;
+    host.addEventListener('keydown', _evKeyDown);
+    _evKeyUp =
+        ((KeyboardEvent e) => _keys.remove(e.key.toLowerCase())).toJS;
+    host.addEventListener('keyup', _evKeyUp);
+    _evCanvasDown = ((MouseEvent e) {
+      _dragging = true;
+      _dragX = e.clientX.toDouble();
+      _dragY = e.clientY.toDouble();
+    }).toJS;
+    _canvas.addEventListener('mousedown', _evCanvasDown);
+    _evMouseMove = ((MouseEvent e) {
       if (!_dragging) return;
       _yaw += (e.clientX.toDouble() - _dragX) * 0.01;
       _pitch =
           (_pitch + (e.clientY.toDouble() - _dragY) * 0.01).clamp(-1.2, 1.2);
       _dragX = e.clientX.toDouble();
       _dragY = e.clientY.toDouble();
-    }).toJS);
-    document.addEventListener(
-        'mouseup', ((MouseEvent e) => _dragging = false).toJS);
+    }).toJS;
+    document.addEventListener('mousemove', _evMouseMove);
+    _evMouseUp = ((MouseEvent e) => _dragging = false).toJS;
+    document.addEventListener('mouseup', _evMouseUp);
   }
 
   /// What the player can enter near [x]/[z]: core template buildings
