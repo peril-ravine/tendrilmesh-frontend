@@ -245,9 +245,21 @@ class OpaContentView extends OpaView {
       contentHtml: _formHtml(item),
       size: 'large',
       onReady: (h) {
-        OpaModal.wire(h);
-        OpaRichEditor.mount(h);
-        OpaImagePicker.wire(h);
+        try {
+          OpaModal.wire(h);
+        } catch (e) {
+          TrellisLogger.warn('modal wire failed: $e');
+        }
+        try {
+          OpaRichEditor.mount(h);
+        } catch (e) {
+          TrellisLogger.warn('rich editor mount failed: $e');
+        }
+        try {
+          OpaImagePicker.wire(h);
+        } catch (e) {
+          TrellisLogger.warn('image picker wire failed: $e');
+        }
         // Live image preview
         h.addEventListener('input', ((web.Event e) {
           final t = e.target as web.Element?;

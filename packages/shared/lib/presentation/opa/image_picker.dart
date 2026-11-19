@@ -31,6 +31,7 @@ class OpaImagePicker {
   static bool _loading = false;
   static String _status = '';
   static void Function(String imageUrl)? _onSelect;
+  static bool _hostWired = false;
 
   static ApiClient get _api => locator.get<ApiClient>();
 
@@ -40,6 +41,7 @@ class OpaImagePicker {
   }) async {
     _onSelect = onSelect;
     _status = '';
+    _hostWired = false;
     _ensureHost();
     _render();
     await _loadAssets();
@@ -146,6 +148,7 @@ class OpaImagePicker {
     } catch (e) {
       TrellisLogger.warn('Image picker: failed to load media library: $e');
       _assets = [];
+      _status = 'Could not load your media library — you can still upload.';
     } finally {
       _loading = false;
     }
@@ -191,6 +194,8 @@ class OpaImagePicker {
   }
 
   static void _wire(web.Element host) {
+    if (_hostWired) return;
+    _hostWired = true;
     host.addEventListener(
       'click',
       ((web.Event event) {

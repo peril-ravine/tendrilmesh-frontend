@@ -220,7 +220,7 @@ class OpaRichEditor {
       if (body == null || input == null) continue;
 
       void sync() {
-        (input as web.HTMLInputElement).value = (body.innerHTML as String?) ?? '';
+        (input as web.HTMLInputElement).value = (body.innerHTML as JSString?)?.toDart ?? '';
       }
 
       body.addEventListener('input', ((web.Event _) => sync()).toJS);
