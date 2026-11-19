@@ -1,12 +1,15 @@
 library trellis_shared.presentation.sections.header;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart';
 import '../../application/services/cart_store.dart';
+import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import 'login_modal_section.dart' show renderLoginModalSection;
 
@@ -217,10 +220,18 @@ String? _currentUserRole() {
 
 void _handleLogout() {
   TrellisLogger.userAction('header_logout_click');
-  // Clear auth token
+  // Revoke the access token server-side, then clear the FULL session —
+  // including the refresh token. Leaving refresh_token behind lets the
+  // 401 interceptor silently sign the user back in on the next visit.
+  try {
+    final client = locator.get<ApiClient>();
+    unawaited(client.post('/auth/logout').catchError((_) => ''));
+  } catch (_) {}
   final storage = window.localStorage;
   storage.removeItem('auth_token');
+  storage.removeItem('refresh_token');
   storage.removeItem('current_user');
+  storage.removeItem('p2p_token');
   // Redirect to home
   window.location.href = '/';
 }
