@@ -13,6 +13,7 @@ import '../../widgets/widget_lifecycle.dart';
 import '../sections/client_portal_common.dart';
 import '../village/village_first_person.dart'
     show VillageFpApi, VillageTheme;
+import '../../widgets/village/village_prefs.dart';
 import 'village_figure.dart';
 import '../../domain/village/village_tavern_schedule.dart';
 
@@ -58,6 +59,13 @@ class VillageTavern {
   final List<Map<String, dynamic>> _patrons = [];
   Timer? _presenceTimer;
   Timer? _frameTimer;
+
+  // In-world chat — speech rides world presence (space:'tavern'), so
+  // bubbles show for outdoor viewers and fellow patrons alike.
+  HTMLDivElement? _chatBox;
+  HTMLInputElement? _chatInput;
+  bool _chatOpen = false;
+  double _lastSayAt = 0;
   Timer? _vitalsTimer;
 
   /// Village hardship (0–1) from the vitals poll — dims the lamps and
@@ -154,8 +162,8 @@ class VillageTavern {
     _hint = web.document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint'
       ..textContent = onLeave == null
-          ? 'Drag to look · WASD to walk'
-          : 'Drag to look · WASD to walk · Q leave';
+          ? 'Drag to look · WASD to walk · T chat'
+          : 'Drag to look · WASD to walk · T chat · Q leave';
     _panel = web.document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint village-tavern-panel';
     host.appendChild(_canvas);
@@ -189,6 +197,29 @@ class VillageTavern {
           ((web.MouseEvent _) => api.logout?.call()).toJS);
       host.appendChild(out);
     }
+    _chatBox = web.document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-chat';
+    _chatInput = web.document.createElement('input') as HTMLInputElement
+      ..type = 'text'
+      ..maxLength = 140
+      ..placeholder = 'Say something to the tavern…'
+      ..autocomplete = 'off';
+    final chatSend = web.document.createElement('button') as HTMLButtonElement
+      ..type = 'button'
+      ..className = 'village-chat-send'
+      ..textContent = 'Say';
+    chatSend.onClick.listen((_) => _submitChat());
+    _chatInput!.onKeyDown.listen((KeyboardEvent e) {
+      if (e.key == 'Enter') {
+        e.preventDefault();
+        _submitChat();
+      } else if (e.key == 'Escape') {
+        _closeChat();
+      }
+    });
+    _chatBox!.appendChild(_chatInput!);
+    _chatBox!.appendChild(chatSend);
+    host.appendChild(_chatBox!);
 
     final rawCtx = _canvas.getContext('2d');
     _ctx = rawCtx is web.CanvasRenderingContext2D ? rawCtx : null;
@@ -196,7 +227,10 @@ class VillageTavern {
     unawaited(_load());
     _bindInput(host);
     _presenceTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!document.hidden) unawaited(_pollPresence());
+      if (!document.hidden) {
+        unawaited(_pollPresence());
+        unawaited(_postPresence());
+      }
     });
     _vitalsTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (!document.hidden) unawaited(_pollVitals());
@@ -247,9 +281,7 @@ class VillageTavern {
     final tavern = _tavern;
     if (tavern == null) return;
     try {
-      final slug = tavern['slug']?.toString() ?? '';
-      final data = await api.getJson(
-          '/village/tavern-presence${_qs.isEmpty ? '?' : '$_qs&'}village=${Uri.encodeQueryComponent(slug)}');
+      final data = await api.getJson('/village/tavern-presence$_qs');
       final list = (data['presence'] as List? ?? const [])
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
@@ -331,9 +363,24 @@ class VillageTavern {
       _dragging = false;
     }).toJS);
     host.addEventListener('keydown', ((web.KeyboardEvent e) {
+      // Chat owns the keyboard while open; text fields never trigger
+      // movement or the leave hotkey.
+      // e.target arrives as an untyped JSValue — `is HTMLInputElement`
+      // misfires on it in WASM, so compare tagName instead.
+      final tgt = e.target;
+      final tag = tgt is Element ? tgt.tagName : '';
+      if (tag == 'INPUT' || tag == 'TEXTAREA') return;
+      final k = e.key.toLowerCase();
+      if (_chatOpen) {
+        if (k == 'escape') _closeChat();
+        return;
+      }
+      if (k == 't') {
+        _openChat();
+        return;
+      }
       const speed = 0.14;
       var dx = 0.0, dz = 0.0;
-      final k = e.key.toLowerCase();
       if (k == 'q' || k == 'escape') {
         onLeave?.call();
         return;
@@ -390,6 +437,56 @@ class VillageTavern {
     _presenceTimer?.cancel();
     _vitalsTimer?.cancel();
     _frameTimer?.cancel();
+  }
+
+  // ------------------------------------------------------------------
+  // Presence heartbeat + chat — world-presence entries expire after
+  // ~45s without a post, so patrons must keep theirs alive while
+  // inside; coordinates carry over server-side (space:'tavern').
+  // ------------------------------------------------------------------
+
+  Future<void> _postPresence() async {
+    try {
+      await api.post('/village/presence$_qs', body: {
+        'name': VillagePrefs.avatarName(theme.id),
+        'theme': theme.id,
+        'guest_id': VillagePrefs.guestId(),
+        'space': 'tavern',
+      });
+    } catch (_) {}
+  }
+
+  void _openChat() {
+    final box = _chatBox, input = _chatInput;
+    if (box == null || input == null) return;
+    _chatOpen = true;
+    box.classList.add('open');
+    input.value = '';
+    input.focus();
+  }
+
+  void _closeChat() {
+    _chatOpen = false;
+    _chatBox?.classList.remove('open');
+    _chatInput?.value = '';
+  }
+
+  void _submitChat() {
+    final input = _chatInput;
+    if (input == null) return;
+    final text = input.value.trim();
+    _closeChat();
+    if (text.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    if (now - _lastSayAt < 2.0) return;
+    _lastSayAt = now;
+    unawaited(api.post('/village/presence$_qs', body: {
+      'name': VillagePrefs.avatarName(theme.id),
+      'theme': theme.id,
+      'guest_id': VillagePrefs.guestId(),
+      'space': 'tavern',
+      'say': text,
+    }));
   }
 
   // ------------------------------------------------------------------
@@ -798,7 +895,7 @@ class VillageTavern {
               double, double, double)
           project) {
     void drawPerson(double px, double pz, String name, String coat,
-        {bool moving = false, String? seed, String? species}) {
+        {bool moving = false, String? seed, String? species, String? say}) {
       final p = project(px, 0.0, pz);
       if (p == null) return;
       final dx = px - _x, dz = pz - _z;
@@ -822,6 +919,9 @@ class VillageTavern {
           faceCamera: true,
           species: species);
       if (name.isNotEmpty) _text(ctx, name, p.$1, p.$2 - r * 4.7);
+      if (say != null && say.isNotEmpty) {
+        _drawSay(ctx, p.$1, p.$2 - r * 5.5, say);
+      }
     }
 
     // Species: the tavern's own theme for locals; each remote patron's
@@ -848,9 +948,15 @@ class VillageTavern {
       final name = (p['name'] ?? 'Patron').toString() +
           (origin != null ? ' · $origin' : '');
       final pTheme = p['theme']?.toString() ?? tavernTheme;
+      // Speech bubble — 'say' rides world presence; fresh for ~12s.
+      final say = p['say']?.toString() ?? '';
+      final sayTs = (p['say_ts'] as num?)?.toDouble() ?? 0;
+      final sayAge =
+          DateTime.now().millisecondsSinceEpoch / 1000.0 - sayTs;
       drawPerson(seat.$1 + sway, seat.$2, name, coat,
           seed: p['key']?.toString() ?? name,
-          species: pTheme == 'fairy' ? 'fairy' : 'gnome');
+          species: pTheme == 'fairy' ? 'fairy' : 'gnome',
+          say: say.isNotEmpty && sayAge >= -2 && sayAge < 13 ? say : null);
     }
   }
 
@@ -891,6 +997,33 @@ class VillageTavern {
     ctx.fillStyle = 'rgba(255,240,200,0.9)'.toJS;
     ctx.textAlign = 'center';
     ctx.fillText(text, x, y);
+  }
+
+  /// Single-line speech bubble above a patron — truncated to fit,
+  /// centered on [cx].
+  void _drawSay(web.CanvasRenderingContext2D ctx, double cx, double cy,
+      String say) {
+    ctx.font = '11px sans-serif';
+    var text = say;
+    while (text.length > 4 &&
+        ctx.measureText('$text…').width > 170) {
+      text = text.substring(0, text.length - 1);
+    }
+    if (text.length < say.length) text = '$text…';
+    final w = ctx.measureText(text).width + 14;
+    final h = 18.0;
+    final x = cx - w / 2;
+    final y = cy - h;
+    ctx.fillStyle = 'rgba(12,14,18,0.88)'.toJS;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 7.toJS);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'.toJS;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#f2ead8'.toJS;
+    ctx.textAlign = 'center';
+    ctx.fillText(text, cx, y + 13);
   }
 }
 

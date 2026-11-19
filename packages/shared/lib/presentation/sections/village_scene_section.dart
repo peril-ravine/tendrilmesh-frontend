@@ -242,6 +242,10 @@ class _VillageScene {
         kind: kind,
         theme: theme,
         workerName: spec['worker']?.toString(),
+        api: _SceneApi(this),
+        villageSlug: _villageSlug,
+        spaceId: space,
+        lot: spec['lot']?.toString(),
         onLeave: _exitInterior,
       );
       _interior = room;

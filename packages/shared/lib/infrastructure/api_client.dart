@@ -212,6 +212,10 @@ class ApiClient {
     return completer.future;
   }
 
+  /// Raw body of the most recent `/page-config` response — lets callers
+  /// dedupe later fetches of the same endpoint by content, not by parse.
+  String? lastPageConfigRaw;
+
   /// Fetch page configuration for current domain and route
   Future<SiteConfig> fetchPageConfig() async {
     final url = '$_baseUrl/page-config';
@@ -219,6 +223,7 @@ class ApiClient {
 
     try {
       final response = await _makeRequest('GET', url);
+      lastPageConfigRaw = response;
       final json = jsonDecode(response) as Map<String, dynamic>;
       return SiteConfig.fromJson(json);
     } catch (e, stackTrace) {

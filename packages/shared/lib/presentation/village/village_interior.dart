@@ -10,7 +10,8 @@ import 'package:web/web.dart';
 import '../../domain/village_scene/village_scene_generator.dart';
 import '../../domain/village_scene/village_scene_model.dart';
 import 'village_figure.dart';
-import 'village_first_person.dart' show VillageTheme;
+import 'village_first_person.dart' show VillageFpApi, VillageTheme;
+import '../../widgets/village/village_prefs.dart';
 
 /// First-person interior for civic buildings and domiciles — a small
 /// room you can walk around in, furnished per building kind, with the
@@ -26,6 +27,10 @@ class VillageInterior {
     this.workerName,
     this.seed = 0,
     this.species = 'fairy',
+    this.api,
+    this.villageSlug,
+    this.spaceId,
+    this.lot,
     required this.onLeave,
   });
 
@@ -40,6 +45,14 @@ class VillageInterior {
 
   /// 'fairy' | 'gnome' — figure species for the worker inside.
   final String species;
+
+  /// Presence heartbeat plumbing — without it the avatar's world
+  /// presence entry expires ~45s after stepping inside and remote
+  /// players see them vanish. Coordinates carry over server-side.
+  final VillageFpApi? api;
+  final String? villageSlug;
+  final String? spaceId;
+  final String? lot;
   final void Function() onLeave;
 
   // Camera — spawn just inside the door (south wall), facing the room.
@@ -57,7 +70,12 @@ class VillageInterior {
   double _dragX = 0, _dragY = 0;
   final Set<String> _keys = {};
   Timer? _frameTimer;
+  Timer? _beatTimer;
   double _t = 0;
+
+  String get _qs => villageSlug == null || villageSlug!.isEmpty
+      ? ''
+      : '?village=${Uri.encodeQueryComponent(villageSlug!)}';
 
   // Precomputed faces: (verts, color, shade).
   late final List<({List<List<double>> verts, int color, double shade})>
@@ -104,11 +122,31 @@ class VillageInterior {
     _frameTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
       if (!document.hidden) _frame();
     });
+    if (api != null && spaceId != null) {
+      _beatTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (!document.hidden) unawaited(_postPresence());
+      });
+      unawaited(_postPresence());
+    }
   }
 
   void dispose() {
     _frameTimer?.cancel();
     _frameTimer = null;
+    _beatTimer?.cancel();
+    _beatTimer = null;
+  }
+
+  Future<void> _postPresence() async {
+    try {
+      await api!.post('/village/presence$_qs', body: {
+        'name': VillagePrefs.avatarName(theme.id),
+        'theme': theme.id,
+        'guest_id': VillagePrefs.guestId(),
+        'space': spaceId,
+        'lot': lot,
+      });
+    } catch (_) {}
   }
 
   // ------------------------------------------------------------------

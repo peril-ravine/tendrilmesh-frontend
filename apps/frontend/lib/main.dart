@@ -165,6 +165,11 @@ class TrellisFrontend {
       // Load configuration
       TrellisLogger.initStep('Loading site configuration');
       _siteConfig = await _configService.loadConfig();
+      // Seed the dedupe key with the exact bytes just fetched — without
+      // this the first content.updated/polled refresh always looks
+      // "different" (null baseline) and re-renders the whole page,
+      // wiping mounted widgets like the village first-person scene.
+      _lastConfigJson = _apiClient.lastPageConfigRaw;
       TrellisLogger.configLoad(domain, true);
       TrellisLogger.info('Loaded ${_siteConfig.pages.length} pages');
 

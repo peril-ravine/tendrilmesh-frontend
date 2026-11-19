@@ -367,6 +367,18 @@ class VillageFirstPerson {
   int _wanderIdx = 0;
   double _wanderWait = 0;
   bool _sleepwalk = false;
+
+  // Village social — speech bubbles ride the presence payload (the
+  // server keeps 'say' sticky ~12s); accepted friends get a gold name.
+  // T or Enter opens the chat line; the village social network is a
+  // separate credential context from Control but shares the node
+  // account when you're signed in here.
+  final Set<int> _friendIds = {};
+  int _friendsFetchedAt = 0;
+  HTMLDivElement? _chatBox;
+  HTMLInputElement? _chatInput;
+  bool _chatOpen = false;
+  double _lastSayAt = 0;
   late HTMLButtonElement _wanderBtn;
   late HTMLButtonElement _avatarBtn;
   late HTMLButtonElement _joinBtn;
@@ -432,7 +444,8 @@ class VillageFirstPerson {
       ..className = 'village-fp-canvas';
     _hint = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint'
-      ..textContent = 'Drag to look · WASD to walk · arrows turn · E enters';
+      ..textContent =
+          'Drag to look · WASD to walk · arrows turn · E enters · T chat';
     _gaps = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-gaps'
       ..setAttribute('hidden', '');
@@ -545,6 +558,29 @@ class VillageFirstPerson {
     _pagesPanel = document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-avatar village-fp-pages';
     host.appendChild(_pagesPanel);
+    _chatBox = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-chat';
+    _chatInput = document.createElement('input') as HTMLInputElement
+      ..type = 'text'
+      ..maxLength = 140
+      ..placeholder = 'Say something to the village…'
+      ..autocomplete = 'off';
+    final chatSend = document.createElement('button') as HTMLButtonElement
+      ..type = 'button'
+      ..className = 'village-chat-send'
+      ..textContent = 'Say';
+    chatSend.onClick.listen((_) => _submitChat());
+    _chatInput!.onKeyDown.listen((KeyboardEvent e) {
+      if (e.key == 'Enter') {
+        e.preventDefault();
+        _submitChat();
+      } else if (e.key == 'Escape') {
+        _closeChat();
+      }
+    });
+    _chatBox!.appendChild(_chatInput!);
+    _chatBox!.appendChild(chatSend);
+    host.appendChild(_chatBox!);
     _renderSatchel();
     _updateStatus();
     _syncWanderUi();
@@ -640,7 +676,23 @@ class VillageFirstPerson {
     host.addEventListener(
         'keydown',
         ((KeyboardEvent e) {
+          // Text fields (chat, avatar name, satchel notes) own the
+          // keyboard — hotkeys and movement must not fire while typing.
+          // e.target arrives as an untyped JSValue — `is HTMLInputElement`
+          // misfires on it in WASM, so compare tagName instead.
+          final tgt = e.target;
+          final tag = tgt is Element ? tgt.tagName : '';
+          if (tag == 'INPUT' || tag == 'TEXTAREA') {
+            return;
+          }
+          // While the chat line is open its input owns the keyboard —
+          // don't let 'w' etc. walk the avatar or re-trigger hotkeys.
+          if (_chatOpen) return;
           final k = e.key.toLowerCase();
+          if (k == 't' || k == 'enter') {
+            _openChat();
+            return;
+          }
           _keys.add(k);
           if (k == 'e') _enterNearest();
           if (k == 'v') _toggleWander();
@@ -910,6 +962,7 @@ class VillageFirstPerson {
       return;
     }
     if (hit == null) return;
+    _startSpacePending = false;
     _standAtDoor(hit.$1);
     // Final presence while stepping inside — remote avatars see
     // "in the cottage at lot …" instead of the avatar vanishing.
@@ -922,7 +975,7 @@ class VillageFirstPerson {
       'theme': theme.id,
       'guest_id': VillagePrefs.guestId(),
       'space': hit.$1,
-      if (spec?['lot'] != null) 'lot': spec!['lot'],
+      'lot': spec?['lot'],
     }));
     onOpenSpace(hit.$1, spec);
   }
@@ -1572,8 +1625,8 @@ class VillageFirstPerson {
     _wanderBtn.textContent = _wander ? 'Wander: on' : 'Wander';
     _wanderBtn.classList.toggle('active', _wander);
     _hint.textContent = _wander
-        ? 'Wandering — drag to look · V or button to take over'
-        : 'Drag to look · WASD to walk · arrows turn · E enters · V wander';
+        ? 'Wandering — drag to look · V or button to take over · T chat'
+        : 'Drag to look · WASD to walk · arrows turn · E enters · T chat · V wander';
   }
 
   /// Reveals the account button when the viewer can't act as a
@@ -1706,6 +1759,28 @@ class VillageFirstPerson {
         .where((e) =>
             e.key != _myKey && nowS - e.value.lastSeen < 15)
         .length;
+    // Who's here — names with friend hearts, each linking to the
+    // social profile (the social network is the same node account).
+    final nearby = _avatarTracks.entries
+        .where((e) => e.key != _myKey && nowS - e.value.lastSeen < 15)
+        .toList()
+      ..sort((a, b) => (a.value.meta['name']?.toString() ?? '')
+          .compareTo(b.value.meta['name']?.toString() ?? ''));
+    final whoRows = nearby.take(6).map((e) {
+      final m = e.value.meta;
+      final uid = (m['user_id'] as num?)?.toInt();
+      final friend = uid != null && _friendIds.contains(uid);
+      final label =
+          '${friend ? '♥ ' : ''}${_escHtml(m['name']?.toString() ?? 'Visitor')}';
+      final href = uid == null ? '' : '/social/profile?id=$uid';
+      return href.isEmpty
+          ? '<div class="village-fp-satchel-row">$label</div>'
+          : '<a class="village-fp-satchel-row village-fp-satchel-link" '
+              'href="$href">$label</a>';
+    }).join();
+    final whoMore = nearby.length > 6
+        ? '<div class="village-fp-satchel-row">…and ${nearby.length - 6} more</div>'
+        : '';
     final loc = _tileAt(_x, _z);
     final rows = <String>[
       '<div class="village-fp-satchel-name">'
@@ -1717,6 +1792,8 @@ class VillageFirstPerson {
           'Field notes ${_finds.length}</div>',
       '<div class="village-fp-satchel-row">'
           '${hereOthers > 0 ? '$hereOthers villager${hereOthers == 1 ? '' : 's'} here now' : 'No one else about'}</div>',
+      if (whoRows.isNotEmpty) whoRows,
+      if (whoMore.isNotEmpty) whoMore,
       '<div class="village-fp-satchel-row">'
           'Location: ${loc?.name ?? 'the wilds'}</div>',
     ];
@@ -1728,6 +1805,12 @@ class VillageFirstPerson {
     }
     _satchelPanel.innerHTML = rows.join().toJS;
   }
+
+  static String _escHtml(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
 
   /// Vitals bars — village wellbeing as RPG status meters. Values are
   /// 0–100 from the throttled vitals poll; dashes until it lands.
@@ -1754,6 +1837,8 @@ class VillageFirstPerson {
         'name': prefs['name']?.toString() ?? '',
         'appearance': prefs['appearance'],
         'behaviour': prefs['behaviour'],
+        'space': null,
+        'lot': null,
       });
     } catch (_) {}
     unawaited(_sendPresence());
@@ -5298,6 +5383,12 @@ class VillageFirstPerson {
       final meta = tr.meta;
       if (meta.isEmpty) continue;
       if (t - tr.lastSeen > 12) continue; // ghost expiry
+      // Inside a building? Their presence x/z is the door they
+      // entered through — drawing them there plants a ghost loitering
+      // at the entrance. bulletin_board is the one "space" that's a
+      // panel overlay, not an interior — its visitors stay visible.
+      final space = meta['space']?.toString() ?? '';
+      if (space.isNotEmpty && space != 'bulletin_board') continue;
       // Never draw yourself — presence echoes our own position back
       // and "I am it, I am the avatar" means no body in first person.
       // Key match is authoritative; the distance check covers the
@@ -5372,14 +5463,87 @@ class VillageFirstPerson {
           accent: appearance?['accent']?.toString(),
           species: species);
       final origin = p['origin']?.toString();
+      final uid = (p['user_id'] as num?)?.toInt();
+      final isFriend = uid != null && _friendIds.contains(uid);
       _text(
           ctx,
           origin == null || origin.isEmpty
               ? (p['name'] ?? '?').toString()
               : '${p['name']} · $origin',
           s.$1,
-          s.$2 - r * 4.7);
+          s.$2 - r * 4.7,
+          color: isFriend ? '#ffd76a' : null);
+      if (isFriend) {
+        // Small heart under the name — friends stand out in a crowd.
+        _text(ctx, '♥', s.$1 - r * 2.2, s.$2 - r * 4.35,
+            color: '#ff8a5f', size: 9);
+      }
+      // Speech bubble — 'say' is sticky server-side for ~12s; draw
+      // while fresh and fade over the last 3 seconds.
+      final say = p['say']?.toString() ?? '';
+      final sayTs = (p['say_ts'] as num?)?.toDouble() ?? 0;
+      final sayAge = t - sayTs;
+      if (say.isNotEmpty && sayAge >= -2 && sayAge < 13) {
+        _drawBubble(ctx, s.$1, s.$2 - r * 5.6, say,
+            (13 - sayAge).clamp(0.0, 1.0));
+      }
     }
+  }
+
+  /// Speech bubble above an avatar: rounded dark card, wrapped text,
+  /// little tail pointing down at the head. [alpha] fades the tail end.
+  void _drawBubble(CanvasRenderingContext2D ctx, double cx, double cy,
+      String say, double alpha) {
+    const maxW = 180.0;
+    const fontPx = 11.0;
+    ctx.font = '${fontPx}px sans-serif';
+    // Word-wrap to maxW.
+    final words = say.split(RegExp(r'\s+'));
+    final lines = <String>[];
+    var cur = '';
+    for (final wd in words) {
+      final trial = cur.isEmpty ? wd : '$cur $wd';
+      if (ctx.measureText(trial).width > maxW - 16 && cur.isNotEmpty) {
+        lines.add(cur);
+        cur = wd;
+      } else {
+        cur = trial;
+      }
+    }
+    if (cur.isNotEmpty) lines.add(cur);
+    if (lines.length > 3) {
+      lines[2] = '${lines[2].substring(0, lines[2].length.clamp(0, 60))}…';
+      lines.removeRange(3, lines.length);
+    }
+    var maxLine = 0.0;
+    for (final l in lines) {
+      final wpx = ctx.measureText(l).width;
+      if (wpx > maxLine) maxLine = wpx;
+    }
+    final bw = maxLine + 16;
+    final bh = lines.length * (fontPx + 3) + 10;
+    final x = cx - bw / 2;
+    final y = cy - bh;
+    ctx.globalAlpha = alpha.clamp(0.0, 1.0);
+    _roundRect(ctx, x, y, bw, bh, 8, 'rgba(12,14,18,0.88)');
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'.toJS;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, bw, bh);
+    // Tail.
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, y + bh);
+    ctx.lineTo(cx + 5, y + bh);
+    ctx.lineTo(cx, cy + 2);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(12,14,18,0.88)'.toJS;
+    ctx.fill();
+    ctx.font = '${fontPx}px sans-serif';
+    ctx.fillStyle = '#f2ead8'.toJS;
+    ctx.textAlign = 'left';
+    for (var i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], x + 8, y + 13 + i * (fontPx + 3));
+    }
+    ctx.globalAlpha = 1.0;
   }
 
   /// Small birds crossing the sky — two-stroke 'w' flapping silhouette.
@@ -5786,8 +5950,8 @@ class VillageFirstPerson {
         ? 'Spot: ${spot.$1.label} — press E to inspect'
         : hit == null
             ? (_wander
-                ? 'Drag to look · WASD · E enters · V wander'
-                : 'Drag to look · WASD to walk · arrows turn · E enters')
+                ? 'Drag to look · WASD · E enters · T chat · V wander'
+                : 'Drag to look · WASD to walk · arrows turn · E enters · T chat')
             : 'Near: ${hit.$2} — press E to enter';
   }
 
@@ -5838,6 +6002,7 @@ class VillageFirstPerson {
         (id == 'tavern'
             ? {'kind': 'tavern', 'title': 'The Gilded Tankard', 'worker': 'Barkeep Mae'}
             : {'kind': 'generic', 'title': id, 'worker': null});
+    _startSpacePending = false;
     _standAtDoor(id);
     unawaited(api.post('/village/presence$_qs', body: {
       'x': _x,
@@ -5847,6 +6012,7 @@ class VillageFirstPerson {
       'theme': theme.id,
       'guest_id': VillagePrefs.guestId(),
       'space': id,
+      'lot': spec['lot'],
     }));
     onOpenSpace(id, spec);
   }
@@ -5856,6 +6022,7 @@ class VillageFirstPerson {
     _savePos();
     await _refreshPresence();
     await _sendPresence();
+    await _refreshFriends();
     await _refreshRoads();
     await _refreshConstruction();
     await _refreshPeerVitals();
@@ -6101,6 +6268,8 @@ class VillageFirstPerson {
         'guest_id': VillagePrefs.guestId(),
         'appearance': prefs['appearance'],
         'behaviour': prefs['behaviour'],
+        'space': null,
+        'lot': null,
       });
       // The server echoes our presence key (u<id> / guest-<hash>) —
       // remember it so _drawAvatars can never render our own echo,
@@ -6110,6 +6279,79 @@ class VillageFirstPerson {
         final key = p['key']?.toString();
         if (key != null && key.isNotEmpty) _myKey = key;
       }
+    } catch (_) {}
+  }
+
+  // ------------------------------------------------------------------
+  // Village social — chat line, speech bubbles, friend markers.
+  // ------------------------------------------------------------------
+
+  void _openChat() {
+    final box = _chatBox, input = _chatInput;
+    if (box == null || input == null) return;
+    _chatOpen = true;
+    box.classList.add('open');
+    input.value = '';
+    input.focus();
+  }
+
+  void _closeChat() {
+    _chatOpen = false;
+    _chatBox?.classList.remove('open');
+    _chatInput?.value = '';
+  }
+
+  void _submitChat() {
+    final input = _chatInput;
+    if (input == null) return;
+    final text = input.value.trim();
+    _closeChat();
+    if (text.isEmpty) return;
+    // Client-side cooldown mirrors the server's SAY_MIN_INTERVAL so
+    // bursts don't silently drop the bubble for everyone else.
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    if (now - _lastSayAt < 2.0) return;
+    _lastSayAt = now;
+    unawaited(api.post('/village/presence$_qs', body: {
+      'x': _x,
+      'z': _z,
+      'ry': _yaw,
+      'name': VillagePrefs.avatarName(theme.id),
+      'theme': theme.id,
+      'guest_id': VillagePrefs.guestId(),
+      'say': text,
+      'space': null,
+      'lot': null,
+    }));
+  }
+
+  /// Accepted friends (social network edges, either direction) — used
+  /// to mark friend avatars in-world. Throttled to once a minute and
+  /// only for signed-in villagers; strangers just don't get markers.
+  Future<void> _refreshFriends() async {
+    if (!api.isAuthenticated) return;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (now - _friendsFetchedAt < 60) return;
+    _friendsFetchedAt = now;
+    try {
+      final ids = <int>{};
+      for (final dir in ['following', 'followers']) {
+        final res = await api.getJson(
+            '/social/follows?dir=$dir&status=accepted');
+        final list = res['follows'];
+        if (list is List) {
+          for (final f in list) {
+            if (f is Map) {
+              final other = f['other'];
+              final id = other is Map ? (other['id'] as num?)?.toInt() : null;
+              if (id != null) ids.add(id);
+            }
+          }
+        }
+      }
+      _friendIds
+        ..clear()
+        ..addAll(ids);
     } catch (_) {}
   }
 
@@ -6216,11 +6458,12 @@ class VillageFirstPerson {
     ctx.stroke();
   }
 
-  void _text(CanvasRenderingContext2D ctx, String text, double x, double y) {
-    ctx.font = '11px sans-serif';
+  void _text(CanvasRenderingContext2D ctx, String text, double x, double y,
+      {String? color, int size = 11}) {
+    ctx.font = '${size}px sans-serif';
     ctx.fillStyle = 'rgba(0,0,0,0.6)'.toJS;
     ctx.fillText(text, x + 1, y + 1);
-    ctx.fillStyle = '#ffffff'.toJS;
+    ctx.fillStyle = (color ?? '#ffffff').toJS;
     ctx.fillText(text, x, y);
   }
 
