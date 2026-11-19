@@ -145,13 +145,82 @@ Element _createLoginForm(bool isFullPage) {
   toggleLink.className = 'login-toggle-link';
   toggleLink.onClick.listen((event) {
     event.preventDefault();
-    _toggleForm(form, isFullPage, false);
+    _toggleForm(form, isFullPage, 'register');
+  });
+  form.append(toggleLink);
+
+  final magicLink = document.createElement('a') as HTMLAnchorElement;
+  magicLink.href = '#';
+  magicLink.textContent = 'Email me a sign-in link';
+  magicLink.className = 'login-toggle-link';
+  magicLink.onClick.listen((event) {
+    event.preventDefault();
+    _toggleForm(form, isFullPage, 'magic');
+  });
+  form.append(magicLink);
+
+  form.onSubmit.listen((event) {
+    event.preventDefault();
+    _handleLogin(emailInput.value, passwordInput.value, errorMessage,
+        isFullPage, submitButton);
+  });
+
+  return form;
+}
+
+/// Create magic-link (passwordless email) form
+Element _createMagicLinkForm(bool isFullPage) {
+  final form = document.createElement('form');
+  form.id = isFullPage ? 'magic-page-form' : 'magic-form';
+
+  final emailGroup = document.createElement('div');
+  emailGroup.className = 'form-group';
+
+  final emailLabel = document.createElement('label') as HTMLLabelElement;
+  emailLabel.textContent = 'Email';
+  emailLabel.htmlFor = isFullPage ? 'magic-page-email' : 'magic-email';
+  emailGroup.append(emailLabel);
+
+  final emailInput = document.createElement('input') as HTMLInputElement;
+  emailInput.type = 'email';
+  emailInput.id = isFullPage ? 'magic-page-email' : 'magic-email';
+  emailInput.name = 'email';
+  emailInput.required = true;
+  emailGroup.append(emailInput);
+
+  form.append(emailGroup);
+
+  final errorMessage = document.createElement('div');
+  errorMessage.className = 'login-error-message';
+  errorMessage.id = isFullPage ? 'magic-page-error' : 'magic-error';
+  (errorMessage as HTMLElement).style.display = 'none';
+  form.append(errorMessage);
+
+  final statusMessage = document.createElement('div');
+  statusMessage.className = 'login-error-message';
+  statusMessage.id = isFullPage ? 'magic-page-status' : 'magic-status';
+  (statusMessage as HTMLElement).style.display = 'none';
+  form.append(statusMessage);
+
+  final submitButton = document.createElement('button') as HTMLButtonElement;
+  submitButton.type = 'submit';
+  submitButton.className = 'login-submit-button';
+  submitButton.textContent = 'Email me a sign-in link';
+  form.append(submitButton);
+
+  final toggleLink = document.createElement('a') as HTMLAnchorElement;
+  toggleLink.href = '#';
+  toggleLink.textContent = 'Use a password instead';
+  toggleLink.className = 'login-toggle-link';
+  toggleLink.onClick.listen((event) {
+    event.preventDefault();
+    _toggleForm(form, isFullPage, 'login');
   });
   form.append(toggleLink);
 
   form.onSubmit.listen((event) {
     event.preventDefault();
-    _handleLogin(emailInput.value, passwordInput.value, errorMessage,
+    _handleMagicLink(emailInput.value, errorMessage, statusMessage,
         isFullPage, submitButton);
   });
 
@@ -257,7 +326,7 @@ Element _createRegistrationForm(bool isFullPage) {
   toggleLink.className = 'login-toggle-link';
   toggleLink.onClick.listen((event) {
     event.preventDefault();
-    _toggleForm(form, isFullPage, true);
+    _toggleForm(form, isFullPage, 'login');
   });
   form.append(toggleLink);
 
@@ -270,18 +339,18 @@ Element _createRegistrationForm(bool isFullPage) {
   return form;
 }
 
-/// Toggle between login and registration forms
-void _toggleForm(Element currentForm, bool isFullPage, bool toLogin) {
+/// Toggle between login, registration, and magic-link forms
+void _toggleForm(Element currentForm, bool isFullPage, String target) {
   final parent = currentForm.parentNode;
   if (parent == null) return;
 
   currentForm.remove();
-
-  if (toLogin) {
-    parent.appendChild(_createLoginForm(isFullPage));
-  } else {
-    parent.appendChild(_createRegistrationForm(isFullPage));
-  }
+  final form = switch (target) {
+    'register' => _createRegistrationForm(isFullPage),
+    'magic' => _createMagicLinkForm(isFullPage),
+    _ => _createLoginForm(isFullPage),
+  };
+  parent.appendChild(form);
 }
 
 /// Close modal
@@ -371,6 +440,45 @@ String _apiErrorMessage(Object error, [String fallback = 'An error occurred. Ple
     } catch (_) {}
   }
   return fallback;
+}
+
+/// Handle magic-link request — emails a single-use sign-in URL when the
+/// node has a real mail transport; otherwise surfaces the dev_url so
+/// the flow stays testable without a mailbox.
+void _handleMagicLink(String email, Element errorMessage,
+    Element statusMessage, bool isFullPage, HTMLButtonElement submitButton) {
+  TrellisLogger.userAction('magic_link_request');
+
+  submitButton.disabled = true;
+  (errorMessage as HTMLElement).style.display = 'none';
+  (statusMessage as HTMLElement).style.display = 'none';
+  final apiUrl =
+      document.querySelector('meta[name="api-url"]') as HTMLMetaElement;
+  final apiClient = ApiClient(baseUrl: apiUrl.content);
+
+  apiClient.post('/auth/magic-link', body: {'email': email}).then((response) {
+    submitButton.disabled = false;
+    final data = jsonDecode(response) as Map<String, dynamic>;
+    final devUrl = data['dev_url'] as String?;
+    if (devUrl != null && devUrl.isNotEmpty) {
+      // No mail transport — show the link directly (dev/test mode).
+      statusMessage.textContent = 'No mail transport configured — dev sign-in link: ';
+      final link = document.createElement('a') as HTMLAnchorElement;
+      link.href = devUrl;
+      link.textContent = 'Sign in';
+      statusMessage.appendChild(link);
+    } else {
+      statusMessage.textContent =
+          'Check your email — the sign-in link works once and expires in 15 minutes.';
+    }
+    statusMessage.style.display = 'block';
+    TrellisLogger.userAction('magic_link_sent');
+  }).catchError((error) {
+    submitButton.disabled = false;
+    errorMessage.textContent = _apiErrorMessage(error);
+    errorMessage.style.display = 'block';
+    TrellisLogger.error('Magic-link request failed: $error');
+  });
 }
 
 /// Handle registration

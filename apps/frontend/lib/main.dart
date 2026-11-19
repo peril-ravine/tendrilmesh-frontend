@@ -29,6 +29,46 @@ class TrellisFrontend {
   late SectionRegistry _sectionRegistry;
   late SiteConfig _siteConfig;
 
+  /// Exchange a `?magic_token=` query param for a session. Runs once at
+  /// boot; strips the param afterwards so refreshes/back-nav don't
+  /// re-redeem (tokens are single-use anyway). Failures are non-fatal —
+  /// the visitor simply stays anonymous.
+  Future<void> _redeemMagicToken(ApiClient apiClient) async {
+    final token = Uri.base.queryParameters['magic_token'];
+    if (token == null || token.isEmpty) {
+      return;
+    }
+    try {
+      final response = await apiClient.post('/auth/magic-login',
+          body: {'token': token});
+      final data = jsonDecode(response) as Map<String, dynamic>;
+      if (data['token'] != null) {
+        final storage = window.localStorage;
+        storage.setItem('auth_token', data['token'] as String);
+        if (data['refresh_token'] != null) {
+          storage.setItem('refresh_token', data['refresh_token'] as String);
+        }
+        if (data['user'] != null) {
+          storage.setItem('current_user', jsonEncode(data['user']));
+        }
+        TrellisLogger.userAction('magic_login_success');
+      }
+    } catch (error) {
+      TrellisLogger.error('Magic-link redemption failed', error);
+    } finally {
+      // Strip the token from the URL regardless of outcome.
+      final uri = Uri.base;
+      final params = Map<String, String>.from(uri.queryParameters)
+        ..remove('magic_token');
+      window.history.replaceState(
+          null,
+          '',
+          params.isEmpty
+              ? '${uri.path}${uri.fragment.isEmpty ? '' : '#${uri.fragment}'}'
+              : '${uri.path}?${Uri(queryParameters: params).query}${uri.fragment.isEmpty ? '' : '#${uri.fragment}'}');
+    }
+  }
+
   /// Initialize the application
   Future<void> init() async {
     TrellisLogger.initStep('Starting Trellis Frontend initialization');
@@ -65,6 +105,9 @@ class TrellisFrontend {
       // Declarative data-post/data-collect actions also work in raw body
       // HTML on public pages, not just inside template widgets.
       wireGlobalTemplateActions();
+      // Magic-link sign-in: emailed URLs carry ?magic_token=… — redeem
+      // before first render so the visitor lands authenticated.
+      await _redeemMagicToken(apiClient);
       _configService = ConfigService(apiClient: apiClient);
       TrellisLogger.info('API client initialized');
 
