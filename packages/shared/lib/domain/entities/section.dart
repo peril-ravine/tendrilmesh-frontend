@@ -141,6 +141,11 @@ enum SectionType {
   clientProfile,
   clientNotifications,
   clientDocuments,
+  // Interactive page primitives (five-site rubric)
+  blockGrid,
+  sparkline,
+  productConfigurator,
+  retroDesktop,
   // System
   featureMatrix,
   statsCounter,

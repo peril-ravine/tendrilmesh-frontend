@@ -74,3 +74,7 @@ export 'sections/client_profile_section.dart';
 export 'sections/client_notifications_section.dart';
 export 'sections/client_documents_section.dart';
 export 'sections/template_section.dart';
+export 'sections/block_grid_section.dart';
+export 'sections/sparkline_section.dart';
+export 'sections/product_configurator_section.dart';
+export 'sections/retro_desktop_section.dart';
