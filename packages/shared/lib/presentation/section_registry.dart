@@ -246,6 +246,12 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderRetroDesktopSection
   },
+  'uiKit': {'category': 'Frontend', 'renderer': renderUiKitSection},
+  'readingProgress': {
+    'category': 'Frontend',
+    'renderer': renderReadingProgressSection
+  },
+  'paywall': {'category': 'Frontend', 'renderer': renderPaywallSection},
 };
 
 /// Section registry for creating UI components

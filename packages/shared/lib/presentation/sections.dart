@@ -78,3 +78,6 @@ export 'sections/block_grid_section.dart';
 export 'sections/sparkline_section.dart';
 export 'sections/product_configurator_section.dart';
 export 'sections/retro_desktop_section.dart';
+export 'sections/ui_kit_section.dart';
+export 'sections/reading_progress_section.dart';
+export 'sections/paywall_section.dart';

@@ -146,6 +146,9 @@ enum SectionType {
   sparkline,
   productConfigurator,
   retroDesktop,
+  uiKit,
+  readingProgress,
+  paywall,
   // System
   featureMatrix,
   statsCounter,
