@@ -74,6 +74,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeVillageRenderer(config);
     }
   },
+  'village_social': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeVillageSocialRenderer(config);
+    }
+  },
   'geo_map': {
     'renderer': (Map<String, dynamic> config) {
       return initializeGeoMapRenderer(config);

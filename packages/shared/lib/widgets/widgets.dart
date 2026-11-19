@@ -3,6 +3,7 @@ export 'log_viewer/ui_log_viewer_render.dart';
 export 'log_viewer/ui_log_viewer_service.dart';
 export 'opa_view/opa_view_render.dart';
 export 'village/village_render.dart';
+export 'social/village_social_widget.dart';
 export 'village/village_service.dart';
 export 'zoom_viewer/zoom_viewer_render.dart';
 export 'widget_lifecycle.dart';
