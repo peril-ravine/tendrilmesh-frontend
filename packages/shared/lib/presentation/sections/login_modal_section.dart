@@ -347,13 +347,30 @@ void _handleLogin(String email, String password, Element errorMessage,
     }
   }).catchError((error) {
     submitButton.disabled = false;
-    final msg = error.toString();
-    errorMessage.textContent = msg.contains('429')
-        ? 'Too many attempts — please wait a minute and try again.'
-        : 'An error occurred. Please try again.';
+    errorMessage.textContent = _apiErrorMessage(error);
     (errorMessage as HTMLElement).style.display = 'block';
     TrellisLogger.error('Login failed: $error');
   });
+}
+
+/// Extract the server's error/message from an ApiClient HTTP failure
+/// (`Exception('HTTP <status>: <json body>')`), falling back to a
+/// generic message. Surfaces real reasons like "credentials incorrect"
+/// or validation errors instead of a blanket failure.
+String _apiErrorMessage(Object error, [String fallback = 'An error occurred. Please try again.']) {
+  final msg = error.toString();
+  if (msg.contains('429')) {
+    return 'Too many attempts — please wait a minute and try again.';
+  }
+  final jsonStart = msg.indexOf('{');
+  if (jsonStart >= 0) {
+    try {
+      final data = jsonDecode(msg.substring(jsonStart)) as Map<String, dynamic>;
+      final serverMsg = data['error'] ?? data['message'];
+      if (serverMsg is String && serverMsg.isNotEmpty) return serverMsg;
+    } catch (_) {}
+  }
+  return fallback;
 }
 
 /// Handle registration
@@ -400,7 +417,7 @@ void _handleRegistration(String name, String email, String password,
       (errorMessage as HTMLElement).style.display = 'block';
     }
   }).catchError((error) {
-    errorMessage.textContent = 'An error occurred. Please try again.';
+    errorMessage.textContent = _apiErrorMessage(error);
     (errorMessage as HTMLElement).style.display = 'block';
     TrellisLogger.error('Registration failed: $error');
   });
