@@ -144,6 +144,9 @@ class VillageFirstPerson {
   // Village atlas tiles (self + mesh peers), loaded async on mount.
   final List<_Tile> _tiles = [_Tile(0, 0, 'The Village', true)];
   bool _atlasReady = false;
+  // mount() places the avatar from ?at= or the saved position — the
+  // atlas must not stomp either with the default spawn.
+  bool _spawnPlaced = false;
   double _offX = 0, _offZ = 0; // self tile's world offset
 
   /// Permanent trade roads from the hub geo map. Under-construction
@@ -434,6 +437,7 @@ class VillageFirstPerson {
         }
       }
     }
+    _spawnPlaced = spawnX != null || spawnZ != null || resumed;
     // The start space (e.g. tavern on the public face) is a first-visit
     // beat: once the avatar has a saved position — including the door
     // spot written when an interior closes — remounts must not drag
@@ -1073,7 +1077,7 @@ class VillageFirstPerson {
       _wild = _buildWildTiles();
       _syncActors();
       _wanderRouteCache = null;
-      if (spawnX == null && spawnZ == null) {
+      if (!_spawnPlaced) {
         _x = _offX;
         _z = _offZ + 10;
       }
