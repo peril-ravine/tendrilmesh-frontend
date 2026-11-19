@@ -2403,4 +2403,282 @@ const Map<String, String> bundledTemplates = {
   </div>
 </div>
 ''',
+  'node_console': '''
+<div class="nc-wrap" style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
+  <div class="nc-head" style="display:flex;align-items:center;gap:10px;padding:12px 16px 10px;border-bottom:1px solid var(--border,rgba(128,128,128,0.2));flex-wrap:wrap;">
+    <strong style="font-size:0.95rem;">Node Console</strong>
+    <select data-set="node" data-refresh style="flex:1;min-width:180px;max-width:320px;padding:4px 8px;font-size:0.8rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+      <option value="">Select a node…</option>
+      {{#each nodes.nodes}}
+        <option value="{{id}}">{{display_name}} — {{address}}</option>
+      {{else}}
+        <option value="" disabled>No remote-admin nodes online</option>
+      {{/each}}
+    </select>
+    <span style="font-size:0.75rem;opacity:0.6;">surrogate admin · signed proxy</span>
+  </div>
+
+  <div class="nc-tabs" style="display:flex;gap:4px;padding:8px 16px 0;flex-wrap:wrap;">
+    <button type="button" class="tab-button active" data-tab="overview">Overview</button>
+    <button type="button" class="tab-button" data-tab="users">Users</button>
+    <button type="button" class="tab-button" data-tab="messages">Messages</button>
+    <button type="button" class="tab-button" data-tab="comments">Comments</button>
+    <button type="button" class="tab-button" data-tab="subs">Subscribers</button>
+    <button type="button" class="tab-button" data-tab="reports">Reports</button>
+    <button type="button" class="tab-button" data-tab="diag">Diagnostics</button>
+  </div>
+
+  <div class="nc-body" style="flex:1;overflow-y:auto;padding:12px 16px;">
+
+    <div data-tab-pane="overview">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;">
+        <div class="nc-stat" style="border:1px solid var(--border,rgba(128,128,128,0.2));border-radius:10px;padding:10px 12px;">
+          <div style="font-size:1.4rem;font-weight:700;">{{overview.pageviews}}</div>
+          <div style="font-size:0.72rem;opacity:0.65;text-transform:uppercase;letter-spacing:0.05em;">Pageviews</div>
+        </div>
+        <div class="nc-stat" style="border:1px solid var(--border,rgba(128,128,128,0.2));border-radius:10px;padding:10px 12px;">
+          <div style="font-size:1.4rem;font-weight:700;">{{overview.unique_sessions}}</div>
+          <div style="font-size:0.72rem;opacity:0.65;text-transform:uppercase;letter-spacing:0.05em;">Sessions</div>
+        </div>
+        <div class="nc-stat" style="border:1px solid var(--border,rgba(128,128,128,0.2));border-radius:10px;padding:10px 12px;">
+          <div style="font-size:1.4rem;font-weight:700;">{{users.total}}</div>
+          <div style="font-size:0.72rem;opacity:0.65;text-transform:uppercase;letter-spacing:0.05em;">Users</div>
+        </div>
+        <div class="nc-stat" style="border:1px solid var(--border,rgba(128,128,128,0.2));border-radius:10px;padding:10px 12px;">
+          <div style="font-size:1.4rem;font-weight:700;">{{reports.open_count}}</div>
+          <div style="font-size:0.72rem;opacity:0.65;text-transform:uppercase;letter-spacing:0.05em;">Open reports</div>
+        </div>
+      </div>
+      <h5 class="nc-sub" style="margin:0 0 8px;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.05em;opacity:0.7;">Top pages</h5>
+      {{#each overview.top_pages}}
+        <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(128,128,128,0.12);font-size:0.82rem;">
+          <span>{{page_slug}}</span><span style="opacity:0.7;">{{views}}</span>
+        </div>
+      {{else}}<p style="opacity:0.6;">No analytics yet.</p>{{/each}}
+    </div>
+
+    <div data-tab-pane="users" style="display:none;">
+      <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;">
+        <input data-set="uq" data-refresh placeholder="Search users…" style="flex:1;max-width:280px;padding:5px 9px;font-size:0.8rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+        <span style="font-size:0.78rem;opacity:0.65;">{{users.total}} user(s)</span>
+      </div>
+      {{#each users.data}}
+        <div class="nc-user" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(128,128,128,0.15);flex-wrap:wrap;">
+          <div style="flex:1;min-width:180px;">
+            <strong style="font-size:0.88rem;">{{name}}</strong>
+            <span style="opacity:0.65;font-size:0.8rem;"> · {{email}}</span>
+          </div>
+          <span style="font-size:0.75rem;opacity:0.6;">{{role}}</span>
+          <select data-method="PUT" data-change-post="/admin/remote/nodes/{{node}}/proxy/users/{{id}}/role" data-change-field="role" style="padding:3px 6px;font-size:0.75rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+            {{#each role_options}}<option value="{{value}}"{{#ifeq selected true}} selected{{/ifeq}}>{{value}}</option>{{/each}}
+          </select>
+        </div>
+      {{else}}<p style="opacity:0.6;">No users.</p>{{/each}}
+    </div>
+
+    <div data-tab-pane="messages" style="display:none;">
+      <select data-set="mstatus" data-refresh style="margin-bottom:8px;padding:5px 8px;font-size:0.8rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+        <option value="new">New</option>
+        <option value="read">Read</option>
+        <option value="archived">Archived</option>
+        <option value="">All</option>
+      </select>
+      <p style="font-size:0.78rem;opacity:0.65;margin-bottom:8px;">{{messages.total}} message(s)</p>
+      {{#each messages.data}}
+        <div style="padding:10px 0;border-bottom:1px solid rgba(128,128,128,0.2);">
+          <div style="display:flex;justify-content:space-between;gap:8px;">
+            <strong>{{name}} &lt;{{email}}&gt;</strong>
+            <span>{{subject}}</span>
+          </div>
+          <p style="margin:6px 0;white-space:pre-wrap;">{{body}}</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            {{#ifeq status new}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark read</button>
+            <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
+            {{#ifeq status read}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark new</button>
+            <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
+            {{#ifeq status archived}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark new</button>
+            <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark read</button>{{/ifeq}}
+          </div>
+        </div>
+      {{else}}<p style="opacity:0.6;">No messages.</p>{{/each}}
+    </div>
+
+    <div data-tab-pane="comments" style="display:none;">
+      <select data-set="cstatus" data-refresh style="margin-bottom:8px;padding:5px 8px;font-size:0.8rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+        <option value="pending">Pending</option>
+        <option value="approved">Approved</option>
+        <option value="rejected">Rejected</option>
+        <option value="spam">Spam</option>
+        <option value="">All</option>
+      </select>
+      <p style="font-size:0.78rem;opacity:0.65;margin-bottom:8px;">{{comments.total}} comment(s)</p>
+      {{#each comments.data}}
+        <div style="padding:10px 0;border-bottom:1px solid rgba(128,128,128,0.2);">
+          <div style="display:flex;justify-content:space-between;gap:8px;">
+            <strong>{{author_name}} on {{collection}}/{{slug}}</strong>
+            <span style="font-size:0.78rem;opacity:0.65;">{{date_label}}</span>
+          </div>
+          <p style="margin:6px 0;white-space:pre-wrap;">{{body}}</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            {{#ifeq status approved}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"approved"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Approve</button>{{/ifeq}}
+            {{#ifeq status rejected}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"rejected"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Reject</button>{{/ifeq}}
+            {{#ifeq status spam}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"spam"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Spam</button>{{/ifeq}}
+            <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}" data-confirm="Delete this comment?">Delete</button>
+          </div>
+        </div>
+      {{else}}<p style="opacity:0.6;">No comments.</p>{{/each}}
+    </div>
+
+    <div data-tab-pane="subs" style="display:none;">
+      <p style="font-size:0.78rem;opacity:0.65;margin-bottom:8px;">{{subs.subscribers.length}} subscriber(s)</p>
+      {{#each subs.subscribers}}
+        <div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.85rem;">
+          <span><strong>{{name}}</strong> <span style="opacity:0.65;">&lt;{{email}}&gt;</span></span>
+          <span style="opacity:0.6;font-size:0.78rem;">{{date_label}}{{#if source}} · {{source}}{{/if}}</span>
+        </div>
+      {{else}}<p style="opacity:0.6;">No subscribers yet.</p>{{/each}}
+    </div>
+
+    <div data-tab-pane="reports" style="display:none;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <strong style="font-size:0.85rem;">Social Reports</strong>
+        {{#if reports.open_count}}<span style="background:#c0392b;color:#fff;border-radius:999px;padding:1px 9px;font-size:0.72rem;font-weight:600;">{{reports.open_count}} open</span>{{/if}}
+        <select data-set="rall" data-refresh style="margin-left:auto;padding:4px 8px;font-size:0.78rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <option value="">Open only</option>
+          <option value="1">All reports</option>
+        </select>
+      </div>
+      {{#each reports.reports}}
+        <div class="nc-report" style="border:1px solid var(--border,rgba(128,128,128,0.2));border-radius:10px;padding:12px 14px;margin-bottom:10px;{{#if reviewed}}opacity:0.65;{{/if}}">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                {{#if reason}}<span style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;background:rgba(192,57,43,0.12);color:#d0604f;border-radius:5px;padding:2px 7px;">{{reason}}</span>{{/if}}
+                {{#if reviewed}}<span style="font-size:0.72rem;opacity:0.7;">reviewed</span>{{/if}}
+                {{#if post_deleted}}<span style="font-size:0.72rem;opacity:0.7;">post deleted</span>{{/if}}
+              </div>
+              <div style="margin-top:6px;font-size:0.8rem;opacity:0.85;">post by <strong>{{author_name}}</strong> · reported by {{reporter_name}} · {{date_label}}</div>
+            </div>
+            <div style="flex-shrink:0;">
+              {{#ifeq reviewed false}}<button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/remote/nodes/{{node}}/proxy/social/admin/reports/{{id}}/resolve" data-confirm="Mark this report as reviewed?">Resolve</button>{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/remote/nodes/{{node}}/proxy/social/admin/reports/{{id}}/reopen">Reopen</button>{{/ifeq}}
+            </div>
+          </div>
+          {{#if post_excerpt}}<p style="margin:8px 0 0;white-space:pre-wrap;line-height:1.45;opacity:0.9;">{{post_excerpt}}</p>{{/if}}
+        </div>
+      {{else}}<p style="opacity:0.6;">No open reports.</p>{{/each}}
+    </div>
+
+    <div data-tab-pane="diag" style="display:none;">
+      <p style="font-size:0.78rem;opacity:0.65;margin-bottom:8px;">ran {{diag.ran_at}} · {{diag.node}}</p>
+      {{#each diag.checks}}
+        <div style="display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px solid rgba(128,128,128,0.12);font-size:0.82rem;">
+          <span style="font-weight:700;min-width:16px;">{{#ifeq status pass}}✓{{else}}✗{{/ifeq}}</span>
+          <span style="min-width:170px;"><strong>{{name}}</strong></span>
+          <span style="opacity:0.75;">{{detail}}</span>
+        </div>
+      {{else}}<p style="opacity:0.6;">No diagnostics.</p>{{/each}}
+    </div>
+
+  </div>
+</div>
+''',
+  'websites': '''
+<div class="ws-wrap" style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
+  <div class="ws-tabs" style="display:flex;gap:4px;padding:12px 16px 0;flex-wrap:wrap;">
+    <button type="button" class="tab-button active" data-tab="sites">Websites</button>
+    <button type="button" class="tab-button" data-tab="plans">Plans</button>
+  </div>
+  <div class="ws-body" style="flex:1;overflow-y:auto;padding:12px 16px;">
+
+    <div data-tab-pane="sites">
+      <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap;">
+        <input data-set="wq" data-refresh placeholder="Search domain or title…" style="flex:1;min-width:160px;max-width:260px;padding:5px 9px;font-size:0.8rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+        <select data-set="wstatus" data-refresh style="padding:5px 8px;font-size:0.8rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <option value="">All statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="pending">Pending</option>
+        </select>
+        <span style="font-size:0.78rem;opacity:0.65;">{{sites.total}} site(s)</span>
+      </div>
+
+      <details class="ws-new" style="margin-bottom:14px;border:1px solid var(--border,rgba(128,128,128,0.25));border-radius:10px;padding:10px 14px;">
+        <summary style="cursor:pointer;font-weight:600;font-size:0.88rem;">+ New website</summary>
+        <form data-form style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:12px;">
+          <input name="domain" required placeholder="domain.com" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <input name="title" required placeholder="Site title" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <select name="template" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+            {{#each templates.templates}}<option value="{{type}}">{{label}}</option>{{/each}}
+          </select>
+          <select name="user_schema" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+            <option value="single">Single user</option>
+            <option value="team">Team</option>
+            <option value="company">Company</option>
+          </select>
+          <select name="plan_id" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+            <option value="">No plan</option>
+            {{#each plans.plans}}<option value="{{id}}">{{name}} — {{price_cents}}¢</option>{{/each}}
+          </select>
+          <input name="description" placeholder="Description (optional)" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <div style="grid-column:1/-1;"><button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/websites" data-collect data-confirm="Create this website?">Create website</button></div>
+        </form>
+      </details>
+
+      {{#each sites.data}}
+        <div class="ws-site" style="border:1px solid var(--border,rgba(128,128,128,0.2));border-radius:10px;padding:12px 14px;margin-bottom:10px;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:0.92rem;">{{title}}</strong>
+                <span style="font-size:0.75rem;font-family:monospace;opacity:0.7;">{{domain}}</span>
+                <span style="font-size:0.72rem;border-radius:999px;padding:1px 9px;{{#ifeq status active}}background:rgba(80,160,80,0.15);{{else}}background:rgba(160,120,40,0.15);{{/ifeq}}">{{status}}</span>
+              </div>
+              <div style="margin-top:4px;font-size:0.78rem;opacity:0.7;">
+                {{user_schema}} schema{{#if plan.name}} · plan: {{plan.name}}{{/if}}{{#if owner.name}} · owner: {{owner.name}}{{/if}} · {{config_path}}
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;">
+              <button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/websites/{{id}}/export" data-confirm="Queue a site export?">Export</button>
+              {{#ifeq status active}}
+                <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"inactive"}' data-post="/admin/websites/{{id}}" data-confirm="Deactivate this website?">Deactivate</button>
+              {{else}}
+                <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"active"}' data-post="/admin/websites/{{id}}">Activate</button>
+              {{/ifeq}}
+            </div>
+          </div>
+        </div>
+      {{else}}<p style="opacity:0.6;">No websites match.</p>{{/each}}
+    </div>
+
+    <div data-tab-pane="plans" style="display:none;">
+      <details class="ws-newplan" style="margin-bottom:14px;border:1px solid var(--border,rgba(128,128,128,0.25));border-radius:10px;padding:10px 14px;">
+        <summary style="cursor:pointer;font-weight:600;font-size:0.88rem;">+ New plan</summary>
+        <form data-form style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:12px;">
+          <input name="slug" required placeholder="slug" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <input name="name" required placeholder="Plan name" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <input name="price_cents" required type="number" min="0" placeholder="Price (cents)" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <input name="limits[websites]" required type="number" min="0" placeholder="Max websites" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <input name="limits[pages]" required type="number" min="0" placeholder="Max pages" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <input name="limits[storage_mb]" required type="number" min="0" placeholder="Storage MB" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <input name="sort_order" type="number" min="0" placeholder="Sort order" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
+          <div style="grid-column:1/-1;"><button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/plans" data-collect data-confirm="Create this plan?">Create plan</button></div>
+        </form>
+      </details>
+
+      {{#each plans.plans}}
+        <div class="ws-plan" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(128,128,128,0.15);flex-wrap:wrap;">
+          <div style="flex:1;min-width:200px;">
+            <strong style="font-size:0.88rem;">{{name}}</strong>
+            <span style="font-size:0.75rem;font-family:monospace;opacity:0.65;margin-left:6px;">{{slug}}</span>
+          </div>
+          <span style="font-size:0.82rem;">{{price_cents}}¢</span>
+          <span style="font-size:0.72rem;border-radius:999px;padding:1px 9px;{{#ifeq is_active true}}background:rgba(80,160,80,0.15);{{else}}background:rgba(160,120,40,0.15);{{/ifeq}}">{{#ifeq is_active true}}active{{else}}inactive{{/ifeq}}</span>
+          <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"is_active":{{#ifeq is_active true}}false{{else}}true{{/ifeq}}}' data-post="/admin/plans/{{id}}">{{#ifeq is_active true}}Deactivate{{else}}Activate{{/ifeq}}</button>
+        </div>
+      {{else}}<p style="opacity:0.6;">No plans defined — the public wizard has nothing to sell.</p>{{/each}}
+    </div>
+
+  </div>
+</div>
+''',
 };

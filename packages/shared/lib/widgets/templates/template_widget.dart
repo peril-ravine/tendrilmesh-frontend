@@ -200,6 +200,49 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
           TemplateRenderer.render(templateHtml!, context).toJS;
       applyTab(activeTabId);
       unawaited(_runProbes());
+
+      // Seed query vars from the rendered controls' initial values so
+      // {{var}} tokens in data paths resolve on first load — e.g. a
+      // node-picker select pre-selects its first option. Only non-empty
+      // values are adopted (config.vars seeds and cleared fields win),
+      // and the pass converges after one re-tick.
+      var seeded = false;
+      final setters = pane.querySelectorAll('[data-set]');
+      for (var i = 0; i < setters.length; i++) {
+        final setter = setters.item(i);
+        if (setter is! Element) {
+          continue;
+        }
+        final name = setter.getAttribute('data-set');
+        if (name == null || name.isEmpty) {
+          continue;
+        }
+        var control = setter;
+        if (control is! HTMLInputElement &&
+            control is! HTMLSelectElement &&
+            control is! HTMLTextAreaElement) {
+          control = setter.querySelector(
+                  'input:not([type=hidden]),select,textarea') ??
+              setter;
+        }
+        String value = '';
+        if (control is HTMLSelectElement) {
+          value = control.value;
+        } else if (control is HTMLInputElement) {
+          value = control.type == 'checkbox' || control.type == 'radio'
+              ? (control.checked ? '1' : '')
+              : control.value;
+        } else if (control is HTMLTextAreaElement) {
+          value = control.value;
+        }
+        if (value.isNotEmpty && vars[name] != value) {
+          vars[name] = value;
+          seeded = true;
+        }
+      }
+      if (seeded) {
+        await tick();
+      }
     } catch (e) {
       // Keep the last good render on transient API failures.
     }
@@ -226,15 +269,38 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (f is HTMLInputElement && f.type == 'file') {
         continue; // file parts go through data-upload, not text bodies
       }
+      // Bracket names (limits[websites]) nest into objects so JSON
+      // bodies match what Laravel validation expects.
+      void assign(String key, dynamic value) {
+        final open = key.indexOf('[');
+        if (open < 0) {
+          out[key] = value;
+          return;
+        }
+        final close = key.lastIndexOf(']');
+        if (close <= open) {
+          out[key] = value;
+          return;
+        }
+        final head = key.substring(0, open);
+        final sub = key.substring(open + 1, close);
+        final parent = out.putIfAbsent(head, () => <String, dynamic>{});
+        if (parent is Map<String, dynamic>) {
+          parent[sub] = value;
+        } else {
+          out[key] = value;
+        }
+      }
+
       if (f is HTMLInputElement
           && (f.type == 'checkbox' || f.type == 'radio')) {
-        out[name] = f.checked ? '1' : '';
+        assign(name, f.checked ? '1' : '');
       } else if (f is HTMLInputElement) {
-        out[name] = f.value;
+        assign(name, f.value);
       } else if (f is HTMLSelectElement) {
-        out[name] = f.value;
+        assign(name, f.value);
       } else if (f is HTMLTextAreaElement) {
-        out[name] = f.value;
+        assign(name, f.value);
       }
     }
     return out;
