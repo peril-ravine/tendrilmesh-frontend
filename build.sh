@@ -8,6 +8,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR="$SCRIPT_DIR/apps/frontend"
 DASHBOARD_DIR="$SCRIPT_DIR/apps/dashboard"
+DOMICILE_DIR="$SCRIPT_DIR/apps/domicile"
 CONTROL_SERVER_DIR="$SCRIPT_DIR/../trellis-control"
 # Canonical bundle home: trellis-node ships the compiled apps so every
 # node serves identical WASM from the package — no per-node copies.
@@ -56,6 +57,20 @@ cp "$DASHBOARD_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/dashboard.css" "$PUBLIC_WASM_DIR/dashboard/"
 cp -r "$PUBLIC_WASM_DIR/dashboard" "$NODE_WASM_DIR/"
 
+# Build domicile app (member self-service area) using dart compile wasm
+echo "🏠 Building domicile app..."
+cd "$DOMICILE_DIR"
+dart pub get
+dart compile wasm lib/main.dart -o web/main.wasm
+
+# Copy domicile assets to control server
+echo "📋 Copying domicile assets to control server..."
+mkdir -p "$PUBLIC_WASM_DIR/domicile"
+cp "$DOMICILE_DIR/web/main.wasm" "$PUBLIC_WASM_DIR/domicile/"
+cp "$DOMICILE_DIR/web/main.mjs" "$PUBLIC_WASM_DIR/domicile/"
+cp "$DOMICILE_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/domicile/"
+cp -r "$PUBLIC_WASM_DIR/domicile" "$NODE_WASM_DIR/"
+
 echo "✅ Build complete!"
-echo "📁 Canonical bundles: $NODE_WASM_DIR/{frontend,dashboard}"
-echo "📁 Control assets:    $PUBLIC_WASM_DIR/{frontend,dashboard}"
+echo "📁 Canonical bundles: $NODE_WASM_DIR/{frontend,dashboard,domicile}"
+echo "📁 Control assets:    $PUBLIC_WASM_DIR/{frontend,dashboard,domicile}"
