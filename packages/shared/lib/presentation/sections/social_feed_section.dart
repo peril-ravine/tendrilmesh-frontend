@@ -13,6 +13,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/social/social_service.dart';
 import '../../widgets/social/social_widgets.dart';
+import 'client_portal_common.dart';
 import '../../widgets/widget_lifecycle.dart';
 
 /// /social feed — the 3-degree-of-separation stream: your posts,
@@ -112,13 +113,13 @@ class _SocialFeed {
     try {
       final realtime = locator.get<RealtimeService>();
       if (!realtime.isLive) return;
-      final domainMeta = document
-          .querySelector('meta[name="domain"]') as HTMLMetaElement?;
-      final host = domainMeta?.content ?? window.location.hostname;
-      realtime.subscribe('village-updates.$host');
+      realtime.subscribe(socialUpdatesChannel());
       _liveSub = realtime.events.listen((event) {
         if (!_wrap.isConnected) return;
-        unawaited(_refresh());
+        final name = (event['event'] ?? event['type'])?.toString() ?? '';
+        if (name == 'social.updated' || name == 'message.new') {
+          unawaited(_refresh());
+        }
       });
     } catch (_) {}
   }
@@ -171,12 +172,13 @@ class _SocialFeed {
     if (res == null) {
       if (_communitySlug != null) {
         _note.textContent =
-            'This community feed is for members — join to read it.';
+            'This community feed is for members — join to read it. ';
       } else {
         _note.textContent =
-            'Sign in to see your circle — posts from friends and friends-of-friends.';
+            'Sign in to see your circle — posts from friends and friends-of-friends. ';
       }
       _note.style.display = '';
+      _note.appendChild(portalSignInButton(cls: 'social-btn social-btn-primary'));
       _list.textContent = '';
       _composer?.style.display = 'none';
       _postBtn?.style.display = 'none';

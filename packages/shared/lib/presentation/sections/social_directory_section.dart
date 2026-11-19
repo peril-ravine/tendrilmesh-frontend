@@ -11,6 +11,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/social/social_service.dart';
 import '../../widgets/social/social_widgets.dart';
+import 'client_portal_common.dart';
 import '../../widgets/widget_lifecycle.dart';
 
 /// /social directory — find friends: name search plus pending
@@ -83,8 +84,9 @@ class _SocialDirectory {
     try {
       await _service.me();
     } catch (_) {
-      _note.textContent = 'Sign in to find friends.';
+      _note.textContent = 'Sign in to find friends. ';
       _note.style.display = '';
+      _note.appendChild(portalSignInButton(cls: 'social-btn'));
       _search.style.display = 'none';
       _results.textContent = '';
       return;

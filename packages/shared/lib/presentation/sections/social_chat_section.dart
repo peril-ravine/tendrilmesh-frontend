@@ -13,6 +13,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/social/social_service.dart';
 import '../../widgets/social/social_widgets.dart';
+import 'client_portal_common.dart';
 import '../../widgets/widget_lifecycle.dart';
 
 /// /social/chat — user chat over the node's conversation API.
@@ -83,13 +84,13 @@ class _SocialChat {
     try {
       final realtime = locator.get<RealtimeService>();
       if (!realtime.isLive) return;
-      final domainMeta = document
-          .querySelector('meta[name="domain"]') as HTMLMetaElement?;
-      final host = domainMeta?.content ?? window.location.hostname;
-      realtime.subscribe('social-updates.$host');
+      realtime.subscribe(socialUpdatesChannel());
       _liveSub = realtime.events.listen((event) {
         if (!_wrap.isConnected) return;
-        unawaited(_refresh());
+        final name = (event['event'] ?? event['type'])?.toString() ?? '';
+        if (name == 'social.updated' || name == 'message.new') {
+          unawaited(_refresh());
+        }
       });
     } catch (_) {}
   }
@@ -228,8 +229,9 @@ class _SocialChat {
       final me = await _service.me();
       _myId = (me['user']?['id'] as num?)?.toInt() ?? 0;
     } catch (_) {
-      _note.textContent = 'Sign in to use messages.';
+      _note.textContent = 'Sign in to use messages. ';
       _note.style.display = '';
+      _note.appendChild(portalSignInButton(cls: 'social-btn'));
       return;
     }
     await _refreshList();

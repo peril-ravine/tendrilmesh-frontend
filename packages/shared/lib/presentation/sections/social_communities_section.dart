@@ -11,6 +11,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/social/social_service.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'client_portal_common.dart';
 
 /// /social communities — topic villages: shared-interest groups
 /// ("hair cutting", clubs, causes) that aren't geo settlements.
@@ -53,12 +54,17 @@ class _SocialCommunities {
       ..className = 'social-community-list';
     _wrap.appendChild(_note);
     _wrap.appendChild(_list);
-    _wrap.appendChild(_createForm());
+    _createBox = _createForm();
+    _wrap.appendChild(_createBox!);
 
-    unawaited(_refresh());
+    // Deferred: mount() runs before the element is attached, so an
+    // immediate _refresh() would bail on the isConnected guard.
+    scheduleMicrotask(() => unawaited(_refresh()));
     onWidgetRemoved(_wrap, () {});
     return _wrap;
   }
+
+  HTMLDetailsElement? _createBox;
 
   HTMLDetailsElement _createForm() {
     final det = document.createElement('details') as HTMLDetailsElement
@@ -108,6 +114,7 @@ class _SocialCommunities {
       _myId = (me['user']?['id'] as num?)?.toInt();
     } catch (_) {
       _myId = null;
+      _createBox?.style.display = 'none';
     }
     final communities = await _service.communities();
     if (!_wrap.isConnected) return;
@@ -179,6 +186,9 @@ class _SocialCommunities {
         }());
       }.toJS);
       card.appendChild(btn);
+    } else {
+      card.appendChild(portalSignInButton(
+          label: 'Sign in to join', cls: 'social-btn'));
     }
     return card;
   }

@@ -11,6 +11,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/social/social_service.dart';
 import '../../widgets/social/social_widgets.dart';
+import 'client_portal_common.dart';
 import '../../widgets/widget_lifecycle.dart';
 
 /// /social profile — public profile page. Reads the user id from the
@@ -166,9 +167,14 @@ class _SocialProfile {
         }.toJS);
         actions.appendChild(blockBtn);
       }
-      actions.appendChild(socialFollowButton(
-          _service, uid, profile['follow_status'] as String?,
-          onChanged: (_) => unawaited(_boot())));
+      if (_signedIn) {
+        actions.appendChild(socialFollowButton(
+            _service, uid, profile['follow_status'] as String?,
+            onChanged: (_) => unawaited(_boot())));
+      } else {
+        actions.appendChild(portalSignInButton(
+            label: 'Sign in to connect', cls: 'social-btn'));
+      }
       head.appendChild(actions);
     }
     _body.appendChild(head);

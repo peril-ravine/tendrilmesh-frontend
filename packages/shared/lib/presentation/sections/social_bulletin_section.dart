@@ -11,6 +11,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/social/social_service.dart';
 import '../../widgets/social/social_widgets.dart';
+import 'client_portal_common.dart';
 import '../../widgets/widget_lifecycle.dart';
 
 /// /social bulletin — the announcement board. Posts are global
@@ -137,8 +138,9 @@ class _SocialBulletin {
       _cursor = null;
       _loadMore?.style.display = 'none';
       _note.textContent =
-          'Sign in to see the bulletin — announcements reach friends and friends-of-friends.';
+          'Sign in to see the bulletin — announcements reach friends and friends-of-friends. ';
       _note.style.display = '';
+      _note.appendChild(portalSignInButton(cls: 'social-btn'));
       return;
     }
     _cursor = posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();

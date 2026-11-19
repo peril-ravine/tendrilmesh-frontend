@@ -11,6 +11,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/social/social_service.dart';
 import '../../widgets/social/social_widgets.dart';
+import 'client_portal_common.dart';
 import '../../widgets/village/village_service.dart';
 import '../../widgets/widget_lifecycle.dart';
 
@@ -188,10 +189,8 @@ class _SocialCommunity {
         meta.appendChild(btn);
       }
     } else {
-      meta.append(document.createElement('a') as HTMLAnchorElement
-        ..className = 'social-btn'
-        ..href = '/domicile?next=/social/community?slug=$_slug'
-        ..textContent = 'Sign in to join');
+      meta.append(portalSignInButton(
+          label: 'Sign in to join', cls: 'social-btn'));
     }
     _head.appendChild(meta);
     if (_members.isNotEmpty) {

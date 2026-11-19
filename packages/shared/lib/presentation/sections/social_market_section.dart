@@ -9,6 +9,7 @@ import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../widgets/social/social_widgets.dart';
+import 'client_portal_common.dart';
 import '../../widgets/village/village_service.dart';
 import '../../widgets/widget_lifecycle.dart';
 
@@ -31,6 +32,7 @@ class _SocialMarket {
   late final HTMLDivElement _list;
   late final HTMLParagraphElement _note;
   bool _canPost = false;
+  bool _anon = false;
 
   Element mount() {
     final apiMeta =
@@ -61,6 +63,7 @@ class _SocialMarket {
       _canPost = me['member'] != null;
     } catch (_) {
       _canPost = false;
+      _anon = true;
     }
     await _refresh();
   }
@@ -87,6 +90,15 @@ class _SocialMarket {
       return;
     }
     _note.style.display = 'none';
+    if (_anon) {
+      final bar = document.createElement('p') as HTMLParagraphElement
+        ..className = 'social-note';
+      bar.append(document.createTextNode(
+          'Browsing is open to everyone — ') as Node);
+      bar.appendChild(portalSignInButton(
+          label: 'Sign in to post listings', cls: 'social-btn'));
+      _list.insertBefore(bar, _list.firstChild);
+    }
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     for (final l in listings) {
       _list.appendChild(socialListingCard(l,

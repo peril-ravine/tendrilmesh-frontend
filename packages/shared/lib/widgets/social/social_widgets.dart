@@ -335,3 +335,21 @@ HTMLAnchorElement socialUserChip(Map<String, dynamic> user,
   a.appendChild(text);
   return a;
 }
+
+/// Reverb channel carrying social mutations (`social.updated`) and
+/// message pings (`message.new`). The node broadcasts on the site
+/// *domain* (`social-updates.thevillage.com`), which differs from the
+/// request host when browsed via IP/localhost — prefer the
+/// `site-domain` meta SiteShell emits, then `domain`, then hostname.
+String socialUpdatesChannel() {
+  String meta(String name) =>
+      (document.querySelector('meta[name="$name"]') as HTMLMetaElement?)
+          ?.content ??
+      '';
+  final domain = meta('site-domain').isNotEmpty
+      ? meta('site-domain')
+      : (meta('domain').isNotEmpty
+          ? meta('domain')
+          : window.location.hostname);
+  return 'social-updates.$domain';
+}

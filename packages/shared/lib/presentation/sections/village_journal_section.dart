@@ -59,7 +59,9 @@ class _VillageJournal {
     _wrap.appendChild(_note);
     _wrap.appendChild(_list);
 
-    unawaited(_refresh());
+    // Deferred: mount() runs before the element is attached, so an
+    // immediate _refresh() would bail on the isConnected guard.
+    scheduleMicrotask(() => unawaited(_refresh()));
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!web.document.hidden) unawaited(_refresh());
     });

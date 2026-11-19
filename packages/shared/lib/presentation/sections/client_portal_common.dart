@@ -127,3 +127,17 @@ String escapeHtml(String s) => s
 void clearChildren(HTMLElement el) {
   el.innerHTML = ''.toJS;
 }
+
+/// Inline sign-in button for auth-gated surfaces — opens the shared
+/// login/register modal and returns to the current page on success.
+/// Pair with a short explanatory note; style via [cls] (defaults to a
+/// neutral portal button look).
+HTMLButtonElement portalSignInButton({String label = 'Sign in',
+    String cls = 'portal-signin-btn'}) {
+  final btn = document.createElement('button') as HTMLButtonElement
+    ..className = cls
+    ..type = 'button'
+    ..textContent = label;
+  btn.onClick.listen((event) => showPortalSignIn());
+  return btn;
+}
