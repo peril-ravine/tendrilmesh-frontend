@@ -143,6 +143,7 @@ class VillageFirstPerson {
 
   // Village atlas tiles (self + mesh peers), loaded async on mount.
   final List<_Tile> _tiles = [_Tile(0, 0, 'The Village', true)];
+  bool _atlasReady = false;
   double _offX = 0, _offZ = 0; // self tile's world offset
 
   /// Permanent trade roads from the hub geo map. Under-construction
@@ -1077,6 +1078,7 @@ class VillageFirstPerson {
         _z = _offZ + 10;
       }
       _ensureSpawnClear();
+      _atlasReady = true;
     } catch (_) {}
   }
 
@@ -1392,12 +1394,22 @@ class VillageFirstPerson {
 
   /// True when world point [x]/[z] is in any known wild tile's water.
   /// Quick-rejects tiles whose 44-unit footprint can't contain it.
+  /// Also consults hub terrain cells — the server rejects presence on
+  /// river/marsh cells, and wild-tile pools alone don't cover every
+  /// water the atlas knows about. Cells holding a village are always
+  /// land (mirrors the server's atlasWaterAt exemption).
   bool _inWater(double x, double z) {
     for (final w in _wild) {
       if ((x - w.ox).abs() > 23 || (z - w.oz).abs() > 23) continue;
       if (_wildWaterAt(w, x, z)) return true;
     }
-    return false;
+    final gx = ((x + _tileHalf) / _tilePitch).floor();
+    final gz = ((z + _tileHalf) / _tilePitch).floor();
+    for (final t in _tiles) {
+      if (t.gx == gx && t.gy == gz) return false;
+    }
+    final terr = _terrain['$gx,$gz'];
+    return terr == 'river' || terr == 'marsh';
   }
 
   /// Axis-aligned flat quad on the ground plane (fields, pools).
@@ -1649,15 +1661,16 @@ class VillageFirstPerson {
   }
 
   /// Reveals the account button when the viewer can't act as a
-  /// villager yet: strangers get "Sign in" (account → petition),
-  /// signed-in non-members get "Join" (elder/reeve petition).
+  /// villager yet. Anonymous visitors get no join button — the auth
+  /// button already offers sign-in — while signed-in non-members get
+  /// "Join" (elder/reeve petition).
   Future<void> _checkMembership() async {
     try {
       if (!_joinBtn.isConnected) return;
       _syncAuthBtn();
       if (!api.isAuthenticated) {
-        _joinBtn.removeAttribute('hidden');
-        _joinBtn.textContent = 'Sign in';
+        _joinBtn.setAttribute('hidden', '');
+        _myRole = 'Visitor';
         return;
       }
       final me = await api.getJson('/village/me');
@@ -1683,6 +1696,17 @@ class VillageFirstPerson {
       return;
     }
     api.logout?.call();
+  }
+
+  bool _lastAuthed = false;
+
+  /// Re-checks membership when the session flips (sign-in modal,
+  /// logout) so the join button appears/disappears without a remount.
+  void _watchAuth() {
+    final authed = api.isAuthenticated;
+    if (authed == _lastAuthed) return;
+    _lastAuthed = authed;
+    unawaited(_checkMembership());
   }
 
   /// Keeps the auth button labelled for the current session state.
@@ -1835,6 +1859,7 @@ class VillageFirstPerson {
   /// 0–100 from the throttled vitals poll; dashes until it lands.
   void _updateStatus() {
     if (!_status.isConnected) return;
+    _watchAuth();
     _syncAuthBtn();
     _statusName.textContent =
         '${VillagePrefs.avatarName(theme.id)} · $_myRole';
@@ -1973,6 +1998,9 @@ class VillageFirstPerson {
           _wander = cb.checked;
           _syncWanderUi();
         }
+        final b =
+            (VillagePrefs.load()['behaviour'] as Map?)?.cast<String, dynamic>();
+        _sleepwalk = b?['sleepwalk'] == true;
         await _saveAvatarPrefs();
       });
       row.append(cb);
@@ -6005,9 +6033,12 @@ class VillageFirstPerson {
     _savePos();
   }
 
-  /// One-shot: once the self tile exists, step inside [startSpace].
+  /// One-shot: once the real atlas has loaded (the placeholder tile
+  /// also reports self=true, and standing at its door posts water
+  /// coords that poison every later coord-less presence update),
+  /// step inside [startSpace].
   void _maybeEnterStartSpace() {
-    if (_tiles.isEmpty || !_tiles.any((t) => t.self)) return;
+    if (!_atlasReady) return;
     _startSpacePending = false;
     enterSpace(startSpace!);
   }
@@ -6038,6 +6069,7 @@ class VillageFirstPerson {
 
   Future<void> _presenceTick() async {
     if (_startSpacePending) _maybeEnterStartSpace();
+    _watchAuth();
     _savePos();
     await _refreshPresence();
     await _sendPresence();
@@ -6275,7 +6307,15 @@ class VillageFirstPerson {
     } catch (_) {}
   }
 
+  // Last position the server accepted — presence posts 422 on water
+  // cells the client can't see yet (unloaded frontier terrain), so a
+  // rejected post snaps the avatar back instead of leaving it ghosted.
+  double _lastGoodX = double.nan, _lastGoodZ = double.nan;
+
   Future<void> _sendPresence() async {
+    // Pre-atlas ticks would post the placeholder spawn (0,10) — a
+    // river cell — and poison coord-less carry-forward updates.
+    if (!_atlasReady) return;
     try {
       final prefs = VillagePrefs.load();
       final res = await api.post('/village/presence$_qs', body: {
@@ -6298,7 +6338,17 @@ class VillageFirstPerson {
         final key = p['key']?.toString();
         if (key != null && key.isNotEmpty) _myKey = key;
       }
-    } catch (_) {}
+      _lastGoodX = _x;
+      _lastGoodZ = _z;
+    } catch (e) {
+      if ('$e'.contains('422')) {
+        if (_lastGoodX.isFinite) {
+          _x = _lastGoodX;
+          _z = _lastGoodZ;
+          _savePos();
+        }
+      }
+    }
   }
 
   // ------------------------------------------------------------------
