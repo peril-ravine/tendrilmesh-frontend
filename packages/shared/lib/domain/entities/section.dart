@@ -118,6 +118,7 @@ enum SectionType {
   feedList,
   seriesDetail,
   seriesList,
+  projectDetail,
   bioPage,
   villageScene,
   villageMap,
