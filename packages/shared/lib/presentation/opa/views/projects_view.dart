@@ -611,6 +611,7 @@ class OpaProjectsView extends OpaView {
       payload['outcomes'] = _outcomes;
       if (slug == null) {
         await api.post('/content/projects', body: payload);
+        OpaModal.close();
         await load();
         rerender();
       } else {
@@ -637,6 +638,7 @@ class OpaProjectsView extends OpaView {
           'collection': 'blog',
           'data': {...fields},
         });
+        OpaModal.close();
       } else {
         // Edit: PUT the full item back, preserving project_slug + extras.
         final existing = ((_ws?['blog'] as List? ?? const [])
@@ -706,6 +708,7 @@ class OpaProjectsView extends OpaView {
       if (id == null) {
         await api.post('/admin/milestones',
             body: {'project_slug': projectSlug, ...fields});
+        OpaModal.close();
       } else {
         await api.put('/admin/milestones/$id', body: {...fields});
         OpaModal.close();
