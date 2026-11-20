@@ -680,7 +680,12 @@ select option {
   white-space: pre-wrap;
   margin: 0;
 }
-.detail-related { margin-top: 2.5rem; }
+.detail-related {
+  margin-top: 2.5rem;
+  /* Break out of the 48rem detail column to the site's 80rem grid. */
+  width: min(78rem, calc(100vw - 2rem));
+  max-width: none;
+}
 .detail-related-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
