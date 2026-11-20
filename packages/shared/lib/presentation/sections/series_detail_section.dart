@@ -1,5 +1,8 @@
 library trellis_shared.presentation.sections.series_detail;
 
+import 'dart:async';
+import 'dart:js_interop';
+
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
@@ -96,13 +99,31 @@ Element renderSeriesDetailSection(
         ? (data['items'] as List).cast<Map<String, dynamic>>()
         : <Map<String, dynamic>>[];
 
-    // Items grouped by section_id (null → unsectioned).
+    // Items grouped by section_id (null → unsectioned), each group
+    // ordered by position.
     final bySection = <int?, List<Map<String, dynamic>>>{};
     for (final it in items) {
       final sid = it['section_id'] is num
           ? (it['section_id'] as num).toInt()
           : null;
       bySection.putIfAbsent(sid, () => []).add(it);
+    }
+    for (final list in bySection.values) {
+      list.sort((a, b) =>
+          (a['position'] as num? ?? 0).compareTo(b['position'] as num? ?? 0));
+    }
+
+    // Slideshow presentation replaces the sectioned page entirely.
+    if ('${series['presentation'] ?? 'page'}' == 'slideshow') {
+      if (items.isEmpty) {
+        wrap.appendChild(document.createElement('p') as HTMLElement
+          ..className = 'feed-empty'
+          ..textContent = 'This series is empty.');
+      } else {
+        wrap.appendChild(_slideshow(sections, bySection));
+      }
+      container.appendChild(wrap);
+      return;
     }
 
     if (sections.isEmpty && items.isEmpty) {
@@ -117,8 +138,17 @@ Element renderSeriesDetailSection(
       idx++;
       final sid = sec['id'] is num ? (sec['id'] as num).toInt() : -1;
       final secItems = bySection.remove(sid) ?? const [];
+      final blockClasses = <String>['series-section'];
+      final secTheme = _cssName('${sec['theme'] ?? ''}');
+      final secLayout = _cssName('${sec['layout'] ?? ''}');
+      if (secTheme.isNotEmpty) {
+        blockClasses.add('series-section-theme-$secTheme');
+      }
+      if (secLayout.isNotEmpty) {
+        blockClasses.add('series-section-layout-$secLayout');
+      }
       final block = document.createElement('section') as HTMLElement
-        ..className = 'series-section';
+        ..className = blockClasses.join(' ');
       final head = document.createElement('div') as HTMLElement
         ..className = 'series-section-head';
       head.appendChild(document.createElement('span') as HTMLElement
@@ -134,20 +164,24 @@ Element renderSeriesDetailSection(
           ..className = 'series-section-desc'
           ..textContent = secDesc);
       }
-      final pubDate = '${sec['publish_date'] ?? ''}';
-      if (pubDate.isNotEmpty) {
+      final pubAt = '${sec['publish_at'] ?? ''}';
+      if (pubAt.isNotEmpty) {
         block.appendChild(document.createElement('p') as HTMLElement
           ..className = 'series-section-date'
-          ..textContent = 'Published: $pubDate');
+          ..textContent = 'Published: ${_fmtDate(pubAt)}');
       }
       block.appendChild(_itemGrid(secItems));
       wrap.appendChild(block);
     }
 
-    // Unsectioned items
-    final rest = bySection.values.expand((v) => v).toList()
-      ..sort((a, b) =>
-          (a['position'] as num? ?? 0).compareTo(b['position'] as num? ?? 0));
+    // Series-level theme → CSS hook (`.series-theme-{name}`).
+    final seriesTheme = _cssName('${series['theme'] ?? ''}');
+    if (seriesTheme.isNotEmpty) {
+      wrap.classList.add('series-theme-$seriesTheme');
+    }
+
+    // Unsectioned items (already position-sorted above).
+    final rest = bySection.values.expand((v) => v).toList();
     if (rest.isNotEmpty) {
       wrap.appendChild(_itemGrid(rest));
     }
@@ -247,4 +281,210 @@ Element _itemGrid(List<Map<String, dynamic>> rows) {
   }
 
   return grid;
+}
+
+/// Sanitize a user-supplied theme/layout name into a CSS class suffix.
+String _cssName(String raw) => raw
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9-]'), '-')
+    .replaceAll(RegExp(r'-+'), '-')
+    .replaceAll(RegExp(r'^-|-$'), '');
+
+/// '2026-09-07 13:45:00' → '2026-09-07 13:45' for display.
+String _fmtDate(String stored) {
+  final v = stored.trim();
+  if (v.isEmpty) return '';
+  return v.length > 16 ? v.substring(0, 16) : v;
+}
+
+/// Slideshow presentation — every visible item becomes a slide, ordered
+/// by section sequence then item position; unsectioned items trail.
+/// Image-bearing items render full-bleed with a caption overlay.
+Element _slideshow(
+    List<Map<String, dynamic>> sections,
+    Map<int?, List<Map<String, dynamic>>> bySection) {
+  // Flatten to an ordered slide list.
+  final rows = <Map<String, dynamic>>[];
+  for (final sec in sections) {
+    final sid = sec['id'] is num ? (sec['id'] as num).toInt() : -1;
+    for (final it in bySection[sid] ?? const <Map<String, dynamic>>[]) {
+      rows.add({...it, '_section': '${sec['title'] ?? ''}'});
+    }
+  }
+  for (final it in bySection[null] ?? const <Map<String, dynamic>>[]) {
+    rows.add({...it, '_section': ''});
+  }
+  if (rows.isEmpty) {
+    return document.createElement('div');
+  }
+
+  final root = document.createElement('div') as HTMLElement
+    ..className = 'series-slideshow';
+  final slides = <HTMLElement>[];
+  final media = <({String url, String alt})>[];
+
+  for (final row in rows) {
+    final collection = '${row['collection'] ?? ''}';
+    final slug = '${row['slug'] ?? ''}';
+    final payload = row['item'] is Map
+        ? (row['item'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final title = _pick(payload, ['title', 'name']);
+    if (title.isEmpty) continue;
+    final description = _pick(payload, ['excerpt', 'description', 'tagline']);
+    final image = _pick(payload, ['imageUrl', 'image_url', 'featured_image']);
+    final type = collection.isEmpty ? 'item' : collection;
+    final path = _paths[collection];
+    final href = (path != null && slug.isNotEmpty) ? '$path/$slug' : '';
+    final sectionTitle = '${row['_section'] ?? ''}';
+
+    final slide = document.createElement('div') as HTMLElement
+      ..className = 'series-slide';
+
+    if (image.isNotEmpty) {
+      slide.appendChild(document.createElement('img') as HTMLImageElement
+        ..className = 'series-slide-bg'
+        ..src = image
+        ..alt = title
+        ..loading = 'lazy');
+      media.add((url: image, alt: title));
+    }
+
+    final caption = document.createElement('div') as HTMLElement
+      ..className = 'series-slide-caption';
+    if (sectionTitle.isNotEmpty) {
+      caption.appendChild(document.createElement('div') as HTMLElement
+        ..className = 'series-slide-section'
+        ..textContent = sectionTitle);
+    }
+    caption.appendChild(document.createElement('div') as HTMLElement
+      ..className = 'series-slide-type'
+      ..textContent = type);
+    caption.appendChild(document.createElement('div') as HTMLElement
+      ..className = 'series-slide-title'
+      ..textContent = title);
+    if (description.isNotEmpty) {
+      caption.appendChild(document.createElement('div') as HTMLElement
+        ..className = 'series-slide-desc'
+        ..textContent = description);
+    }
+    if (href.isNotEmpty) {
+      caption.appendChild(document.createElement('a') as HTMLAnchorElement
+        ..className = 'series-slide-link'
+        ..href = href
+        ..textContent = 'View →');
+    }
+    slide.appendChild(caption);
+
+    if (href.isNotEmpty) {
+      // Whole slide clickable when it has a target — keep caption links too.
+      slide.setAttribute('data-href', href);
+      slide.classList.add('series-slide--linked');
+    }
+    slides.add(slide);
+    root.appendChild(slide);
+  }
+
+  if (slides.isEmpty) {
+    return root;
+  }
+
+  var index = 0;
+  final counter = document.createElement('div') as HTMLElement
+    ..className = 'series-slide-counter';
+  final dots = document.createElement('div') as HTMLElement
+    ..className = 'series-slide-dots';
+  final dotEls = <HTMLElement>[];
+
+  void show(int i) {
+    index = i % slides.length;
+    if (index < 0) index += slides.length;
+    for (var k = 0; k < slides.length; k++) {
+      slides[k].classList.toggle('is-active', k == index);
+      dotEls[k].classList.toggle('is-active', k == index);
+    }
+    counter.textContent = '${index + 1} / ${slides.length}';
+  }
+
+  for (var k = 0; k < slides.length; k++) {
+    final dot = document.createElement('button') as HTMLButtonElement
+      ..className = 'series-slide-dot'
+      ..type = 'button';
+    dot.addEventListener('click', ((Event _) => show(k)).toJS);
+    dots.appendChild(dot);
+    dotEls.add(dot);
+  }
+
+  final prev = document.createElement('button') as HTMLButtonElement
+    ..className = 'series-slide-nav series-slide-prev'
+    ..type = 'button'
+    ..textContent = '‹';
+  final next = document.createElement('button') as HTMLButtonElement
+    ..className = 'series-slide-nav series-slide-next'
+    ..type = 'button'
+    ..textContent = '›';
+  prev.addEventListener('click', ((Event _) => show(index - 1)).toJS);
+  next.addEventListener('click', ((Event _) => show(index + 1)).toJS);
+
+  // Slide click → follow data-href (captions keep their own link).
+  for (final slide in slides) {
+    slide.addEventListener('click', ((MouseEvent e) {
+      final href = slide.getAttribute('data-href');
+      if (href != null &&
+          href.isNotEmpty &&
+          (e.target as Element?)?.closest('a') == null) {
+        window.location.href = href;
+      }
+    }).toJS);
+  }
+
+  // Keyboard navigation while the slideshow is on screen.
+  final onKey = ((KeyboardEvent e) {
+    if (e.key == 'ArrowLeft') show(index - 1);
+    if (e.key == 'ArrowRight') show(index + 1);
+  }).toJS;
+  window.addEventListener('keydown', onKey);
+
+  // Autoplay with hover-pause and a manual toggle.
+  var playing = true;
+  Timer? timer;
+  late final HTMLButtonElement playBtn;
+  void setPlaying(bool v) {
+    playing = v;
+    playBtn.textContent = playing ? '⏸' : '▶';
+    playBtn.setAttribute('aria-label', playing ? 'Pause slideshow' : 'Play slideshow');
+    if (playing) {
+      timer ??= Timer.periodic(const Duration(seconds: 7), (_) => show(index + 1));
+    } else {
+      timer?.cancel();
+      timer = null;
+    }
+  }
+
+  playBtn = document.createElement('button') as HTMLButtonElement
+    ..className = 'series-slide-nav series-slide-play'
+    ..type = 'button';
+  playBtn.addEventListener('click', ((Event _) => setPlaying(!playing)).toJS);
+  root.addEventListener('mouseenter', ((Event _) {
+    if (playing) { timer?.cancel(); }
+  }).toJS);
+  root.addEventListener('mouseleave', ((Event _) {
+    if (playing && timer == null) {
+      timer = Timer.periodic(const Duration(seconds: 7), (_) => show(index + 1));
+    }
+  }).toJS);
+
+  final hud = document.createElement('div') as HTMLElement
+    ..className = 'series-slide-hud';
+  hud.appendChild(prev);
+  hud.appendChild(counter);
+  hud.appendChild(dots);
+  hud.appendChild(playBtn);
+  hud.appendChild(next);
+  root.appendChild(hud);
+
+  slides.first.classList.add('is-active');
+  setPlaying(true);
+  show(0);
+  return root;
 }

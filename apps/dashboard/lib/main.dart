@@ -263,12 +263,7 @@ class TrellisDashboard {
       // dashboard layout preference is visible; other pairs are filtered out.
       TrellisLogger.debug('Rendering sections for page: ${page.title}');
       final layoutService = locator.get<DashboardLayoutService>();
-      // Footer chrome serves no purpose inside the dashboard app —
-      // drop it on every dashboard page regardless of site definition.
-      final visibleSections = layoutService
-          .visibleSections(page.sections)
-          .where((s) => s.type != SectionType.footer)
-          .toList();
+      final visibleSections = layoutService.visibleSections(page.sections);
 
       for (final section in visibleSections) {
         TrellisLogger.sectionRender(section.type.toString(), section.id);
