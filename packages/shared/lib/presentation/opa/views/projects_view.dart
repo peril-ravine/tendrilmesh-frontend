@@ -46,6 +46,9 @@ class OpaProjectsView extends OpaView {
   bool _wsLoading = false;
   String _tab = 'settings';
 
+  /// Cached collection items powering the slug-picker datalists.
+  final Map<String, List<Map<String, dynamic>>> _collectionItems = {};
+
   Map<String, dynamic> get _project =>
       (_ws?['project'] as Map?)?.cast<String, dynamic>() ??
       const <String, dynamic>{};
@@ -308,6 +311,7 @@ class OpaProjectsView extends OpaView {
   // ------------------------------------------------------------------
 
   String _galleryTab() {
+    _ensureCollectionItems('gallery');
     final buf = StringBuffer();
     final items = (_ws?['gallery'] as List? ?? const [])
         .whereType<Map>()
@@ -318,10 +322,11 @@ class OpaProjectsView extends OpaView {
         <h3 class="opa-card-title">Project media (${items.length})</h3>
       </div>
       <div class="opa-item-add">
-        <input id="opa-gal-slug" class="opa-input opa-input-sm" placeholder="gallery item slug" type="text">
+        <input id="opa-gal-slug" class="opa-input opa-input-sm" list="opa-dl-gallery" placeholder="pick or type a gallery item" type="text">
+        ${_datalist('gallery')}
         <button type="button" class="opa-btn opa-btn-primary opa-btn-sm" data-action="link-gallery">+ Link media</button>
       </div>
-      <p class="opa-muted">Links an existing gallery item to this project. Media created elsewhere appears here automatically once tagged.</p>
+      <p class="opa-muted">Pick a gallery item to link it to this project — it appears here and on the public project page. Media created elsewhere shows up once tagged.</p>
       <div class="opa-gallery-grid">
         ${items.isEmpty ? '<p class="opa-muted">No media linked yet.</p>' : items.map(_galleryTile).join()}
       </div>'''));
@@ -420,16 +425,18 @@ class OpaProjectsView extends OpaView {
         .map((e) => e.cast<String, dynamic>())
         .where((l) => '${l['outcome'] ?? ''}' == outcome)
         .toList();
+    _ensureCollectionItems(collection);
 
     buf.write(OpaWidgets.card('''
       <div class="opa-card-head">
         <h3 class="opa-card-title">$label (${links.length})</h3>
       </div>
       <div class="opa-item-add">
-        <input class="opa-input opa-input-sm opa-link-slug" placeholder="$collection item slug" type="text">
+        <input class="opa-input opa-input-sm opa-link-slug" list="opa-dl-$collection" placeholder="pick or type a $collection item" type="text">
+        ${_datalist(collection)}
         <button type="button" class="opa-btn opa-btn-primary opa-btn-sm" data-action="add-link" data-outcome="${OpaDom.esc(outcome)}" data-collection="${OpaDom.esc(collection)}">+ Link</button>
       </div>
-      <p class="opa-muted">Links an existing $collection item as a $label outcome of this project.</p>
+      <p class="opa-muted">Pick a $collection item to link it as a $label outcome — it appears here and feeds the project's public outcome surfaces.</p>
       <div class="opa-record-list">
         ${links.isEmpty ? '<p class="opa-muted">Nothing linked yet.</p>' : links.asMap().entries.map((e) => _linkRow(e.key, e.value, links.length)).join()}
       </div>'''));
@@ -544,6 +551,36 @@ class OpaProjectsView extends OpaView {
         }).toJS);
       },
     );
+  }
+
+  // ------------------------------------------------------------------
+  // Slug pickers — fetch collection items once, offer title→slug
+  // autocomplete via <datalist> so admins never type slugs.
+  // ------------------------------------------------------------------
+
+  void _ensureCollectionItems(String collection) {
+    if (_collectionItems.containsKey(collection)) return;
+    _collectionItems[collection] = [];
+    api.getJsonList('/content/$collection?all=1').then((raw) {
+      _collectionItems[collection] = raw
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      if (_slug != null) rerender();
+    }).catchError((Object e) {
+      TrellisLogger.warn('collection fetch failed: $e');
+    });
+  }
+
+  String _datalist(String collection) {
+    final items = _collectionItems[collection] ?? const [];
+    if (items.isEmpty) return '';
+    final opts = items.map((i) {
+      final slug = '${i['slug'] ?? ''}';
+      final title = _titleOf(i);
+      return '<option value="${OpaDom.esc(slug)}">${OpaDom.esc(title.isEmpty ? slug : title)}</option>';
+    }).join();
+    return '<datalist id="opa-dl-$collection">$opts</datalist>';
   }
 
   // ------------------------------------------------------------------

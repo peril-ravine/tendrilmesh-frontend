@@ -30,6 +30,10 @@ class OpaSeriesView extends OpaView {
   Map<String, dynamic>? _detail;
   bool _detailLoading = false;
 
+  /// Cached collection items powering the add-item slug picker.
+  final Map<String, List<Map<String, dynamic>>> _collectionItems = {};
+  String _itemCollection = 'blog';
+
   @override
   Future<void> load() async {
     try {
@@ -142,18 +146,23 @@ class OpaSeriesView extends OpaView {
       sectionOptions.write('<option value="$secId">${OpaDom.esc('${sec['title'] ?? 'Section $secId'}')}</option>');
     }
 
+    _ensureCollectionItems(_itemCollection);
+    final collectionOptions = _collections
+        .map((c) => '<option value="$c" ${c == _itemCollection ? 'selected' : ''}>$c</option>')
+        .join();
+
     buf.write(OpaWidgets.card('''
       <div class="opa-card-head">
         <h3 class="opa-card-title">Items (${items.length})</h3>
       </div>
       <div class="opa-item-add">
-        <select id="opa-item-collection" class="opa-input opa-input-sm">
-          ${_collections.map((c) => '<option value="$c">$c</option>').join()}
-        </select>
-        <input id="opa-item-slug" class="opa-input opa-input-sm" placeholder="content slug" type="text">
+        <select id="opa-item-collection" class="opa-input opa-input-sm">$collectionOptions</select>
+        <input id="opa-item-slug" class="opa-input opa-input-sm" list="opa-dl-series-item" placeholder="pick or type a $_itemCollection item" type="text">
+        ${_datalist(_itemCollection)}
         <select id="opa-item-section" class="opa-input opa-input-sm">$sectionOptions</select>
         <button type="button" class="opa-btn opa-btn-primary opa-btn-sm" data-action="add-item" data-id="$sid">+ Add</button>
       </div>
+      <p class="opa-muted">Pick an existing item to add it to this series.</p>
       <div class="opa-item-list">
         ${items.isEmpty ? '<p class="opa-muted">No items yet.</p>' : items.asMap().entries.map((e) => _itemRow(e.key, e.value, sections, items.length)).join()}
       </div>'''));
@@ -286,6 +295,32 @@ class OpaSeriesView extends OpaView {
   // ------------------------------------------------------------------
   // Mutations
   // ------------------------------------------------------------------
+
+  void _ensureCollectionItems(String collection) {
+    if (_collectionItems.containsKey(collection)) return;
+    _collectionItems[collection] = [];
+    api.getJsonList('/content/$collection?all=1').then((raw) {
+      _collectionItems[collection] = raw
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      if (_detail != null) rerender();
+    }).catchError((Object e) {
+      TrellisLogger.warn('collection fetch failed: $e');
+    });
+  }
+
+  /// Title→slug autocomplete for the add-item input.
+  String _datalist(String collection) {
+    final items = _collectionItems[collection] ?? const [];
+    if (items.isEmpty) return '';
+    final opts = items.map((i) {
+      final slug = '${i['slug'] ?? ''}';
+      final title = _pickTitle(i);
+      return '<option value="${OpaDom.esc(slug)}">${OpaDom.esc(title.isEmpty ? slug : title)}</option>';
+    }).join();
+    return '<datalist id="opa-dl-series-item">$opts</datalist>';
+  }
 
   Future<void> _save(Map<String, String> fields, int? id) async {
     try {
@@ -510,9 +545,16 @@ class OpaSeriesView extends OpaView {
       }
     }).toJS);
 
-    // Section reassignment selects fire 'change', not 'click'.
+    // Collection picker swaps the slug datalist; section selects reassign.
     root.addEventListener('change', ((web.Event e) {
       final t = e.target as web.Element?;
+      final colSel = t?.closest('#opa-item-collection');
+      if (colSel is web.HTMLSelectElement) {
+        _itemCollection = colSel.value;
+        _ensureCollectionItems(_itemCollection);
+        rerender();
+        return;
+      }
       final sel = t?.closest('.opa-item-section');
       if (sel == null) return;
       final itemId = int.tryParse(sel.getAttribute('data-item-id') ?? '');
