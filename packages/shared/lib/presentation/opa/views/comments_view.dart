@@ -12,6 +12,7 @@ import '../../opa/ui_kit.dart';
 class OpaCommentsView extends OpaView {
   String _status = 'pending';
   List<Map<String, dynamic>> _comments = [];
+  Map<String, int> _counts = {};
   String? _error;
 
   static const _statuses = ['pending', 'approved', 'rejected', 'spam'];
@@ -24,6 +25,10 @@ class OpaCommentsView extends OpaView {
       _comments = raw is List
           ? raw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
           : [];
+      final counts = data['counts'];
+      _counts = counts is Map
+          ? counts.map((k, v) => MapEntry('$k', v is num ? v.toInt() : 0))
+          : {};
       _error = null;
     } catch (e) {
       _error = 'Failed to load comments: $e';
@@ -39,7 +44,7 @@ class OpaCommentsView extends OpaView {
 
     buf.write('<div class="opa-subtabs">');
     for (final st in _statuses) {
-      buf.write('<button type="button" class="opa-subtab ${_status == st ? 'active' : ''}" data-action="subtab" data-tab="$st">${st[0].toUpperCase()}${st.substring(1)} (${_status == st ? _comments.length : ''})</button>');
+      buf.write('<button type="button" class="opa-subtab ${_status == st ? 'active' : ''}" data-action="subtab" data-tab="$st">${st[0].toUpperCase()}${st.substring(1)} (${_counts[st] ?? ''})</button>');
     }
     buf.write('</div>');
 
