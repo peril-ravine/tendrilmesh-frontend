@@ -26,7 +26,8 @@ class OpaProjectsView extends OpaView {
     'videos': {'label': 'Videos', 'collection': 'gallery'},
     'stories': {'label': 'Stories', 'collection': 'blog'},
     'events': {'label': 'Events', 'collection': 'events'},
-    'merch': {'label': 'Merch', 'collection': 'merch'},
+    'series': {'label': 'Series', 'collection': 'series'},
+    'merch': {'label': 'Products', 'collection': 'merch'},
   };
 
   static const _milestoneStatuses = {
@@ -561,7 +562,14 @@ class OpaProjectsView extends OpaView {
   void _ensureCollectionItems(String collection) {
     if (_collectionItems.containsKey(collection)) return;
     _collectionItems[collection] = [];
-    api.getJsonList('/content/$collection?all=1').then((raw) {
+    // 'series' is a pseudo-collection backed by the series table.
+    final future = collection == 'series'
+        ? api.getJson('/admin/series?per_page=100').then((data) {
+            final raw = data['data'] ?? data['items'] ?? data['series'];
+            return raw is List ? raw : const [];
+          })
+        : api.getJsonList('/content/$collection?all=1');
+    future.then((raw) {
       _collectionItems[collection] = raw
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
