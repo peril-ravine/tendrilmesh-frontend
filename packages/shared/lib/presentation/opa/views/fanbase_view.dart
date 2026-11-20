@@ -16,6 +16,11 @@ class OpaFanbaseView extends OpaView {
   List<Map<String, dynamic>> _groups = [];
   String? _error;
 
+  /// Group member-management panel state (null = list view).
+  int? _groupId;
+  Map<String, dynamic>? _groupDetail;
+  bool _groupLoading = false;
+
   @override
   Future<void> load() async {
     try {
@@ -39,6 +44,7 @@ class OpaFanbaseView extends OpaView {
 
   @override
   String render() {
+    if (_groupDetail != null || _groupLoading) return _renderGroup();
     final buf = StringBuffer();
     buf.write(OpaWidgets.pageHeader('🧑‍🤝‍🧑 Fanbase',
         subtitle: 'Fans and fan groups',
@@ -90,6 +96,8 @@ class OpaFanbaseView extends OpaView {
               <div class="opa-tile-title">${OpaDom.esc('${g['name'] ?? 'Group'}')}</div>
               <div class="opa-tile-meta">${OpaDom.esc('${g['status'] ?? 'active'} · ${g['member_count'] ?? g['members_count'] ?? 0} members')}</div>
               <div class="opa-tile-actions">
+                <button type="button" class="opa-btn opa-btn-primary opa-btn-sm" data-action="manage-group" data-id="${OpaDom.esc('$id')}">Members</button>
+                <button type="button" class="opa-btn opa-btn-ghost opa-btn-sm" data-action="edit-group" data-id="${OpaDom.esc('$id')}">Edit</button>
                 <button type="button" class="opa-btn opa-btn-danger opa-btn-sm" data-action="delete-group" data-id="${OpaDom.esc('$id')}">Delete</button>
               </div>
             </div>
@@ -99,6 +107,135 @@ class OpaFanbaseView extends OpaView {
       }
     }
     return buf.toString();
+  }
+
+  // ------------------------------------------------------------------
+  // Group member management
+  // ------------------------------------------------------------------
+
+  String _renderGroup() {
+    final buf = StringBuffer();
+    final group = (_groupDetail?['group'] as Map?)?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final name = '${group['name'] ?? 'Group'}';
+    buf.write(OpaWidgets.pageHeader('👥 $name',
+        subtitle: 'Group members',
+        actions: '<button type="button" class="opa-btn opa-btn-ghost" data-action="group-back">← All fanbase</button>'));
+
+    if (_groupLoading) {
+      buf.write(OpaWidgets.card('<p class="opa-muted">Loading…</p>'));
+      return buf.toString();
+    }
+
+    final members = (_groupDetail?['members'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+
+    // Fan picker — datalist of name → fan id so admins never type ids.
+    final fanOptions = _fans.map((f) {
+      final fid = f['id'];
+      final label = '${f['name'] ?? 'fan'}${'${f['email'] ?? ''}'.isEmpty ? '' : ' — ${f['email']}'}';
+      return '<option value="$fid">${OpaDom.esc(label)}</option>';
+    }).join();
+
+    buf.write(OpaWidgets.card('''
+      <div class="opa-card-head">
+        <h3 class="opa-card-title">Members (${members.length})</h3>
+      </div>
+      <div class="opa-item-add">
+        <input id="opa-fan-member" class="opa-input opa-input-sm" list="opa-dl-fans" placeholder="pick a fan to add" type="text">
+        <datalist id="opa-dl-fans">$fanOptions</datalist>
+        <button type="button" class="opa-btn opa-btn-primary opa-btn-sm" data-action="add-member">+ Add member</button>
+      </div>
+      ${members.isEmpty ? '<p class="opa-muted">No members yet.</p>' : ''}
+      <div class="opa-record-list">
+        ${members.map(_memberRow).join()}
+      </div>'''));
+    return buf.toString();
+  }
+
+  String _memberRow(Map<String, dynamic> m) {
+    final fanId = m['id'] is num ? (m['id'] as num).toInt() : 0;
+    final meta = <String>[
+      if ('${m['city'] ?? ''}'.isNotEmpty) '${m['city']}',
+      if ('${m['joined_at'] ?? ''}'.isNotEmpty) 'joined ${m['joined_at']}',
+    ].join(' · ');
+    return '''<div class="opa-record opa-record--compact">
+      <div class="opa-record-body">
+        <div class="opa-record-title">${OpaDom.esc('${m['name'] ?? 'Fan'}')}</div>
+        <div class="opa-record-meta">${OpaDom.esc(meta)}</div>
+      </div>
+      <div class="opa-record-actions">
+        <button type="button" class="opa-btn opa-btn-danger opa-btn-sm" data-action="remove-member" data-fan="$fanId">✕</button>
+      </div>
+    </div>''';
+  }
+
+  Future<void> _openGroup(int id) async {
+    final group = _groups.where((g) => g['id'] == id).firstOrNull;
+    final slug = '${group?['slug'] ?? ''}';
+    if (slug.isEmpty) return;
+    _groupId = id;
+    _groupDetail = null;
+    _groupLoading = true;
+    rerender();
+    try {
+      _groupDetail = await api.getJson('/fan-groups/$slug');
+      _groupLoading = false;
+      await load();
+      rerender();
+    } catch (e) {
+      _groupLoading = false;
+      _groupDetail = null;
+      _groupId = null;
+      TrellisLogger.warn('Group detail failed: $e');
+      web.window.alert('Failed to load group: $e');
+      rerender();
+    }
+  }
+
+  Future<void> _refreshGroup() async {
+    final gid = _groupId;
+    if (gid == null) return;
+    final group = _groups.where((g) => g['id'] == gid).firstOrNull;
+    final slug = '${group?['slug'] ?? ''}';
+    if (slug.isEmpty) return;
+    try {
+      _groupDetail = await api.getJson('/fan-groups/$slug');
+      await load();
+      rerender();
+    } catch (e) {
+      web.window.alert('Refresh failed: $e');
+    }
+  }
+
+  Future<void> _addMember() async {
+    final gid = _groupId;
+    final input = root.querySelector('#opa-fan-member') as web.HTMLInputElement?;
+    final fanId = int.tryParse(input?.value.trim() ?? '');
+    if (gid == null || fanId == null) {
+      web.window.alert('Pick a fan first');
+      return;
+    }
+    try {
+      await api.post('/admin/fan-groups/$gid/members', body: {'fan_id': fanId});
+      input?.value = '';
+      await _refreshGroup();
+    } catch (e) {
+      web.window.alert('Add failed: $e');
+    }
+  }
+
+  Future<void> _removeMember(int fanId) async {
+    final gid = _groupId;
+    if (gid == null) return;
+    try {
+      await api.delete('/admin/fan-groups/$gid/members/$fanId');
+      await _refreshGroup();
+    } catch (e) {
+      web.window.alert('Remove failed: $e');
+    }
   }
 
   void _openGroupEditor([Map<String, dynamic>? item]) {
@@ -145,7 +282,7 @@ class OpaFanbaseView extends OpaView {
     root.addEventListener('click', ((web.Event e) {
       final t = e.target as web.Element?;
       final el = t?.closest(
-          '[data-action="subtab"], [data-action="new-group"], [data-action="delete-fan"], [data-action="delete-group"]');
+          '[data-action="subtab"], [data-action="new-group"], [data-action="delete-fan"], [data-action="delete-group"], [data-action="manage-group"], [data-action="edit-group"], [data-action="group-back"], [data-action="add-member"], [data-action="remove-member"]');
       if (el == null) return;
       e.preventDefault();
       final action = el.getAttribute('data-action');
@@ -154,6 +291,22 @@ class OpaFanbaseView extends OpaView {
         rerender();
       } else if (action == 'new-group') {
         _openGroupEditor();
+      } else if (action == 'edit-group') {
+        final gid = int.tryParse(el.getAttribute('data-id') ?? '');
+        final g = _groups.where((x) => x['id'] == gid).firstOrNull;
+        if (g != null) _openGroupEditor(g);
+      } else if (action == 'manage-group') {
+        final gid = int.tryParse(el.getAttribute('data-id') ?? '');
+        if (gid != null) _openGroup(gid);
+      } else if (action == 'group-back') {
+        _groupId = null;
+        _groupDetail = null;
+        rerender();
+      } else if (action == 'add-member') {
+        _addMember();
+      } else if (action == 'remove-member') {
+        final fanId = int.tryParse(el.getAttribute('data-fan') ?? '');
+        if (fanId != null) _removeMember(fanId);
       } else if (action == 'delete-fan') {
         _delete('/admin/fans/${el.getAttribute('data-id')}');
       } else if (action == 'delete-group') {
