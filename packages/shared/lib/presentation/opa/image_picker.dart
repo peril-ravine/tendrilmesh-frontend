@@ -11,10 +11,12 @@ import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import 'ui_kit.dart';
 
-/// Reusable image picker for OPA content modals — port of PerilRavine's
+/// Reusable media picker for OPA content modals — port of PerilRavine's
 /// ImagePicker: one modal offering BOTH upload (multipart to
 /// `/assets/user`) and selection from the user's media library
-/// (`GET /assets/user?asset_type=image`).
+/// (`GET /assets/user?asset_type=…`). [assetType] scopes the library and
+/// upload accept-list: 'image' (default), 'video', 'audio', 'file', or
+/// '' for the whole library.
 ///
 /// The picker renders into its own body-level host so it stacks above an
 /// open [OpaModal] (which owns `.opa-modal-backdrop` cleanup).
@@ -30,6 +32,7 @@ class OpaImagePicker {
   static List<Map<String, dynamic>> _assets = [];
   static bool _loading = false;
   static String _status = '';
+  static String _assetType = 'image';
   static void Function(String imageUrl)? _onSelect;
   static bool _hostWired = false;
 
@@ -38,8 +41,10 @@ class OpaImagePicker {
   /// Open the picker. [onSelect] receives the chosen image URL/path.
   static Future<void> open({
     required void Function(String imageUrl) onSelect,
+    String assetType = 'image',
   }) async {
     _onSelect = onSelect;
+    _assetType = assetType;
     _status = '';
     _hostWired = false;
     _ensureHost();
@@ -71,7 +76,10 @@ class OpaImagePicker {
           _applyField(btn, '');
           return;
         }
-        open(onSelect: (url) => _applyField(btn, url));
+        open(
+          onSelect: (url) => _applyField(btn, url),
+          assetType: btn.getAttribute('data-asset-type') ?? 'image',
+        );
       }).toJS,
     );
 
@@ -123,6 +131,12 @@ class OpaImagePicker {
         (preview as web.HTMLElement).style.display = '';
       }
     }
+    final attached = picker.querySelector('.opa-media-attached');
+    if (attached != null) {
+      final el = attached as web.HTMLElement;
+      el.textContent = url.isEmpty ? '' : '📎 ${url.split('/').last}';
+      el.style.display = url.isEmpty ? 'none' : 'inline';
+    }
     final hint = picker.querySelector('.opa-image-url-hint');
     if (hint != null) hint.classList.remove('opa-image-url-hint--invalid');
   }
@@ -140,7 +154,8 @@ class OpaImagePicker {
   static Future<void> _loadAssets() async {
     _loading = true;
     try {
-      final raw = await _api.getJsonList('/assets/user?asset_type=image');
+      final raw = await _api.getJsonList(
+          _assetType.isEmpty ? '/assets/user' : '/assets/user?asset_type=$_assetType');
       _assets = raw
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
@@ -158,21 +173,22 @@ class OpaImagePicker {
     final host = web.document.getElementById(_hostId);
     if (host == null) return;
 
+    final noun = _assetType.isEmpty ? 'media' : _assetType;
     final grid = _loading
-        ? '<p class="opa-picker-status">Loading images…</p>'
+        ? '<p class="opa-picker-status">Loading $noun…</p>'
         : _assets.isEmpty
-            ? '<p class="opa-picker-status">No uploaded images yet — upload one above.</p>'
+            ? '<p class="opa-picker-status">No uploaded $noun yet — upload one above.</p>'
             : '<div class="opa-picker-grid">${_assets.map(_tile).join()}</div>';
 
     host.innerHTML = '''
       <div class="opa-picker-backdrop">
         <div class="opa-picker" role="dialog" aria-modal="true">
           <div class="opa-picker-header">
-            <h3>Choose an image</h3>
+            <h3>Choose ${_assetType.isEmpty ? 'media' : _assetType}</h3>
             <button type="button" class="opa-modal-close" data-ip="close" aria-label="Close">×</button>
           </div>
           <div class="opa-picker-upload">
-            <input type="file" id="opa-ip-file" accept="image/jpeg,image/png,image/webp,image/gif" class="opa-input">
+            <input type="file" id="opa-ip-file" accept="${_acceptAttr(_assetType)}" class="opa-input">
             <button type="button" class="opa-btn opa-btn-primary opa-btn-sm" data-ip="upload">Upload</button>
             <span class="opa-picker-status">${OpaDom.esc(_status)}</span>
           </div>
@@ -185,13 +201,40 @@ class OpaImagePicker {
 
   static String _tile(Map<String, dynamic> a) {
     final url = '${a['url'] ?? ''}';
-    final name = '${a['name'] ?? 'image'}';
-    final img = url.isEmpty
-        ? '<div class="opa-picker-tile-empty"></div>'
-        : '<img src="${OpaDom.esc(url)}" alt="${OpaDom.esc(name)}" loading="lazy">';
+    final name = '${a['name'] ?? 'file'}';
+    final type = '${a['asset_type'] ?? _assetTypeOf(url)}';
+    final inner = type == 'image' || url.isEmpty
+        ? (url.isEmpty
+            ? '<div class="opa-picker-tile-empty"></div>'
+            : '<img src="${OpaDom.esc(url)}" alt="${OpaDom.esc(name)}" loading="lazy">')
+        : '<div class="opa-picker-tile-file"><span class="opa-picker-tile-type">${OpaDom.esc(type.toUpperCase())}</span><span class="opa-picker-tile-name">${OpaDom.esc(name)}</span></div>';
     return '<button type="button" class="opa-picker-tile" data-ip="pick" '
-        'data-url="${OpaDom.esc(url)}" title="${OpaDom.esc(name)}">$img</button>';
+        'data-url="${OpaDom.esc(url)}" title="${OpaDom.esc(name)}">$inner</button>';
   }
+
+  /// Best-effort asset type from a URL extension (library rows carry
+  /// asset_type; this is a fallback for older entries).
+  static String _assetTypeOf(String url) {
+    final ext = url.split('.').last.toLowerCase();
+    return switch (ext) {
+      'jpg' || 'jpeg' || 'png' || 'webp' || 'gif' || 'svg' => 'image',
+      'mp4' || 'webm' || 'mov' => 'video',
+      'mp3' || 'wav' || 'ogg' || 'm4a' || 'flac' => 'audio',
+      _ => 'file',
+    };
+  }
+
+  static String _acceptAttr(String type) => switch (type) {
+        'image' =>
+          'image/jpeg,image/png,image/webp,image/gif,image/svg+xml',
+        'video' => 'video/mp4,video/webm,video/quicktime,.mov',
+        'audio' =>
+          'audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg,audio/mp4,audio/x-m4a,audio/flac,.mp3,.wav,.ogg,.m4a,.flac',
+        'file' =>
+          'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg,application/pdf',
+        _ =>
+          'image/jpeg,image/png,image/webp,image/gif,image/svg+xml,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/flac,application/pdf',
+      };
 
   static void _wire(web.Element host) {
     if (_hostWired) return;
@@ -236,7 +279,10 @@ class OpaImagePicker {
     _status = 'Uploading…';
     _render();
     try {
-      final raw = await _api.uploadFile('/assets/user', file, 'file');
+      final endpoint = _assetType.isEmpty
+          ? '/assets/user'
+          : '/assets/user?asset_type=$_assetType';
+      final raw = await _api.uploadFile(endpoint, file, 'file');
       final data = jsonDecode(raw);
       final url = data is Map ? '${data['url'] ?? ''}' : '';
       if (url.isNotEmpty) {

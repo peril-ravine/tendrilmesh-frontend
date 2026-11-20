@@ -114,6 +114,8 @@ final Map<String, OpaView Function()> opaViewFactories = {
           OpaFieldDef('title', 'Title', required: true),
           OpaFieldDef('slug', 'Slug'),
           OpaFieldDef('image', 'Image', type: 'image'),
+          OpaFieldDef('video', 'Video', type: 'media', assetType: 'video'),
+          OpaFieldDef('audio', 'Audio', type: 'media', assetType: 'audio'),
           OpaFieldDef('body', 'Description', type: 'rich'),
           OpaFieldDef('status', 'Status', type: 'select', options: {
             'published': 'Published',

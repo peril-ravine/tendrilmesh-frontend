@@ -13,12 +13,16 @@ import '../../opa/ui_kit.dart';
 class OpaFieldDef {
   final String name;
   final String label;
-  final String type; // text | textarea | rich | image | select | checkbox
+  final String type; // text | textarea | rich | image | media | select | checkbox
   final Map<String, String> options;
   final bool required;
+  final String assetType; // media fields: image|video|audio|file|'' (all)
 
   const OpaFieldDef(this.name, this.label,
-      {this.type = 'text', this.options = const {}, this.required = false});
+      {this.type = 'text',
+      this.options = const {},
+      this.required = false,
+      this.assetType = 'image'});
 }
 
 /// Configuration for a collection-backed OPA view.
@@ -195,6 +199,9 @@ class OpaContentView extends OpaView {
           buf.write(OpaRichEditor.field(f.label, f.name, html: value));
         case 'image':
           buf.write(OpaFields.imagePicker(f.name, f.label, value: value));
+        case 'media':
+          buf.write(OpaFields.mediaPicker(f.name, f.label,
+              value: value, assetType: f.assetType));
         case 'select':
           buf.write(OpaFields.select(f.name, f.label, f.options, value: value));
         case 'checkbox':

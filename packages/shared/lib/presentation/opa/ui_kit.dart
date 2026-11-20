@@ -294,25 +294,44 @@ class OpaFields {
         <span>${OpaDom.esc(label)}</span>
       </label>''';
 
-  static String imagePicker(String name, String label, {String value = ''}) =>
-      '''<div class="opa-field">
+  static String imagePicker(String name, String label,
+          {String value = '', String assetType = 'image'}) =>
+      _mediaPicker(name, label, value: value, assetType: assetType);
+
+  /// Media picker — same field chrome as [imagePicker] but the picker
+  /// can select/upload any asset type. [assetType] scopes it:
+  /// 'image' | 'video' | 'audio' | 'file' | '' (whole library).
+  static String mediaPicker(String name, String label,
+          {String value = '', String assetType = ''}) =>
+      _mediaPicker(name, label, value: value, assetType: assetType);
+
+  static String _mediaPicker(String name, String label,
+      {required String value, required String assetType}) {
+    final isImage = assetType == 'image';
+    final disp = value.isEmpty ? 'none' : (isImage ? 'block' : 'inline');
+    final preview = isImage
+        ? '<img class="opa-image-preview" src="${OpaDom.esc(value)}" alt="" '
+            'style="display:$disp">'
+        : '<span class="opa-media-attached" style="display:$disp">'
+            '${OpaDom.esc(value.isEmpty ? '' : '📎 ' + value.split('/').last)}</span>';
+    return '''<div class="opa-field">
         <label class="opa-field-label">${OpaDom.esc(label)}</label>
         <div class="opa-image-picker">
           <div class="opa-image-picker-row">
-            <img class="opa-image-preview" src="${OpaDom.esc(value)}" alt=""
-                 style="display:${value.isEmpty ? 'none' : 'block'}">
+            $preview
             <input type="text" name="$name" class="opa-input" value="${OpaDom.esc(value)}"
                    placeholder="https://… — or pick/upload below">
           </div>
           <div class="opa-image-picker-actions">
             <button type="button" class="opa-btn opa-btn-ghost opa-btn-sm"
-                    data-action="pick-image" data-field="$name">🖼 Library / Upload</button>
+                    data-action="pick-image" data-field="$name" data-asset-type="$assetType">🖼 Library / Upload</button>
             <button type="button" class="opa-btn opa-btn-ghost opa-btn-sm"
                     data-action="clear-image" data-field="$name">Clear</button>
           </div>
           <div class="opa-image-url-hint">Web URLs only (https://…, /path) — use the picker for uploads.</div>
         </div>
       </div>''';
+  }
 }
 
 /// "Nov 9, 2026, 1:49 AM" — the human date-time stamp used by
