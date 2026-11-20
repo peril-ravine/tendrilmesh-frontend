@@ -122,6 +122,22 @@ class VillageService {
     }
   }
 
+  /// Stake village reputation vouching for [userId] — lifts a
+  /// stranger to sojourner and opens a resolvable vouch. Denizens
+  /// and above; [amount] defaults to the server stake.
+  /// Returns the created vouch payload, or null on failure.
+  Future<Map<String, dynamic>?> createVouch(int userId,
+      {double? amount}) async {
+    try {
+      return await _apiClient.postJson('/village/vouches', body: {
+        'user_id': userId,
+        if (amount != null) 'amount': amount,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Resolve a pending vouch the caller vouched for.
   /// [status] is `fulfilled` or `betrayed`.
   Future<bool> resolveVouch(int id, String status) async {

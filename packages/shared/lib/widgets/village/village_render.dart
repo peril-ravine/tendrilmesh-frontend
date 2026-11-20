@@ -305,40 +305,155 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     pane.append(standing);
   }
 
+  /// Collapsible "Vouch for a villager" form. Members load lazily on
+  /// first open so the picker always shows fresh standing.
+  void _renderVouchForm(
+      HTMLDivElement pane, Future<void> Function() reload) {
+    final details = document.createElement('details') as HTMLDetailsElement
+      ..className = 'village-avatar-settings';
+    details.append(document.createElement('summary') as HTMLElement
+      ..className = 'village-subhead'
+      ..textContent = 'Vouch for a villager');
+    final body = document.createElement('div') as HTMLDivElement;
+    details.append(body);
+    body.append(document.createElement('p') as HTMLParagraphElement
+      ..className = 'village-hint'
+      ..textContent =
+          'Stake your village reputation on someone you trust — a vouch lifts a stranger to sojourner.');
+
+    final select = document.createElement('select') as HTMLSelectElement;
+    select.className = 'village-input';
+    select.append(document.createElement('option') as HTMLOptionElement
+      ..value = ''
+      ..textContent = 'Loading villagers…');
+    final amount = document.createElement('input') as HTMLInputElement
+      ..type = 'number'
+      ..min = '1'
+      ..step = '0.5'
+      ..value = '5'
+      ..className = 'village-input';
+    amount.placeholder = 'Stake (rep)';
+    final submit = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-btn'
+      ..type = 'button'
+      ..textContent = 'Send vouch';
+    final status = document.createElement('span') as HTMLSpanElement
+      ..className = 'village-hint';
+
+    var loaded = false;
+    void populate() {
+      unawaited(() async {
+        final res = await service.members();
+        if (!body.isConnected) return;
+        final mine = _asMap(_asMap(_snap.me)?['member']);
+        final myId = (mine?['user_id'] as num?)?.toInt();
+        select.textContent = '';
+        select.append(document.createElement('option') as HTMLOptionElement
+          ..value = ''
+          ..textContent = 'Choose a villager…');
+        for (final m in (res['members'] as List? ?? const [])
+            .whereType<Map>()) {
+          final uid = (m['user_id'] as num?)?.toInt();
+          if (uid == null || uid == myId) continue;
+          final opt = document.createElement('option') as HTMLOptionElement
+            ..value = '$uid'
+            ..textContent =
+                '${m['name'] ?? 'Villager'} — ${m['role'] ?? ''} · ${m['reputation'] ?? 0} rep';
+          select.append(opt);
+        }
+        loaded = true;
+      }());
+    }
+
+    details.addEventListener('toggle', ((Event e) {
+      if (details.open && !loaded) populate();
+    }).toJS);
+
+    submit.onClick.listen((_) async {
+      final uid = int.tryParse(select.value);
+      if (uid == null) {
+        status.textContent = 'Pick a villager first.';
+        return;
+      }
+      submit.disabled = true;
+      status.textContent = '';
+      final stake = double.tryParse(amount.value);
+      final vouch = await service.createVouch(uid,
+          amount: stake != null && stake > 0 ? stake : null);
+      submit.disabled = false;
+      if (vouch != null) {
+        status.textContent = 'Vouch sent — awaiting resolution.';
+        select.value = '';
+        await reload();
+      } else {
+        status.textContent = 'Vouch failed — check your reputation and try again.';
+      }
+    });
+
+    body.append(select);
+    body.append(amount);
+    body.append(submit);
+    body.append(status);
+    pane.append(details);
+  }
+
+
   void renderVouches(HTMLDivElement pane, Future<void> Function() reload) {
     final res = _snap.vouches;
-    if (res == null) return;
-    final vouches = (res['vouches'] as List? ?? const [])
+    final vouches = (res?['vouches'] as List? ?? const [])
         .whereType<Map>()
         .where((v) => v['status']?.toString() == 'pending')
         .toList();
-    if (vouches.isEmpty) return;
 
-    pane.append(document.createElement('h4') as HTMLHeadingElement
-      ..className = 'village-subhead'
-      ..textContent = 'Pending vouches');
-    for (final v in vouches) {
-      final row = document.createElement('div') as HTMLDivElement
-        ..className = 'village-card village-vouch-row';
-      row.append(document.createElement('span') as HTMLSpanElement
-        ..textContent = 'Stake ${v['amount']} — awaiting resolution');
-      for (final resolution in ['fulfilled', 'betrayed']) {
-        final btn = document.createElement('button') as HTMLButtonElement
-          ..className = 'village-btn'
-          ..type = 'button'
-          ..textContent = resolution;
-        btn.onClick.listen((_) async {
-          btn.disabled = true;
-          if (await service.resolveVouch(
-              int.tryParse('${v['id']}') ?? 0, resolution)) {
-            await reload();
-          } else {
-            btn.disabled = false;
+    if (vouches.isNotEmpty) {
+      pane.append(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Pending vouches');
+      // Resolution is the voucher's call — stewards and above (or
+      // node admins) may also settle a vouch on the village's behalf.
+      final me = _asMap(_snap.me);
+      final myId = (_asMap(me?['member'])?['user_id'] as num?)?.toInt();
+      final canResolve = (_myRoleRank ?? 0) >= 3;
+      for (final v in vouches) {
+        final voucher = v['voucher_name']?.toString() ?? 'A villager';
+        final vouched = v['vouched_name']?.toString() ?? 'a villager';
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-card village-vouch-row';
+        row.append(document.createElement('span') as HTMLSpanElement
+          ..textContent =
+              '$voucher vouched for $vouched — stake ${v['amount']}');
+        final voucherId = (v['voucher_user_id'] as num?)?.toInt();
+        if (voucherId == myId || canResolve) {
+          for (final resolution in ['fulfilled', 'failed', 'betrayed']) {
+            final btn = document.createElement('button') as HTMLButtonElement
+              ..className = 'village-btn'
+              ..type = 'button'
+              ..textContent = switch (resolution) {
+                'fulfilled' => 'Fulfilled',
+                'failed' => 'Failed',
+                _ => 'Betrayed',
+              };
+            btn.onClick.listen((_) async {
+              btn.disabled = true;
+              if (await service.resolveVouch(
+                  int.tryParse('${v['id']}') ?? 0, resolution)) {
+                await reload();
+              } else {
+                btn.disabled = false;
+              }
+            });
+            row.append(btn);
           }
-        });
-        row.append(btn);
+        }
+        pane.append(row);
       }
-      pane.append(row);
+    }
+
+    // Vouch creation — denizens and above can stake reputation on a
+    // fellow villager; strangers become sojourners on the strength
+    // of the vouch.
+    if ((_myRoleRank ?? 0) >= 2) {
+      _renderVouchForm(pane, reload);
     }
   }
 

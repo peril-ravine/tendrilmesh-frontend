@@ -361,6 +361,9 @@ class VillageFirstPerson {
   /// old 33ms Timer drifted under browser throttling and juddered.
   int? _rafId;
   bool _disposed = false;
+  Timer? _meTimer;
+  bool _isMember = false;
+  String? _petitionStatus;
   // Input listeners are removed on dispose — interiors remount the
   // scene, and zombie listeners would keep driving a dead avatar.
   HTMLDivElement? _inputHost;
@@ -612,6 +615,13 @@ class VillageFirstPerson {
     _presenceTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!document.hidden) unawaited(_presenceTick());
     });
+    // Non-members re-check /village/me so an approved (or denied)
+    // petition surfaces without a page reload.
+    _meTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!document.hidden && api.isAuthenticated && !_isMember) {
+        unawaited(_checkMembership());
+      }
+    });
     _startFrameLoop();
     unawaited(_presenceTick());
     onWidgetRemoved(host, dispose);
@@ -671,6 +681,7 @@ class VillageFirstPerson {
     if (_rafId != null) window.cancelAnimationFrame(_rafId!);
     _savePos();
     _presenceTimer?.cancel();
+    _meTimer?.cancel();
     _gapTimer?.cancel();
     _gapFlushTimer?.cancel();
     _knownTimer?.cancel();
@@ -1674,21 +1685,48 @@ class VillageFirstPerson {
       _syncAuthBtn();
       if (!api.isAuthenticated) {
         _joinBtn.setAttribute('hidden', '');
+        _isMember = false;
+        _petitionStatus = null;
         _myRole = 'Visitor';
         return;
       }
       final me = await api.getJson('/village/me');
       if (!_joinBtn.isConnected) return;
       final member = me['member'];
+      final petition = me['petition'];
+      _isMember = member != null;
+      _petitionStatus =
+          petition is Map ? petition['status']?.toString() : null;
       if (member == null) {
         _joinBtn.removeAttribute('hidden');
-        _joinBtn.textContent = 'Join';
-        _myRole = me['petition'] != null ? 'Petitioner' : 'Stranger';
+        _myRole = _petitionStatus == 'pending'
+            ? 'Petitioner'
+            : (_petitionStatus == 'denied' ? 'Denied' : 'Stranger');
       } else {
         _myRole = '${member['role'] ?? 'member'}';
       }
+      _syncJoinBtn();
       _renderSatchel();
     } catch (_) {}
+  }
+
+  /// Join button reflects petition state: hidden for members and
+  /// anonymous visitors, "Join" for strangers and the denied, and a
+  /// disabled "Petition pending" while the village deliberates.
+  void _syncJoinBtn() {
+    if (!_joinBtn.isConnected) return;
+    if (!api.isAuthenticated || _isMember) {
+      _joinBtn.setAttribute('hidden', '');
+      return;
+    }
+    _joinBtn.removeAttribute('hidden');
+    if (_petitionStatus == 'pending') {
+      _joinBtn.disabled = true;
+      _joinBtn.textContent = 'Petition pending';
+    } else {
+      _joinBtn.disabled = false;
+      _joinBtn.textContent = 'Join';
+    }
   }
 
   /// Auth button tap: anonymous visitors get the shared sign-in /
@@ -1737,13 +1775,20 @@ class VillageFirstPerson {
   /// Files a join petition with the home village.
   Future<void> _requestJoin() async {
     _joinBtn.disabled = true;
-    _joinBtn.textContent = 'Petition sent';
+    _joinBtn.textContent = 'Petition sent…';
     try {
-      await api.post('/village/join');
-    } catch (_) {
-      _joinBtn.disabled = false;
-      _joinBtn.textContent = 'Join';
-    }
+      final res = await api.post('/village/join');
+      // Admins and already-members get `member` back — refresh standing.
+      if (res?['member'] != null) {
+        _isMember = true;
+        _petitionStatus = null;
+        unawaited(_checkMembership());
+      } else {
+        _petitionStatus = 'pending';
+        _myRole = 'Petitioner';
+      }
+    } catch (_) {}
+    _syncJoinBtn();
   }
 
   // ------------------------------------------------------------------
