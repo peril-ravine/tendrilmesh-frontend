@@ -568,12 +568,7 @@ select option {
 /* ---- Detail pages (PublicBlogPostDetail/PublicEventDetail/PublicSongDetail/
    PublicProjectDetail shared chrome) ---- */
 .detail-noir {
-  max-width: 48rem;
-  margin: 0 auto;
-  /* Align the column's left edge with the site's 80rem content grid
-     instead of centering it — keeps the readable measure without the
-     floating left offset. */
-  margin-left: max(0px, calc((100% - 80rem) / 2));
+  margin: 0;
   padding: 2rem 1rem;
 }
 .detail-back {
@@ -680,12 +675,7 @@ select option {
   white-space: pre-wrap;
   margin: 0;
 }
-.detail-related {
-  margin-top: 2.5rem;
-  /* Break out of the 48rem detail column to the site's 80rem grid. */
-  width: min(78rem, calc(100vw - 2rem));
-  max-width: none;
-}
+.detail-related { margin-top: 2.5rem; }
 .detail-related-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
