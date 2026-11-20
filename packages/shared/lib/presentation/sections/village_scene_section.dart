@@ -233,6 +233,8 @@ class _VillageScene {
         theme: theme,
         onLeave: _exitInterior,
         showAuthControls: true,
+        title: spec['title']?.toString() ?? 'The Gilded Tankard',
+        lot: spec['lot']?.toString(),
       );
       _interior = tavern;
       tavern.mount(_scene);

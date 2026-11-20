@@ -31,6 +31,8 @@ class VillageTavern {
     this.onLeave,
     this.atlasHref = '/map',
     this.showAuthControls = false,
+    this.title = 'The Gilded Tankard',
+    this.lot,
   });
 
   final VillageFpApi api;
@@ -48,6 +50,11 @@ class VillageTavern {
   /// Log out for members. The dashboard widget leaves this off: its
   /// session is the Trellis account itself.
   final bool showAuthControls;
+
+  /// Place chip label + lot address — interior entries pass the
+  /// building spec through so the HUD cites where you are.
+  final String title;
+  final String? lot;
 
   // Camera state — spawn facing the fireplace/back wall (yaw π looks -z).
   double _x = 0, _z = 3.5, _yaw = math.pi, _pitch = 0;
@@ -170,7 +177,11 @@ class VillageTavern {
           : 'Drag to look · WASD to walk · T chat · Q leave';
     _panel = web.document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint village-tavern-panel';
+    final place = web.document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-place'
+      ..textContent = lot == null || lot!.isEmpty ? title : '$title · lot $lot';
     host.appendChild(_canvas);
+    host.appendChild(place);
     host.appendChild(_hint);
     host.appendChild(_panel);
     if (onLeave != null) {

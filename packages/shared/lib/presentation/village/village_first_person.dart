@@ -1022,6 +1022,9 @@ class VillageFirstPerson {
       'space': hit.$1,
       'lot': spec?['lot'],
     }));
+    // Journal consumer for lot addressing — first entry per building
+    // per session logs the place (label already carries "· lot X").
+    _noteFind('Stepped inside ${hit.$2}');
     onOpenSpace(hit.$1, spec);
   }
 
@@ -6223,6 +6226,9 @@ class VillageFirstPerson {
       'space': id,
       'lot': spec['lot'],
     }));
+    final entryLot = spec['lot']?.toString();
+    _noteFind('Stepped inside ${spec['title'] ?? id}'
+        '${entryLot == null || entryLot.isEmpty ? '' : ' · lot $entryLot'}');
     onOpenSpace(id, spec);
   }
 

@@ -109,11 +109,19 @@ class VillageInterior {
     _hint = web.document.createElement('div') as HTMLDivElement
       ..className = 'village-fp-hint'
       ..textContent = 'Drag to look · WASD to walk · Q leave';
+    // Place chip — the building's name and lot address, so interiors
+    // cite where in the village you actually are.
+    final place = web.document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-place'
+      ..textContent = lot == null || lot!.isEmpty
+          ? title
+          : '$title · lot $lot';
     _leave = web.document.createElement('button') as HTMLButtonElement
       ..className = 'village-leave-btn'
       ..textContent = '← Leave';
     _leave.addEventListener('click', ((MouseEvent _) => onLeave()).toJS);
     host.appendChild(_canvas);
+    host.appendChild(place);
     host.appendChild(_hint);
     host.appendChild(_leave);
 

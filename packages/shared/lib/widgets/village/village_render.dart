@@ -690,6 +690,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         villageSlug: service.villageSlug,
         theme: _fpTheme,
         onLeave: _fpExitSpaceRef,
+        title: spec['title']?.toString() ?? 'The Gilded Tankard',
+        lot: spec['lot']?.toString(),
       );
       _fpInterior = tavern;
       tavern.mount(host);
@@ -699,6 +701,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         kind: spec['kind']?.toString() ?? 'generic',
         theme: _fpTheme,
         workerName: spec['worker']?.toString(),
+        api: api,
+        villageSlug: service.villageSlug,
+        spaceId: space,
+        lot: spec['lot']?.toString(),
         onLeave: _fpExitSpaceRef,
       );
       _fpInterior = room;
