@@ -19,6 +19,7 @@ import '../opa/views/content_view.dart';
 import '../opa/views/developer_view.dart';
 import '../opa/views/fanbase_view.dart';
 import '../opa/views/overview_view.dart';
+import '../opa/views/projects_view.dart';
 import '../opa/views/series_view.dart';
 import '../opa/views/site_view.dart';
 import '../opa/views/support_view.dart';
@@ -68,27 +69,7 @@ final Map<String, OpaView Function()> opaViewFactories = {
   'overview': OpaOverviewView.new,
   'village': OpaVillageView.new,
   'network': OpaNetworkView.new,
-  'projects': () => OpaContentView(OpaContentConfig(
-        id: 'projects',
-        title: 'Projects',
-        icon: '🚀',
-        collection: 'projects',
-        subtitle: 'Portfolio projects and case studies',
-        detailPath: '/projects',
-        fields: [
-          OpaFieldDef('title', 'Title', required: true),
-          OpaFieldDef('slug', 'Slug'),
-          OpaFieldDef('date', 'Date'),
-          OpaFieldDef('image', 'Image', type: 'image'),
-          OpaFieldDef('excerpt', 'Excerpt', type: 'textarea'),
-          OpaFieldDef('body', 'Body', type: 'rich'),
-          OpaFieldDef('project_type', 'Type'),
-          OpaFieldDef('status', 'Status', type: 'select', options: {
-            'published': 'Published',
-            'draft': 'Draft',
-          }),
-        ],
-      )),
+  'projects': OpaProjectsView.new,
   'blogs': () => OpaContentView(OpaContentConfig(
         id: 'blogs',
         title: 'Blogs',
