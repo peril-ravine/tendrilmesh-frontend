@@ -6384,6 +6384,9 @@ class VillageFirstPerson {
     // bursts don't silently drop the bubble for everyone else.
     final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
     if (now - _lastSayAt < 2.0) return;
+    // Same pre-atlas guard as _sendPresence — a chat sent in the first
+    // second would post spawn coords into the river cell.
+    if (!_atlasReady) return;
     _lastSayAt = now;
     unawaited(api.post('/village/presence$_qs', body: {
       'x': _x,
