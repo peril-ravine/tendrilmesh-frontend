@@ -1,5 +1,7 @@
 import 'package:trellis_shared/trellis_shared.dart';
 
+import 'village_prefs.dart';
+
 /// Aggregated read model for one widget load. The renderer fetches a
 /// snapshot once per refresh and paints every visible section from it —
 /// section renderers stay synchronous DOM builders, and a failed
@@ -135,6 +137,46 @@ class VillageService {
       });
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Satchel calls carry the guest id so anonymous visitors keep
+  /// their own pack instead of sharing the 'anon' bucket.
+  String _satchelQs() {
+    final g = Uri.encodeQueryComponent(VillagePrefs.guestId());
+    final base = _qs();
+    return '${base}${base.isEmpty ? '?' : '&'}guest_id=$g';
+  }
+
+  /// GET /village/satchel — items the caller carries in-world
+  /// (foraged goods, packed notes). Works for anonymous visitors via
+  /// their guest identity.
+  Future<Map<String, dynamic>> satchel() =>
+      _apiClient.getJson('/village/satchel${_satchelQs()}');
+
+  /// Pack a personal item into the satchel — kind defaults to 'note'
+  /// server-side; [qty] stacks onto an existing kind+name row.
+  Future<Map<String, dynamic>?> addSatchelItem(String name,
+      {String kind = 'note', double qty = 1}) async {
+    try {
+      return await _apiClient.postJson('/village/satchel${_satchelQs()}',
+          body: {
+            'name': name,
+            'kind': kind,
+            'qty': qty,
+          });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Set down one carried stack.
+  Future<bool> dropSatchelItem(int id) async {
+    try {
+      await _apiClient.post('/village/satchel/items/$id/drop${_satchelQs()}');
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

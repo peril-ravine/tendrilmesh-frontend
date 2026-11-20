@@ -410,10 +410,20 @@ class VillageFirstPerson {
   late HTMLDivElement _pagesPanel;
   bool _satchelOpen = false;
   String _myRole = 'Stranger';
+  List<Map<String, dynamic>> _satchelItems = [];
 
   String get _qs => villageSlug == null || villageSlug!.isEmpty
       ? ''
       : '?village=${Uri.encodeQueryComponent(villageSlug!)}';
+
+  /// Satchel calls carry the guest id so anonymous visitors keep
+  /// their own pack — the server merges it into the account on
+  /// sign-in.
+  String get _satchelQs {
+    final g = 'guest_id=${Uri.encodeQueryComponent(VillagePrefs.guestId())}';
+    final q = _qs;
+    return q.isEmpty ? '?$g' : '$q&$g';
+  }
 
   /// Mount into [host] and start the render/presence loops.
   void mount(HTMLDivElement host) {
@@ -1810,7 +1820,10 @@ class VillageFirstPerson {
     _satchelOpen = !_satchelOpen;
     _satchelPanel.classList.toggle('open', _satchelOpen);
     _satchelBtn.classList.toggle('active', _satchelOpen);
-    if (_satchelOpen) _renderSatchel();
+    if (_satchelOpen) {
+      _renderSatchel();
+      unawaited(_loadSatchel());
+    }
   }
 
   /// Pages menu — the chromeless public face still needs a way back
@@ -1844,6 +1857,9 @@ class VillageFirstPerson {
   /// 2s HUD tick while open, and when membership resolves.
   void _renderSatchel() {
     if (!_satchelPanel.isConnected) return;
+    // Never wipe an in-progress note while the vitals tick re-renders.
+    final ae = document.activeElement;
+    if (ae != null && _satchelPanel.contains(ae)) return;
     final prefs = VillagePrefs.load();
     final name = prefs['name']?.toString();
     final nowS = DateTime.now().millisecondsSinceEpoch / 1000.0;
@@ -1896,6 +1912,99 @@ class VillageFirstPerson {
           'morale ${_vitals['morale']?.round() ?? '—'}</div>');
     }
     _satchelPanel.innerHTML = rows.join().toJS;
+    _appendSatchelPack();
+  }
+
+  /// Fetch the caller's carried items — foraged goods and packed
+  /// notes persisted server-side per player.
+  Future<void> _loadSatchel() async {
+    try {
+      final res = await api.getJson('/village/satchel$_satchelQs');
+      final items = (res['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      if (!_satchelPanel.isConnected) return;
+      _satchelItems = items;
+      if (_satchelOpen) _renderSatchel();
+    } catch (_) {}
+  }
+
+  /// The "Pack" block: carried items with drop buttons plus a row
+  /// for packing a personal note. DOM-built so listeners survive.
+  void _appendSatchelPack() {
+    final pack = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-pack';
+    pack.appendChild(document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-pack-head'
+      ..textContent = 'Pack');
+    if (_satchelItems.isEmpty) {
+      pack.appendChild(document.createElement('div') as HTMLDivElement
+        ..className = 'village-fp-satchel-row'
+        ..textContent = 'Empty — forage a node or pack a note.');
+    } else {
+      for (final it in _satchelItems) {
+        final qty = (it['qty'] as num?)?.toDouble() ?? 1;
+        final name = it['name']?.toString() ?? 'Item';
+        final row = document.createElement('div') as HTMLDivElement
+          ..className = 'village-fp-satchel-row village-fp-item';
+        row.appendChild(document.createElement('span') as HTMLSpanElement
+          ..className = 'village-fp-item-name'
+          ..textContent = '${qty > 1 ? '×${qty.toStringAsFixed(qty == qty.roundToDouble() ? 0 : 1)} ' : ''}$name');
+        final drop = document.createElement('button') as HTMLButtonElement
+          ..className = 'village-fp-item-drop'
+          ..type = 'button'
+          ..textContent = '✕'
+          ..title = 'Set down';
+        final id = (it['id'] as num?)?.toInt();
+        drop.onClick.listen((_) => unawaited(_dropSatchelItem(id)));
+        row.appendChild(drop);
+        pack.appendChild(row);
+      }
+    }
+    final noteRow = document.createElement('div') as HTMLDivElement
+      ..className = 'village-fp-note-row';
+    final input = document.createElement('input') as HTMLInputElement
+      ..className = 'village-fp-note-input'
+      ..type = 'text'
+      ..maxLength = 120
+      ..placeholder = 'Pack a note…';
+    final packBtn = document.createElement('button') as HTMLButtonElement
+      ..className = 'village-fp-pack-btn'
+      ..type = 'button'
+      ..textContent = 'Pack';
+    packBtn.onClick.listen((_) => unawaited(_packNote(input)));
+    input.onKeyDown.listen((e) {
+      if (e.key == 'Enter') unawaited(_packNote(input));
+    });
+    noteRow.appendChild(input);
+    noteRow.appendChild(packBtn);
+    pack.appendChild(noteRow);
+    _satchelPanel.appendChild(pack);
+  }
+
+  /// Pack a personal note into the satchel — carried across
+  /// sessions and merged into the account on sign-in.
+  Future<void> _packNote(HTMLInputElement input) async {
+    final name = input.value.trim();
+    if (name.isEmpty) return;
+    input.disabled = true;
+    try {
+      await api.post('/village/satchel$_satchelQs',
+          body: {'name': name, 'kind': 'note', 'qty': 1});
+      input.value = '';
+      unawaited(_loadSatchel());
+    } catch (_) {}
+    input.disabled = false;
+  }
+
+  /// Set down one carried stack, then refresh the pack.
+  Future<void> _dropSatchelItem(int? id) async {
+    if (id == null) return;
+    try {
+      await api.post('/village/satchel/items/$id/drop$_satchelQs');
+      unawaited(_loadSatchel());
+    } catch (_) {}
   }
 
   static String _escHtml(String s) => s
@@ -2439,6 +2548,7 @@ class VillageFirstPerson {
             'debits': [
               {'cell': key.substring(2), 'kind': kind, 'amount': 5.0}
             ],
+            'guest_id': VillagePrefs.guestId(),
             if (_villageSlug != null) 'village': _villageSlug,
           })
           .then((_) {
