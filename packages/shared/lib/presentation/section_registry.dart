@@ -139,6 +139,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderSeriesDetailSection
   },
+  'projectDetail': {
+    'category': 'Frontend',
+    'renderer': renderProjectDetailSection
+  },
   'seriesList': {
     'category': 'Frontend',
     'renderer': renderSeriesListSection
