@@ -78,7 +78,7 @@ Element renderNewsletterFormSection(
       form.reset();
       TrellisLogger.userAction('newsletter_subscribe');
     } catch (e) {
-      status.textContent = 'Something went wrong — please try again.';
+      status.textContent = apiErrorMessage(e);
       status.className = 'newsletter-form-status newsletter-form-error';
       status.style.display = 'block';
       TrellisLogger.error('Newsletter subscribe failed', e);

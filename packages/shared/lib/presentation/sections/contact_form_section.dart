@@ -124,7 +124,7 @@ Element renderContactFormSection(
       form.reset();
       TrellisLogger.userAction('contact_form_submit');
     } catch (e) {
-      status.textContent = 'Something went wrong — please try again.';
+      status.textContent = apiErrorMessage(e);
       status.className = 'contact-form-status contact-form-error';
       status.style.display = 'block';
       TrellisLogger.error('Contact form submit failed', e);

@@ -73,6 +73,7 @@ Element renderMemberCardsSection(Section section, DesignTokens? designTokens) {
       img.src = avatar;
       img.alt = 'Member avatar';
       img.className = 'member-avatar';
+      img.loading = 'lazy';
       card.appendChild(img);
     }
 

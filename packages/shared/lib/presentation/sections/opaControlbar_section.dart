@@ -72,6 +72,7 @@ Element renderOpaControlBarSection(
   triggerButton.className = 'opa-notification-trigger';
   triggerButton.type = 'button';
   triggerButton.textContent = '🔔';
+  triggerButton.setAttribute('aria-label', 'Notifications');
   notifications.appendChild(triggerButton);
 
   final dropdownDrawer = document.createElement('div') as HTMLDivElement;

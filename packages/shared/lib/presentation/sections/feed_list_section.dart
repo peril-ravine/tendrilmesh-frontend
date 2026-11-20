@@ -92,6 +92,10 @@ Element renderFeedListSection(
 
   final items = <_FeedItem>[];
 
+  /// 'loading' | 'ready' | 'error' — drives the empty-state copy so a
+  /// total fetch failure doesn't masquerade as "still loading".
+  String feedStatus = 'loading';
+
   // Reconcile state: rendered tiles are kept by 'type:slug' so live
   // updates reposition/insert/remove individual tiles instead of
   // repainting the whole grid (preserves open comment panels etc.).
@@ -109,8 +113,13 @@ Element renderFeedListSection(
       '${i.title}|${i.excerpt}|${i.date}|${i.image}|${i.url}|'
       '${i.context}|${i.sortKey}';
 
+  // Optional avatar floated on status tiles — site-configured via the
+  // `statusAvatar` content key; omitted entirely when unset so nodes
+  // without a brand avatar don't 404 a hardcoded path.
+  final statusAvatar = (content['statusAvatar'] ?? '').toString();
+
   Element buildTile(_FeedItem item) => item.type == 'statuses'
-      ? _statusTile(item)
+      ? _statusTile(item, statusAvatar)
       : _tile(item, sources[item.type]!);
 
   void syncGrid() {
@@ -132,7 +141,11 @@ Element renderFeedListSection(
       lastOrder = const [];
       emptyNote = document.createElement('p') as HTMLElement
         ..className = 'feed-empty'
-        ..textContent = 'Loading feed...';
+        ..textContent = switch (feedStatus) {
+          'error' => 'Feed unavailable — please try again later.',
+          'ready' => 'No posts yet.',
+          _ => 'Loading feed...',
+        };
       grid.appendChild(emptyNote!);
       return;
     }
@@ -222,11 +235,13 @@ Element renderFeedListSection(
   /// initial load, live-update broadcasts, and the no-socket poll fallback.
   Future<void> refreshFeed() async {
     final next = <_FeedItem>[];
+    var succeeded = 0;
     await Future.wait(sources.entries.map((source) async {
       try {
         final data = await client.getJson('/content/${source.key}');
         final list = data['items'] ?? data['data'] ?? data['list'];
         if (list is! List) return;
+        succeeded++;
         for (final raw in list) {
           if (raw is! Map) continue;
           final item = _FeedItem.fromJson(
@@ -240,6 +255,8 @@ Element renderFeedListSection(
     items
       ..clear()
       ..addAll(next);
+    feedStatus =
+        (next.isEmpty && succeeded == 0) ? 'error' : 'ready';
     syncGrid();
   }
 
@@ -570,9 +587,9 @@ Element _liveStats(ApiClient client) {
 }
 
 /// Status card — port of the status branch in FeedIndex.vue: full-width
-/// orange-bordered card, 💬 badge, peril-head avatar floated in the body,
-/// and an expandable comments panel.
-Element _statusTile(_FeedItem item) {
+/// orange-bordered card, 💬 badge, optional site avatar floated in the
+/// body, and an expandable comments panel.
+Element _statusTile(_FeedItem item, [String avatarUrl = '']) {
   final card = document.createElement('div') as HTMLElement
     ..className = 'feed-status';
 
@@ -595,13 +612,15 @@ Element _statusTile(_FeedItem item) {
   final body = document.createElement('p') as HTMLElement
     ..className = 'feed-status-body'
     ..textContent = item.excerpt;
-  final avatar = document.createElement('img') as HTMLImageElement
-    ..className = 'feed-status-avatar'
-    ..src = '/brand/peril-head.png'
-    ..alt = '';
-  body.appendChild(avatar);
-  // Avatar must precede the text node visually — prepend instead.
-  body.insertBefore(avatar, body.firstChild);
+  if (avatarUrl.isNotEmpty) {
+    final avatar = document.createElement('img') as HTMLImageElement
+      ..className = 'feed-status-avatar'
+      ..src = avatarUrl
+      ..alt = ''
+      ..loading = 'lazy';
+    // Avatar must precede the text node visually — prepend instead.
+    body.insertBefore(avatar, body.firstChild);
+  }
   inner.appendChild(body);
 
   // Attached media (statuses store it in the item `image` field).
@@ -609,7 +628,8 @@ Element _statusTile(_FeedItem item) {
     inner.appendChild(document.createElement('img') as HTMLImageElement
       ..className = 'feed-status-image'
       ..src = item.image!
-      ..alt = '');
+      ..alt = ''
+      ..loading = 'lazy');
   }
 
   final commentsHost = document.createElement('div') as HTMLElement

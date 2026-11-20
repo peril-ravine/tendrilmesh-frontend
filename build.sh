@@ -55,6 +55,7 @@ cp "$DASHBOARD_DIR/web/main.wasm" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/main.mjs" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/dashboard.css" "$PUBLIC_WASM_DIR/dashboard/"
+cp "$DASHBOARD_DIR/web/trellistech.png" "$PUBLIC_WASM_DIR/dashboard/"
 cp -r "$PUBLIC_WASM_DIR/dashboard" "$NODE_WASM_DIR/"
 
 # Build domicile app (member self-service area) using dart compile wasm

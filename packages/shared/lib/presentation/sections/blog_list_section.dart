@@ -56,6 +56,7 @@ Element renderBlogListSection(Section section, DesignTokens? designTokens) {
       img.src = imageUrl;
       img.alt = postTitle;
       img.className = 'blog-card-image';
+      img.loading = 'lazy';
       card.appendChild(img);
     }
 

@@ -175,7 +175,7 @@ Element renderDonationFormSection(
       form.reset();
       TrellisLogger.userAction('donation_submit');
     } catch (e) {
-      status.textContent = 'Something went wrong — please try again.';
+      status.textContent = apiErrorMessage(e);
       status.className = 'donation-form-status donation-form-error';
       status.style.display = 'block';
       TrellisLogger.error('Donation submit failed', e);

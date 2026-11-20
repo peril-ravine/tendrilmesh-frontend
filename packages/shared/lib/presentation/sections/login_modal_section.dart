@@ -41,6 +41,7 @@ Element _renderLoginModal() {
   final closeButton = document.createElement('button');
   closeButton.className = 'login-modal-close';
   closeButton.textContent = '×';
+  closeButton.setAttribute('aria-label', 'Close');
   closeButton.onClick.listen((event) {
     event.preventDefault();
     _closeModal(modalOverlay);
@@ -333,7 +334,7 @@ Element _createRegistrationForm(bool isFullPage) {
   form.onSubmit.listen((event) {
     event.preventDefault();
     _handleRegistration(nameInput.value, emailInput.value, passwordInput.value,
-        passwordConfirmInput.value, errorMessage, isFullPage);
+        passwordConfirmInput.value, errorMessage, isFullPage, submitButton);
   });
 
   return form;
@@ -416,30 +417,10 @@ void _handleLogin(String email, String password, Element errorMessage,
     }
   }).catchError((error) {
     submitButton.disabled = false;
-    errorMessage.textContent = _apiErrorMessage(error);
+    errorMessage.textContent = apiErrorMessage(error, 'An error occurred. Please try again.');
     (errorMessage as HTMLElement).style.display = 'block';
     TrellisLogger.error('Login failed: $error');
   });
-}
-
-/// Extract the server's error/message from an ApiClient HTTP failure
-/// (`Exception('HTTP <status>: <json body>')`), falling back to a
-/// generic message. Surfaces real reasons like "credentials incorrect"
-/// or validation errors instead of a blanket failure.
-String _apiErrorMessage(Object error, [String fallback = 'An error occurred. Please try again.']) {
-  final msg = error.toString();
-  if (msg.contains('429')) {
-    return 'Too many attempts — please wait a minute and try again.';
-  }
-  final jsonStart = msg.indexOf('{');
-  if (jsonStart >= 0) {
-    try {
-      final data = jsonDecode(msg.substring(jsonStart)) as Map<String, dynamic>;
-      final serverMsg = data['error'] ?? data['message'];
-      if (serverMsg is String && serverMsg.isNotEmpty) return serverMsg;
-    } catch (_) {}
-  }
-  return fallback;
 }
 
 /// Handle magic-link request — emails a single-use sign-in URL when the
@@ -475,7 +456,7 @@ void _handleMagicLink(String email, Element errorMessage,
     TrellisLogger.userAction('magic_link_sent');
   }).catchError((error) {
     submitButton.disabled = false;
-    errorMessage.textContent = _apiErrorMessage(error);
+    errorMessage.textContent = apiErrorMessage(error, 'An error occurred. Please try again.');
     errorMessage.style.display = 'block';
     TrellisLogger.error('Magic-link request failed: $error');
   });
@@ -483,7 +464,8 @@ void _handleMagicLink(String email, Element errorMessage,
 
 /// Handle registration
 void _handleRegistration(String name, String email, String password,
-    String passwordConfirm, Element errorMessage, bool isFullPage) {
+    String passwordConfirm, Element errorMessage, bool isFullPage,
+    HTMLButtonElement submitButton) {
   TrellisLogger.userAction('register_attempt');
 
   if (password != passwordConfirm) {
@@ -492,6 +474,7 @@ void _handleRegistration(String name, String email, String password,
     return;
   }
 
+  submitButton.disabled = true;
   final apiUrl =
       document.querySelector('meta[name="api-url"]') as HTMLMetaElement;
   final apiClient = ApiClient(baseUrl: apiUrl.content);
@@ -523,10 +506,12 @@ void _handleRegistration(String name, String email, String password,
       errorMessage.textContent =
           (data['message'] as String?) ?? 'Registration failed';
       (errorMessage as HTMLElement).style.display = 'block';
+      submitButton.disabled = false;
     }
   }).catchError((error) {
-    errorMessage.textContent = _apiErrorMessage(error);
+    errorMessage.textContent = apiErrorMessage(error, 'An error occurred. Please try again.');
     (errorMessage as HTMLElement).style.display = 'block';
+    submitButton.disabled = false;
     TrellisLogger.error('Registration failed: $error');
   });
 }

@@ -142,7 +142,8 @@ class GalleryLightbox {
 
     final img = document.createElement('img') as HTMLImageElement
       ..src = _images[_index].url
-      ..alt = _images[_index].alt;
+      ..alt = _images[_index].alt
+      ..loading = 'lazy';
     figure.appendChild(img);
 
     if (_images[_index].alt.isNotEmpty) {
@@ -161,19 +162,22 @@ class GalleryLightbox {
     final prev = document.createElement('button') as HTMLButtonElement
       ..type = 'button'
       ..className = 'lightbox-nav lightbox-prev'
-      ..textContent = '‹';
+      ..textContent = '‹'
+      ..setAttribute('aria-label', 'Previous image');
     prev.addEventListener('click', ((Event e) => nav(-1)).toJS);
 
     final next = document.createElement('button') as HTMLButtonElement
       ..type = 'button'
       ..className = 'lightbox-nav lightbox-next'
-      ..textContent = '›';
+      ..textContent = '›'
+      ..setAttribute('aria-label', 'Next image');
     next.addEventListener('click', ((Event e) => nav(1)).toJS);
 
     final closeBtn = document.createElement('button') as HTMLButtonElement
       ..type = 'button'
       ..className = 'lightbox-close'
-      ..textContent = '✕';
+      ..textContent = '✕'
+      ..setAttribute('aria-label', 'Close');
     closeBtn.addEventListener('click', ((Event e) => _close()).toJS);
 
     _overlay.appendChild(backdrop);

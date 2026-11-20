@@ -112,6 +112,7 @@ class ApiClient {
     final xhr = XMLHttpRequest();
 
     xhr.open(method, url);
+    xhr.timeout = 30000;
     xhr.setRequestHeader('Accept', 'application/json');
     if (_token != null) {
       xhr.setRequestHeader('Authorization', 'Bearer $_token');
@@ -138,6 +139,11 @@ class ApiClient {
       TrellisLogger.apiResponse(url, 500, 'Network request failed entirely');
       completer.completeError(
           Exception('Network error occurred on target endpoint context'));
+    }.toJS;
+
+    xhr.ontimeout = (Event event) {
+      TrellisLogger.apiResponse(url, 0, 'Request timed out');
+      completer.completeError(Exception('Request timed out — please try again.'));
     }.toJS;
 
     if (body != null) {
@@ -330,6 +336,7 @@ class ApiClient {
     });
 
     xhr.open('POST', url);
+    xhr.timeout = 120000;
     xhr.setRequestHeader('Accept', 'application/json');
     if (_token != null) {
       xhr.setRequestHeader('Authorization', 'Bearer $_token');
@@ -352,6 +359,11 @@ class ApiClient {
           Exception('Network error occurred on target endpoint context'));
     }.toJS;
 
+    xhr.ontimeout = (Event event) {
+      TrellisLogger.apiResponse(url, 0, 'Upload timed out');
+      completer.completeError(Exception('Upload timed out — please try again.'));
+    }.toJS;
+
     xhr.send(formData);
 
     return completer.future;
@@ -372,6 +384,7 @@ class ApiClient {
     formData.append('asset_category', assetCategory.toJS);
 
     xhr.open('POST', url);
+    xhr.timeout = 120000;
     xhr.setRequestHeader('Accept', 'application/json');
     if (_token != null) {
       xhr.setRequestHeader('Authorization', 'Bearer $_token');
@@ -392,6 +405,11 @@ class ApiClient {
       TrellisLogger.apiResponse(url, 500, 'Network request failed entirely');
       completer.completeError(Exception(
           'Network error occurred on target asset multipart upload context'));
+    }.toJS;
+
+    xhr.ontimeout = (Event event) {
+      TrellisLogger.apiResponse(url, 0, 'Upload timed out');
+      completer.completeError(Exception('Upload timed out — please try again.'));
     }.toJS;
 
     xhr.send(formData);
@@ -460,4 +478,37 @@ class _HttpStatusException implements Exception {
   _HttpStatusException(this.status, this.responseText);
   @override
   String toString() => 'HTTP $status: $responseText';
+}
+
+/// Extract a human-readable message from an [ApiClient] HTTP failure
+/// (`Exception('HTTP <status>: <json body>')`). Prefers the server's
+/// `message`, then the first `errors` field message (422 validation),
+/// then a generic fallback. Rate-limit (429) responses get a friendly
+/// message. Use this in every form catch block instead of showing a
+/// blanket "something went wrong".
+String apiErrorMessage(
+  Object error, [
+  String fallback = 'Something went wrong. Please try again.',
+]) {
+  final msg = error.toString();
+  if (msg.contains('429')) {
+    return 'Too many attempts — please wait a minute and try again.';
+  }
+  final jsonStart = msg.indexOf('{');
+  if (jsonStart >= 0) {
+    try {
+      final data = jsonDecode(msg.substring(jsonStart)) as Map<String, dynamic>;
+      final serverMsg = data['message'] ?? data['error'];
+      if (serverMsg is String && serverMsg.isNotEmpty) return serverMsg;
+      final errors = data['errors'];
+      if (errors is Map && errors.isNotEmpty) {
+        final first = errors.values.first;
+        if (first is List && first.isNotEmpty && first.first is String) {
+          return first.first as String;
+        }
+        if (first is String && first.isNotEmpty) return first;
+      }
+    } catch (_) {}
+  }
+  return fallback;
 }

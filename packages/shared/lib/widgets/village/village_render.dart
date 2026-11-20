@@ -2271,6 +2271,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             ..className = 'village-btn'
             ..type = 'button'
             ..textContent = '✕'
+            ..setAttribute('aria-label', 'Delete post')
             ..style.padding = '0 0.3rem';
           del.onClick.listen((_) async {
             del.disabled = true;

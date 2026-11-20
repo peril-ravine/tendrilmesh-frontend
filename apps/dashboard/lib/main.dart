@@ -145,6 +145,13 @@ class TrellisDashboard {
       dashboardLayout.changes.listen((_) => _renderDashboard());
       TrellisLogger.info('Dashboard layout: ${dashboardLayout.layout.name}');
 
+      // Dashboard chrome theme (light/dark) — pure CSS variable swap on
+      // <html data-dashboard-theme>; no re-render needed on change.
+      final dashboardTheme = DashboardThemeService();
+      locator.register<DashboardThemeService>(dashboardTheme);
+      dashboardTheme.start();
+      TrellisLogger.info('Dashboard theme: ${dashboardTheme.theme.name}');
+
       // Per-user widget visibility — hidden apps are filtered out of
       // load_widgets; changes re-render the dashboard with the new set.
       final widgetVisibility = WidgetVisibilityService();

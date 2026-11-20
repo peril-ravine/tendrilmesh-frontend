@@ -56,10 +56,10 @@ Element renderBookingPickerSection(Section section, DesignTokens? designTokens) 
         _serviceStep(container, client, config, state, render);
       case 'day':
         _stepTitle(container, 'Pick a day');
-        _dayStep(container, client, state, render);
+        _dayStep(container, client, config, state, render);
       case 'time':
         _stepTitle(container, 'Pick a time');
-        _timeStep(container, client, state, render);
+        _timeStep(container, client, config, state, render);
       case 'details':
         _stepTitle(container, 'Confirm booking');
         _detailsStep(container, client, state, render);
@@ -197,14 +197,19 @@ Future<void> _serviceStep(HTMLElement container, ApiClient client,
 }
 
 Future<void> _dayStep(HTMLElement container, ApiClient client,
-    Map<String, dynamic> state, void Function() render) async {
+    Map<String, dynamic> config, Map<String, dynamic> state,
+    void Function() render) async {
   _backRow(container, state, render);
   final note = _el(container, 'p', 'booking-picker-note', 'Checking availability…');
   final provider = state['provider'] as Map<String, dynamic>;
   final service = state['service'] as Map<String, dynamic>;
+  final daysAhead = (config['daysAhead'] as num?)?.toInt() ?? 14;
   final now = DateTime.now();
   final from = now.toIso8601String().substring(0, 10);
-  final to = now.add(const Duration(days: 14)).toIso8601String().substring(0, 10);
+  final to = now
+      .add(Duration(days: daysAhead))
+      .toIso8601String()
+      .substring(0, 10);
   Map<String, dynamic> avail;
   try {
     avail = await client.getJson(
@@ -212,6 +217,15 @@ Future<void> _dayStep(HTMLElement container, ApiClient client,
         '&service_id=${service['id']}&from=$from&to=$to');
   } catch (_) {
     note.textContent = 'Could not load availability — please try again.';
+    final retry = document.createElement('button') as HTMLButtonElement
+      ..type = 'button'
+      ..className = 'booking-picker-option'
+      ..textContent = 'Retry';
+    retry.onClick.listen((_) {
+      state['step'] = 'day';
+      render();
+    });
+    container.appendChild(retry);
     return;
   }
   note.remove();
@@ -240,17 +254,18 @@ Future<void> _dayStep(HTMLElement container, ApiClient client,
   }
   if (!any) {
     _el(container, 'p', 'booking-picker-note',
-        'No openings in the next two weeks — please check back soon.');
+        'No openings in the next $daysAhead days — please check back soon.');
   }
   container.appendChild(grid);
 }
 
 void _timeStep(HTMLElement container, ApiClient client,
-    Map<String, dynamic> state, void Function() render) {
+    Map<String, dynamic> config, Map<String, dynamic> state,
+    void Function() render) {
   _backRow(container, state, render);
   final service = state['service'] as Map<String, dynamic>;
   final duration = ((service['duration_min'] as num?) ?? 60).toInt();
-  final stepMin = 15;
+  final stepMin = (config['slotStepMin'] as num?)?.toInt() ?? 15;
   final slots = <Map<String, String>>[];
   for (final raw in (state['windows'] as List)) {
     final w = (raw as Map).cast<String, dynamic>();

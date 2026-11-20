@@ -139,7 +139,7 @@ class OpaModal {
   }) {
     close();
     final host = OpaDom.html('''
-      <div class="opa-modal-backdrop" data-action="close-modal-backdrop">
+      <div class="opa-modal-backdrop" id="$hostId" data-action="close-modal-backdrop">
         <div class="opa-modal opa-modal-$size" role="dialog" aria-modal="true">
           <div class="opa-modal-header">
             <h3>${OpaDom.esc(title)}</h3>
@@ -175,6 +175,14 @@ class OpaModal {
             target.hasAttribute('data-action-close-backdrop')) {
           close();
         }
+      }).toJS,
+    );
+    // Escape closes — document-level so it works while focus sits in a
+    // form field inside the modal. No-ops once this host is detached.
+    web.document.addEventListener(
+      'keydown',
+      ((web.KeyboardEvent e) {
+        if (e.key == 'Escape' && host.isConnected) close();
       }).toJS,
     );
   }

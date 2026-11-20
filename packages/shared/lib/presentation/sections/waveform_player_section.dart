@@ -43,7 +43,8 @@ Element renderWaveformPlayerSection(
   final playBtn = document.createElement('button') as HTMLButtonElement
     ..type = 'button'
     ..className = 'waveform-play'
-    ..textContent = '▶';
+    ..textContent = '▶'
+    ..setAttribute('aria-label', 'Play');
   controls.appendChild(playBtn);
 
   final timeEl = document.createElement('span') as HTMLElement

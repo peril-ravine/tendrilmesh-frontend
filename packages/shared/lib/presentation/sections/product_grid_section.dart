@@ -50,6 +50,7 @@ Element renderProductGridSection(Section section, DesignTokens? designTokens) {
       img.src = imageUrl;
       img.alt = name;
       img.className = 'product-image';
+      img.loading = 'lazy';
       card.appendChild(img);
     }
 

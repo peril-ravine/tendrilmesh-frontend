@@ -330,6 +330,10 @@ class OpaContentView extends OpaView {
   void mount() {
     void findAndAct(web.Event e, void Function(String slug) fn) {
       final t = e.target as web.Element?;
+      // Let real links (e.g. the tile's "view ↗") navigate — the tile
+      // itself carries data-action, so closest() would otherwise
+      // swallow anchor clicks into the edit modal.
+      if (t?.closest('a') != null) return;
       final el = t?.closest('[data-action="edit-item"], [data-action="delete-item"], [data-action="new-item"]');
       if (el == null) return;
       e.preventDefault();

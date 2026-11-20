@@ -6,6 +6,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+import '../date_format.dart';
 
 /// Comments section for dynamic content pages (blog posts, projects, ...).
 ///
@@ -150,8 +151,7 @@ Element renderCommentsSection(Section section, DesignTokens? designTokens) {
           ..textContent = (c['author_name'] ?? 'Anonymous').toString();
         final date = document.createElement('span') as HTMLSpanElement
           ..className = 'comment-date'
-          ..textContent =
-              (c['created_at'] ?? '').toString().substring(0, 10);
+          ..textContent = formatApiDate(c['created_at']?.toString());
         head.append(author);
         head.append(date);
         final body = document.createElement('p') as HTMLParagraphElement
@@ -163,6 +163,10 @@ Element renderCommentsSection(Section section, DesignTokens? designTokens) {
       }
     }).catchError((e) {
       TrellisLogger.debug('Comments load failed: $e');
+      final note = document.createElement('p') as HTMLParagraphElement
+        ..className = 'comments-empty'
+        ..textContent = 'Comments unavailable — please try again later.';
+      listEl.appendChild(note);
     });
   }
 
@@ -200,7 +204,7 @@ Element renderCommentsSection(Section section, DesignTokens? designTokens) {
       status.style.display = 'block';
       form.reset();
     } catch (e) {
-      status.textContent = 'Something went wrong — please try again.';
+      status.textContent = apiErrorMessage(e);
       status.className = 'comments-form-status comments-form-error';
       status.style.display = 'block';
       TrellisLogger.error('Comment submit failed', e);

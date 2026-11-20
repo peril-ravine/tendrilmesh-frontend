@@ -121,9 +121,15 @@ Element renderCommercePanelSection(
       ..textContent = content['cartText'] as String? ?? 'Add to cart';
     cartBtn.addEventListener('click', ((Event e) {
       final qty = int.tryParse(qtyInput.value) ?? 1;
-      final numericPrice = double.tryParse(
-              price.replaceAll(RegExp(r'[^0-9.]'), '')) ??
-          0;
+      // First numeric token in the display price — handles "$32",
+      // "10,00" and "$10.50" alike (unlike stripping all non-digits,
+      // which turned "10,00" into 1000).
+      final priceMatch =
+          RegExp(r'\d+(?:[.,]\d+)?').firstMatch(price);
+      final numericPrice = priceMatch == null
+          ? 0.0
+          : double.tryParse(priceMatch.group(0)!.replaceAll(',', '.')) ??
+              0.0;
       for (var i = 0; i < qty; i++) {
         CartStore.instance.add(
           id: slug,
@@ -147,7 +153,13 @@ Element renderCommercePanelSection(
 
     form.onSubmit.listen((event) async {
       event.preventDefault();
-      if (slug.isEmpty) return;
+      if (slug.isEmpty) {
+        status.textContent =
+            'This item is not available for purchase right now.';
+        status.className = 'commerce-form-status commerce-form-error';
+        status.style.display = 'block';
+        return;
+      }
       submit.disabled = true;
       status.style.display = 'none';
 
@@ -177,7 +189,7 @@ Element renderCommercePanelSection(
         status.style.display = 'block';
         TrellisLogger.userAction('commerce_checkout', {'slug': slug});
       } catch (e) {
-        status.textContent = 'Checkout failed — please try again.';
+        status.textContent = apiErrorMessage(e, 'Checkout failed — please try again.');
         status.className = 'commerce-form-status commerce-form-error';
         status.style.display = 'block';
         TrellisLogger.error('Commerce checkout failed', e);

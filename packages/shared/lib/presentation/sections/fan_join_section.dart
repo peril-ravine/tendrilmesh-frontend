@@ -124,7 +124,7 @@ Element renderFanJoinSection(
       subCheck.checked = true;
       TrellisLogger.userAction('fan_join');
     } catch (e) {
-      status.textContent = 'Something went wrong — please try again.';
+      status.textContent = apiErrorMessage(e);
       status.className = 'fan-join-status fan-join-error';
       status.style.display = 'block';
       TrellisLogger.error('Fan join failed', e);

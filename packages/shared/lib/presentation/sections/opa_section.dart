@@ -225,7 +225,13 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   final orchestratorChannel =
       BroadcastChannel('trellis:canvas_orchestration');
 
-  String activeTab = _tabFromHash(window.location.hash) ?? opaDefaultTab();
+  // A bogus or unavailable hash must not leave the stage blank — only
+  // accept tabs that exist in the nav.
+  final hashTab = _tabFromHash(window.location.hash);
+  final knownTabs = opaNavItems().map((i) => i.id).toSet();
+  String activeTab = (hashTab != null && knownTabs.contains(hashTab))
+      ? hashTab
+      : opaDefaultTab();
   OpaView? currentView;
   final mounted = <String, OpaView>{};
 
@@ -265,7 +271,15 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   }
 
   void activate(String tab) {
-    if (!_available(tab)) return;
+    if (!_available(tab)) {
+      // Unknown/unavailable tab (bogus deep link, probe-hidden tab) —
+      // fall back to the configured default instead of a blank stage.
+      final fallback = opaDefaultTab();
+      if (tab != fallback && fallback != activeTab) {
+        activate(fallback);
+      }
+      return;
+    }
     final factory = tabFactory(tab);
     if (factory == null) return;
 
@@ -318,7 +332,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
         // admin routes 404. The tab's own view would only show an error.
         OpaCapabilities.instance.markUnavailable(entry.key);
         _hideNavButton(entry.key);
-        if (activeTab == entry.key) activate('overview');
+        if (activeTab == entry.key) activate(opaDefaultTab());
       }
     }));
   }

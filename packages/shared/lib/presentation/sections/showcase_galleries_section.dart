@@ -129,6 +129,7 @@ Element _createShowcaseItem(Map<String, dynamic> item, bool animateOnHover) {
     image.style.width = '100%';
     image.style.height = '100%';
     image.style.objectFit = 'cover';
+    image.loading = 'lazy';
     imageContainer.appendChild(image);
   }
 

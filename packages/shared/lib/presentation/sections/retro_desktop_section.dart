@@ -241,6 +241,7 @@ void _fillRetroBody(
         img.className = 'retro-img';
         img.src = src;
         img.alt = wc['alt'] as String? ?? '';
+        img.loading = 'lazy';
         body.appendChild(img);
       }
     case 'audio':

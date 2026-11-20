@@ -458,6 +458,7 @@ class _VillageSocialState {
     final refresh = document.createElement('button') as HTMLButtonElement
       ..textContent = '↻'
       ..title = 'Refresh feed'
+      ..setAttribute('aria-label', 'Refresh feed')
       ..style.cssText =
           'background:none;border:none;color:inherit;cursor:pointer;font-size:0.95rem;padding:2px 6px;opacity:.7;';
     refresh.addEventListener('click', ((Event _) => unawaited(refreshFeed())).toJS);
@@ -566,6 +567,7 @@ class _VillageSocialState {
       final del = document.createElement('button') as HTMLButtonElement
         ..textContent = '✕'
         ..title = 'Delete post'
+        ..setAttribute('aria-label', 'Delete post')
         ..style.cssText =
             'background:none;border:none;color:inherit;cursor:pointer;font-size:0.75rem;opacity:.5;padding:0 4px;';
       final id = p['id'];
