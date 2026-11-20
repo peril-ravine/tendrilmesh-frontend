@@ -570,6 +570,10 @@ select option {
 .detail-noir {
   max-width: 48rem;
   margin: 0 auto;
+  /* Align the column's left edge with the site's 80rem content grid
+     instead of centering it — keeps the readable measure without the
+     floating left offset. */
+  margin-left: max(0px, calc((100vw - 80rem) / 2));
   padding: 2rem 1rem;
 }
 .detail-back {
