@@ -384,6 +384,16 @@ Element _renderNoirPostDetailInner(
       ..textContent = 'Get tickets');
   }
 
+  // Prev/next pager — steps through the collection like slides.
+  // config: {pager: {collection, path, label?}}
+  final pager = config['pager'];
+  if (pager is Map) {
+    final pagerEl = document.createElement('nav') as HTMLElement
+      ..className = 'detail-pager';
+    article.appendChild(pagerEl);
+    _renderPager(pagerEl, pager.cast<String, dynamic>(), item);
+  }
+
   // Related items — same-collection mini grid like "Related Posts/Events".
   final related = config['related'];
   if (related is Map) {
@@ -391,6 +401,57 @@ Element _renderNoirPostDetailInner(
   }
 
   return article;
+}
+
+/// Fill [el] with prev/next links through `pager.collection`'s published
+/// list, centered on the current item's slug.
+void _renderPager(HTMLElement el, Map<String, dynamic> pager,
+    Map<String, dynamic> item) {
+  final collection = pager['collection']?.toString() ?? '';
+  if (collection.isEmpty) return;
+  final apiUrl =
+      document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
+  if (apiUrl == null) return;
+  final selfSlug = item['slug']?.toString() ?? '';
+  final path = pager['path']?.toString() ?? '/$collection';
+
+  ApiClient(baseUrl: apiUrl.content)
+      .getJson('/content/$collection')
+      .then((data) {
+    final list = data['items'] ?? data['data'] ?? data['list'];
+    if (list is! List) return;
+    final slugs = <String>[];
+    for (final raw in list) {
+      if (raw is! Map) continue;
+      final m = raw.cast<String, dynamic>();
+      final meta = m['metadata'] is Map
+          ? (m['metadata'] as Map).cast<String, dynamic>()
+          : const <String, dynamic>{};
+      final slug = '${m['slug'] ?? m['id'] ?? meta['slug'] ?? ''}';
+      if (slug.isNotEmpty) slugs.add(slug);
+    }
+    final idx = slugs.indexOf(selfSlug);
+    if (idx < 0) return;
+
+    void addLink(String dir, int target) {
+      if (target < 0 || target >= slugs.length) return;
+      final arrow = dir == 'prev' ? '‹' : '›';
+      final a = document.createElement('a') as HTMLAnchorElement
+        ..className = 'detail-pager-link detail-pager-$dir'
+        ..href = '$path/${slugs[target]}'
+        ..textContent = dir == 'prev' ? '$arrow Prev' : 'Next $arrow';
+      el.appendChild(a);
+    }
+
+    // Order: prev, counter, next.
+    addLink('prev', idx - 1);
+    el.appendChild(document.createElement('span') as HTMLElement
+      ..className = 'detail-pager-count'
+      ..textContent = '${idx + 1} / ${slugs.length}');
+    addLink('next', idx + 1);
+  }).catchError((Object e) {
+    TrellisLogger.warn('detail pager fetch failed: $e');
+  });
 }
 
 void _renderRelated(
