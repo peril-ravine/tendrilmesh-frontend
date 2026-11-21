@@ -427,8 +427,7 @@ class OpaVillageView extends OpaView {
       buf.write(_card('Online now', online));
     }
 
-    buf.write('<p style="margin-top:16px"><a class="opa-btn" href="/village">Enter the village →</a> '
-        ' <a class="opa-btn opa-btn-ghost" href="/dashboard/village">Dashboard village →</a></p>');
+    buf.write('<p style="margin-top:16px"><a class="opa-btn" href="/village">Enter the village →</a></p>');
     return buf.toString();
   }
 
