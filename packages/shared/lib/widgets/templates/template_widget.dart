@@ -5,6 +5,8 @@ import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
 import 'dart:js_interop';
 
+import '../../presentation/opa/ui_kit.dart';
+
 
 /// Generic server-driven widget renderer (G.1).
 ///
@@ -199,6 +201,9 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       pane.innerHTML =
           TemplateRenderer.render(templateHtml!, context).toJS;
       applyTab(activeTabId);
+      // Wire any rich editors the template rendered (toolbar commands +
+      // hidden-input sync so data-collect picks up the HTML).
+      OpaRichEditor.mount(pane);
       unawaited(_runProbes());
 
       // Seed query vars from the rendered controls' initial values so

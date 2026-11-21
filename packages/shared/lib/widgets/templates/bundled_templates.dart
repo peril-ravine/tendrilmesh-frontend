@@ -1342,7 +1342,19 @@ const Map<String, String> bundledTemplates = {
     <summary style="cursor:pointer;font-size:0.8rem;opacity:0.8;">+ Section</summary>
     <form data-form style="margin-top:8px;">
       <input name="id" type="text" placeholder="section-id (slug)" style="width:100%;margin-bottom:6px;padding:5px 8px;font-size:0.8rem;box-sizing:border-box;">
-      <textarea name="html" rows="4" placeholder="HTML content…" style="width:100%;margin-bottom:6px;padding:5px 8px;font-size:0.8rem;box-sizing:border-box;"></textarea>
+      <div class="opa-rich-editor" data-rich-editor style="margin-bottom:6px;">
+        <div class="opa-rich-toolbar">
+          <button type="button" data-cmd="bold" title="Bold"><b>B</b></button>
+          <button type="button" data-cmd="italic" title="Italic"><i>I</i></button>
+          <button type="button" data-cmd="underline" title="Underline"><u>U</u></button>
+          <button type="button" data-cmd="formatBlock" data-value="h2" title="Heading">H2</button>
+          <button type="button" data-cmd="insertUnorderedList" title="List">•≡</button>
+          <button type="button" data-cmd="formatBlock" data-value="blockquote" title="Quote">❝</button>
+          <button type="button" data-cmd="createLink" title="Link">🔗</button>
+        </div>
+        <div class="opa-rich-body" contenteditable="true" style="min-height:140px"></div>
+        <input type="hidden" name="html" value="">
+      </div>
       <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/pages/{{page}}/sections">Add</button>
     </form>
   </details>
@@ -1358,7 +1370,19 @@ const Map<String, String> bundledTemplates = {
     <details>
       <summary style="cursor:pointer;font-size:0.78rem;opacity:0.7;">Edit</summary>
       <form data-form style="margin-top:6px;">
-        <textarea name="html" rows="8" style="width:100%;box-sizing:border-box;font-family:monospace;font-size:0.78rem;padding:5px 8px;">{{content.html}}</textarea>
+        <div class="opa-rich-editor" data-rich-editor style="margin-bottom:6px;">
+          <div class="opa-rich-toolbar">
+            <button type="button" data-cmd="bold" title="Bold"><b>B</b></button>
+            <button type="button" data-cmd="italic" title="Italic"><i>I</i></button>
+            <button type="button" data-cmd="underline" title="Underline"><u>U</u></button>
+            <button type="button" data-cmd="formatBlock" data-value="h2" title="Heading">H2</button>
+            <button type="button" data-cmd="insertUnorderedList" title="List">•≡</button>
+            <button type="button" data-cmd="formatBlock" data-value="blockquote" title="Quote">❝</button>
+            <button type="button" data-cmd="createLink" title="Link">🔗</button>
+          </div>
+          <div class="opa-rich-body" contenteditable="true" style="min-height:180px">{{{content.html}}}</div>
+          <input type="hidden" name="html" value="">
+        </div>
         <div style="display:flex;gap:6px;margin-top:6px;">
           <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-method="PUT" data-post="/admin/pages/{{page}}/sections/{{id}}">Save</button>
         </div>
