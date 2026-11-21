@@ -24,7 +24,7 @@ import '../../presentation/opa/ui_kit.dart';
 ///   dataUrl    string  optional single endpoint merged into the root
 ///                      context (for widgets whose API already returns
 ///                      the whole template context)
-///   interval   number  poll seconds (default 30)
+///   interval   number  poll seconds (default 30; <= 0 disables polling)
 ///   vars       map     seed values for {{var}} endpoint tokens —
 ///                      e.g. {"days": "7"} before any data-set fires
 ///   width/height/styles  standard widget chrome
@@ -79,8 +79,10 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final String templateKey = config['template']?.toString() ?? '';
   final String title = config['title']?.toString() ?? templateKey;
   final int intervalSeconds =
-      (config['interval'] is num ? (config['interval'] as num).toInt() : 30)
-          .clamp(5, 3600);
+      (config['interval'] is num ? (config['interval'] as num).toInt() : 30);
+  // interval <= 0 disables auto-refresh entirely (manual ↻ still works).
+  final bool autoPoll = intervalSeconds > 0;
+  final int pollSeconds = intervalSeconds.clamp(5, 3600);
 
   final styleResolver = locator.get<StyleResolver>();
   final resolvedStyles =
@@ -943,8 +945,10 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     templateSource = result.source;
     pane.setAttribute('data-template-source', templateSource);
     await tick();
-    autoRefreshWidget(card, widgetId,
-        Duration(seconds: intervalSeconds), tick);
+    if (autoPoll) {
+      autoRefreshWidget(card, widgetId,
+          Duration(seconds: pollSeconds), tick);
+    }
   }());
 
   onWidgetRemoved(card, () => disposed = true);

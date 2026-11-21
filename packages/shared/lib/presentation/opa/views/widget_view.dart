@@ -65,10 +65,15 @@ class OpaWidgetView extends OpaView {
     if (host == null) return;
 
     // OPA tabs are full-bleed — default widgets to fill the host;
-    // explicit width/height in the tab config still wins.
+    // explicit width/height in the tab config still wins. Polling is
+    // off by default here: dashboard apps declare intervals for the
+    // widget grid, but OPA tabs shouldn't periodically redraw — the
+    // widget's own ↻/refresh controls still work. A tab config can opt
+    // back in with an explicit interval.
     final sized = <String, dynamic>{
       'width': '100%',
       'height': '100%',
+      'interval': 0,
       ...widgetConfig,
     };
 
