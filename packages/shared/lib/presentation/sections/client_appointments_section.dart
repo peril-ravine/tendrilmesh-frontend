@@ -50,7 +50,15 @@ Element renderClientAppointmentsSection(
     for (final raw in appts) {
       if (raw is! Map) continue;
       final a = raw.cast<String, dynamic>();
-      final start = DateTime.tryParse(a['starts_at'] as String? ?? '');
+      // starts_at is naive UTC from the API — parseApiUtc appends Z so
+      // it isn't silently treated as local time.
+      DateTime? start;
+      try {
+        final raw = a['starts_at'] as String? ?? '';
+        start = raw.isEmpty ? null : parseApiUtc(raw);
+      } catch (_) {
+        start = null;
+      }
       final cancelled = a['status'] == 'cancelled' || a['status'] == 'no_show';
       if (!cancelled && start != null && start.isAfter(now)) {
         upcoming.add(a);
@@ -122,13 +130,22 @@ HTMLElement _row(Map<String, dynamic> a, ApiClient client,
     btn.className = 'portal-btn portal-btn-danger';
     btn.textContent = content['cancelText'] as String? ?? 'Cancel';
     btn.onClick.listen((event) async {
+      // Confirm before cancelling — a stray tap shouldn't lose a booking.
+      final ok = window.confirm(
+          'Cancel this appointment? You can book a new time afterwards.');
+      if (!ok) return;
       btn.disabled = true;
+      final original = btn.textContent;
+      btn.textContent = 'Cancelling…';
       try {
         await client.postJson(
             '/booking/appointments/${a['id']}/cancel', body: {});
         await onChanged();
       } catch (_) {
         btn.disabled = false;
+        btn.textContent = original;
+        window.alert(
+            'Could not cancel the appointment — please try again or contact the practice.');
       }
     });
     actions.appendChild(btn);

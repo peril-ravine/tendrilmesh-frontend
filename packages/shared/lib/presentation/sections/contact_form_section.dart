@@ -76,7 +76,7 @@ Element renderContactFormSection(
   }
 
   addField('name', 'Name', 'text', required: true, placeholder: 'Your name');
-  addField('email', 'Email', 'email', placeholder: 'you@example.com');
+  addField('email', 'Email', 'email', required: true, placeholder: 'you@example.com');
   addField('subject', 'Subject', 'text', placeholder: 'What is this about?');
   addField('message', 'Message', 'textarea',
       required: true, placeholder: 'Your message');

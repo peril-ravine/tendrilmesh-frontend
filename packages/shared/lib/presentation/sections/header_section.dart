@@ -80,10 +80,22 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
 
   // Create navigation menu
   if (content != null && content['navigation'] != null) {
+    final navItems = content['navigation'] as List<dynamic>;
+
+    // Hamburger toggle — the nav collapses behind it on narrow screens
+    // (see .header-nav-toggle in trellis.css).
+    final toggle = document.createElement('button') as HTMLButtonElement
+      ..type = 'button'
+      ..className = 'header-nav-toggle'
+      ..setAttribute('aria-label', 'Menu')
+      ..setAttribute('aria-expanded', 'false')
+      ..innerHTML =
+          '<span></span><span></span><span></span>'.toJS;
+
     final nav = document.createElement('nav');
     nav.className = 'header-navigation';
+    nav.setAttribute('id', 'header-nav-${section.id}');
 
-    final navItems = content['navigation'] as List<dynamic>;
     for (final item in navItems) {
       final link = document.createElement('a') as HTMLAnchorElement;
       link.href = item['link'] as String;
@@ -92,6 +104,19 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
       nav.append(link);
     }
 
+    toggle.onClick.listen((event) {
+      final open = nav.classList.toggle('header-nav-open');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    // Close the menu after following a link (mobile UX).
+    for (var i = 0; i < navItems.length; i++) {
+      (nav.children.item(i) as HTMLElement).onClick.listen((event) {
+        nav.classList.remove('header-nav-open');
+        toggle.setAttribute('aria-expanded', 'false');
+      });
+    }
+
+    header.append(toggle);
     header.append(nav);
   }
 
@@ -114,6 +139,16 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
     // Only show dashboard link if auth token exists
     // TODO: only show when not on dashboard
     if (authToken != null) {
+      // Show who is signed in — clients shouldn't have to dig through
+      // Account details to remember which email they used.
+      final userName = _currentUserName();
+      if (userName != null) {
+        final who = document.createElement('span') as HTMLElement
+          ..className = 'auth-user'
+          ..textContent = userName;
+        authDiv.append(who);
+      }
+
       // Show logout button and a role-appropriate link: practitioners get
       // the dashboard, plain users (clients) get their account portal.
       final role = _currentUserRole();
@@ -202,6 +237,21 @@ void _showLoginModal() {
   // Create and append login modal
   final modal = renderLoginModalSection();
   document.body?.append(modal);
+}
+
+/// Display name of the signed-in user from localStorage `current_user`,
+/// or null when absent/unparseable.
+String? _currentUserName() {
+  try {
+    final raw = window.localStorage.getItem('current_user');
+    if (raw == null) return null;
+    final user = jsonDecode(raw);
+    if (user is Map && user['name'] is String) {
+      final name = (user['name'] as String).trim();
+      if (name.isNotEmpty) return name;
+    }
+  } catch (_) {}
+  return null;
 }
 
 /// Role of the signed-in user from localStorage `current_user`, or null

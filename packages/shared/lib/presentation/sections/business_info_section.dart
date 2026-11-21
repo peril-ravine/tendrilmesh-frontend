@@ -36,7 +36,10 @@ Element renderBusinessInfoSection(Section section, DesignTokens? designTokens) {
   if (phone.isNotEmpty) {
     final phoneEl = document.createElement('div');
     phoneEl.className = 'business-phone';
-    phoneEl.textContent = phone;
+    final phoneLink = document.createElement('a') as HTMLAnchorElement;
+    phoneLink.href = 'tel:${phone.replaceAll(RegExp(r'[^\d+]'), '')}';
+    phoneLink.textContent = phone;
+    phoneEl.appendChild(phoneLink);
     container.appendChild(phoneEl);
   }
 

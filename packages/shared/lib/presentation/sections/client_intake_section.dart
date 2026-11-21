@@ -165,6 +165,29 @@ Element renderClientIntakeSection(
   });
 
   submitBtn.onClick.listen((event) async {
+    // Enforce required fields client-side — the * marker alone let
+    // clients submit empty consent/concern fields.
+    final missing = <String>[];
+    for (final raw in fields) {
+      if (raw is! Map) continue;
+      final f = raw.cast<String, dynamic>();
+      if (f['required'] != true) continue;
+      final name = f['name'] as String? ?? '';
+      final input = inputs[name];
+      if (input == null) continue;
+      final empty = input is HTMLInputElement && input.type == 'checkbox'
+          ? !input.checked
+          : (input as dynamic).value.toString().trim().isEmpty;
+      if (empty) missing.add(f['label'] as String? ?? name);
+    }
+    if (missing.isNotEmpty) {
+      error.textContent =
+          'Please complete: ${missing.join(', ')}.';
+      error.style.display = '';
+      statusLine.textContent = '';
+      return;
+    }
+    error.style.display = 'none';
     submitBtn.disabled = true;
     final payload = collect();
     final ok = await _save(client, payload, submit: true);
