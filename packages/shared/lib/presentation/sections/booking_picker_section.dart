@@ -176,6 +176,9 @@ Future<void> _serviceStep(HTMLElement container, ApiClient client,
     meta.className = 'booking-picker-option-meta';
     final bits = <String>[
       if ((s['duration_min'] as num?) != null) '${s['duration_min']} min',
+      if ((s['slot_min'] as num?) != null &&
+          (s['slot_min'] as num) != (s['duration_min'] as num?))
+        'incl. ${s['slot_min']} min slot',
       if (s['price_cents'] != null)
         '\$${((s['price_cents'] as num) / 100).toStringAsFixed(0)}',
     ];
@@ -268,7 +271,12 @@ void _timeStep(HTMLElement container, ApiClient client,
     void Function() render) {
   _backRow(container, state, render);
   final service = state['service'] as Map<String, dynamic>;
-  final duration = ((service['duration_min'] as num?) ?? 60).toInt();
+  // Bookings occupy the full slot (treatment + reset + notes); the API
+  // exposes it as slot_min, falling back to duration_min for older data.
+  final duration = ((service['slot_min'] as num?) ??
+          (service['duration_min'] as num?) ??
+          60)
+      .toInt();
   final stepMin = (config['slotStepMin'] as num?)?.toInt() ?? 15;
   final slots = <Map<String, String>>[];
   for (final raw in (state['windows'] as List)) {

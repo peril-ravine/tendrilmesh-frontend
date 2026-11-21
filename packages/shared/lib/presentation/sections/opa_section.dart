@@ -14,6 +14,7 @@ import '../../widgets/widget_lifecycle.dart'
     show liveEventMatches, onWidgetRemoved;
 import '../opa/capabilities.dart';
 import '../opa/opa_view.dart';
+import '../opa/views/availability_view.dart';
 import '../opa/views/comments_view.dart';
 import '../opa/views/content_view.dart';
 import '../opa/views/developer_view.dart';
@@ -64,12 +65,14 @@ const Map<String, String> opaTabProbes = {
   'developer': '/admin/nodes/metrics/summary',
   'site': '/admin/site-config',
   'settings': '/admin/site-config',
+  'availability': '/booking/admin/providers',
 };
 
 /// OPA tab registry — one [OpaView] factory per navigation destination.
 /// Content tabs reuse [OpaContentView] with per-collection field configs.
 final Map<String, OpaView Function()> opaViewFactories = {
   'overview': OpaOverviewView.new,
+  'availability': OpaAvailabilityView.new,
   'village': OpaVillageView.new,
   'network': OpaNetworkView.new,
   'projects': OpaProjectsView.new,
@@ -291,7 +294,9 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
         .where((e) => visible.contains(e.key))
         .map((entry) async {
       try {
-        await api!.getJson(entry.value);
+        // Raw GET — probes only care that the endpoint exists; some
+        // return bare arrays which getJson() would reject.
+        await api!.get(entry.value);
       } catch (_) {
         // Any failure means this server can't serve the tab — control's
         // /api/content/{id} route 500s on collection names, node-only
