@@ -54,6 +54,11 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeOpaViewRenderer(config, 'comments');
     }
   },
+  'availability_editor': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeOpaViewRenderer(config, 'availability');
+    }
+  },
   'support_admin': {
     'renderer': (Map<String, dynamic> config) {
       return initializeOpaViewRenderer(config, 'support');

@@ -73,10 +73,18 @@ HTMLDivElement initializeOpaViewRenderer(Map<String, dynamic> config,
 
   unawaited(reload());
 
-  // Live updates + cleanup on unmount.
-  autoRefreshWidget(card, 'opa-view-$viewId', const Duration(seconds: 60),
-      reload,
-      livePrefixes: opaViewLivePrefixes[viewId]);
+  // Live updates + cleanup on unmount. `config.interval` (seconds)
+  // controls polling — <= 0 disables it, matching template widgets;
+  // realtime broadcasts still refresh via liveUpdateWidget either way.
+  final intervalSec = (config['interval'] as num?)?.toInt() ?? 60;
+  if (intervalSec > 0) {
+    autoRefreshWidget(card, 'opa-view-$viewId',
+        Duration(seconds: intervalSec), reload,
+        livePrefixes: opaViewLivePrefixes[viewId]);
+  } else {
+    liveUpdateWidget(card, 'opa-view-$viewId-live',
+        livePrefixes: opaViewLivePrefixes[viewId], tick: reload);
+  }
   onWidgetRemoved(card, instance.destroy);
 
   return card;

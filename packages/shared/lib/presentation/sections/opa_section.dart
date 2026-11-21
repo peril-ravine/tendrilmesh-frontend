@@ -173,6 +173,7 @@ const Map<String, Set<String>> opaViewLivePrefixes = {
   'developer': {},
   'site': {'/api/admin/site-config'},
   'settings': {'/api/admin/site-config', '/api/village'},
+  'availability': {'/api/booking'},
 };
 
 /// Render the OPA tabbed stage — the paired section for `opaControlBar`.
