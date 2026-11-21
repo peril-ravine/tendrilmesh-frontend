@@ -105,16 +105,19 @@ class _VillageScene {
         document.querySelector('meta[name="domain"]') as HTMLMetaElement?;
     _host = domainMeta?.content ?? window.location.hostname;
 
+    final isFpView = _view == 'firstPerson';
+    final fullscreen = content['fullscreen'] == true;
     _container = document.createElement('div') as HTMLDivElement
       ..className = 'village-scene trellis-widget-content'
-          '${content['fullscreen'] == true ? ' village-fp-page' : ''}';
+          '${fullscreen ? ' village-fp-page' : ''}'
+          '${isFpView && !fullscreen ? ' village-fp-inline' : ''}';
 
     // First-person is the whole experience — its HUD carries join,
     // journal, satchel and vitals, so the section title/subtitle and
     // side panel are chrome, not content. Other views keep them. The
     // elements are still built (detached) so refreshInfo/renderPanel
     // bookkeeping stays uniform.
-    final isFp = _view == 'firstPerson';
+    final isFp = isFpView;
     final header = document.createElement('div') as HTMLDivElement
       ..className = 'village-header';
     final title = document.createElement('h2') as HTMLHeadingElement
