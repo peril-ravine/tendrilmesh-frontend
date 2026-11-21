@@ -50,7 +50,7 @@ class OpaContentConfig {
   });
 }
 
-/// Generic tile-list + CRUD-modal view for content_items collections
+/// Generic tile-list + CRUD-modal view for contentitems collections
 /// (blogs, projects, events, media/gallery, merch products, ...).
 /// Port of PerilRavine's list views: tile grid, search filter, create/edit
 /// modal with rich editor + image picker fields.
@@ -58,12 +58,12 @@ class OpaContentView extends OpaView {
   OpaContentView(this.config);
 
   final OpaContentConfig config;
-  List<Map<String, dynamic>> _items = [];
+  List<Map<String, dynamic>> items = [];
   String _filter = '';
-  String? _error;
+  String? error;
 
   /// Resolve `a.b.c` paths into nested maps (e.g. metadata.title).
-  static dynamic _getPath(Map<String, dynamic> item, String path) {
+  static dynamic getPath(Map<String, dynamic> item, String path) {
     dynamic cur = item;
     for (final part in path.split('.')) {
       if (cur is! Map) return null;
@@ -72,7 +72,7 @@ class OpaContentView extends OpaView {
     return cur;
   }
 
-  static void _setPath(Map<String, dynamic> item, String path, dynamic value) {
+  static void setPath(Map<String, dynamic> item, String path, dynamic value) {
     final parts = path.split('.');
     dynamic cur = item;
     for (var i = 0; i < parts.length - 1; i++) {
@@ -101,26 +101,26 @@ class OpaContentView extends OpaView {
     try {
       final data = await api.getJson('/content/${config.collection}?all=1');
       final raw = data['items'];
-      _items = raw is List
+      items = raw is List
           ? raw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
           : [];
-      _error = null;
+      error = null;
     } catch (e) {
-      _error = 'Failed to load ${config.collection}: $e';
-      TrellisLogger.warn(_error!);
+      error = 'Failed to load ${config.collection}: $e';
+      TrellisLogger.warn(error!);
     }
   }
 
-  String _titleOf(Map<String, dynamic> item) {
-    final v = _titleField != null ? _getPath(item, _titleField!) : null;
+  String titleOf(Map<String, dynamic> item) {
+    final v = _titleField != null ? getPath(item, _titleField!) : null;
     return '${v ?? item['title'] ?? item['name'] ?? 'Untitled'}';
   }
 
-  List<Map<String, dynamic>> get _visible {
-    if (_filter.isEmpty) return _items;
+  List<Map<String, dynamic>> get visibleItems {
+    if (_filter.isEmpty) return items;
     final q = _filter.toLowerCase();
-    return _items.where((item) {
-      final title = _titleOf(item);
+    return items.where((item) {
+      final title = titleOf(item);
       return title.toLowerCase().contains(q);
     }).toList();
   }
@@ -137,17 +137,17 @@ class OpaContentView extends OpaView {
       <div class="opa-toolbar">
         <input type="search" class="opa-input opa-search" placeholder="Filter ${OpaDom.esc(config.title.toLowerCase())}…"
                data-action-input="filter" value="${OpaDom.esc(_filter)}">
-        <span class="opa-count">${_visible.length} item${_visible.length == 1 ? '' : 's'}</span>
+        <span class="opa-count">${visibleItems.length} item${visibleItems.length == 1 ? '' : 's'}</span>
       </div>''');
 
-    if (_error != null) {
-      buf.write(OpaWidgets.card('<p class="opa-error">${OpaDom.esc(_error!)}</p>'));
-    } else if (_visible.isEmpty) {
+    if (error != null) {
+      buf.write(OpaWidgets.card('<p class="opa-error">${OpaDom.esc(error!)}</p>'));
+    } else if (visibleItems.isEmpty) {
       buf.write(OpaWidgets.emptyState(
-          _items.isEmpty ? 'No ${config.collection} yet — create the first one.' : 'No matches.'));
+          items.isEmpty ? 'No ${config.collection} yet — create the first one.' : 'No matches.'));
     } else {
       buf.write('<div class="opa-tile-grid">');
-      for (final item in _visible) {
+      for (final item in visibleItems) {
         buf.write(_tile(item));
       }
       buf.write('</div>');
@@ -157,8 +157,8 @@ class OpaContentView extends OpaView {
 
   String _tile(Map<String, dynamic> item) {
     final slug = '${item['slug'] ?? ''}';
-    final title = _titleOf(item);
-    final image = _imageField != null ? '${_getPath(item, _imageField!) ?? ''}' : '';
+    final title = titleOf(item);
+    final image = _imageField != null ? '${getPath(item, _imageField!) ?? ''}' : '';
     final status = '${item['status'] ?? 'published'}';
     final date = '${item['date'] ?? item['start_date'] ?? item['created_at'] ?? ''}';
     final meta = [if (status != 'published') status, if (date.isNotEmpty) date]
@@ -188,10 +188,12 @@ class OpaContentView extends OpaView {
 
   // ---------------- modal form ----------------
 
-  String _formHtml(Map<String, dynamic>? item) {
+  String _formHtml(Map<String, dynamic>? item, [Map<String, String>? prefill]) {
     final buf = StringBuffer('<form class="opa-form" data-opa-form>');
     for (final f in config.fields) {
-      final value = '${item == null ? '' : _getPath(item, f.name) ?? ''}';
+      final value = item != null
+          ? '${getPath(item, f.name) ?? ''}'
+          : '${prefill?[f.name] ?? ''}';
       switch (f.type) {
         case 'textarea':
           buf.write(OpaFields.textarea(f.name, f.label, value: value));
@@ -222,7 +224,7 @@ class OpaContentView extends OpaView {
 
   /// Naive English singularization for modal titles — "Statuses" →
   /// "Status", "Categories" → "Category", "Blogs" → "Blog".
-  static String _singular(String word) {
+  static String singularTitle(String word) {
     // Already-singular/uncountable titles that naive rules would mangle.
     const exceptions = {'series': 'Series'};
     final lower = word.toLowerCase();
@@ -242,14 +244,14 @@ class OpaContentView extends OpaView {
     return word;
   }
 
-  void _openEditor(Map<String, dynamic>? item) {
+  void openEditor([Map<String, dynamic>? item, Map<String, String>? prefill]) {
     final slug = item?['slug']?.toString();
     final title = item == null
-        ? 'New ${_singular(config.title)}'
-        : 'Edit — ${_titleOf(item)}';
+        ? 'New ${singularTitle(config.title)}'
+        : 'Edit — ${titleOf(item)}';
     final host = OpaModal.show(
       title: title,
-      contentHtml: _formHtml(item),
+      contentHtml: _formHtml(item, prefill),
       size: 'large',
       onReady: (h) {
         try {
@@ -290,18 +292,18 @@ class OpaContentView extends OpaView {
     form?.addEventListener('submit', ((web.Event e) {
       e.preventDefault();
       final fields = OpaDom.readForm(form);
-      _save(fields, slug);
+      saveItem(fields, slug);
     }).toJS);
   }
 
-  Future<void> _save(Map<String, String> fields, String? slug) async {
+  Future<void> saveItem(Map<String, String> fields, String? slug) async {
     try {
       // Preserve unknown payload keys when editing.
-      final existing = _items.firstWhere(
+      final existing = items.firstWhere(
           (i) => i['slug'] == slug,
           orElse: () => <String, dynamic>{});
       final payload = <String, dynamic>{...existing};
-      fields.forEach((k, v) => _setPath(payload, k, v));
+      fields.forEach((k, v) => setPath(payload, k, v));
       if (slug == null) {
         payload.remove('slug');
         if (config.autoDate) {
@@ -321,7 +323,7 @@ class OpaContentView extends OpaView {
     }
   }
 
-  Future<void> _delete(String slug) async {
+  Future<void> deleteItem(String slug) async {
     if (!web.window.confirm('Delete "$slug"? This cannot be undone.')) return;
     try {
       await api.delete('/content/${config.collection}/${Uri.encodeComponent(slug)}');
@@ -333,8 +335,9 @@ class OpaContentView extends OpaView {
     }
   }
 
-  @override
-  void mount() {
+  /// Delegated click handling for the CRUD actions — shared with
+  /// subclasses (e.g. the events calendar) that render their own body.
+  void wireCrudActions() {
     void findAndAct(web.Event e, void Function(String slug) fn) {
       final t = e.target as web.Element?;
       // Let real links (e.g. the tile's "view ↗") navigate — the tile
@@ -346,26 +349,34 @@ class OpaContentView extends OpaView {
       e.preventDefault();
       final action = el.getAttribute('data-action');
       if (action == 'new-item') {
-        _openEditor(null);
+        final date = el.getAttribute('data-date');
+        openEditor(null, date == null || date.isEmpty
+            ? null
+            : {'date': date, 'start_date': date});
       } else {
         final slug = el.getAttribute('data-slug') ?? '';
         if (action == 'edit-item') {
-          final item = _items.firstWhere((i) => i['slug'] == slug,
+          final item = items.firstWhere((i) => i['slug'] == slug,
               orElse: () => <String, dynamic>{'slug': slug});
-          _openEditor(item);
+          openEditor(item);
         } else if (action == 'delete-item') {
-          _delete(slug);
+          deleteItem(slug);
         }
       }
     }
 
     root.addEventListener('click', ((web.Event e) => findAndAct(e, (_) {})).toJS);
+  }
+
+  @override
+  void mount() {
+    wireCrudActions();
     root.addEventListener('input', ((web.Event e) {
       final t = e.target as web.Element?;
       if (t != null && t.getAttribute('data-action-input') == 'filter') {
         _filter = (t as web.HTMLInputElement).value;
         // Re-render only the grid, not the whole view (keeps focus).
-        if (_visible.isEmpty) {
+        if (visibleItems.isEmpty) {
           // simplest: full repaint, then restore focus
           final pos = t.selectionStart ?? 0;
           rerender();
@@ -381,14 +392,14 @@ class OpaContentView extends OpaView {
           final container = root.querySelector('.opa-tile-grid');
           if (container != null) {
             container.innerHTML = ''.toJS;
-            for (final item in _visible) {
+            for (final item in visibleItems) {
               container.append(OpaDom.html(_tile(item)));
             }
             OpaModal.wire(root);
           }
           final count = root.querySelector('.opa-count');
           if (count != null) {
-            count.textContent = '${_visible.length} item${_visible.length == 1 ? '' : 's'}';
+            count.textContent = '${visibleItems.length} item${visibleItems.length == 1 ? '' : 's'}';
           }
         }
       }

@@ -17,6 +17,7 @@ import '../opa/opa_view.dart';
 import '../opa/views/comments_view.dart';
 import '../opa/views/content_view.dart';
 import '../opa/views/developer_view.dart';
+import '../opa/views/events_view.dart';
 import '../opa/views/fanbase_view.dart';
 import '../opa/views/overview_view.dart';
 import '../opa/views/projects_view.dart';
@@ -80,29 +81,7 @@ final Map<String, OpaView Function()> opaViewFactories = {
         fields: _stdFields('title'),
       )),
   'series': OpaSeriesView.new,
-  'events': () => OpaContentView(OpaContentConfig(
-        id: 'events',
-        title: 'Events',
-        icon: '📅',
-        collection: 'events',
-        subtitle: 'Shows, releases and appearances',
-        detailPath: '/events',
-        fields: [
-          OpaFieldDef('title', 'Title', required: true),
-          OpaFieldDef('slug', 'Slug'),
-          OpaFieldDef('date', 'Date'),
-          OpaFieldDef('start_date', 'Start date'),
-          OpaFieldDef('venue', 'Venue'),
-          OpaFieldDef('location', 'Location'),
-          OpaFieldDef('image', 'Image', type: 'image'),
-          OpaFieldDef('excerpt', 'Excerpt', type: 'textarea'),
-          OpaFieldDef('body', 'Body', type: 'rich'),
-          OpaFieldDef('status', 'Status', type: 'select', options: {
-            'published': 'Published',
-            'draft': 'Draft',
-          }),
-        ],
-      )),
+  'events': OpaEventsView.new,
   'media': () => OpaContentView(OpaContentConfig(
         id: 'media',
         title: 'Media',
