@@ -1,5 +1,6 @@
 library trellis_shared.presentation.opa.views;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
@@ -9,33 +10,92 @@ import '../../../infrastructure/logger.dart';
 import '../../opa/opa_view.dart';
 import '../../opa/ui_kit.dart';
 
-/// Site tab — everything site-related on one long page (no subtabs):
-/// site config summary, diagnostics health checks, analytics summary,
-/// and recent request logs.
+/// Site tab — the admin's control room for the public site, organized
+/// into sub-tabs so each concern gets room to breathe:
+///
+/// - **Traffic** — analytics summary, top pages, referrers (days range).
+/// - **Content** — site-definition pages and their sections: edit titles,
+///   routes, auth, and section config/content JSON.
+/// - **Theme** — design tokens (colors/typography/spacing/radius) with a
+///   real form UI, site identity fields, and an advanced custom-CSS area.
+/// - **System** — diagnostics checks, site config summary, request logs.
 class OpaSiteView extends OpaView {
-  Map<String, dynamic>? _siteConfig;
-  Map<String, dynamic>? _diagnostics;
+  String _sub = 'traffic';
+  int _days = 30;
+
   Map<String, dynamic>? _analytics;
+  Map<String, dynamic>? _analyticsPages;
+  Map<String, dynamic>? _analyticsReferrers;
+  List<dynamic> _pages = [];
+  Map<String, dynamic>? _diagnostics;
+  Map<String, dynamic>? _siteConfig;
+  Map<String, dynamic> _tokens = {};
   List<dynamic> _logs = [];
   final Map<String, String?> _errors = {};
-
-  /// Cards whose backing endpoint returned 404 — the server doesn't
-  /// implement them, so they're hidden entirely (same idea as the OPA
-  /// tab capability probes, one level down).
   final Set<String> _unavailable = {};
+  final Set<String> _expandedPages = {};
+  String _trafficError = '';
+  String _contentMsg = '';
+  String _themeMsg = '';
+  bool _busy = false;
+
+  static const List<(String, String, String)> _subs = [
+    ('traffic', 'Traffic', '📈'),
+    ('content', 'Content', '📄'),
+    ('theme', 'Theme', '🎨'),
+    ('system', 'System', '🛠️'),
+  ];
 
   @override
   Future<void> load() async {
     _unavailable.clear();
     await Future.wait([
-      _fetch('/admin/site-config', 'siteConfig', (d) => _siteConfig = d),
+      _loadTraffic(),
+      _fetch('/admin/pages', 'pages', (d) {
+        final raw = d['pages'];
+        _pages = raw is List ? raw : [];
+      }),
       _fetch('/admin/diagnostics', 'diagnostics', (d) => _diagnostics = d),
-      _fetch('/admin/analytics/summary?days=30', 'analytics', (d) => _analytics = d),
+      _fetch('/admin/site-config', 'siteConfig', (d) => _siteConfig = d),
       _fetch('/dashboard/logs?limit=25', 'logs', (d) {
         final raw = d['logs'] ?? d['items'] ?? d['data'];
         _logs = raw is List ? raw : [];
       }),
+      _loadTokens(),
     ]);
+  }
+
+  Future<void> _loadTraffic() async {
+    _trafficError = '';
+    try {
+      final results = await Future.wait([
+        api.getJson('/admin/analytics/summary?days=$_days'),
+        api.getJson('/admin/analytics/pages?days=$_days'),
+        api.getJson('/admin/analytics/referrers?days=$_days'),
+      ]);
+      _analytics = results[0];
+      _analyticsPages = results[1];
+      _analyticsReferrers = results[2];
+      _errors.remove('analytics');
+    } catch (e) {
+      _trafficError = '$e';
+      TrellisLogger.warn('Site traffic fetch failed: $e');
+    }
+  }
+
+  Future<void> _loadTokens() async {
+    try {
+      final d = await api.getJson('/admin/design-tokens');
+      final raw = d['design_tokens'];
+      _tokens = raw is Map
+          ? raw.map((k, v) => MapEntry(k.toString(),
+              v is Map ? v.map((a, b) => MapEntry(a.toString(), '$b')) : <String, String>{}))
+          : <String, dynamic>{};
+      _errors.remove('tokens');
+    } catch (e) {
+      _errors['tokens'] = '$e';
+      TrellisLogger.debug('Design tokens unavailable: $e');
+    }
   }
 
   Future<void> _fetch(String path, String key,
@@ -55,8 +115,6 @@ class OpaSiteView extends OpaView {
         _unavailable.add(key);
         _errors.remove(key);
       } else {
-        // Surface the API's "message" field rather than the full
-        // exception/stack payload.
         String detail = body;
         try {
           final decoded = jsonDecode(body);
@@ -74,14 +132,376 @@ class OpaSiteView extends OpaView {
     }
   }
 
+  // ------------------------------------------------------------------
+  // Mutations
+  // ------------------------------------------------------------------
+
+  Future<void> _apiCall(String method, String path,
+      {Map<String, dynamic>? body, String? okMsg, void Function()? after}) async {
+    if (_busy) return;
+    _busy = true;
+    _contentMsg = '';
+    _themeMsg = '';
+    rerender();
+    try {
+      switch (method) {
+        case 'POST':
+          await api.post(path, body: body ?? {});
+        case 'PUT':
+          await api.put(path, body: body ?? {});
+        case 'DELETE':
+          await api.delete(path);
+      }
+      after?.call();
+      await load();
+      if (okMsg != null) {
+        if (_sub == 'theme') {
+          _themeMsg = okMsg;
+        } else {
+          _contentMsg = okMsg;
+        }
+      }
+    } catch (e) {
+      _contentMsg = 'Failed: $e';
+      TrellisLogger.warn('Site admin $method $path failed: $e');
+    } finally {
+      _busy = false;
+      rerender();
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Render
+  // ------------------------------------------------------------------
+
   @override
   String render() {
     final buf = StringBuffer();
     buf.write(OpaWidgets.pageHeader('🌐 Site',
-        subtitle: 'Configuration, diagnostics, analytics and logs',
+        subtitle: 'Traffic, content, theme and system',
         actions: OpaWidgets.button('↻ Refresh', action: 'refresh')));
 
-    // ── Diagnostics ──
+    buf.write('<div class="opa-subtabs">');
+    for (final (id, label, icon) in _subs) {
+      buf.write('''<button type="button" class="opa-subtab ${_sub == id ? 'active' : ''}"
+        data-site-sub="$id">$icon $label</button>''');
+    }
+    buf.write('</div>');
+
+    switch (_sub) {
+      case 'content':
+        buf.write(_contentHtml());
+      case 'theme':
+        buf.write(_themeHtml());
+      case 'system':
+        buf.write(_systemHtml());
+      default:
+        buf.write(_trafficHtml());
+    }
+    return buf.toString();
+  }
+
+  // ── Traffic ──────────────────────────────────────────────────────
+
+  String _trafficHtml() {
+    final buf = StringBuffer();
+    buf.write('<div class="opa-toolbar">');
+    for (final d in [7, 30, 90]) {
+      buf.write('''<button type="button" class="opa-chip-btn ${_days == d ? 'active' : ''}"
+        data-site-days="$d">${d}d</button>''');
+    }
+    buf.write('</div>');
+
+    if (_trafficError.isNotEmpty) {
+      buf.write(OpaWidgets.card(
+          '<p class="opa-error">${OpaDom.esc(_trafficError)}</p>'));
+      return buf.toString();
+    }
+    final a = _analytics;
+    if (a == null) {
+      buf.write(OpaWidgets.card(OpaWidgets.emptyState('Loading…')));
+      return buf.toString();
+    }
+
+    // Stat row
+    final events = a['client_events'];
+    var eventTotal = 0;
+    if (events is Map) {
+      for (final v in events.values) {
+        if (v is num) eventTotal += v.toInt();
+      }
+    }
+    buf.write('<div class="opa-stat-grid">');
+    buf.write(OpaWidgets.statCard(
+        'Page Views', '${a['pageviews'] ?? '—'}',
+        subtitle: 'last $_days days', color: 'opa-stat-accent'));
+    buf.write(OpaWidgets.statCard(
+        'Unique Sessions', '${a['unique_sessions'] ?? '—'}',
+        subtitle: 'last $_days days'));
+    buf.write(OpaWidgets.statCard('Client Events', '$eventTotal',
+        subtitle: 'beacon events'));
+    buf.write('</div>');
+
+    // Top pages
+    final pages = _analyticsPages?['pages'];
+    if (pages is List && pages.isNotEmpty) {
+      buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Top Pages</h3>
+      <div class="opa-bars">${_pageBars(pages)}</div>'''));
+    }
+
+    // Referrers
+    final refs = _analyticsReferrers?['referrers'];
+    if (refs is List && refs.isNotEmpty) {
+      buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Referrers</h3>
+      <div class="opa-bars">${_referrerBars(refs)}</div>'''));
+    }
+    return buf.toString();
+  }
+
+  String _pageBars(List<dynamic> pages) {
+    final buf = StringBuffer();
+    var maxV = 0;
+    final rows = <(String, num)>[];
+    for (final raw in pages.take(8)) {
+      if (raw is! Map) continue;
+      final slug = '${raw['page_slug'] ?? raw['path'] ?? '?'}';
+      final views = raw['views'] is num
+          ? raw['views'] as num
+          : (raw['count'] is num ? raw['count'] as num : 0);
+      rows.add((slug, views));
+      if (views > maxV) maxV = views.toInt();
+    }
+    if (maxV == 0) maxV = 1;
+    for (final (label, v) in rows) {
+      final pct = (v / maxV * 100).clamp(0, 100).round();
+      buf.write('''<div class="opa-bar-row">
+        <span class="opa-bar-label">${OpaDom.esc(label)}</span>
+        <span class="opa-bar-track"><span class="opa-bar-fill" style="width:$pct%"></span></span>
+        <span class="opa-bar-value">${v.toInt()}</span>
+      </div>''');
+    }
+    return buf.toString();
+  }
+
+  String _referrerBars(List<dynamic> refs) {
+    final buf = StringBuffer();
+    var maxV = 0;
+    final rows = <(String, num)>[];
+    for (final raw in refs.take(8)) {
+      if (raw is! Map) continue;
+      var label = '${raw['referrer'] ?? raw['source'] ?? '?'}';
+      // Trim to host + path for readability.
+      final m = RegExp(r'https?://([^/]+)(/[^\s?]*)?').firstMatch(label);
+      if (m != null) label = '${m.group(1)}${m.group(2) ?? ''}';
+      final count = raw['count'] is num
+          ? raw['count'] as num
+          : (raw['views'] is num ? raw['views'] as num : 0);
+      rows.add((label, count));
+      if (count > maxV) maxV = count.toInt();
+    }
+    if (maxV == 0) maxV = 1;
+    for (final (label, v) in rows) {
+      final pct = (v / maxV * 100).clamp(0, 100).round();
+      buf.write('''<div class="opa-bar-row">
+        <span class="opa-bar-label">${OpaDom.esc(label)}</span>
+        <span class="opa-bar-track"><span class="opa-bar-fill" style="width:$pct%"></span></span>
+        <span class="opa-bar-value">${v.toInt()}</span>
+      </div>''');
+    }
+    return buf.toString();
+  }
+
+  // ── Content (pages & sections) ───────────────────────────────────
+
+  String _contentHtml() {
+    final buf = StringBuffer();
+    if (_contentMsg.isNotEmpty) {
+      buf.write('<p class="opa-success">${OpaDom.esc(_contentMsg)}</p>');
+    }
+    buf.write('''<div class="opa-toolbar">
+      <button type="button" class="opa-btn opa-btn-primary opa-btn-sm"
+              data-site-action="new-page">+ New page</button>
+    </div>''');
+
+    if (_pages.isEmpty) {
+      buf.write(OpaWidgets.card(OpaWidgets.emptyState('No pages defined.')));
+      return buf.toString();
+    }
+
+    for (final raw in _pages) {
+      if (raw is! Map) continue;
+      final page = raw.cast<String, dynamic>();
+      final slug = '${page['slug'] ?? ''}';
+      final title = '${page['title'] ?? slug}';
+      final route = '${page['route'] ?? ''}';
+      final auth = '${page['auth'] ?? 'public'}';
+      final sections = page['sections'];
+      final sectionCount = sections is List ? sections.length : 0;
+      final expanded = _expandedPages.contains(slug);
+
+      buf.write('''<div class="opa-card opa-page-block">
+        <div class="opa-page-row">
+          <button type="button" class="opa-page-toggle" data-site-toggle-page="$slug">
+            <span class="opa-page-caret">${expanded ? '▾' : '▸'}</span>
+            <strong>${OpaDom.esc(title)}</strong>
+            <code>$route</code>
+            <span class="opa-chip">$sectionCount sections</span>
+            ${auth == 'public' ? '' : '<span class="opa-chip opa-chip-warn">$auth</span>'}
+          </button>
+          <span class="opa-page-actions">
+            <button type="button" class="opa-icon-btn" title="Edit page"
+              data-site-action="edit-page" data-page-slug="$slug">✎</button>
+            <button type="button" class="opa-icon-btn" title="Delete page"
+              data-site-action="del-page" data-page-slug="$slug">🗑</button>
+          </span>
+        </div>''');
+
+      if (expanded && sections is List) {
+        buf.write('<div class="opa-sections">');
+        for (final s in sections) {
+          if (s is! Map) continue;
+          final sec = s.cast<String, dynamic>();
+          final sid = '${sec['id'] ?? ''}';
+          final stype = '${sec['type'] ?? 'section'}';
+          final preview = _sectionPreview(sec);
+          buf.write('''<div class="opa-section-row">
+            <div class="opa-section-info">
+              <code>${OpaDom.esc(sid)}</code>
+              <span class="opa-chip">${OpaDom.esc(stype)}</span>
+              ${preview.isEmpty ? '' : '<span class="opa-section-preview">${OpaDom.esc(preview)}</span>'}
+            </div>
+            <span class="opa-page-actions">
+              <button type="button" class="opa-icon-btn" title="Edit section"
+                data-site-action="edit-section" data-page-slug="$slug" data-section-id="$sid">✎</button>
+              <button type="button" class="opa-icon-btn" title="Delete section"
+                data-site-action="del-section" data-page-slug="$slug" data-section-id="$sid">🗑</button>
+            </span>
+          </div>''');
+        }
+        buf.write('''<button type="button" class="opa-btn opa-btn-ghost opa-btn-sm"
+          data-site-action="new-section" data-page-slug="$slug">+ Add section</button>
+        </div>''');
+      }
+      buf.write('</div>');
+    }
+    return buf.toString();
+  }
+
+  String _sectionPreview(Map<String, dynamic> sec) {
+    final content = sec['content'];
+    String text = '';
+    if (content is Map) {
+      for (final key in ['title', 'heading', 'text', 'body', 'html']) {
+        final v = content[key];
+        if (v is String && v.isNotEmpty) {
+          text = v;
+          break;
+        }
+      }
+      if (text.isEmpty) {
+        // First string value anywhere in content.
+        for (final v in content.values) {
+          if (v is String && v.trim().isNotEmpty) {
+            text = v;
+            break;
+          }
+        }
+      }
+    }
+    text = text.replaceAll(RegExp(r'<[^>]+>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return text.length > 80 ? '${text.substring(0, 80)}…' : text;
+  }
+
+  // ── Theme ────────────────────────────────────────────────────────
+
+  String _themeHtml() {
+    final buf = StringBuffer();
+    if (_themeMsg.isNotEmpty) {
+      buf.write('<p class="opa-success">${OpaDom.esc(_themeMsg)}</p>');
+    }
+
+    // Site identity
+    final site = _siteConfig?['site'];
+    final siteMap = site is Map ? site.cast<String, dynamic>() : <String, dynamic>{};
+    buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Site Identity</h3>
+      <div class="opa-field"><label class="opa-field-label">Title</label>
+        <input type="text" class="opa-input" name="site-title" value="${OpaDom.esc('${siteMap['title'] ?? ''}')}"></div>
+      <div class="opa-field"><label class="opa-field-label">Description</label>
+        <textarea class="opa-input opa-textarea" name="site-description" rows="2">${OpaDom.esc('${siteMap['description'] ?? ''}')}</textarea></div>
+      <div class="opa-form-actions">
+        <button type="button" class="opa-btn opa-btn-primary opa-btn-sm" data-site-action="save-identity">Save identity</button>
+      </div>'''));
+
+    // Design tokens
+    final tok = StringBuffer('''
+      <h3 class="opa-card-title">Design Tokens</h3>
+      <p class="opa-hint">Colors, typography, spacing and corner radius used across the site's sections. Changes apply on the next page load.</p>
+      ${_errors['tokens'] != null ? '<p class="opa-error">${OpaDom.esc(_errors['tokens']!)}</p>' : ''}
+      <div class="opa-token-groups">''');
+
+    const groupLabels = {
+      'colors': 'Colors',
+      'typography': 'Typography',
+      'spacing': 'Spacing',
+      'borderRadius': 'Corner radius',
+    };
+    for (final entry in groupLabels.entries) {
+      final group = entry.key;
+      final tokens = _tokens[group] is Map
+          ? (_tokens[group] as Map).cast<String, String>()
+          : <String, String>{};
+      tok.write('<div class="opa-token-group"><h4>${entry.value}</h4>');
+      final keys = tokens.keys.toList()..sort();
+      for (final k in keys) {
+        final v = tokens[k] ?? '';
+        final isColor = group == 'colors' &&
+            RegExp(r'^#[0-9a-fA-F]{3,8}$').hasMatch(v);
+        tok.write('''<div class="opa-token-row">
+          <span class="opa-token-key">${OpaDom.esc(k)}</span>
+          ${isColor ? '<input type="color" class="opa-color-swatch" data-token-color="$group.$k" value="$v">' : ''}
+          <input type="text" class="opa-input opa-token-value" name="tok-$group.$k" value="${OpaDom.esc(v)}">
+          <button type="button" class="opa-icon-btn" title="Remove token"
+            data-site-action="del-token" data-token-key="$group.$k">×</button>
+        </div>''');
+      }
+      // Add-token row
+      tok.write('''<div class="opa-token-row opa-token-add">
+        <input type="text" class="opa-input" placeholder="new_key" name="newtok-key-$group">
+        <input type="text" class="opa-input" placeholder="value" name="newtok-value-$group">
+        <button type="button" class="opa-icon-btn" title="Add token"
+          data-site-action="add-token" data-token-group="$group">+</button>
+      </div>''');
+      tok.write('</div>');
+    }
+    tok.write('''
+      </div>
+      <div class="opa-form-actions">
+        <button type="button" class="opa-btn opa-btn-primary" data-site-action="save-tokens"
+                ${_busy ? 'disabled' : ''}>Save theme</button>
+      </div>''');
+    buf.write(OpaWidgets.card(tok.toString()));
+
+    // Custom CSS (advanced)
+    final customCss = '${siteMap['customCss'] ?? ''}';
+    buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Custom CSS <span class="opa-chip">advanced</span></h3>
+      <p class="opa-hint">Raw CSS appended after the theme stylesheet. Use design tokens above for everyday changes.</p>
+      <textarea class="opa-input opa-textarea opa-code" name="site-custom-css" rows="10">${OpaDom.esc(customCss)}</textarea>
+      <div class="opa-form-actions">
+        <button type="button" class="opa-btn opa-btn-primary opa-btn-sm" data-site-action="save-css">Save CSS</button>
+      </div>'''));
+
+    return buf.toString();
+  }
+
+  // ── System ───────────────────────────────────────────────────────
+
+  String _systemHtml() {
+    final buf = StringBuffer();
+
     if (!_unavailable.contains('diagnostics')) {
       buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Diagnostics</h3>
@@ -90,16 +510,6 @@ class OpaSiteView extends OpaView {
     '''));
     }
 
-    // ── Analytics ──
-    if (!_unavailable.contains('analytics')) {
-      buf.write(OpaWidgets.card('''
-      <h3 class="opa-card-title">Analytics (30 days)</h3>
-      ${_errors['analytics'] != null ? '<p class="opa-error">${OpaDom.esc(_errors['analytics']!)}</p>' : ''}
-      ${_analytics == null ? OpaWidgets.emptyState('No data.') : _analyticsHtml()}
-    '''));
-    }
-
-    // ── Site config ──
     if (!_unavailable.contains('siteConfig')) {
       buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Site Configuration</h3>
@@ -108,7 +518,6 @@ class OpaSiteView extends OpaView {
     '''));
     }
 
-    // ── Logs ──
     if (!_unavailable.contains('logs')) {
       buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Recent Requests</h3>
@@ -116,7 +525,6 @@ class OpaSiteView extends OpaView {
       ${_logs.isEmpty ? OpaWidgets.emptyState('No logged requests.') : _logsHtml()}
     '''));
     }
-
     return buf.toString();
   }
 
@@ -136,21 +544,6 @@ class OpaSiteView extends OpaView {
     }
     buf.write('</div>');
     return buf.toString();
-  }
-
-  String _analyticsHtml() {
-    final a = _analytics!;
-    final rows = <String>[];
-    void row(String label, dynamic value) {
-      if (value != null) rows.add('<div class="opa-kv"><span>$label</span><strong>${OpaDom.esc('$value')}</strong></div>');
-    }
-
-    final totals = a['totals'] is Map ? (a['totals'] as Map).cast<String, dynamic>() : a;
-    row('Total hits', totals['total_hits'] ?? totals['hits'] ?? totals['requests']);
-    row('Unique visitors', totals['unique_visitors'] ?? totals['unique']);
-    row('Avg response ms', totals['avg_response_ms'] ?? totals['avg_ms']);
-    row('Errors', totals['errors'] ?? totals['error_count']);
-    return '<div class="opa-kv-grid">${rows.join()}</div>';
   }
 
   String _siteConfigHtml() {
@@ -185,13 +578,339 @@ class OpaSiteView extends OpaView {
     return buf.toString();
   }
 
+  // ------------------------------------------------------------------
+  // Modals & actions
+  // ------------------------------------------------------------------
+
+  String _fieldValue(String name) {
+    final el = root.querySelector('[name="$name"]');
+    if (el is web.HTMLInputElement) return el.value.trim();
+    if (el is web.HTMLTextAreaElement) return el.value.trim();
+    return '';
+  }
+
+  Map<String, dynamic>? _findPage(String slug) {
+    for (final raw in _pages) {
+      if (raw is Map && '${raw['slug']}' == slug) {
+        return raw.cast<String, dynamic>();
+      }
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? _findSection(String slug, String sectionId) {
+    final page = _findPage(slug);
+    final sections = page?['sections'];
+    if (sections is! List) return null;
+    for (final s in sections) {
+      if (s is Map && '${s['id']}' == sectionId) {
+        return s.cast<String, dynamic>();
+      }
+    }
+    return null;
+  }
+
+  void _openPageModal({Map<String, dynamic>? page}) {
+    final isNew = page == null;
+    final slug = '${page?['slug'] ?? ''}';
+    final title = '${page?['title'] ?? ''}';
+    final route = '${page?['route'] ?? ''}';
+    final auth = '${page?['auth'] ?? 'public'}';
+    final slugField = isNew
+        ? '''<div class="opa-field"><label class="opa-field-label">Slug</label>
+          <input type="text" class="opa-input" name="pg-slug" placeholder="about"></div>'''
+        : '';
+    final authOptions = ['public', 'member', 'admin']
+        .map((a) =>
+            '<option value="$a" ${a == auth ? 'selected' : ''}>$a</option>')
+        .join();
+    final host = OpaModal.show(
+      title: isNew ? 'New page' : 'Edit page — $slug',
+      contentHtml: '''
+        $slugField
+        <div class="opa-field"><label class="opa-field-label">Title</label>
+          <input type="text" class="opa-input" name="pg-title" value="${OpaDom.esc(title)}"></div>
+        <div class="opa-field"><label class="opa-field-label">Route</label>
+          <input type="text" class="opa-input" name="pg-route" value="${OpaDom.esc(route)}" placeholder="/about"></div>
+        <div class="opa-field"><label class="opa-field-label">Access</label>
+          <select class="opa-input" name="pg-auth">$authOptions</select></div>
+        <div class="opa-form-actions">
+          <button type="button" class="opa-btn opa-btn-primary" data-page-save>Save</button>
+        </div>''',
+      onReady: (h) {
+        try {
+          OpaModal.wire(h);
+        } catch (_) {}
+        h.addEventListener('click', ((web.Event e) {
+          final t = e.target as web.Element?;
+          if (t?.closest('[data-page-save]') == null) return;
+          final body = <String, dynamic>{
+            'title': _modalField(h, 'pg-title'),
+            'route': _modalField(h, 'pg-route'),
+            'auth': _modalField(h, 'pg-auth'),
+          };
+          if (isNew) {
+            body['slug'] = _modalField(h, 'pg-slug');
+            if ('${body['slug']}'.isEmpty) return;
+          }
+          OpaModal.close();
+          final path = isNew ? '/admin/pages' : '/admin/pages/$slug';
+          unawaited(_apiCall(isNew ? 'POST' : 'PUT', path,
+              body: body, okMsg: 'Page saved.'));
+        }).toJS);
+      },
+    );
+    OpaModal.wire(host);
+  }
+
+
+  void _openSectionModal(String pageSlug, {Map<String, dynamic>? section}) {
+    final isNew = section == null;
+    final sid = '${section?['id'] ?? ''}';
+    final configJson = section?['config'] is Map
+        ? const JsonEncoder.withIndent('  ')
+            .convert(section!['config'])
+        : '{}';
+    final contentJson = section?['content'] is Map
+        ? const JsonEncoder.withIndent('  ')
+            .convert(section!['content'])
+        : '{}';
+    final host = OpaModal.show(
+      title: isNew
+          ? 'New section — $pageSlug'
+          : 'Edit section $sid — $pageSlug',
+      contentHtml: '''
+        ${isNew ? '''
+        <div class="opa-field"><label class="opa-field-label">Section id</label>
+          <input type="text" class="opa-input" name="sec-id" placeholder="intro-1"></div>
+        <div class="opa-field"><label class="opa-field-label">Type</label>
+          <input type="text" class="opa-input" name="sec-type" placeholder="body"></div>''' : ''}
+        <div class="opa-field"><label class="opa-field-label">Config (JSON)</label>
+          <textarea class="opa-input opa-textarea opa-code" name="sec-config" rows="8">${OpaDom.esc(configJson)}</textarea></div>
+        <div class="opa-field"><label class="opa-field-label">Content (JSON)</label>
+          <textarea class="opa-input opa-textarea opa-code" name="sec-content" rows="10">${OpaDom.esc(contentJson)}</textarea></div>
+        <div class="opa-form-actions">
+          <button type="button" class="opa-btn opa-btn-primary" data-sec-save>Save</button>
+        </div>''',
+      size: 'large',
+      onReady: (h) {
+        try {
+          OpaModal.wire(h);
+        } catch (_) {}
+        h.addEventListener('click', ((web.Event e) {
+          final t = e.target as web.Element?;
+          if (t?.closest('[data-sec-save]') == null) return;
+          Map<String, dynamic>? parse(String name) {
+            final raw = _modalField(h, name);
+            if (raw.isEmpty) return <String, dynamic>{};
+            try {
+              final v = jsonDecode(raw);
+              return v is Map ? v.cast<String, dynamic>() : null;
+            } catch (_) {
+              return null;
+            }
+          }
+
+          final config = parse('sec-config');
+          final content = parse('sec-content');
+          if (config == null || content == null) {
+            web.window.alert('Config and Content must be valid JSON objects.');
+            return;
+          }
+          OpaModal.close();
+          if (isNew) {
+            unawaited(_apiCall('POST', '/admin/pages/$pageSlug/sections', body: {
+              'id': _modalField(h, 'sec-id'),
+              'type': _modalField(h, 'sec-type').isEmpty
+                  ? 'body'
+                  : _modalField(h, 'sec-type'),
+              'config': config,
+              'content': content,
+            }, okMsg: 'Section added.'));
+          } else {
+            unawaited(_apiCall(
+                'PUT', '/admin/pages/$pageSlug/sections/$sid',
+                body: {'config': config, 'content': content},
+                okMsg: 'Section saved.'));
+          }
+        }).toJS);
+      },
+    );
+    OpaModal.wire(host);
+  }
+
+  String _modalField(web.Element host, String name) {
+    final el = host.querySelector('[name="$name"]');
+    if (el is web.HTMLInputElement) return el.value.trim();
+    if (el is web.HTMLTextAreaElement) return el.value.trim();
+    if (el is web.HTMLSelectElement) return el.value;
+    return '';
+  }
+
+  // ── Save handlers ────────────────────────────────────────────────
+
+  void _saveIdentity() {
+    _apiCall('PUT', '/admin/site-config', body: {
+      'config': {
+        'site': {
+          'title': _fieldValue('site-title'),
+          'description': _fieldValue('site-description'),
+        },
+      },
+    }, okMsg: 'Identity saved.');
+  }
+
+  void _saveTokens() {
+    // Collect current token inputs into groups.
+    final groups = <String, Map<String, String>>{
+      for (final g in ['colors', 'typography', 'spacing', 'borderRadius'])
+        g: <String, String>{},
+    };
+    // Existing values.
+    for (final g in groups.keys) {
+      final existing = _tokens[g];
+      if (existing is Map) {
+        existing.forEach((k, v) => groups[g]![k.toString()] = '$v');
+      }
+    }
+    // Overlay edited inputs.
+    final inputs = root.querySelectorAll('input[name^="tok-"]');
+    for (var i = 0; i < inputs.length; i++) {
+      final el = inputs.item(i);
+      if (el is! web.HTMLInputElement) continue;
+      final name = el.name; // tok-colors.primary
+      final rest = name.substring(4);
+      final dot = rest.indexOf('.');
+      if (dot < 0) continue;
+      final group = rest.substring(0, dot);
+      final key = rest.substring(dot + 1);
+      groups.putIfAbsent(group, () => <String, String>{})[key] = el.value.trim();
+    }
+    // Add-token rows.
+    for (final g in groups.keys) {
+      final keyEl = root.querySelector('[name="newtok-key-$g"]');
+      final valEl = root.querySelector('[name="newtok-value-$g"]');
+      if (keyEl is web.HTMLInputElement &&
+          valEl is web.HTMLInputElement &&
+          keyEl.value.trim().isNotEmpty &&
+          valEl.value.trim().isNotEmpty) {
+        groups[g]![keyEl.value.trim()] = valEl.value.trim();
+      }
+    }
+    // Color swatches sync into text inputs on input events; ensure the
+    // text input wins (it holds the authoritative string).
+    unawaited(_apiCall('PUT', '/admin/design-tokens', body: {
+      'design_tokens': groups,
+    }, okMsg: 'Theme saved — reload the public site to see it.'));
+  }
+
+  void _saveCss() {
+    _apiCall('PUT', '/admin/site-config', body: {
+      'config': {
+        'site': {'customCss': _fieldValue('site-custom-css')},
+      },
+    }, okMsg: 'CSS saved.');
+  }
+
   @override
   void mount() {
     root.addEventListener('click', ((web.Event e) {
       final t = e.target as web.Element?;
-      if (t?.closest('[data-action="refresh"]') != null) {
+      if (t == null) return;
+
+      final subBtn = t.closest('[data-site-sub]');
+      if (subBtn != null) {
+        _sub = subBtn.getAttribute('data-site-sub') ?? 'traffic';
+        rerender();
+        return;
+      }
+      final daysBtn = t.closest('[data-site-days]');
+      if (daysBtn != null) {
+        _days = int.tryParse(daysBtn.getAttribute('data-site-days') ?? '30') ?? 30;
+        unawaited(_loadTraffic().then((_) => rerender()));
+        return;
+      }
+      final toggle = t.closest('[data-site-toggle-page]');
+      if (toggle != null) {
+        final slug = toggle.getAttribute('data-site-toggle-page') ?? '';
+        _expandedPages.contains(slug)
+            ? _expandedPages.remove(slug)
+            : _expandedPages.add(slug);
+        rerender();
+        return;
+      }
+      if (t.closest('[data-action="refresh"]') != null) {
         e.preventDefault();
         load().then((_) => rerender());
+        return;
+      }
+
+      final actionEl = t.closest('[data-site-action]');
+      if (actionEl == null) return;
+      final action = actionEl.getAttribute('data-site-action') ?? '';
+      final pageSlug = actionEl.getAttribute('data-page-slug') ?? '';
+      final sectionId = actionEl.getAttribute('data-section-id') ?? '';
+      final tokenKey = actionEl.getAttribute('data-token-key') ?? '';
+
+      switch (action) {
+        case 'new-page':
+          _openPageModal();
+        case 'edit-page':
+          final p = _findPage(pageSlug);
+          if (p != null) _openPageModal(page: p);
+        case 'del-page':
+          if (web.window.confirm('Delete page "$pageSlug" and all its sections?')) {
+            unawaited(_apiCall('DELETE', '/admin/pages/$pageSlug',
+                okMsg: 'Page deleted.'));
+          }
+        case 'new-section':
+          _openSectionModal(pageSlug);
+        case 'edit-section':
+          final s = _findSection(pageSlug, sectionId);
+          if (s != null) _openSectionModal(pageSlug, section: s);
+        case 'del-section':
+          if (web.window.confirm('Delete section "$sectionId"?')) {
+            unawaited(_apiCall(
+                'DELETE', '/admin/pages/$pageSlug/sections/$sectionId',
+                okMsg: 'Section deleted.'));
+          }
+        case 'save-identity':
+          _saveIdentity();
+        case 'save-tokens':
+          _saveTokens();
+        case 'save-css':
+          _saveCss();
+        case 'add-token':
+          // Re-render is unnecessary — the row already exists; just keep
+          // focus. Tokens are collected on save.
+          break;
+        case 'del-token':
+          final dot = tokenKey.indexOf('.');
+          if (dot > 0) {
+            final group = tokenKey.substring(0, dot);
+            final key = tokenKey.substring(dot + 1);
+            final existing = _tokens[group];
+            if (existing is Map) {
+              existing.remove(key);
+              _tokens[group] = Map<String, String>.from(
+                  existing.map((k, v) => MapEntry(k.toString(), '$v')));
+            }
+            unawaited(_apiCall('PUT', '/admin/design-tokens', body: {
+              'design_tokens': _tokens,
+            }, okMsg: 'Token removed.'));
+          }
+      }
+    }).toJS);
+
+    // Color swatch → keep the paired text input in sync so the saved
+    // value is always the authoritative string.
+    root.addEventListener('input', ((web.Event e) {
+      final t = e.target as web.Element?;
+      if (t is! web.HTMLInputElement) return;
+      if (t.className.contains('opa-color-swatch')) {
+        final key = t.getAttribute('data-token-color') ?? '';
+        final text = root.querySelector('input[name="tok-$key"]');
+        if (text is web.HTMLInputElement) text.value = t.value;
       }
     }).toJS);
   }

@@ -22,6 +22,7 @@ import '../opa/views/fanbase_view.dart';
 import '../opa/views/overview_view.dart';
 import '../opa/views/projects_view.dart';
 import '../opa/views/series_view.dart';
+import '../opa/views/settings_view.dart';
 import '../opa/views/site_view.dart';
 import '../opa/views/support_view.dart';
 import '../opa/views/village_view.dart';
@@ -62,6 +63,7 @@ const Map<String, String> opaTabProbes = {
   'network': '/admin/nodes?per_page=1',
   'developer': '/admin/nodes/metrics/summary',
   'site': '/admin/site-config',
+  'settings': '/admin/site-config',
 };
 
 /// OPA tab registry — one [OpaView] factory per navigation destination.
@@ -144,6 +146,7 @@ final Map<String, OpaView Function()> opaViewFactories = {
   'support': OpaSupportView.new,
   'developer': OpaDeveloperView.new,
   'site': OpaSiteView.new,
+  'settings': OpaSettingsView.new,
 };
 
 /// API path prefixes (or bare collection names) whose server mutations
@@ -166,6 +169,7 @@ const Map<String, Set<String>> opaViewLivePrefixes = {
   'support': {'/api/support/tickets', '/api/admin/support', 'support'},
   'developer': {},
   'site': {'/api/admin/site-config'},
+  'settings': {'/api/admin/site-config', '/api/village'},
 };
 
 /// Render the OPA tabbed stage — the paired section for `opaControlBar`.

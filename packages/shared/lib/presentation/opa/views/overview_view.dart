@@ -138,8 +138,9 @@ class OpaOverviewView extends OpaView {
   /// skipped while hidden.
   List<OpaOverviewRep> get _visibleReps {
     final vis = _visibility;
-    if (vis == null) return _reps;
-    return _reps.where((r) => !vis.isRepHidden(r.repId)).toList();
+    return _reps
+        .where((r) => !r.unavailable && (vis == null || !vis.isRepHidden(r.repId)))
+        .toList();
   }
 
   /// Collect `overview` specs from the site config (role + per-user
@@ -393,9 +394,10 @@ class OpaOverviewView extends OpaView {
     final list = web.document.createElement('div') as web.HTMLDivElement;
     list.className = 'widget-picker-list';
 
+    final pickerReps = _reps.where((r) => !r.unavailable).toList();
     String repLabel(OpaOverviewRep r) =>
         vis.repCatalog[r.repId] ?? '${r.appTitle} — ${r.label}';
-    final sorted = _reps.toList()
+    final sorted = pickerReps.toList()
       ..sort((a, b) =>
           repLabel(a).toLowerCase().compareTo(repLabel(b).toLowerCase()));
 

@@ -78,6 +78,7 @@ const List<OpaNavItem> opaAllNavItems = [
   OpaNavItem('support', 'Support', '🎫'),
   OpaNavItem('developer', 'Developer', '🛠️'),
   OpaNavItem('site', 'Site', '🌐'),
+  OpaNavItem('settings', 'Settings', '⚙️'),
 ];
 
 /// Navigation shown for this site. `site.dashboard.opa.views` in the site
@@ -162,7 +163,11 @@ List<OpaNavItem> _filterOpaNavByRole(
   final normalized = roleValue?.toLowerCase() ?? '';
 
   bool allowed(String id) {
-    final allowed = entryRoles[id] ?? viewRoles[id];
+    // Settings is node administration — admin-only on every node unless
+    // a site explicitly widens it via viewRoles/object-entry roles.
+    final allowed = entryRoles[id] ??
+        viewRoles[id] ??
+        (id == 'settings' ? const ['admin', 'superAdmin'] : null);
     if (allowed == null || allowed.isEmpty) return true;
     return allowed.any((r) => r.toLowerCase() == normalized);
   }

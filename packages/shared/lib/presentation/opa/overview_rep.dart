@@ -56,6 +56,10 @@ class OpaOverviewRep {
   List<num>? series;
   String? error;
 
+  /// Endpoint doesn't exist or the user can't read it — the card hides
+  /// entirely rather than showing a permanent error state.
+  bool unavailable = false;
+
   OpaOverviewRep._({
     required this.appId,
     required this.appTitle,
@@ -115,6 +119,7 @@ class OpaOverviewRep {
     try {
       final data = await api.getJson(endpoint);
       value = extractField(data, field);
+      unavailable = false;
       if (maxField != null) {
         final raw = extractField(data, maxField!);
         _maxValue = raw is num ? raw.toDouble() : null;
@@ -133,6 +138,9 @@ class OpaOverviewRep {
       }
     } catch (e) {
       error = e.toString();
+      final m = RegExp(r'HTTP (\d{3})').firstMatch(error!);
+      final status = m == null ? null : int.tryParse(m.group(1)!);
+      unavailable = status == 404 || status == 403;
       TrellisLogger.debug('Overview rep $appId fetch failed: $e');
     }
   }
@@ -156,6 +164,7 @@ class OpaOverviewRep {
 
   /// Full card markup used by the overview grid.
   String renderCard() {
+    if (unavailable) return '';
     final nav = target != null
         ? ' data-action="navigate" data-target="${_cssEscape(target!)}"'
         : '';
