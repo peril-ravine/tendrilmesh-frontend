@@ -184,7 +184,7 @@ class OpaAvailabilityView extends OpaView {
       final dow = _weekdayOf(date);
       final isToday = day['is_today'] == true;
       buf.write('''<div class="opa-avail-day ${isToday ? 'is-today' : ''}">
-        <div class="opa-avail-dayhead">${OpaDom.esc('${day['dow_label']}')}</div>
+        <div class="opa-avail-dayhead" title="Click to add a block this day">${OpaDom.esc('${day['dow_label']}')}</div>
         <div class="opa-avail-col" data-date="$date" data-dow="$dow">''');
       // Click-catch cells at 30-minute granularity.
       for (var m = _dayStartMin; m < _dayEndMin; m += 30) {
@@ -250,7 +250,7 @@ class OpaAvailabilityView extends OpaView {
     return '''<div class="opa-avail-legend">
       <span><i class="opa-avail-swatch is-open"></i>Bookable</span>
       <span><i class="opa-avail-swatch is-off"></i>Blocked</span>
-      <span class="opa-avail-hint">Click the grid to lay a block · click a block to edit</span>
+      <span class="opa-avail-hint">Click the grid or a day name to lay a block · click a block to edit</span>
     </div>''';
   }
 
@@ -354,7 +354,22 @@ class OpaAvailabilityView extends OpaView {
       }).toJS);
     }
 
-    // Grid: click a cell → new block popover; click a bar → edit.
+    // Grid: click a cell → new block popover; click a bar → edit;
+    // click a day name → new block at the day's default start.
+    final dayHeads = root.querySelectorAll('.opa-avail-dayhead');
+    for (var di = 0; di < dayHeads.length; di++) {
+      final head = dayHeads.item(di) as web.Element?;
+      if (head == null) continue;
+      head.addEventListener('click', ((web.MouseEvent _) {
+        final day = head.closest('.opa-avail-day');
+        final col = day?.querySelector('.opa-avail-col');
+        if (col == null) return;
+        _openBlockModal(null,
+            date: col.getAttribute('data-date') ?? '',
+            dow: int.tryParse(col.getAttribute('data-dow') ?? '') ?? 0,
+            startMin: 540);
+      }).toJS);
+    }
     final cols = root.querySelectorAll('.opa-avail-col');
     for (var ci = 0; ci < cols.length; ci++) {
       final col = cols.item(ci) as web.Element?;
@@ -551,6 +566,7 @@ class OpaAvailabilityView extends OpaView {
             <input type="text" class="opa-input" id="av-end" value="${_hhmm(bEnd)}" readonly>
           </label>
         </div>
+        ${isEdit && bLen > 90 ? '<p class="opa-hint">This block covers a long span. To fit more blocks inside it, shorten the length or move the start — the time it gives up becomes clickable on the grid.</p>' : ''}
         <label class="opa-field opa-field--inline">
           <input type="checkbox" name="av-repeat" ${isEdit ? (bWeekly ? 'checked' : '') : 'checked'}>
           <span>Repeats weekly on $dayName</span>
