@@ -22,8 +22,16 @@ class WidgetVisibilityService {
   static const String storageKey = 'trellis.dashboard.hiddenWidgets';
   static const String preferenceKey = 'hidden_widgets';
 
+  /// Overview representative cards get their own per-user toggle set so a
+  /// user can hide individual stat/sparkline/bars cards without hiding the
+  /// whole dashboard app they summarize.
+  static const String repStorageKey = 'trellis.dashboard.hiddenOverviewReps';
+  static const String repPreferenceKey = 'hidden_overview_reps';
+
   final Set<String> _hidden = {};
+  final Set<String> _hiddenReps = {};
   final Map<String, String> _catalog = {};
+  final Map<String, String> _repCatalog = {};
   final StreamController<Set<String>> _changes =
       StreamController<Set<String>>.broadcast();
   bool _started = false;
@@ -31,14 +39,21 @@ class WidgetVisibilityService {
 
   Set<String> get hidden => Set.unmodifiable(_hidden);
   Map<String, String> get catalog => Map.unmodifiable(_catalog);
+  Map<String, String> get repCatalog => Map.unmodifiable(_repCatalog);
   Stream<Set<String>> get changes => _changes.stream;
 
   bool isHidden(String widgetId) => _hidden.contains(widgetId);
+  bool isRepHidden(String repId) => _hiddenReps.contains(repId);
 
   /// Record an app id → display title so the picker can list everything
   /// the site config offers, including currently-hidden widgets.
   void registerApp(String id, String title) {
     _catalog[id] = title;
+  }
+
+  /// Record an overview rep id → display label for the customize picker.
+  void registerRep(String id, String label) {
+    _repCatalog[id] = label;
   }
 
   /// Load the stored preference, then sync from the user account when
@@ -53,6 +68,13 @@ class WidgetVisibilityService {
         final decoded = jsonDecode(stored);
         if (decoded is List) {
           _hidden.addAll(decoded.map((e) => e.toString()));
+        }
+      }
+      final storedReps = window.localStorage.getItem(repStorageKey);
+      if (storedReps != null) {
+        final decoded = jsonDecode(storedReps);
+        if (decoded is List) {
+          _hiddenReps.addAll(decoded.map((e) => e.toString()));
         }
       }
     } catch (e) {
@@ -87,6 +109,18 @@ class WidgetVisibilityService {
           _changes.add(Set.unmodifiable(_hidden));
         }
       }
+
+      final remoteReps = _remotePreferences[repPreferenceKey];
+      if (remoteReps is List) {
+        final ids = remoteReps.map((e) => e.toString()).toSet();
+        if (!_setEquals(ids, _hiddenReps)) {
+          _hiddenReps
+            ..clear()
+            ..addAll(ids);
+          _persistLocal();
+          _changes.add(Set.unmodifiable(_hidden));
+        }
+      }
     } catch (e) {
       TrellisLogger.debug('Hidden widgets server sync skipped: $e');
     }
@@ -105,9 +139,24 @@ class WidgetVisibilityService {
     _changes.add(Set.unmodifiable(_hidden));
   }
 
+  /// Toggle an overview representative card, persist, and notify so the
+  /// Overview tab re-renders with the card shown or removed.
+  void toggleRep(String repId) {
+    if (!_hiddenReps.remove(repId)) {
+      _hiddenReps.add(repId);
+    }
+    _persistLocal();
+    unawaited(_persistRemote());
+    TrellisLogger.info(
+        'Overview rep ${_hiddenReps.contains(repId) ? 'hidden' : 'shown'}: $repId');
+    _changes.add(Set.unmodifiable(_hidden));
+  }
+
   void _persistLocal() {
     try {
       window.localStorage.setItem(storageKey, jsonEncode(_hidden.toList()));
+      window.localStorage.setItem(
+          repStorageKey, jsonEncode(_hiddenReps.toList()));
     } catch (e) {
       TrellisLogger.warn('Could not persist hidden widgets: $e');
     }
@@ -125,9 +174,11 @@ class WidgetVisibilityService {
         'preferences': {
           ..._remotePreferences,
           preferenceKey: _hidden.toList(),
+          repPreferenceKey: _hiddenReps.toList(),
         },
       });
       _remotePreferences[preferenceKey] = _hidden.toList();
+      _remotePreferences[repPreferenceKey] = _hiddenReps.toList();
     } catch (e) {
       TrellisLogger.warn('Could not persist hidden widgets remotely: $e');
     }

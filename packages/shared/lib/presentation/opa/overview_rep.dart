@@ -30,6 +30,8 @@ import 'ui_kit.dart';
 /// - `bars`     — horizontal bars from a map or list of labelled values
 class OpaOverviewRep {
   final String appId;
+  final String appTitle;
+  final String? specId;
   final String type;
   final String endpoint;
   final String field;
@@ -45,6 +47,10 @@ class OpaOverviewRep {
   /// Disambiguates multiple reps from the same app in the DOM.
   int slot = 0;
 
+  /// Stable toggle key for per-user visibility: the spec's `id` when
+  /// declared, otherwise `appId#slot`.
+  String get repId => specId ?? '${appId}#$slot';
+
   /// Last fetched payload (unresolved) — [value] holds the extracted data.
   dynamic value;
   List<num>? series;
@@ -52,6 +58,8 @@ class OpaOverviewRep {
 
   OpaOverviewRep._({
     required this.appId,
+    required this.appTitle,
+    this.specId,
     required this.type,
     required this.endpoint,
     required this.field,
@@ -80,6 +88,8 @@ class OpaOverviewRep {
       if (endpoint.isEmpty) continue;
       reps.add(OpaOverviewRep._(
         appId: appId,
+        appTitle: appTitle,
+        specId: m['id']?.toString(),
         type: m['type']?.toString() ?? 'stat',
         endpoint: endpoint,
         field: m['field']?.toString() ?? '',
@@ -326,7 +336,11 @@ class OpaOverviewRep {
     // Domain-named list keys — APIs return {instances}, {orders}, {items},
     // {data} depending on the resource.
     List<dynamic>? firstList() {
-      for (final k in const ['items', 'data', 'instances', 'orders']) {
+      for (final k in const [
+        'items', 'data', 'instances', 'orders', 'appointments', 'clients',
+        'documents', 'notes', 'services', 'providers', 'results', 'records',
+        'entries', 'rows',
+      ]) {
         final v = data[k];
         if (v is List) return v;
       }
@@ -412,7 +426,13 @@ List<OpaOverviewRep> collectOverviewReps() {
       );
       for (var i = 0; i < parsed.length; i++) {
         parsed[i].slot = i;
+        // Register every rep for the customize picker, hidden or not.
+        visibility?.registerRep(
+            parsed[i].repId, '${parsed[i].appTitle} — ${parsed[i].label}');
       }
+      // Hidden reps stay in the list — the view filters them at render
+      // time and skips their fetches, so toggling takes effect without a
+      // full reload.
       reps.addAll(parsed);
     });
     return reps;

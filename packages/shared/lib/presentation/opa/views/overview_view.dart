@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../../../application/services/config_service.dart';
 import '../../../application/services/service_locator.dart';
+import '../../../application/services/widget_visibility_service.dart';
 import '../../../infrastructure/logger.dart';
 import '../../opa/capabilities.dart';
 import '../../opa/opa_view.dart';
@@ -46,6 +47,7 @@ class OpaOverviewView extends OpaView {
   Timer? _repTimer;
   bool _repFetching = false;
   StreamSubscription<Set<String>>? _capSub;
+  StreamSubscription<Set<String>>? _visSub;
 
   @override
   Future<void> load() async {
@@ -123,12 +125,32 @@ class OpaOverviewView extends OpaView {
   int _totalItems() =>
       _collectionCounts.values.fold(0, (a, b) => a + b);
 
+  WidgetVisibilityService? get _visibility {
+    try {
+      return locator.get<WidgetVisibilityService>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Representatives the current user hasn't hidden. Hidden reps stay in
+  /// [_reps] so re-enabling one repaints immediately; their fetches are
+  /// skipped while hidden.
+  List<OpaOverviewRep> get _visibleReps {
+    final vis = _visibility;
+    if (vis == null) return _reps;
+    return _reps.where((r) => !vis.isRepHidden(r.repId)).toList();
+  }
+
   /// Collect `overview` specs from the site config (role + per-user
   /// visibility already applied) and fetch each representative once.
   Future<void> _loadReps() async {
     _reps = collectOverviewReps();
     if (_reps.isEmpty) return;
-    await Future.wait(_reps.map((r) => r.fetch(api)));
+    final vis = _visibility;
+    await Future.wait(_reps
+        .where((r) => vis == null || !vis.isRepHidden(r.repId))
+        .map((r) => r.fetch(api)));
   }
 
   /// Poll all representatives and patch their cards in place — no full
@@ -137,7 +159,10 @@ class OpaOverviewView extends OpaView {
     if (_repFetching || _reps.isEmpty) return;
     _repFetching = true;
     try {
-      await Future.wait(_reps.map((r) => r.fetch(api)));
+      final vis = _visibility;
+      await Future.wait(_reps
+          .where((r) => vis == null || !vis.isRepHidden(r.repId))
+          .map((r) => r.fetch(api)));
       for (final rep in _reps) {
         rep.updateDom(root);
       }
@@ -174,9 +199,13 @@ class OpaOverviewView extends OpaView {
 
   @override
   String render() {
+    final visibleReps = _visibleReps;
     final buf = StringBuffer();
     buf.write(OpaWidgets.pageHeader('Overview',
-        subtitle: 'Site activity at a glance'));
+        subtitle: 'Site activity at a glance',
+        actions: _reps.isEmpty
+            ? ''
+            : '<button type="button" class="opa-btn opa-btn-ghost" data-rep-customize>⚙ Widgets</button>'));
 
     // Quick actions — capability-filtered so they never point at tabs
     // this server doesn't serve.
@@ -223,9 +252,9 @@ class OpaOverviewView extends OpaView {
     // Widget representatives — small live visuals declared per dashboard
     // app in the site config (`overview` blocks). Apps without one, or
     // whose rep endpoint isn't served here, simply don't appear.
-    if (_reps.isNotEmpty) {
+    if (visibleReps.isNotEmpty) {
       buf.write('<div class="opa-rep-grid">');
-      for (final rep in _reps) {
+      for (final rep in visibleReps) {
         buf.write(rep.renderCard());
       }
       buf.write('</div>');
@@ -262,6 +291,20 @@ class OpaOverviewView extends OpaView {
     // Repaint when capability probes resolve so quick actions drop tabs
     // this server can't serve.
     _capSub ??= OpaCapabilities.instance.changes.listen((_) => rerender());
+
+    // Repaint when widget/rep visibility toggles change; refresh reps so a
+    // just-re-enabled card populates without waiting for the poll cycle.
+    _visSub ??= _visibility?.changes.listen((_) {
+      rerender();
+      unawaited(_refreshReps());
+    });
+
+    // Customize picker for representative cards.
+    root.querySelector('[data-rep-customize]')?.addEventListener(
+        'click', ((web.Event e) {
+      e.stopPropagation();
+      _openRepPicker();
+    }).toJS);
 
     // Status composer submit.
     root.addEventListener('submit', ((web.Event e) {
@@ -307,6 +350,88 @@ class OpaOverviewView extends OpaView {
     _repTimer = null;
     _capSub?.cancel();
     _capSub = null;
+    _visSub?.cancel();
+    _visSub = null;
+  }
+
+  /// Modal listing every representative card with a show/hide checkbox.
+  /// Choices persist through WidgetVisibilityService to the user's
+  /// `hidden_overview_reps` preference.
+  void _openRepPicker() {
+    final vis = _visibility;
+    if (vis == null || _reps.isEmpty) return;
+
+    web.document.getElementById('rep-picker-backdrop')?.remove();
+
+    final backdrop = web.document.createElement('div') as web.HTMLDivElement;
+    backdrop.className = 'widget-picker-backdrop';
+    backdrop.id = 'rep-picker-backdrop';
+
+    final modal = web.document.createElement('div') as web.HTMLDivElement;
+    modal.className = 'widget-picker';
+
+    final header = web.document.createElement('div') as web.HTMLDivElement;
+    header.className = 'widget-picker-header';
+    final title = web.document.createElement('h3') as web.HTMLHeadingElement;
+    title.textContent = 'Overview Widgets';
+    header.appendChild(title);
+    final closeBtn = web.document.createElement('button') as web.HTMLButtonElement;
+    closeBtn.className = 'widget-picker-close';
+    closeBtn.type = 'button';
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener(
+        'click', ((web.Event _) => _closeRepPicker()).toJS);
+    header.appendChild(closeBtn);
+    modal.appendChild(header);
+
+    final hint = web.document.createElement('p') as web.HTMLParagraphElement;
+    hint.className = 'widget-picker-hint';
+    hint.textContent =
+        'Uncheck cards to hide them from the overview. Saved to your account.';
+    modal.appendChild(hint);
+
+    final list = web.document.createElement('div') as web.HTMLDivElement;
+    list.className = 'widget-picker-list';
+
+    String repLabel(OpaOverviewRep r) =>
+        vis.repCatalog[r.repId] ?? '${r.appTitle} — ${r.label}';
+    final sorted = _reps.toList()
+      ..sort((a, b) =>
+          repLabel(a).toLowerCase().compareTo(repLabel(b).toLowerCase()));
+
+    for (final rep in sorted) {
+      final label = repLabel(rep);
+      final row = web.document.createElement('label') as web.HTMLLabelElement;
+      row.className = 'widget-picker-item';
+
+      final checkbox = web.document.createElement('input') as web.HTMLInputElement;
+      checkbox.type = 'checkbox';
+      checkbox.checked = !vis.isRepHidden(rep.repId);
+      checkbox.addEventListener('change', ((web.Event _) {
+        vis.toggleRep(rep.repId);
+      }).toJS);
+      row.appendChild(checkbox);
+
+      final name = web.document.createElement('span') as web.HTMLSpanElement;
+      name.className = 'widget-picker-name';
+      name.textContent = '${rep.icon.isEmpty ? '📊' : rep.icon} $label';
+      row.appendChild(name);
+
+      list.appendChild(row);
+    }
+    modal.appendChild(list);
+
+    backdrop.appendChild(modal);
+    backdrop.addEventListener('click', ((web.Event e) {
+      if (e.target == backdrop) _closeRepPicker();
+    }).toJS);
+
+    (web.document.body ?? web.document.documentElement)!
+        .appendChild(backdrop);
+  }
+
+  void _closeRepPicker() {
+    web.document.getElementById('rep-picker-backdrop')?.remove();
   }
 
 }
