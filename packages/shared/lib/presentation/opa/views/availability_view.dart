@@ -242,19 +242,67 @@ class OpaAvailabilityView extends OpaView {
     final label = isOff
         ? 'Blocked · $time'
         : (skills == 'All services' ? 'Open · $time' : '$skills · $time');
+    // Restricted blocks take the colour(s) of their treatments — multiple
+    // treatments become vertical colour bands across the bar.
+    var extraStyle = '';
+    if (!isOff) {
+      final colors = _blockColors(b);
+      if (colors.length == 1) {
+        extraStyle = 'background:${colors.first}40;border-color:${colors.first}99;';
+      } else if (colors.length > 1) {
+        final stops = <String>[];
+        for (var i = 0; i < colors.length; i++) {
+          final from = (i / colors.length * 100).toStringAsFixed(1);
+          final to = ((i + 1) / colors.length * 100).toStringAsFixed(1);
+          stops.add('${colors[i]}59 $from%,${colors[i]}59 $to%');
+        }
+        extraStyle =
+            'background:linear-gradient(90deg,${stops.join(',')});border-color:${colors.first}99;';
+      }
+    }
     return '''<div class="opa-avail-bar ${isOff ? 'is-off' : ''} ${active ? '' : 'is-inactive'}"
-      style="top:${top}px;height:${height}px" data-block="${(b['id'] as num).toInt()}"
+      style="top:${top}px;height:${height}px;$extraStyle" data-block="${(b['id'] as num).toInt()}"
       title="${OpaDom.esc(label)}${active ? '' : ' (inactive)'}">
       <span class="opa-avail-bar-label">${OpaDom.esc(label)}</span>
     </div>''';
   }
 
+  /// Ordered, de-duplicated treatment colours for a block's service_ids.
+  List<String> _blockColors(Map<String, dynamic> b) {
+    final raw = b['service_ids'];
+    if (raw is! List) return const [];
+    final colors = <String>[];
+    for (final id in raw) {
+      final s = _serviceById((id as num).toInt());
+      final c = _safeColor('${s?['color'] ?? ''}');
+      if (c != null && !colors.contains(c)) colors.add(c);
+    }
+    return colors;
+  }
+
+  /// Only #rgb/#rrggbb values are allowed through to inline styles.
+  String? _safeColor(String raw) {
+    final c = raw.trim();
+    if (RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(c)) return c;
+    if (RegExp(r'^#[0-9a-fA-F]{3}$').hasMatch(c)) {
+      return '#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}';
+    }
+    return null;
+  }
+
   String _legendHtml() {
-    return '''<div class="opa-avail-legend">
+    final buf = StringBuffer('''<div class="opa-avail-legend">
       <span><i class="opa-avail-swatch is-open"></i>Bookable</span>
-      <span><i class="opa-avail-swatch is-off"></i>Blocked</span>
-      <span class="opa-avail-hint">Click the grid or a day name to lay a block · click a block to edit</span>
-    </div>''';
+      <span><i class="opa-avail-swatch is-off"></i>Blocked</span>''');
+    for (final s in _services) {
+      final color = _safeColor('${s['color'] ?? ''}');
+      if (color == null) continue;
+      buf.write('<span title="${OpaDom.esc('${s['name']}')}">'
+          '<i class="opa-avail-swatch" style="background:$color"></i>'
+          '${OpaDom.esc('${s['name']}')}</span>');
+    }
+    buf.write('<span class="opa-avail-hint">Click the grid or a day name to lay a block · click a block to edit</span></div>');
+    return buf.toString();
   }
 
   /// Every block on file — reachable even when its weekday/date isn't in
@@ -304,8 +352,12 @@ class OpaAvailabilityView extends OpaView {
         final price = s['price_cents'] != null
             ? '\$${(((s['price_cents'] as num) / 100)).toStringAsFixed(0)}'
             : '';
+        final color = _safeColor('${s['color'] ?? ''}');
+        final swatch = color == null
+            ? ''
+            : '<i class="opa-avail-swatch" style="background:$color" title="Slot colour"></i>';
         buf.write('''<div class="opa-avail-row ${active ? '' : 'is-inactive'}">
-          <span class="opa-avail-row-name">${OpaDom.esc('${s['name']}')}${price.isEmpty ? '' : ' · $price'}</span>
+          $swatch<span class="opa-avail-row-name">${OpaDom.esc('${s['name']}')}${price.isEmpty ? '' : ' · $price'}</span>
           <span class="opa-avail-row-skills">${dur}m${reset > 0 ? ' + ${reset}m reset' : ''}${notes > 0 ? ' + ${notes}m notes' : ''} = ${slot}m slot</span>
           <button type="button" class="opa-icon-btn" data-av-svc-edit="${(s['id'] as num).toInt()}" title="Edit treatment">✎</button>
         </div>''');
@@ -546,9 +598,13 @@ class OpaAvailabilityView extends OpaView {
       if (reset > 0) parts.add('${reset}m reset');
       if (notes > 0) parts.add('${notes}m notes');
       final meta = parts.join(' + ') + ' = ${slot}m';
+      final svcColor = _safeColor('${s['color'] ?? ''}');
+      final dot = svcColor == null
+          ? ''
+          : '<i class="opa-avail-swatch" style="background:$svcColor"></i>';
       buf.write('''<label class="opa-avail-svc">
         <input type="checkbox" class="av-svc" value="$id" data-slot="$slot" ${existingIds.contains(id) ? 'checked' : ''}>
-        <span class="opa-avail-svc-name">${OpaDom.esc('${s['name']}')}</span>
+        $dot<span class="opa-avail-svc-name">${OpaDom.esc('${s['name']}')}</span>
         <span class="opa-avail-svc-meta">$meta</span>
       </label>''');
     }
