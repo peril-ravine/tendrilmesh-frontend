@@ -186,9 +186,12 @@ class OpaAvailabilityView extends OpaView {
       buf.write('''<div class="opa-avail-day ${isToday ? 'is-today' : ''}">
         <div class="opa-avail-dayhead" title="Click to add a block this day">${OpaDom.esc('${day['dow_label']}')}</div>
         <div class="opa-avail-col" data-date="$date" data-dow="$dow">''');
-      // Click-catch cells at 30-minute granularity.
+      // Click-catch cells at 30-minute granularity — each absolutely
+      // positioned at its timeslot (without top they'd all stack).
       for (var m = _dayStartMin; m < _dayEndMin; m += 30) {
-        buf.write('<div class="opa-avail-cell" data-min="$m"></div>');
+        final top = (m - _dayStartMin) / 60 * _pxPerHour;
+        buf.write('<div class="opa-avail-cell" data-min="$m" '
+            'style="top:${top}px"></div>');
       }
       // Existing blocks as positioned bars.
       for (final b in _blocksForDay(date, dow)) {
