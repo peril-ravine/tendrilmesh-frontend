@@ -1051,12 +1051,12 @@ const Map<String, String> bundledTemplates = {
 ''',
   'schedule_calendar': '''
 <div style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
-  {{#if schedule.view}}
+  {{#if schedule.schedule.view}}
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
     <div style="display:flex;gap:4px;">
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=month" style="opacity:{{#ifeq schedule.view month}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.view month}}700{{else}}400{{/ifeq}};">Month</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=week" style="opacity:{{#ifeq schedule.view week}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.view week}}700{{else}}400{{/ifeq}};">Week</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=day" style="opacity:{{#ifeq schedule.view day}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.view day}}700{{else}}400{{/ifeq}};">Day</button>
+      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=month" style="opacity:{{#ifeq schedule.schedule.view month}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view month}}700{{else}}400{{/ifeq}};">Month</button>
+      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=week" style="opacity:{{#ifeq schedule.schedule.view week}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view week}}700{{else}}400{{/ifeq}};">Week</button>
+      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=day" style="opacity:{{#ifeq schedule.schedule.view day}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view day}}700{{else}}400{{/ifeq}};">Day</button>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <select name="provider_id" data-set="pid" data-refresh style="font-size:0.8rem;padding:2px 4px;">
@@ -1064,15 +1064,15 @@ const Map<String, String> bundledTemplates = {
         <option value="{{id}}">{{name}}</option>
         {{/each}}
       </select>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.prev_cursor}}">‹</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.today_cursor}};day={{schedule.today_day}}">Today</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.next_cursor}}">›</button>
-      <span class="trellis-widget-title" style="margin-left:8px;">{{schedule.period_label}}</span>
+      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.schedule.prev_cursor}}">‹</button>
+      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.schedule.today_cursor}};day={{schedule.schedule.today_day}}">Today</button>
+      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.schedule.next_cursor}}">›</button>
+      <span class="trellis-widget-title" style="margin-left:8px;">{{schedule.schedule.period_label}}</span>
       <button type="button" class="trellis-btn trellis-btn-sm" data-refresh>↻</button>
     </div>
   </div>
 
-  {{#ifeq schedule.view month}}
+  {{#ifeq schedule.schedule.view month}}
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:4px;">
     <div style="text-align:center;font-size:0.7rem;opacity:0.6;padding:4px 0;">Su</div>
     <div style="text-align:center;font-size:0.7rem;opacity:0.6;padding:4px 0;">Mo</div>
@@ -1083,7 +1083,7 @@ const Map<String, String> bundledTemplates = {
     <div style="text-align:center;font-size:0.7rem;opacity:0.6;padding:4px 0;">Sa</div>
   </div>
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">
-    {{#each schedule.cells}}
+    {{#each schedule.schedule.cells}}
     {{#if blank}}<div></div>{{else}}
     <button type="button" data-var="{{#ifeq is_selected true}}day={{else}}day={{date}}{{/ifeq}}" style="{{cell_style}}">
       <span style="{{num_style}}">{{day_num}}</span>
@@ -1094,9 +1094,9 @@ const Map<String, String> bundledTemplates = {
   </div>
   {{/ifeq}}
 
-  {{#ifeq schedule.view week}}
+  {{#ifeq schedule.schedule.view week}}
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">
-    {{#each schedule.days}}
+    {{#each schedule.schedule.days}}
     <button type="button" data-var="{{#ifeq is_selected true}}day={{else}}day={{date}}{{/ifeq}}" style="{{header_style}}">
       <span style="font-size:0.62rem;opacity:0.6;">{{weekday_label}}</span>
       <span style="{{num_style}}">{{day_num}}</span>
@@ -1104,7 +1104,7 @@ const Map<String, String> bundledTemplates = {
     {{/each}}
   </div>
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">
-    {{#each schedule.days}}
+    {{#each schedule.schedule.days}}
     <div style="position:relative;height:{{cell_height_px}}px;border-left:1px solid rgba(128,128,128,0.15);">
       {{#each bars}}
       <button type="button" data-var="day={{date}}" title="{{bar_title}}" style="{{bar_style}}">{{bar_label}}</button>
@@ -1114,11 +1114,11 @@ const Map<String, String> bundledTemplates = {
   </div>
   {{/ifeq}}
 
-  {{#ifeq schedule.view day}}
-  {{#if schedule.day_detail}}
+  {{#ifeq schedule.schedule.view day}}
+  {{#if schedule.schedule.day_detail}}
   <div style="margin-top:4px;border-top:1px solid rgba(128,128,128,0.25);padding-top:8px;">
-    <div style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">{{schedule.day_detail.title}}</div>
-    {{#each schedule.day_detail.appointments}}
+    <div style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">{{schedule.schedule.day_detail.title}}</div>
+    {{#each schedule.schedule.day_detail.appointments}}
     <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.12);">
       <div style="min-width:52px;font-size:0.8rem;">{{time_label}}</div>
       <div style="flex:1;font-size:0.8rem;">{{client_name}} · {{service_name}} ({{status}}{{#ifeq intake_label intake pending}} · intake pending{{/ifeq}})</div>
@@ -1143,13 +1143,13 @@ const Map<String, String> bundledTemplates = {
   {{/if}}
   {{/ifeq}}
 
-  {{#if schedule.selected}}
+  {{#if schedule.schedule.selected}}
   <div style="margin-top:12px;border-top:1px solid rgba(128,128,128,0.25);padding-top:8px;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-      <div style="font-weight:600;font-size:0.85rem;">{{schedule.selected.title}}</div>
+      <div style="font-weight:600;font-size:0.85rem;">{{schedule.schedule.selected.title}}</div>
       <button type="button" class="trellis-btn trellis-btn-sm" data-var="day=">✕</button>
     </div>
-    {{#each schedule.selected.appointments}}
+    {{#each schedule.schedule.selected.appointments}}
     <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.12);">
       <div style="min-width:52px;font-size:0.8rem;">{{time_label}}</div>
       <div style="flex:1;font-size:0.8rem;">{{client_name}} · {{service_name}} ({{status}}{{#ifeq intake_label intake pending}} · intake pending{{/ifeq}})</div>
