@@ -241,8 +241,12 @@ Future<void> _dayStep(HTMLElement container, ApiClient client,
     final btn = document.createElement('button') as HTMLButtonElement;
     btn.className = 'booking-picker-option booking-picker-day';
     btn.textContent = _formatDay(d['date'] as String);
+    // Show when the day opens instead of a bare count — windows can run
+    // to midnight, so the start time is the useful signal.
     final times = document.createElement('small');
-    times.textContent = '${windows.length} opening${windows.length == 1 ? '' : 's'}';
+    final w0 = windows.isNotEmpty ? (windows.first as Map) : null;
+    final wStart = w0?['start'] as String? ?? '';
+    times.textContent = wStart.isEmpty ? 'open' : 'opens ${_formatTime(wStart)}';
     btn.appendChild(times);
     btn.onClick.listen((event) {
       state['date'] = d['date'];
