@@ -877,6 +877,16 @@ class OpaAvailabilityView extends OpaView {
         ? ((s!['price_cents'] as num) / 100).toStringAsFixed(0)
         : '';
     final active = s == null || s['active'] == true || s['active'] == 1;
+    final svcColor = _safeColor('${s?['color'] ?? ''}');
+    final colorValue = (svcColor ?? '#7d8a96').toUpperCase();
+    const presets = [
+      '#8B7CF6', '#5BA8D9', '#5BB98B', '#D9C05B',
+      '#D97A5B', '#D95B8B', '#9B5BD9', '#5BC8D9',
+    ];
+    final presetBtns = presets
+        .map((c) => '<button type="button" class="opa-avail-swatch-btn" '
+            'data-color="$c" style="background:$c" title="$c"></button>')
+        .join('');
 
     final host = OpaModal.show(
       title: isEdit ? 'Edit treatment' : 'Add treatment',
@@ -895,8 +905,16 @@ class OpaAvailabilityView extends OpaView {
           <div class="opa-avail-times">
             <label class="opa-field"><span class="opa-field-label">Price (\$, optional)</span>
               <input type="number" class="opa-input" name="sv-price" min="0" step="0.01" value="$price"></label>
-            <label class="opa-field"><span class="opa-field-label">Color (optional)</span>
-              <input type="text" class="opa-input" name="sv-color" value="${OpaDom.esc('${s?['color'] ?? ''}')}" placeholder="#rrggbb"></label>
+            <div class="opa-field"><span class="opa-field-label">Slot colour</span>
+              <div class="opa-avail-colorrow">
+                <input type="color" class="opa-color-input" id="sv-color" name="sv-color" value="$colorValue">
+                $presetBtns
+                <label class="opa-field--inline opa-avail-nocolor">
+                  <input type="checkbox" id="sv-nocolor" ${svcColor == null ? 'checked' : ''}> None
+                </label>
+              </div>
+              <span class="opa-hint">Colours the treatment's blocks on the availability grid.</span>
+            </div>
           </div>
           ${OpaFields.checkbox('sv-active', 'Active (bookable)', checked: active)}
           <p class="opa-avail-form-err" id="sv-err"></p>
@@ -910,6 +928,29 @@ class OpaAvailabilityView extends OpaView {
   }
 
   void _wireServiceForm(web.Element host, int? serviceId) {
+    final colorInput = host.querySelector('#sv-color') as web.HTMLInputElement?;
+    final noColorBox =
+        host.querySelector('#sv-nocolor') as web.HTMLInputElement?;
+    void syncColorEnabled() {
+      colorInput?.disabled = noColorBox?.checked ?? false;
+    }
+    noColorBox?.addEventListener(
+        'change', ((web.Event _) => syncColorEnabled()).toJS);
+    syncColorEnabled();
+    final presets = host.querySelectorAll('.opa-avail-swatch-btn');
+    for (var i = 0; i < presets.length; i++) {
+      final btn = presets.item(i);
+      final c = btn is web.Element ? btn.getAttribute('data-color') : null;
+      if (c == null) continue;
+      btn?.addEventListener('click', ((web.MouseEvent _) {
+        if (colorInput != null) colorInput.value = c;
+        if (noColorBox != null) {
+          noColorBox.checked = false;
+          syncColorEnabled();
+        }
+      }).toJS);
+    }
+
     host.querySelector('#sv-save')?.addEventListener(
         'click', ((web.MouseEvent _) {
       final errEl = host.querySelector('#sv-err');
@@ -926,6 +967,7 @@ class OpaAvailabilityView extends OpaView {
         return;
       }
       final priceRaw = field('sv-price');
+      final noColor = host.querySelector('#sv-nocolor:checked') != null;
       final body = <String, dynamic>{
         'provider_id': _providerId,
         'name': name,
@@ -933,7 +975,7 @@ class OpaAvailabilityView extends OpaView {
         'duration_min': int.tryParse(field('sv-dur')) ?? 60,
         'reset_min': int.tryParse(field('sv-reset')) ?? 0,
         'notes_min': int.tryParse(field('sv-notes')) ?? 0,
-        'color': field('sv-color'),
+        'color': noColor ? '' : field('sv-color'),
         'active': host.querySelector('input[name="sv-active"]:checked') != null
             ? 1
             : 0,
