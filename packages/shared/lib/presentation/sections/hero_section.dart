@@ -141,6 +141,12 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
       'rgba(0, 0, 0, $overlayOpacity)';
   hero.append(overlay);
 
+  // Vertical placement of the text/CTA block — 'center' (default) or
+  // 'bottom' to sit the CTA near the baseline of a background image.
+  if ((opts['contentPosition'] as String? ?? 'center') == 'bottom') {
+    hero.classList.add('hero-content-bottom');
+  }
+
   // Create text container
   final textDiv = document.createElement('div');
   textDiv.className = 'hero-text';
