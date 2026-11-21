@@ -981,8 +981,10 @@ Future<Map<String, dynamic>> _fetchContext(
         return;
       }
       try {
+        // Decode generically — endpoints like /booking/admin/providers
+        // return a bare JSON array, which getJson() (Map-only) rejects.
         context[e.key.toString()] =
-            await api.getJson(resolvePath(raw));
+            jsonDecode(await api.get(resolvePath(raw)));
       } catch (_) {
         context[e.key.toString()] = <String, dynamic>{};
       }
