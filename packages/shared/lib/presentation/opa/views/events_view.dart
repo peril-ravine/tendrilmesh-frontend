@@ -54,19 +54,45 @@ class OpaEventsView extends OpaContentView {
     'metadata.start_date',
   ];
 
-  /// First parseable event date, or null for undated items.
-  static DateTime? eventDate(Map<String, dynamic> item) {
+  /// Event start as (date, timed) — `timed` is false for date-only
+  /// values ("2026-03-04"), which render in the all-day strip.
+  static ({DateTime date, bool timed})? _eventTiming(
+      Map<String, dynamic> item) {
     for (final key in _dateKeys) {
       final raw = OpaContentView.getPath(item, key);
       if (raw == null) continue;
       final s = '$raw'.trim();
       if (s.isEmpty) continue;
       var d = DateTime.tryParse(s.replaceFirst(' ', 'T'));
+      if (d == null) continue;
+      final timed = s.length > 10;
       // "YYYY-MM-DD" parses as UTC midnight — reinterpret as local so the
       // event lands on the right calendar day regardless of timezone.
-      if (d != null && s.length <= 10) {
-        d = DateTime(d.year, d.month, d.day);
-      }
+      if (!timed) d = DateTime(d.year, d.month, d.day);
+      return (date: d, timed: timed);
+    }
+    return null;
+  }
+
+  /// First parseable event date, or null for undated items.
+  static DateTime? eventDate(Map<String, dynamic> item) =>
+      _eventTiming(item)?.date;
+
+  static const _endKeys = [
+    'end_date',
+    'endDate',
+    'end',
+    'metadata.end_date',
+  ];
+
+  /// Parsed end datetime, or null when the event has no end.
+  static DateTime? _endTime(Map<String, dynamic> item) {
+    for (final key in _endKeys) {
+      final raw = OpaContentView.getPath(item, key);
+      if (raw == null) continue;
+      final s = '$raw'.trim();
+      if (s.isEmpty) continue;
+      final d = DateTime.tryParse(s.replaceFirst(' ', 'T'));
       if (d != null) return d;
     }
     return null;
@@ -225,61 +251,142 @@ class OpaEventsView extends OpaContentView {
   String _chip(Map<String, dynamic> item) {
     final slug = '${item['slug'] ?? ''}';
     final title = titleOf(item);
-    final d = eventDate(item);
-    final time = d == null
-        ? ''
-        : '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} ';
+    final timing = _eventTiming(item);
+    final d = timing?.date;
+    final time = (timing?.timed ?? false) && d != null
+        ? '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} '
+        : '';
     final venue = '${OpaContentView.getPath(item, 'venue') ?? ''}';
     return '''<button type="button" class="opa-cal-chip" data-action="edit-item" data-slug="${OpaDom.esc(slug)}"
       title="${OpaDom.esc('$time$title${venue.isEmpty ? '' : ' — $venue'}')}">${OpaDom.esc(time + title)}</button>''';
   }
 
-  String _weekHtml(Map<String, List<Map<String, dynamic>>> byDay) {
-    final start = _cursor.subtract(Duration(days: (_cursor.weekday - 1) % 7));
-    final today = _dayKey(DateTime.now());
-    final buf = StringBuffer('<div class="opa-cal-week">');
-    for (var i = 0; i < 7; i++) {
-      final d = start.add(Duration(days: i));
-      final key = _dayKey(d);
-      final events = byDay[key] ?? const <Map<String, dynamic>>[];
-      final cls = 'opa-cal-weekcol${key == today ? ' opa-cal-today' : ''}';
-      buf.write('''<div class="$cls">
-        <div class="opa-cal-weekhead">${_weekdayNames[i]} ${d.day}</div>
-        <div class="opa-cal-weekevents">''');
-      if (events.isEmpty) {
-        buf.write('<div class="opa-cal-empty">—</div>');
-      }
-      for (final e in events) {
-        buf.write(_chip(e));
-      }
-      buf.write('</div></div>');
+  // ------------------------------------------------------------------
+  // Time-grid views — 48 half-hour slots per day, events as positioned
+  // blocks; date-only events sit in an all-day strip above the grid.
+  // ------------------------------------------------------------------
+
+  static const double _pxPerMin = 0.8; // 24px per 30-minute slot
+  static const int _slotCount = 48;
+
+  /// Split a day's events into all-day (untimed) and timed lists.
+  static ({List<Map<String, dynamic>> allDay, List<Map<String, dynamic>> timed})
+      _splitDay(List<Map<String, dynamic>> events) {
+    final allDay = <Map<String, dynamic>>[];
+    final timed = <Map<String, dynamic>>[];
+    for (final e in events) {
+      (_eventTiming(e)?.timed ?? false ? timed : allDay).add(e);
+    }
+    return (allDay: allDay, timed: timed);
+  }
+
+  /// One timed event as an absolutely-positioned block inside the slots
+  /// container. Returns '' when the event can't be placed.
+  String _eventBlock(Map<String, dynamic> e) {
+    final timing = _eventTiming(e);
+    if (timing == null || !timing.timed) return '';
+    final start = timing.date;
+    final startMin = start.hour * 60 + start.minute;
+    final end = _endTime(e);
+    int endMin;
+    if (end == null) {
+      endMin = startMin + 60;
+    } else if (end.year == start.year &&
+        end.month == start.month &&
+        end.day == start.day) {
+      endMin = end.hour * 60 + end.minute;
+    } else {
+      endMin = 24 * 60; // spills past midnight — clamp to end of day
+    }
+    if (endMin <= startMin) endMin = startMin + 30;
+    endMin = endMin.clamp(startMin + 15, 24 * 60);
+    final top = (startMin * _pxPerMin * 10).round() / 10;
+    final height =
+        ((endMin - startMin) * _pxPerMin * 10).round() / 10;
+    final slug = '${e['slug'] ?? ''}';
+    final d = start;
+    final time =
+        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    return '''<button type="button" class="opa-cal-eventblock" data-action="edit-item"
+      data-slug="${OpaDom.esc(slug)}"
+      style="top:${top}px;height:${height}px"
+      title="${OpaDom.esc('$time — ${titleOf(e)}')}">${OpaDom.esc('$time ${titleOf(e)}')}</button>''';
+  }
+
+  /// Hour-label gutter aligned to the slots container (48px per hour).
+  String _gutterHtml() {
+    final buf = StringBuffer('<div class="opa-cal-gutter">');
+    for (var h = 0; h < 24; h++) {
+      buf.write('<div class="opa-cal-hour" style="top:${h * 48}px">'
+          '${h.toString().padLeft(2, '0')}:00</div>');
     }
     buf.write('</div>');
     return buf.toString();
   }
 
-  String _dayHtml(Map<String, List<Map<String, dynamic>>> byDay) {
-    final events = byDay[_dayKey(_day)] ?? const <Map<String, dynamic>>[];
-    final buf = StringBuffer('<div class="opa-cal-dayview">');
-    if (events.isEmpty) {
-      buf.write(OpaWidgets.emptyState(
-          'No events on ${_periodLabel()}.'));
-    } else {
-      for (final e in events) {
-        final slug = '${e['slug'] ?? ''}';
-        final venue = '${OpaContentView.getPath(e, 'venue') ?? ''}';
-        final d = eventDate(e);
-        final time = d == null
-            ? ''
-            : '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-        buf.write('''<div class="opa-cal-eventrow" data-action="edit-item" data-slug="${OpaDom.esc(slug)}">
-          <span class="opa-cal-eventtime">${OpaDom.esc(time)}</span>
-          <span class="opa-cal-eventtitle">${OpaDom.esc(titleOf(e))}</span>
-          ${venue.isEmpty ? '' : '<span class="opa-cal-eventvenue">${OpaDom.esc(venue)}</span>'}
-        </div>''');
-      }
+  /// All-day (untimed) chips for one day — rendered in a strip above the
+  /// time grid so it doesn't offset the slot alignment.
+  String _alldayCellHtml(List<Map<String, dynamic>> events) {
+    final allDay = _splitDay(events).allDay;
+    final buf = StringBuffer('<div class="opa-cal-alldaycell">');
+    for (final e in allDay) {
+      buf.write(_chip(e));
     }
     buf.write('</div>');
+    return buf.toString();
+  }
+
+  /// Slots + event blocks column for one day (no gutter).
+  String _slotsColumnHtml(List<Map<String, dynamic>> events) {
+    final timed = _splitDay(events).timed;
+    final buf = StringBuffer('<div class="opa-cal-daycol"><div class="opa-cal-slots">');
+    for (var i = 0; i < _slotCount; i++) {
+      buf.write('<div class="opa-cal-slot"></div>');
+    }
+    for (final e in timed) {
+      buf.write(_eventBlock(e));
+    }
+    buf.write('</div></div>');
+    return buf.toString();
+  }
+
+  String _weekHtml(Map<String, List<Map<String, dynamic>>> byDay) {
+    final start = _cursor.subtract(Duration(days: (_cursor.weekday - 1) % 7));
+    final today = _dayKey(DateTime.now());
+    final buf = StringBuffer(
+        '<div class="opa-cal-scroll"><div class="opa-cal-weektime">'
+        '<div class="opa-cal-weekhead-row">'
+        '<div class="opa-cal-corner"></div>');
+    for (var i = 0; i < 7; i++) {
+      final d = start.add(Duration(days: i));
+      final key = _dayKey(d);
+      buf.write('<div class="opa-cal-weekhead'
+          '${key == today ? ' opa-cal-today' : ''}">'
+          '${_weekdayNames[i]} ${d.day} ${_monthNames[d.month - 1].substring(0, 3)}</div>');
+    }
+    buf.write('</div><div class="opa-cal-weekbody">'
+        '<div class="opa-cal-corner"></div>');
+    for (var i = 0; i < 7; i++) {
+      final d = start.add(Duration(days: i));
+      buf.write(_alldayCellHtml(byDay[_dayKey(d)] ?? const []));
+    }
+    buf.write(_gutterHtml());
+    for (var i = 0; i < 7; i++) {
+      final d = start.add(Duration(days: i));
+      buf.write(_slotsColumnHtml(byDay[_dayKey(d)] ?? const []));
+    }
+    buf.write('</div></div></div>');
+    return buf.toString();
+  }
+
+  String _dayHtml(Map<String, List<Map<String, dynamic>>> byDay) {
+    final buf = StringBuffer(
+        '<div class="opa-cal-daytime"><div class="opa-cal-dayhead">'
+        '${_periodLabel()}</div><div class="opa-cal-daybody">');
+    buf.write('<div class="opa-cal-alldayfull">'
+        '${_alldayCellHtml(byDay[_dayKey(_day)] ?? const [])}</div>'
+        '${_gutterHtml()}${_slotsColumnHtml(byDay[_dayKey(_day)] ?? const [])}'
+        '</div></div>');
     return buf.toString();
   }
 
