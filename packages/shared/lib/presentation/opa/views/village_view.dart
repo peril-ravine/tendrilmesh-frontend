@@ -112,7 +112,7 @@ class OpaVillageView extends OpaView {
         : pct >= 30
             ? '#eab308'
             : '#ef4444';
-    return '<div class="opa-vital"><span class="opa-vital-label">$_esc(label)</span>'
+    return '<div class="opa-vital"><span class="opa-vital-label">${_esc(label)}</span>'
         '<span class="opa-vital-bar"><span class="opa-vital-fill" '
         'style="width:$pct%;background:$color"></span></span>'
         '<span class="opa-vital-num">$pct%</span></div>';
@@ -120,7 +120,7 @@ class OpaVillageView extends OpaView {
 
   static String _stat(String label, dynamic value) {
     if (value == null || '$value'.isEmpty || '$value' == '0') return '';
-    return '<span class="opa-chip">$_esc(label): $_esc(value)</span>';
+    return '<span class="opa-chip">${_esc(label)}: ${_esc(value)}</span>';
   }
 
   // ------------------------------------------------------------------
@@ -206,7 +206,7 @@ class OpaVillageView extends OpaView {
       final rep = _v(m, ['reputation']);
       buf.write('<li><strong>${_esc(name)}</strong>'
           ' <span class="opa-chip">${_esc(role)}</span>'
-          '${rep.isEmpty ? '' : ' <span class="opa-muted">rep $_esc(rep)</span>'}</li>');
+          '${rep.isEmpty ? '' : ' <span class="opa-muted">rep ${_esc(rep)}</span>'}</li>');
     }
     if (members.length > 12) {
       buf.write('<li class="opa-muted">…and ${members.length - 12} more</li>');
@@ -300,7 +300,7 @@ class OpaVillageView extends OpaView {
       for (final r in resources.take(6)) {
         final title = _v(r, ['title', 'name', 'kind']);
         final amt = _v(r, ['amount', 'quantity', 'yield']);
-        buf.write('<li>${_esc(title)}${amt.isEmpty ? '' : ' — $_esc(amt)'}</li>');
+        buf.write('<li>${_esc(title)}${amt.isEmpty ? '' : ' — ${_esc(amt)}'}</li>');
       }
       buf.write('</ul>');
     }
@@ -314,7 +314,7 @@ class OpaVillageView extends OpaView {
     for (final i in items.take(10)) {
       final name = _v(i, ['name', 'title', 'kind']);
       final qty = _v(i, ['quantity', 'qty', 'count', 'amount']);
-      buf.write('<li>${_esc(name)}${qty.isEmpty || qty == '1' ? '' : ' × $_esc(qty)'}</li>');
+      buf.write('<li>${_esc(name)}${qty.isEmpty || qty == '1' ? '' : ' × ${_esc(qty)}'}</li>');
     }
     if (items.length > 10) {
       buf.write('<li class="opa-muted">…and ${items.length - 10} more</li>');
@@ -333,7 +333,7 @@ class OpaVillageView extends OpaView {
         .where((s) => s.isNotEmpty)
         .toList();
     if (names.isEmpty) return '';
-    return '<div class="opa-chips">${names.map((n) => '<span class="opa-chip">$_esc(n)</span>').join(' ')}</div>';
+    return '<div class="opa-chips">${names.map((n) => '<span class="opa-chip">${_esc(n)}</span>').join(' ')}</div>';
   }
 
   String _atlasPanel() {
