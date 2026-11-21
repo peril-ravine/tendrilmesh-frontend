@@ -158,10 +158,10 @@ class OpaAvailabilityView extends OpaView {
       </div>
     </div>''');
 
+    buf.write(_servicesHtml());
     buf.write(_gridHtml());
     buf.write(_legendHtml());
     buf.write(_blocksListHtml());
-    buf.write(_servicesHtml());
     return buf.toString();
   }
 
@@ -290,7 +290,7 @@ class OpaAvailabilityView extends OpaView {
 
   String _servicesHtml() {
     final buf = StringBuffer(
-        '<details class="opa-card opa-avail-details"><summary>Treatments &amp; slot times (${_services.length})</summary>');
+        '<details class="opa-card opa-avail-details" open><summary>Treatments &amp; slot times (${_services.length})</summary>');
     buf.write('<p class="opa-hint">A treatment\'s slot = treatment time + room reset + notes time. Blocks can only group treatments with the same slot length.</p>');
     if (_services.isEmpty) {
       buf.write(OpaWidgets.emptyState('No treatments yet.'));
