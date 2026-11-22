@@ -104,6 +104,54 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
   unawaited(_loadDashboardWidgets(dashboardConfig, scope: scope));
 }
 
+/// Inject built-in dashboard apps the site-def doesn't declare.
+///
+/// The digital commons is a mesh-wide surface — every node carries the
+/// widget. Apps must be present before [PermissionService] snapshots
+/// site-config permissions, so hosts call this right after loading the
+/// site config; [loadDashboardWidgets] calls it again as a safety net.
+/// A site-def that declares the `digital_commons` key wins — customize
+/// the entry there, or set a non-map value to opt out.
+void ensureBuiltinDashboardApps(Map<String, dynamic> dashboardConfig) {
+  final apps = dashboardConfig['apps'];
+  if (apps is! Map) {
+    dashboardConfig['apps'] = <String, dynamic>{'digital_commons': _defaultCommonsApp()};
+    return;
+  }
+  if (!apps.containsKey('digital_commons')) {
+    apps['digital_commons'] = _defaultCommonsApp();
+  }
+}
+
+/// Default `digital_commons` app injected into every dashboard — same
+/// shape PerilRavine's site-def declares, so all nodes get the commons
+/// widget without per-site configuration.
+Map<String, dynamic> _defaultCommonsApp() => {
+      'permissions': ['user', 'admin', 'superAdmin'],
+      'category': 'network',
+      'content': {
+        'title': 'Digital Commons',
+        'icon': 'ph ph-package',
+        'target': '/dashboard/network',
+      },
+      'config': {
+        'width': 900,
+        'height': 650,
+        'template': 'digital_commons',
+        'interval': 45,
+        'vars': {'sq': '', 'stype': '', 'stags': ''},
+        'data': {
+          'browse': '/digital-commons/resources?per_page=50',
+          'trending': '/digital-commons/trending',
+          'search':
+              '/digital-commons/search?q={{sq}}&type={{stype}}&tags={{stags}}',
+          'tags': '/digital-commons/tags',
+          'guilds': '/village/guilds',
+          'market': '/village/market',
+        },
+      },
+    };
+
 /// `requires` spec for an app: site-def `content.requires`/`config.requires`
 /// wins (content overrides config, matching the config merge below), then
 /// the registry entry's built-in spec. Null = always shown.
@@ -138,6 +186,10 @@ void _watchDependency(HTMLDivElement element, Map<String, dynamic> spec,
 
 Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
     {Map<String, dynamic>? scope}) async {
+  // Built-in apps (digital commons) — normally injected at config load
+  // by ensureBuiltinDashboardApps; repeated here for callers that skip it.
+  ensureBuiltinDashboardApps(dashboardConfig);
+
   // 1. Correctly extract apps and categories from the dashboard block
   final Map<String, dynamic> dashAppData = dashboardConfig['apps'] is Map
       ? Map<String, dynamic>.from(

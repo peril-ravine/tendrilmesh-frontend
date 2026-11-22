@@ -105,6 +105,10 @@ class TrellisDashboard {
       TrellisLogger.configLoad(domain, true);
       TrellisLogger.info('Loaded ${_siteConfig.pages.length} pages');
 
+      // Built-in dashboard apps (digital commons) must exist before
+      // PermissionService snapshots app permissions below.
+      ensureBuiltinDashboardApps(_siteConfig.dashboard);
+
       // Register AuthService and PermissionService after loading site configuration
       TrellisLogger.initStep('Registering auth and permission services');
       final permissionService =
