@@ -1638,6 +1638,7 @@ const Map<String, String> bundledTemplates = {
     <button type="button" class="tab-button" data-tab="trending">Trending</button>
     <button type="button" class="tab-button" data-tab="upload">Upload</button>
     <button type="button" class="tab-button" data-tab="guilds">Guilds</button>
+    <button type="button" class="tab-button" data-tab="groups">Groups</button>
     <button type="button" class="tab-button" data-tab="market">Market</button>
   </div>
   <div style="flex:1;overflow-y:auto;padding:16px;">
@@ -1720,6 +1721,10 @@ const Map<String, String> bundledTemplates = {
         <label style="font-size:0.8rem;">Description<textarea name="description" class="form-input" rows="3" style="width:100%;"></textarea></label>
         <label style="font-size:0.8rem;">License<input name="license" class="form-input" placeholder="MIT, CC-BY…" style="width:100%;"></label>
         <label style="font-size:0.8rem;">Tags<input name="tags" class="form-input" placeholder="comma-separated" style="width:100%;"></label>
+        <label style="font-size:0.8rem;">Group<select name="group" class="form-select" style="width:100%;">
+          <option value="">— none —</option>
+          {{#each groups.groups}}<option value="{{slug}}">{{name}}</option>{{/each}}
+        </select></label>
         <label style="font-size:0.8rem;">Visibility<select name="permission_level" class="form-select" style="width:100%;">
           <option value="public">public</option><option value="private">private</option><option value="collaborative">collaborative</option>
         </select></label>
@@ -1745,6 +1750,26 @@ const Map<String, String> bundledTemplates = {
       <p class="content-item-meta">No guilds in this village yet.</p>
       {{/each}}
       <p class="content-item-meta">Manage guilds, funds and quests from the Village widget.</p>
+    </div>
+
+    <div data-tab-pane="groups" style="display:none;">
+      <form data-form data-collect data-post="/digital-commons/groups" style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
+        <input name="name" placeholder="New group name *" required style="flex:2;min-width:160px;padding:6px 8px;font-size:0.85rem;">
+        <input name="description" placeholder="Description (optional)" style="flex:3;min-width:200px;padding:6px 8px;font-size:0.85rem;">
+        <button type="button" class="trellis-btn trellis-btn-sm">Create group</button>
+      </form>
+      {{#each groups.groups}}
+      <div class="content-item" style="margin-bottom:10px;">
+        <div class="content-item-title">👥 {{name}}</div>
+        <div class="content-item-meta">{{member_count}} member{{#if member_count}}s{{/if}} · {{resource_count}} resource{{#if resource_count}}s{{/if}}{{#if description}} · {{description}}{{/if}}</div>
+        <div style="display:flex;gap:8px;margin-top:6px;align-items:center;">
+          <button type="button" class="trellis-btn trellis-btn-sm" data-post="/digital-commons/groups/{{slug}}/join" data-method="POST" data-refresh>Join</button>
+          <button type="button" class="trellis-btn trellis-btn-sm" data-post="/digital-commons/groups/{{slug}}/leave" data-method="POST" data-refresh>Leave</button>
+        </div>
+      </div>
+      {{else}}
+      <p class="content-item-meta">No commons groups yet.</p>
+      {{/each}}
     </div>
 
     <div data-tab-pane="market" style="display:none;">

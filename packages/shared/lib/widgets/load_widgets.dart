@@ -146,6 +146,7 @@ Map<String, dynamic> _defaultCommonsApp() => {
           'search':
               '/digital-commons/search?q={{sq}}&type={{stype}}&tags={{stags}}',
           'tags': '/digital-commons/tags',
+          'groups': '/digital-commons/groups',
           'guilds': '/village/guilds',
           'market': '/village/market',
         },

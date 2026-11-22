@@ -207,6 +207,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderVillageStatsSection
   },
+  'referralBoard': {
+    'category': 'Frontend',
+    'renderer': renderReferralBoardSection
+  },
   'nodeShowcase': {
     'category': 'Frontend',
     'renderer': renderNodeShowcaseSection

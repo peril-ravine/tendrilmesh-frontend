@@ -65,6 +65,7 @@ export 'sections/social_market_section.dart';
 export 'sections/social_chat_section.dart';
 export 'sections/village_gateway_section.dart';
 export 'sections/village_stats_section.dart';
+export 'sections/referral_board_section.dart';
 export 'sections/node_showcase_section.dart';
 export 'sections/network_stats_section.dart';
 export 'sections/booking_picker_section.dart';
