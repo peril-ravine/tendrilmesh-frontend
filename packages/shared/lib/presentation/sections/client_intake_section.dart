@@ -5,6 +5,7 @@ import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
+import '../../infrastructure/logger.dart';
 import 'client_portal_common.dart';
 
 /// Client portal: intake form (draft + submit).
@@ -177,7 +178,7 @@ Element renderClientIntakeSection(
       if (input == null) continue;
       final empty = input is HTMLInputElement && input.type == 'checkbox'
           ? !input.checked
-          : (input as dynamic).value.toString().trim().isEmpty;
+          : _inputValue(input).trim().isEmpty;
       if (empty) missing.add(f['label'] as String? ?? name);
     }
     if (missing.isNotEmpty) {
@@ -238,17 +239,20 @@ Element renderClientIntakeSection(
           if (v == null) return;
           if (input is HTMLInputElement && input.type == 'checkbox') {
             input.checked = v == true;
-          } else if (input is HTMLInputElement ||
-              input is HTMLTextAreaElement ||
-              input is HTMLSelectElement) {
-            (input as dynamic).value = v.toString();
+          } else if (input is HTMLInputElement) {
+            input.value = v.toString();
+          } else if (input is HTMLTextAreaElement) {
+            input.value = v.toString();
+          } else if (input is HTMLSelectElement) {
+            input.value = v.toString();
           }
         });
         if (intake['status'] == 'draft') {
           statusLine.textContent = 'You have a saved draft — review and submit when ready.';
         }
       }
-    } catch (_) {
+    } catch (e) {
+      TrellisLogger.warn('Intake load failed: $e');
       statusLine.textContent = 'Could not load your intake form.';
     }
   }
@@ -262,6 +266,15 @@ Element renderClientIntakeSection(
   return container;
 }
 
+/// Read an input/textarea/select value without dynamic dispatch —
+/// `(x as dynamic).value` throws NoSuchMethodError under WASM.
+String _inputValue(Object input) {
+  if (input is HTMLInputElement) return input.value;
+  if (input is HTMLTextAreaElement) return input.value;
+  if (input is HTMLSelectElement) return input.value;
+  return '';
+}
+
 Future<bool> _save(ApiClient client, Map<String, dynamic> payload,
     {required bool submit}) async {
   try {
@@ -272,7 +285,8 @@ Future<bool> _save(ApiClient client, Map<String, dynamic> payload,
       await client.putJson('/booking/intake/mine', body: body);
     }
     return true;
-  } catch (_) {
+  } catch (e) {
+    TrellisLogger.warn('Intake save failed: $e');
     return false;
   }
 }
