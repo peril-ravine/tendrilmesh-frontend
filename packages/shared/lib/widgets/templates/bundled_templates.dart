@@ -105,7 +105,7 @@ const Map<String, String> bundledTemplates = {
     </div>
   </div>
   {{else}}
-  <div class="content-item-meta">No nodes registered yet.</div>
+  <div class="content-item-meta">No nodes to show for this filter.</div>
   {{/each}}
 </div>
 
