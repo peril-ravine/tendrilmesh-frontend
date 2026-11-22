@@ -27,7 +27,7 @@ Map<String, dynamic>? _asMap(Object? v) {
 /// caller's pending vouches with resolve actions.
 ///
 /// Mounts into the `village` dashboard category via `availableWidgets`
-/// (`village_avatar` / `village_control` / `village_widget` keys, or any
+/// (`village_control` / `village_widget` keys, or any
 /// app passing `config.view`). Polls `/api/village/*` through
 /// [VillageService]; [autoRefreshWidget] keeps it fresh with the shared
 /// WidgetPoller.

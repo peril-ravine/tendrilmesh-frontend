@@ -7,7 +7,7 @@ import 'package:web/web.dart';
 
 /// Village Social widget — the village *social network* client inside
 /// the Control dashboard. Distinct from the village game widgets
-/// (village_avatar / village_control / village_widget), which render
+/// (village_control / village_widget), which render
 /// the first-person world; this one is the member social surface:
 /// sign in with village credentials, read the feed, post, sign out.
 ///

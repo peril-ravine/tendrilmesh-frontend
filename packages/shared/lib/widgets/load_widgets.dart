@@ -64,12 +64,6 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeOpaViewRenderer(config, 'support');
     }
   },
-  'village_avatar': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeVillageRenderer(config);
-    },
-    'requires': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
-  },
   'village_control': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVillageRenderer(config);
