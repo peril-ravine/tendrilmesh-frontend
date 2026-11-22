@@ -1,0 +1,151 @@
+library trellis_shared.application.dependency_service;
+
+import 'dart:async';
+import 'dart:convert';
+
+import '../../infrastructure/api_client.dart';
+import '../../infrastructure/logger.dart';
+import 'realtime_service.dart';
+import 'service_locator.dart';
+
+/// Generic "requires" dependency for dashboard widgets and OPA tabs.
+///
+/// A widget or tab can declare that it only exists while some backend
+/// state holds — e.g. the village surfaces only make sense while the
+/// village is hosted. The spec is plain JSON so site definitions can
+/// express it without code changes:
+///
+/// ```json
+/// "requires": { "endpoint": "/village/info", "path": "hosted", "expect": true }
+/// ```
+///
+/// - `endpoint` (required): GET path polled for the dependency state.
+/// - `path` (optional): dotted path into the JSON response
+///   (`"village.hosted"`, `"summary.total"`). Absent → any successful
+///   response counts as met.
+/// - `expect` (optional, default `true`): the value at [path] must equal
+///   this (bool/num/string/null compare).
+///
+/// Results are cached briefly; any server mutation broadcast invalidates
+/// the cache so a toggle (host/unhost, feature flag, …) propagates
+/// without a reload. Endpoint errors evaluate as unmet — same fail
+/// semantics as the OPA tab probes.
+class DependencyService {
+  DependencyService._();
+  static final DependencyService instance = DependencyService._();
+
+  static const Duration _ttl = Duration(seconds: 30);
+
+  final Map<String, ({bool met, DateTime at})> _cache = {};
+  bool _liveWired = false;
+
+  /// Last known state for [spec] without fetching — null when the spec
+  /// has never been evaluated (or the cache expired).
+  bool? peek(Map<String, dynamic> spec) {
+    final entry = _cache[_key(spec)];
+    if (entry == null) return null;
+    if (DateTime.now().difference(entry.at) >= _ttl) return null;
+    return entry.met;
+  }
+
+  /// Evaluate [spec] against the live API, using the cache unless
+  /// [force] is set. Returns false for malformed specs and request
+  /// failures.
+  Future<bool> evaluate(Map<String, dynamic> spec,
+      {bool force = false}) async {
+    final key = _key(spec);
+    if (!force) {
+      final entry = _cache[key];
+      if (entry != null &&
+          DateTime.now().difference(entry.at) < _ttl) {
+        return entry.met;
+      }
+    }
+
+    _wireLiveInvalidation();
+
+    var met = false;
+    final endpoint = spec['endpoint']?.toString() ?? '';
+    if (endpoint.isNotEmpty) {
+      try {
+        final api = locator.get<ApiClient>();
+        final body = await api.get(endpoint);
+        met = _matches(body, spec);
+      } catch (e) {
+        TrellisLogger.debug('Dependency check failed ($endpoint): $e');
+        met = false;
+      }
+    }
+
+    _cache[key] = (met: met, at: DateTime.now());
+    return met;
+  }
+
+  /// Drop all cached states — called on mutation broadcasts and after
+  /// local actions that flip a dependency (e.g. the host toggle).
+  void invalidate() => _cache.clear();
+
+  /// Does the spec hold for a cached evaluation? Convenience for sync
+  /// call sites that already ran [evaluate].
+  bool cachedMet(Map<String, dynamic> spec) => peek(spec) ?? false;
+
+  String _key(Map<String, dynamic> spec) =>
+      '${spec['endpoint']}|${spec['path'] ?? ''}|${spec['expect']}';
+
+  bool _matches(String body, Map<String, dynamic> spec) {
+    final path = spec['path']?.toString();
+    if (path == null || path.isEmpty) return true;
+
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(body);
+    } catch (_) {
+      return false;
+    }
+    if (decoded is! Map) return false;
+
+    Object? value = decoded;
+    for (final seg in path.split('.')) {
+      if (value is! Map || !value.containsKey(seg)) return false;
+      value = value[seg];
+    }
+
+    final expect = spec.containsKey('expect') ? spec['expect'] : true;
+    return _looseEquals(value, expect);
+  }
+
+  /// JSON values compare loosely: `1` matches `1.0`, `"true"` does not
+  /// match `true`.
+  bool _looseEquals(Object? a, Object? b) {
+    if (a is num && b is num) return a == b;
+    return a == b;
+  }
+
+  /// Invalidate cached states whenever the server broadcasts a mutation
+  /// or config change, so dependency flips propagate without reloads.
+  void _wireLiveInvalidation() {
+    if (_liveWired) return;
+    _liveWired = true;
+    RealtimeService? realtime;
+    try {
+      realtime = locator.get<RealtimeService>();
+    } catch (_) {
+      return;
+    }
+    if (!realtime.isLive) return;
+    final domain = Uri.base.host;
+    for (final channel
+        in ['content-updates.$domain', 'site-updates.$domain']) {
+      realtime.subscribe(channel);
+    }
+    realtime.events.listen((event) {
+      final name = (event['event'] ?? event['type'])?.toString() ?? '';
+      if (name == 'content.updated' ||
+          name == 'config-updated' ||
+          name == 'page-changed' ||
+          name == 'village-updated') {
+        invalidate();
+      }
+    });
+  }
+}

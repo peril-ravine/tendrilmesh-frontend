@@ -27,4 +27,12 @@ class OpaCapabilities {
       _changes.add(Set.unmodifiable(_unavailable));
     }
   }
+
+  /// Restore a tab hidden by an earlier probe/dependency failure —
+  /// e.g. the village is hosted again.
+  void markAvailable(String tab) {
+    if (_unavailable.remove(tab)) {
+      _changes.add(Set.unmodifiable(_unavailable));
+    }
+  }
 }

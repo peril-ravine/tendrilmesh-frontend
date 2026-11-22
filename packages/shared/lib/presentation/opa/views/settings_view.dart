@@ -5,6 +5,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import '../../../application/services/dependency_service.dart';
 import '../../../infrastructure/logger.dart';
 import '../../opa/opa_view.dart';
 import '../../opa/ui_kit.dart';
@@ -98,6 +99,9 @@ class OpaSettingsView extends OpaView {
     rerender();
     try {
       await api.post('/village/host', body: {'hosted': target});
+      // Flip dependency-gated surfaces immediately — the Village tab
+      // and village widgets hide/show off this state.
+      DependencyService.instance.invalidate();
       await _loadVillage();
     } catch (e) {
       _villageError = 'Hosting change failed: $e';

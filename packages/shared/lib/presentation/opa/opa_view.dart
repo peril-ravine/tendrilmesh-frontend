@@ -187,9 +187,13 @@ Map<String, dynamic>? opaWidgetTabConfig(String tab) {
         final widget = v['widget']?.toString();
         if (widget == null || widget.isEmpty) return null;
         final config = v['config'];
+        final requires = v['requires'];
         return {
           'widget': widget,
           'config': config is Map ? config.cast<String, dynamic>() : <String, dynamic>{},
+          'requires': requires is Map
+              ? requires.cast<String, dynamic>()
+              : null,
         };
       }
     }

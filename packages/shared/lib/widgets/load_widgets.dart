@@ -67,17 +67,20 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
   'village_avatar': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVillageRenderer(config);
-    }
+    },
+    'requires': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
   },
   'village_control': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVillageRenderer(config);
-    }
+    },
+    'requires': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
   },
   'village_widget': {
     'renderer': (Map<String, dynamic> config) {
       return initializeVillageRenderer(config);
-    }
+    },
+    'requires': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
   },
   'village_social': {
     'renderer': (Map<String, dynamic> config) {
@@ -98,6 +101,41 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
 
 void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
     {Map<String, dynamic>? scope}) {
+  unawaited(_loadDashboardWidgets(dashboardConfig, scope: scope));
+}
+
+/// `requires` spec for an app: site-def `content.requires`/`config.requires`
+/// wins (content overrides config, matching the config merge below), then
+/// the registry entry's built-in spec. Null = always shown.
+Map<String, dynamic>? _appRequires(String key, Map<String, dynamic> value) {
+  final cfg = value['config'] is Map
+      ? (value['config'] as Map).cast<String, dynamic>()
+      : const <String, dynamic>{};
+  final content = value['content'] is Map
+      ? (value['content'] as Map).cast<String, dynamic>()
+      : const <String, dynamic>{};
+  for (final source in [content['requires'], cfg['requires']]) {
+    if (source is Map) return source.cast<String, dynamic>();
+  }
+  final registry = availableWidgets[key]?['requires'];
+  return registry is Map ? registry.cast<String, dynamic>() : null;
+}
+
+/// Remove [element] when its `requires` dependency flips off. The
+/// widget reappears on the next dashboard render once the dependency
+/// holds again — live re-mounting would fight the canvas stages.
+void _watchDependency(HTMLDivElement element, Map<String, dynamic> spec,
+    String widgetId) {
+  liveUpdateWidget(element, 'widget-dep-$widgetId', tick: () async {
+    final met = await DependencyService.instance.evaluate(spec);
+    if (!met && element.isConnected) {
+      element.remove();
+    }
+  });
+}
+
+Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
+    {Map<String, dynamic>? scope}) async {
   // 1. Correctly extract apps and categories from the dashboard block
   final Map<String, dynamic> dashAppData = dashboardConfig['apps'] is Map
       ? Map<String, dynamic>.from(
@@ -127,6 +165,24 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
       return false;
     });
   }
+  // Dependency-gated apps (`requires` spec): evaluate every spec up
+  // front so unmet widgets never mount — same treatment as a denied
+  // permission or a user-hidden widget.
+  final depSpecs = <String, Map<String, dynamic>>{};
+  dashAppData.forEach((key, value) {
+    if (value is Map<String, dynamic>) {
+      final spec = _appRequires(key, value);
+      if (spec != null) depSpecs[key] = spec;
+    }
+  });
+  final unmetDeps = <String>{};
+  if (depSpecs.isNotEmpty) {
+    final deps = DependencyService.instance;
+    await Future.wait(depSpecs.entries.map((e) async {
+      if (!await deps.evaluate(e.value)) unmetDeps.add(e.key);
+    }));
+  }
+
   final Map<String, dynamic> rawCategories =
       dashboardConfig['categories'] is Map
           ? dashboardConfig['categories'] as Map<String, dynamic>
@@ -169,6 +225,13 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
             : <String, dynamic>{};
         vis.registerApp(key, vc['title']?.toString() ?? key);
       } catch (_) {}
+
+      // Dependency-gated widgets whose backend state doesn't hold are
+      // unavailable — skip them like hidden widgets.
+      if (unmetDeps.contains(key)) {
+        TrellisLogger.debug('Widget dependency unmet: $key');
+        return;
+      }
 
       // Per-user hidden widgets — role permissions above still apply first;
       // a hidden widget is skipped even when permitted.
@@ -235,6 +298,15 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         element.id = 'widget-render-$key';
 
         document.body?.appendChild(element);
+
+        // Live dependency watch: if the backing state flips off while
+        // mounted (e.g. village unhosted), remove the widget element —
+        // onWidgetRemoved inside liveUpdateWidget cleans up its
+        // poller/subscriptions.
+        final spec = depSpecs[key];
+        if (spec != null) {
+          _watchDependency(element, spec, key);
+        }
       } catch (e) {
         TrellisLogger.error('Failed executing layout wrapper for $key: $e');
       }
@@ -284,6 +356,7 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
               (value['content'] is Map &&
                   (value['content'] as Map)['template'] != null));
       if ((availableWidgets.containsKey(key) || hasTemplate) &&
+          !unmetDeps.contains(key) &&
           value is Map) {
         // 1. Build the internal item configuration structure
         final Map<String, dynamic> itemMap = {

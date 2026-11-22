@@ -5,6 +5,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart';
 
+import '../../application/services/dependency_service.dart';
 import '../../application/services/realtime_service.dart';
 import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
@@ -66,6 +67,15 @@ const Map<String, String> opaTabProbes = {
   'site': '/admin/site-config',
   'settings': '/admin/site-config',
   'availability': '/booking/admin/providers',
+};
+
+/// Runtime dependencies for built-in tabs — same `requires` spec shape
+/// as dashboard widgets (`{endpoint, path, expect}`). A tab whose
+/// dependency doesn't hold is hidden exactly like a failed probe, and
+/// reappears when it does. Custom widget tabs can declare `requires`
+/// in their `site.dashboard.opa.views` entry instead.
+const Map<String, Map<String, dynamic>> opaTabDependencies = {
+  'village': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
 };
 
 /// OPA tab registry — one [OpaView] factory per navigation destination.
@@ -217,6 +227,23 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     (btn as HTMLElement?)?.style.display = 'none';
   }
 
+  void _showNavButton(String tab) {
+    final nav = document.getElementById('opa-nav');
+    if (nav == null) return;
+    final btn = nav.querySelector('[data-opa-nav="${tab}"]');
+    (btn as HTMLElement?)?.style.display = '';
+  }
+
+  /// `requires` spec for a tab: built-in registry first, then the
+  /// custom widget view's declared spec. Null = no dependency.
+  Map<String, dynamic>? _tabRequires(String tab) {
+    final builtin = opaTabDependencies[tab];
+    if (builtin != null) return builtin;
+    final widget = opaWidgetTabConfig(tab);
+    final spec = widget?['requires'];
+    return spec is Map ? spec.cast<String, dynamic>() : null;
+  }
+
   final loaded = <String>{};
 
   void paint(OpaView view) {
@@ -279,6 +306,35 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     }
   }
 
+  /// Tabs whose existence probe failed — dependency checks must not
+  /// resurrect them (a `requires` endpoint can succeed while the tab's
+  /// own backing route 404s).
+  final probeFailedTabs = <String>{};
+
+  /// Evaluate `requires` specs for visible tabs — hide tabs whose
+  /// backing state doesn't hold (e.g. village unhosted) and restore
+  /// ones whose dependency came back. Re-runs on mutation broadcasts.
+  Future<void> _probeDependencies() async {
+    final deps = DependencyService.instance;
+    final visible = opaNavItems().map((i) => i.id).toSet();
+    await Future.wait(visible.map((tab) async {
+      if (probeFailedTabs.contains(tab)) return;
+      final spec = _tabRequires(tab);
+      if (spec == null) return;
+      final met = await deps.evaluate(spec);
+      if (met) {
+        if (OpaCapabilities.instance.unavailable.contains(tab)) {
+          OpaCapabilities.instance.markAvailable(tab);
+          _showNavButton(tab);
+        }
+      } else {
+        OpaCapabilities.instance.markUnavailable(tab);
+        _hideNavButton(tab);
+        if (activeTab == tab) activate(opaDefaultTab());
+      }
+    }));
+  }
+
   /// Probe each tab's endpoint; hide tabs that 404 so the nav only shows
   /// destinations this server can actually serve.
   Future<void> _probeCapabilities() async {
@@ -291,6 +347,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
     // Only probe tabs the user can actually see — role-filtered tabs
     // would just collect 403s.
     final visible = opaNavItems().map((i) => i.id).toSet();
+    probeFailedTabs.clear();
     await Future.wait(opaTabProbes.entries
         .where((e) => visible.contains(e.key))
         .map((entry) async {
@@ -302,11 +359,13 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
         // Any failure means this server can't serve the tab — control's
         // /api/content/{id} route 500s on collection names, node-only
         // admin routes 404. The tab's own view would only show an error.
+        probeFailedTabs.add(entry.key);
         OpaCapabilities.instance.markUnavailable(entry.key);
         _hideNavButton(entry.key);
         if (activeTab == entry.key) activate(opaDefaultTab());
       }
     }));
+    await _probeDependencies();
   }
 
   // Listen for navigate broadcasts (control bar buttons, quick actions,
@@ -364,12 +423,20 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
         realtime.subscribe(channel);
       }
       Timer? debounce;
+      Timer? depDebounce;
       final sub = realtime.events.listen((event) {
         final name = (event['event'] ?? event['type'])?.toString() ?? '';
         final isMutation = name == 'content.updated';
         final isConfig =
             name == 'config-updated' || name == 'page-changed';
-        if (!isMutation && !isConfig) return;
+        final isVillage = name == 'village-updated';
+        if (!isMutation && !isConfig && !isVillage) return;
+        // Dependency-gated tabs can flip on any of these — re-check
+        // them (debounced) so e.g. unhosting hides the Village tab.
+        depDebounce?.cancel();
+        depDebounce = Timer(const Duration(milliseconds: 700), () {
+          unawaited(_probeDependencies());
+        });
         // Widget-backed tabs manage their own refresh — skip the
         // view-level reload so unrelated mutations don't remount them.
         if (opaWidgetTabConfig(activeTab) != null) return;
@@ -389,6 +456,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
       onWidgetRemoved(stage, () {
         unawaited(sub.cancel());
         debounce?.cancel();
+        depDebounce?.cancel();
       });
     }
   } catch (_) {
