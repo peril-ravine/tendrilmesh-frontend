@@ -15,6 +15,7 @@ import '../../opa/ui_kit.dart';
 /// control aggregate and fall back to node-local /support/tickets.
 class OpaDeveloperView extends OpaView {
   String _tab = 'tickets';
+  // 'server_logs'/'ui_logs' replaced the standalone log-viewer tabs.
   List<Map<String, dynamic>> _tickets = [];
   Map<String, dynamic>? _summary;
   List<Map<String, dynamic>> _logs = [];
@@ -106,16 +107,19 @@ class OpaDeveloperView extends OpaView {
         subtitle: 'Issue tracking, logs and diagnostics'));
 
     buf.write('<div class="opa-subtabs">');
-    for (final t in ['tickets', 'logs', 'diagnostics']) {
-      buf.write('<button type="button" class="opa-subtab ${_tab == t ? 'active' : ''}" data-action="subtab" data-tab="$t">${t[0].toUpperCase()}${t.substring(1)}</button>');
+    for (final t in ['tickets', 'server logs', 'ui logs', 'diagnostics']) {
+      final key = t.replaceAll(' ', '_');
+      buf.write('<button type="button" class="opa-subtab ${_tab == key ? 'active' : ''}" data-action="subtab" data-tab="$key">${t[0].toUpperCase()}${t.substring(1)}</button>');
     }
     buf.write('</div>');
 
     switch (_tab) {
       case 'tickets':
         buf.write(_renderTickets());
-      case 'logs':
+      case 'server_logs':
         buf.write(_renderLogs());
+      case 'ui_logs':
+        buf.write(_renderUiLogs());
       default:
         buf.write(_renderDiagnostics());
     }
@@ -185,6 +189,34 @@ class OpaDeveloperView extends OpaView {
               : 'opa-log-line';
       buf.write('<div class="$cls"><span class="opa-log-ts">${OpaDom.esc(ts)}</span> '
           '<span class="opa-log-level">${OpaDom.esc(level.toString().toUpperCase())}</span> '
+          '${OpaDom.esc(msg.toString())}</div>');
+    }
+    buf.write('</div>');
+    return buf.toString();
+  }
+
+  /// Client-side UI log — same localStorage buffer the ui_log_viewer
+  /// widget streamed, rendered as a read-only list.
+  String _renderUiLogs() {
+    final buf = StringBuffer();
+    final entries = TrellisLogger.getLogs();
+    if (entries.isEmpty) {
+      buf.write(OpaWidgets.emptyState('No UI log entries.'));
+      return buf.toString();
+    }
+    buf.write('<p class="opa-subtitle">${entries.length} entries (this browser)</p>'
+        '<div class="opa-log-list">');
+    for (final entry in entries.reversed.take(200)) {
+      final level = '${entry['level'] ?? 'info'}';
+      final ts = '${entry['timestamp'] ?? ''}';
+      final msg = entry['message'] ?? jsonEncode(entry);
+      final cls = level.toLowerCase().contains('error')
+          ? 'opa-log-line opa-log-error'
+          : level.toLowerCase().contains('warn')
+              ? 'opa-log-line opa-log-warn'
+              : 'opa-log-line';
+      buf.write('<div class="$cls"><span class="opa-log-ts">${OpaDom.esc(ts)}</span> '
+          '<span class="opa-log-level">${OpaDom.esc(level.toUpperCase())}</span> '
           '${OpaDom.esc(msg.toString())}</div>');
     }
     buf.write('</div>');
