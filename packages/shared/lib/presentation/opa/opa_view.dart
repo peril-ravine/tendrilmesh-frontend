@@ -128,7 +128,14 @@ List<OpaNavItem> opaNavItems() {
   } catch (_) {
     items = opaAllNavItems;
   }
-  return _filterOpaNavByRole(items, viewRoles);
+  final filtered = _filterOpaNavByRole(items, viewRoles);
+  // Overview is always the first tab, regardless of site ordering.
+  final overviewIndex = filtered.indexWhere((i) => i.id == 'overview');
+  if (overviewIndex > 0) {
+    final overview = filtered.removeAt(overviewIndex);
+    filtered.insert(0, overview);
+  }
+  return filtered;
 }
 
 /// Drop tabs the current user can't use. Role lists come from object

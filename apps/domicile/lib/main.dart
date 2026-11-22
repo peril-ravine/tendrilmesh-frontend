@@ -182,6 +182,17 @@ class DomicileApp {
     acct..append(saveBtn)..append(acctStatus);
     wrap.append(acct);
 
+    // Trellis site card — request + provisioning status for account
+    // holders (the "check your node status" surface; administration
+    // itself lives in Control's dashboard).
+    final site = _card('My Trellis site');
+    final siteBody = _el('div')
+      ..textContent = 'Loading…'
+      ..style.cssText = 'font-size:0.9rem;opacity:0.75;';
+    site.append(siteBody);
+    wrap.append(site);
+    _loadSiteStatus(siteBody);
+
     // Village card
     final village = _card('Village');
     village.append(_row('Standing',
@@ -213,6 +224,41 @@ class DomicileApp {
     wrap.append(session);
 
     host.append(wrap);
+  }
+
+  Future<void> _loadSiteStatus(HTMLElement host) async {
+    try {
+      final data = await _apiClient.getJson('/me/site-status');
+      final requests = (data['requests'] as List?) ?? const [];
+      final websites = (data['websites'] as List?) ?? const [];
+
+      host.textContent = '';
+      if (requests.isEmpty && websites.isEmpty) {
+        host
+          ..append(document.createTextNode(
+              'No site requests yet — '))
+          ..append(_el('a', text: 'build one →') as HTMLAnchorElement
+            ..href = '/build'
+            ..style.cssText = 'color:inherit;');
+        return;
+      }
+
+      for (final w in websites) {
+        final m = w as Map<String, dynamic>;
+        host.append(_row('Website',
+            '${m['title'] ?? m['domain']} — ${m['status']} (${m['domain']})'));
+      }
+      for (final r in requests) {
+        final m = r as Map<String, dynamic>;
+        final site = m['website'] as Map<String, dynamic>?;
+        final label = site != null
+            ? '${m['business_name']} — provisioned at ${site['domain']}'
+            : '${m['business_name']} — ${m['status']}';
+        host.append(_row('Request', label));
+      }
+    } catch (_) {
+      host.textContent = 'Site status is unavailable right now.';
+    }
   }
 
   HTMLElement _card(String title) {

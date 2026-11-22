@@ -30,7 +30,8 @@ The project follows Domain-Driven Design (DDD) principles:
 ### Apps
 
 - **Frontend** (`apps/frontend`): Renders public pages from JSON site configuration served by the control server.
-- **Dashboard** (`apps/dashboard`): Authenticated management UI (user/admin/superAdmin). Handles its own auth via the API (401 interceptor → refresh → login) and switches between a desktop 3D widget layout and a flat mobile layout at runtime.
+- **Dashboard** (`apps/dashboard`): Authenticated management UI (user/admin/superAdmin — superAdmin is the network administrator, admin manages the Control website, user sees member surfaces only). Handles its own auth via the API (401 interceptor → refresh → login) and switches between a desktop 3D widget layout and a flat mobile layout at runtime.
+- **Domicile** (`apps/domicile`): Member self-service app — account profile, village standing, and the member's Trellis site/request status.
 
 ## Building
 
