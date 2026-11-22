@@ -64,11 +64,19 @@ Element buildDashboardLayoutSwitcher(DashboardLayoutService? service) {
     }
   }
 
+  final themeLabel = document.createElement('span') as HTMLSpanElement;
+  themeLabel.className = 'layout-switcher-label';
+  themeLabel.textContent = 'Theme:';
+  wrap.appendChild(themeLabel);
   wrap.appendChild(_buildThemeToggle());
 
   // Per-user widget visibility picker — sits beside the layout buttons
   // in every control bar (multi-layout sites only, as before).
   if (multiLayout) {
+    final widgetsLabel = document.createElement('span') as HTMLSpanElement;
+    widgetsLabel.className = 'layout-switcher-label';
+    widgetsLabel.textContent = 'Widgets:';
+    wrap.appendChild(widgetsLabel);
     wrap.appendChild(buildWidgetVisibilityPicker());
   }
 
