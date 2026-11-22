@@ -44,6 +44,10 @@ import '../../presentation/opa/ui_kit.dart';
 ///   [data-set="var"]          input/change → store the control's value as
 ///   [data-refresh]            template var {{var}}; with data-refresh also
 ///                             re-runs the data tick (debounced)
+///   [data-cycle]              on a <select> → ArrowUp/ArrowDown steps
+///                             through options (wrapping) and fires change;
+///                             also works from anywhere in the pane outside
+///                             text-entry controls (first data-cycle select)
 ///   [data-var="k=v;k2=v2"]    click → set widget vars to the (already
 ///                             template-rendered) values, then re-run the
 ///                             data tick — declarative navigation/state
@@ -200,6 +204,16 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (disposed) {
         return;
       }
+      // Remember a focused [data-cycle] select across the re-render so
+      // arrow-key cycling survives data-refresh ticks.
+      String cycleVar = '';
+      final active = document.activeElement;
+      if (active is Element) {
+        final focused = active.closest('select[data-cycle]');
+        if (focused != null) {
+          cycleVar = focused.getAttribute('data-set') ?? '';
+        }
+      }
       pane.innerHTML =
           TemplateRenderer.render(templateHtml!, context).toJS;
       applyTab(activeTabId);
@@ -232,6 +246,27 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
                   'input:not([type=hidden]),select,textarea') ??
               setter;
         }
+        // Restore the user's pick before reading — re-render resets
+        // controls to their first option, which would otherwise clobber
+        // vars[name] below and snap the widget back to defaults.
+        final want = vars[name];
+        if (want != null && want.isNotEmpty) {
+          if (control is HTMLSelectElement) {
+            for (var j = 0; j < control.options.length; j++) {
+              final opt = control.options.item(j);
+              if (opt is HTMLOptionElement && opt.value == want) {
+                control.value = want;
+                break;
+              }
+            }
+          } else if (control is HTMLTextAreaElement) {
+            control.value = want;
+          } else if (control is HTMLInputElement &&
+              control.type != 'checkbox' &&
+              control.type != 'radio') {
+            control.value = want;
+          }
+        }
         String value = '';
         if (control is HTMLSelectElement) {
           value = control.value;
@@ -245,6 +280,13 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         if (value.isNotEmpty && vars[name] != value) {
           vars[name] = value;
           seeded = true;
+        }
+      }
+      if (cycleVar.isNotEmpty) {
+        final sel = pane.querySelector(
+            'select[data-cycle][data-set="$cycleVar"]');
+        if (sel is HTMLElement) {
+          sel.focus();
         }
       }
       if (seeded) {
@@ -635,6 +677,54 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         value = target.value;
       }
       unawaited(_fireAction(sel, url, extraBody: {field: value}));
+    }).toJS);
+
+    // Arrow-key cycling: a <select data-cycle> steps through its options
+    // with ArrowUp/ArrowDown (wrapping) and fires change so data-set +
+    // data-refresh flow normally. Works when the select itself is
+    // focused; elsewhere in the pane (outside text-entry controls) the
+    // first [data-cycle] select is cycled instead.
+    pane.addEventListener('keydown', ((Event event) {
+      if (event is! KeyboardEvent) {
+        return;
+      }
+      final key = event.key;
+      if (key != 'ArrowUp' && key != 'ArrowDown') {
+        return;
+      }
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      HTMLSelectElement? sel;
+      final direct = target.closest('select[data-cycle]');
+      if (direct is HTMLSelectElement) {
+        sel = direct;
+      } else if (target.closest(
+              'input,textarea,select,[contenteditable="true"]') ==
+          null) {
+        final first = pane.querySelector('select[data-cycle]');
+        if (first is HTMLSelectElement) {
+          sel = first;
+        }
+      }
+      if (sel == null) {
+        return;
+      }
+      final opts = sel.options;
+      if (opts.length == 0) {
+        return;
+      }
+      event.preventDefault();
+      var i = sel.selectedIndex;
+      if (i < 0) {
+        i = 0;
+      }
+      i = key == 'ArrowUp'
+          ? (i <= 0 ? opts.length - 1 : i - 1)
+          : (i >= opts.length - 1 ? 0 : i + 1);
+      sel.selectedIndex = i;
+      sel.dispatchEvent(Event('change'));
     }).toJS);
 
     // Drag-to-paint grids (availability_editor): cells carry
