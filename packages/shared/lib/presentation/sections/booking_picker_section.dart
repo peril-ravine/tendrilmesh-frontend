@@ -78,18 +78,23 @@ Element renderBookingPickerSection(Section section, DesignTokens? designTokens) 
 
   state['step'] = 'loading';
   render();
-  _boot(client, config, state, render);
+  _boot(client, config, state, render, content);
 
   return container;
 }
 
 Future<void> _boot(ApiClient client, Map<String, dynamic> config,
-    Map<String, dynamic> state, void Function() render) async {
-  // Sign-in required before booking.
+    Map<String, dynamic> state, void Function() render,
+    [Map<String, dynamic> content = const {}]) async {
+  // Guests book without an account unless the site requires one —
+  // the API accepts guest_name/guest_email and returns a manage link.
   if (client.token == null) {
-    state['step'] = 'signin';
-    render();
-    return;
+    if (content['requireAccount'] == true) {
+      state['step'] = 'signin';
+      render();
+      return;
+    }
+    state['guest'] = true;
   }
   try {
     final providers = await client.getJsonList('/booking/providers');
@@ -341,6 +346,38 @@ void _detailsStep(HTMLElement container, ApiClient client,
           .toJS;
   container.appendChild(summary);
 
+  // Guest identity — required when booking without an account. The
+  // confirmation email + manage link go to this address.
+  HTMLInputElement? guestNameInput;
+  HTMLInputElement? guestEmailInput;
+  if (state['guest'] == true) {
+    final nameLabel = document.createElement('label') as HTMLLabelElement;
+    nameLabel.className = 'booking-picker-field';
+    nameLabel.textContent = 'Your name';
+    guestNameInput = document.createElement('input') as HTMLInputElement;
+    guestNameInput.className = 'booking-picker-notes';
+    guestNameInput.autocomplete = 'name';
+    nameLabel.appendChild(guestNameInput);
+    container.appendChild(nameLabel);
+
+    final emailLabel = document.createElement('label') as HTMLLabelElement;
+    emailLabel.className = 'booking-picker-field';
+    emailLabel.textContent = 'Email for your confirmation';
+    guestEmailInput = document.createElement('input') as HTMLInputElement;
+    guestEmailInput.className = 'booking-picker-notes';
+    guestEmailInput.type = 'email';
+    guestEmailInput.autocomplete = 'email';
+    guestEmailInput.placeholder = 'you@example.com';
+    emailLabel.appendChild(guestEmailInput);
+    container.appendChild(emailLabel);
+
+    final guestNote = document.createElement('p') as HTMLElement;
+    guestNote.className = 'booking-picker-note';
+    guestNote.textContent =
+        'Booking as a guest — no account needed. We\'ll email you a link to view, reschedule, or cancel.';
+    container.appendChild(guestNote);
+  }
+
   final label = document.createElement('label') as HTMLLabelElement;
   label.className = 'booking-picker-field';
   label.textContent = 'Notes for your practitioner (optional)';
@@ -385,11 +422,27 @@ void _detailsStep(HTMLElement container, ApiClient client,
       error.style.display = '';
       return;
     }
+    if (state['guest'] == true) {
+      final gName = guestNameInput?.value.trim() ?? '';
+      final gEmail = guestEmailInput?.value.trim() ?? '';
+      if (gName.isEmpty || gName.length > 120) {
+        error.textContent = 'Please enter your name.';
+        error.style.display = '';
+        return;
+      }
+      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(gEmail)) {
+        error.textContent = 'Please enter a valid email address for your confirmation.';
+        error.style.display = '';
+        return;
+      }
+      state['guestName'] = gName;
+      state['guestEmail'] = gEmail;
+    }
     btn.disabled = true;
     btn.textContent = 'Booking…';
     error.style.display = 'none';
     try {
-      final res = await client.postJson('/booking/appointments', body: {
+      final body = <String, dynamic>{
         'provider_id': provider['id'],
         'service_id': service['id'],
         'starts_at': state['start'],
@@ -397,15 +450,25 @@ void _detailsStep(HTMLElement container, ApiClient client,
         'notes': area.value,
         'policy_acknowledged': state['policyAck'] == true,
         'idempotency_key': state['idempotencyKey'],
-      });
+      };
+      if (state['guest'] == true) {
+        body['guest_name'] = state['guestName'];
+        body['guest_email'] = state['guestEmail'];
+      }
+      final res = await client.postJson('/booking/appointments', body: body);
       state['step'] = 'done';
       final appt = res['appointment'];
       final needsIntake = appt is Map &&
           appt['intake_status'] == 'required';
       state['needsIntake'] = needsIntake;
+      if (state['guest'] == true && appt is Map) {
+        state['manageToken'] = appt['manage_token'];
+      }
       state['doneMessage'] = needsIntake
           ? 'Appointment booked! Since this is your first visit, please complete your health intake form — online now or printed and brought to your appointment.'
-          : 'Appointment booked — see you soon! Manage it anytime under My Account.';
+          : (state['guest'] == true
+              ? 'Appointment booked — we\'ve emailed you a confirmation with a link to manage it.'
+              : 'Appointment booked — see you soon! Manage it anytime under My Account.');
       render();
     } catch (e) {
       error.textContent = e.toString().contains('409')
@@ -423,6 +486,14 @@ void _detailsStep(HTMLElement container, ApiClient client,
 void _doneStep(HTMLElement container, Map<String, dynamic> state) {
   _el(container, 'p', 'booking-picker-note',
       state['doneMessage'] as String? ?? 'Done.');
+  final manageToken = state['manageToken'] as String?;
+  if (manageToken != null && manageToken.isNotEmpty) {
+    final manageLink = document.createElement('a') as HTMLAnchorElement;
+    manageLink.href = '/book/manage/$manageToken';
+    manageLink.className = 'cta-button';
+    manageLink.textContent = 'Manage this appointment';
+    container.appendChild(manageLink);
+  }
   if (state['needsIntake'] == true) {
     final intakeLink = document.createElement('a') as HTMLAnchorElement;
     intakeLink.href = '/account';
