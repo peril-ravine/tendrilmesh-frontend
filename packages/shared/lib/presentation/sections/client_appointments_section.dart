@@ -98,8 +98,22 @@ HTMLElement _row(Map<String, dynamic> a, ApiClient client,
 
   final main = document.createElement('div') as HTMLElement;
   main.className = 'portal-row-main';
-  main.appendChild(portalEl('div', 'portal-row-title',
-      '${a['service_name'] ?? 'Session'} · ${appointmentWhen(a)}'));
+  final title = document.createElement('div') as HTMLElement;
+  title.className = 'portal-row-title';
+  title.textContent = '${a['service_name'] ?? 'Session'} · ${appointmentWhen(a)}';
+  // Flag appointments happening today (in the viewer's local time).
+  final startLocal = _localStart(a);
+  final now = DateTime.now();
+  if (startLocal != null &&
+      startLocal.year == now.year &&
+      startLocal.month == now.month &&
+      startLocal.day == now.day) {
+    final badge = document.createElement('span') as HTMLElement;
+    badge.className = 'portal-badge-today';
+    badge.textContent = 'Today';
+    title.appendChild(badge);
+  }
+  main.appendChild(title);
   final bits = <String>[
     a['status'] as String? ?? '',
     if (a['intake_status'] == 'submitted') 'intake complete',
@@ -152,6 +166,17 @@ HTMLElement _row(Map<String, dynamic> a, ApiClient client,
     row.appendChild(actions);
   }
   return row;
+}
+
+/// Local-time start of an appointment, or null when unparseable.
+DateTime? _localStart(Map<String, dynamic> a) {
+  final raw = a['starts_at'] as String? ?? '';
+  if (raw.isEmpty) return null;
+  try {
+    return parseApiUtc(raw).toLocal();
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Inline day/time picker for moving an appointment, backed by the public
