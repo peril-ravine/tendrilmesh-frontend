@@ -109,6 +109,9 @@ class TrellisFrontend {
       // before first render so the visitor lands authenticated.
       await _redeemMagicToken(apiClient);
       _configService = ConfigService(apiClient: apiClient);
+      // Sections read site.brand/site.social through the locator once
+      // config is cached (footer identity, social links, booking CTA).
+      locator.register<ConfigService>(_configService);
       TrellisLogger.info('API client initialized');
 
       // Analytics: begin a session (emits session_start once per browser).

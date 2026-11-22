@@ -16,6 +16,8 @@ class SiteConfig {
   final List<Page> pages;
   final Map<String, dynamic> dashboard;
   final Map<String, dynamic> users; // ‹--- Added users field
+  final Map<String, dynamic> brand;
+  final Map<String, dynamic> social;
   final PageSeo? seo;
 
   SiteConfig({
@@ -28,6 +30,8 @@ class SiteConfig {
     required this.pages,
     required this.dashboard,
     required this.users, // ‹--- Required in constructor
+    this.brand = const {},
+    this.social = const {},
     this.seo,
   });
 
@@ -63,6 +67,8 @@ class SiteConfig {
       designTokens: DesignTokens.fromJson(designTokensMap),
       dashboard: siteData['dashboard'] as Map<String, dynamic>? ?? {},
       users: siteData['users'] as Map<String, dynamic>? ?? {}, // ‹--- Extract users mapping
+      brand: _stringKeyedMap(siteData['brand']),
+      social: _stringKeyedMap(siteData['social']),
       pages: pagesData
               ?.map((e) => Page.fromJson(e as Map<String, dynamic>))
               .toList() ??
@@ -84,6 +90,8 @@ class SiteConfig {
       'pages': pages.map((p) => p.toJson()).toList(),
       'dashboard': dashboard,
       'users': users, // ‹--- Ensure users persists when converting back to json
+      if (brand.isNotEmpty) 'brand': brand,
+      if (social.isNotEmpty) 'social': social,
       if (seo != null) 'seo': seo!.toJson(),
     };
   }
@@ -128,4 +136,11 @@ class SiteConfig {
       .where((s) => s.isNotEmpty)
       .map((s) => Uri.decodeComponent(s))
       .toList();
+}
+
+/// Coerce a decoded-JSON value into a string-keyed map — brand/social
+/// entries may arrive as _Map<String,dynamic> or bare Maps.
+Map<String, dynamic> _stringKeyedMap(Object? value) {
+  if (value is! Map) return const {};
+  return value.map((k, v) => MapEntry(k.toString(), v));
 }

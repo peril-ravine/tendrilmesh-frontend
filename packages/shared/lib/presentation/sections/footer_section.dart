@@ -7,6 +7,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+import '../site_brand.dart';
 
 /// Footer section renderer
 Element renderFooterSection(Section section, DesignTokens? designTokens) {
@@ -76,6 +77,36 @@ Element renderFooterSection(Section section, DesignTokens? designTokens) {
       }
       container.append(linksList);
     }
+
+    // Social presence + booking CTA — centralized in Site → Brand.
+    final social = siteSocialLinks();
+    if (social.isNotEmpty) {
+      final socialList = document.createElement('ul')
+        ..className = 'footer-social-links';
+      for (final e in social) {
+        final label = socialLabel(e);
+        if (label.isEmpty) continue;
+        final item = document.createElement('li');
+        final a = document.createElement('a') as HTMLAnchorElement
+          ..href = e['url']!.toString()
+          ..textContent = label
+          ..rel = 'noopener';
+        if (e['url']!.toString().startsWith('http')) {
+          a.target = '_blank';
+        }
+        item.append(a);
+        socialList.append(item);
+      }
+      if (socialList.hasChildNodes()) container.append(socialList);
+    }
+    final cta = siteBookingCta();
+    if (cta != null) {
+      final a = document.createElement('a') as HTMLAnchorElement
+        ..className = 'cta-button footer-cta'
+        ..href = cta['url']!
+        ..textContent = cta['label']!;
+      container.append(a);
+    }
   }
 
   footer.append(container);
@@ -95,13 +126,23 @@ Element _renderNoirFooter(Section section) {
   final grid = document.createElement('div') as HTMLElement
     ..className = 'footer-noir-grid';
 
-  // Brand column
+  // Brand column — section content wins, site.brand fills the gaps so
+  // OPA → Site → Brand controls identity in one place.
   final brand = content['brand'] is Map
       ? (content['brand'] as Map).cast<String, dynamic>()
       : <String, dynamic>{};
+  final siteB = siteBrand();
+  String brandField(String key) {
+    final v = brand[key]?.toString() ?? '';
+    if (v.isNotEmpty) return v;
+    return siteB[key]?.toString() ?? '';
+  }
+
   final brandCol = document.createElement('div');
-  final brandName = (brand['name'] ?? 'PERIL RAVINE').toString();
-  final brandLogo = brand['logo']?.toString() ?? '';
+  final brandName = brandField('name').isNotEmpty
+      ? brandField('name')
+      : 'PERIL RAVINE';
+  final brandLogo = brandField('logo');
   final brandLink = document.createElement('a') as HTMLAnchorElement
     ..className = 'footer-brand'
     ..href = '/';
@@ -113,7 +154,7 @@ Element _renderNoirFooter(Section section) {
   brandLink.appendChild(document.createElement('span')
     ..textContent = brandName);
   brandCol.appendChild(brandLink);
-  final tagline = (brand['tagline'] ?? '').toString();
+  final tagline = brandField('tagline');
   if (tagline.isNotEmpty) {
     brandCol.appendChild(document.createElement('p') as HTMLElement
       ..className = 'footer-brand-tagline'
@@ -219,6 +260,34 @@ Element _renderNoirFooter(Section section) {
       linksDiv.appendChild(a);
     }
     bottom.appendChild(linksDiv);
+  }
+
+  // Social presence + booking CTA — centralized in OPA → Site → Brand.
+  final social = siteSocialLinks();
+  if (social.isNotEmpty) {
+    final socialDiv = document.createElement('div') as HTMLElement
+      ..className = 'footer-social-links';
+    for (final e in social) {
+      final label = socialLabel(e);
+      if (label.isEmpty) continue;
+      final a = document.createElement('a') as HTMLAnchorElement
+        ..href = e['url']!.toString()
+        ..textContent = label
+        ..rel = 'noopener';
+      if (e['url']!.toString().startsWith('http')) {
+        a.target = '_blank';
+      }
+      socialDiv.appendChild(a);
+    }
+    if (socialDiv.hasChildNodes()) bottom.appendChild(socialDiv);
+  }
+  final cta = siteBookingCta();
+  if (cta != null) {
+    final a = document.createElement('a') as HTMLAnchorElement
+      ..className = 'cta-button footer-cta'
+      ..href = cta['url']!
+      ..textContent = cta['label']!;
+    bottom.appendChild(a);
   }
 
   footer.appendChild(bottom);
