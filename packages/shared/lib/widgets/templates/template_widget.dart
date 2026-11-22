@@ -724,7 +724,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
           ? (i <= 0 ? opts.length - 1 : i - 1)
           : (i >= opts.length - 1 ? 0 : i + 1);
       sel.selectedIndex = i;
-      sel.dispatchEvent(Event('change'));
+      sel.dispatchEvent(Event('change', EventInit(bubbles: true)));
     }).toJS);
 
     // Drag-to-paint grids (availability_editor): cells carry
