@@ -1,6 +1,7 @@
 library trellis_shared.presentation.sections.booking_picker;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:web/web.dart';
 import 'dart:js_interop';
@@ -45,6 +46,10 @@ Element renderBookingPickerSection(Section section, DesignTokens? designTokens) 
     'policyAck': false,
     'policyAckRequired': false,
     'policiesUrl': '/policies',
+    // One key per picker session — retries/double-clicks replay the
+    // original booking server-side instead of duplicating it.
+    'idempotencyKey':
+        'bk-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random().nextInt(1 << 32).toRadixString(36)}',
   };
 
   void render() {
@@ -391,6 +396,7 @@ void _detailsStep(HTMLElement container, ApiClient client,
         'ends_at': state['end'],
         'notes': area.value,
         'policy_acknowledged': state['policyAck'] == true,
+        'idempotency_key': state['idempotencyKey'],
       });
       state['step'] = 'done';
       final appt = res['appointment'];
