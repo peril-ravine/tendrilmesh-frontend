@@ -718,31 +718,47 @@ class OpaSiteView extends OpaView {
   void _openSectionModal(String pageSlug, {Map<String, dynamic>? section}) {
     final isNew = section == null;
     final sid = '${section?['id'] ?? ''}';
-    final configJson = section?['config'] is Map
-        ? const JsonEncoder.withIndent('  ')
-            .convert(section!['config'])
-        : '{}';
-    final contentJson = section?['content'] is Map
-        ? const JsonEncoder.withIndent('  ')
-            .convert(section!['content'])
-        : '{}';
-    final host = OpaModal.show(
-      title: isNew
-          ? 'New section — $pageSlug'
-          : 'Edit section $sid — $pageSlug',
-      contentHtml: '''
+    final config = section?['config'] is Map
+        ? (section!['config'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final content = section?['content'] is Map
+        ? (section!['content'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+
+    // Typed field specs — the modal renders labeled inputs instead of
+    // raw JSON. Nested objects/arrays collapse into a per-field
+    // "advanced JSON" editor so no structure is lost.
+    final fields = <_SecField>[];
+    var fi = 0;
+    void collect(String prefix, Map<String, dynamic> map) {
+      for (final e in map.entries) {
+        fields.add(_SecField(fi++, prefix, e.key, e.value));
+      }
+    }
+
+    collect('config', config);
+    collect('content', content);
+
+    final buf = StringBuffer('''
         ${isNew ? '''
         <div class="opa-field"><label class="opa-field-label">Section id</label>
           <input type="text" class="opa-input" name="sec-id" placeholder="intro-1"></div>
         <div class="opa-field"><label class="opa-field-label">Type</label>
           <input type="text" class="opa-input" name="sec-type" placeholder="body"></div>''' : ''}
-        <div class="opa-field"><label class="opa-field-label">Config (JSON)</label>
-          <textarea class="opa-input opa-textarea opa-code" name="sec-config" rows="8">${OpaDom.esc(configJson)}</textarea></div>
-        <div class="opa-field"><label class="opa-field-label">Content (JSON)</label>
-          <textarea class="opa-input opa-textarea opa-code" name="sec-content" rows="10">${OpaDom.esc(contentJson)}</textarea></div>
+        ${fields.isEmpty ? '<p class="opa-hint">This section has no editable settings yet — save it, then reopen to edit its fields.</p>' : ''}''');
+    for (final f in fields) {
+      buf.write(_secFieldHtml(f));
+    }
+    buf.write('''
         <div class="opa-form-actions">
           <button type="button" class="opa-btn opa-btn-primary" data-sec-save>Save</button>
-        </div>''',
+        </div>''');
+
+    final host = OpaModal.show(
+      title: isNew
+          ? 'New section — $pageSlug'
+          : 'Edit section $sid — $pageSlug',
+      contentHtml: buf.toString(),
       size: 'large',
       onReady: (h) {
         try {
@@ -751,23 +767,46 @@ class OpaSiteView extends OpaView {
         h.addEventListener('click', ((web.Event e) {
           final t = e.target as web.Element?;
           if (t?.closest('[data-sec-save]') == null) return;
-          Map<String, dynamic>? parse(String name) {
-            final raw = _modalField(h, name);
-            if (raw.isEmpty) return <String, dynamic>{};
-            try {
-              final v = jsonDecode(raw);
-              return v is Map ? v.cast<String, dynamic>() : null;
-            } catch (_) {
-              return null;
+
+          final configOut = <String, dynamic>{};
+          final contentOut = <String, dynamic>{};
+          var valid = true;
+          for (final f in fields) {
+            final el = h.querySelector('[name="f${f.index}"]');
+            final out = f.prefix == 'config' ? configOut : contentOut;
+            switch (f.kind) {
+              case _SecKind.boolValue:
+                out[f.key] = el is web.HTMLInputElement &&
+                    el.type == 'checkbox' &&
+                    el.checked;
+              case _SecKind.number:
+                final raw = el is web.HTMLInputElement ? el.value.trim() : '';
+                final n = num.tryParse(raw);
+                out[f.key] = n ?? (raw.isEmpty ? null : raw);
+              case _SecKind.json:
+                final raw = el is web.HTMLTextAreaElement
+                    ? el.value.trim()
+                    : (el is web.HTMLInputElement ? el.value.trim() : '');
+                if (raw.isEmpty) {
+                  out[f.key] = f.original;
+                } else {
+                  try {
+                    out[f.key] = jsonDecode(raw);
+                  } catch (_) {
+                    web.window.alert('"${f.label}" must be valid JSON.');
+                    valid = false;
+                  }
+                }
+              case _SecKind.nullableText:
+                final raw = el is web.HTMLInputElement || el is web.HTMLTextAreaElement
+                    ? _modalField(h, 'f${f.index}')
+                    : '';
+                out[f.key] = raw.isEmpty ? null : raw;
+              default:
+                out[f.key] = _modalField(h, 'f${f.index}');
             }
           }
-
-          final config = parse('sec-config');
-          final content = parse('sec-content');
-          if (config == null || content == null) {
-            web.window.alert('Config and Content must be valid JSON objects.');
-            return;
-          }
+          if (!valid) return;
           OpaModal.close();
           if (isNew) {
             unawaited(_apiCall('POST', '/admin/pages/$pageSlug/sections', body: {
@@ -775,19 +814,50 @@ class OpaSiteView extends OpaView {
               'type': _modalField(h, 'sec-type').isEmpty
                   ? 'body'
                   : _modalField(h, 'sec-type'),
-              'config': config,
-              'content': content,
+              'config': configOut,
+              'content': contentOut,
             }, okMsg: 'Section added.'));
           } else {
             unawaited(_apiCall(
                 'PUT', '/admin/pages/$pageSlug/sections/$sid',
-                body: {'config': config, 'content': content},
+                body: {'config': configOut, 'content': contentOut},
                 okMsg: 'Section saved.'));
           }
         }).toJS);
       },
     );
     OpaModal.wire(host);
+  }
+
+  String _secFieldHtml(_SecField f) {
+    final label = f.label;
+    switch (f.kind) {
+      case _SecKind.boolValue:
+        final checked = f.original == true ? ' checked' : '';
+        return '''<div class="opa-field opa-field--inline">
+          <input type="checkbox" name="f${f.index}" id="f${f.index}"$checked>
+          <label class="opa-field-label" for="f${f.index}">${OpaDom.esc(label)}</label></div>''';
+      case _SecKind.number:
+        return '''<div class="opa-field"><label class="opa-field-label">${OpaDom.esc(label)}</label>
+          <input type="text" class="opa-input" name="f${f.index}" inputmode="decimal"
+            value="${OpaDom.esc('${f.original ?? ''}')}"></div>''';
+      case _SecKind.json:
+        final raw = const JsonEncoder.withIndent('  ').convert(f.original);
+        return '''<div class="opa-field"><label class="opa-field-label">${OpaDom.esc(label)} <span class="opa-hint">(advanced JSON)</span></label>
+          <details class="opa-advanced"><summary>Structured value</summary>
+          <textarea class="opa-input opa-textarea opa-code" name="f${f.index}" rows="6">${OpaDom.esc(raw)}</textarea></details></div>''';
+      case _SecKind.nullableText:
+        return '''<div class="opa-field"><label class="opa-field-label">${OpaDom.esc(label)}</label>
+          <input type="text" class="opa-input" name="f${f.index}" placeholder="(empty)"></div>''';
+      case _SecKind.area:
+        return '''<div class="opa-field"><label class="opa-field-label">${OpaDom.esc(label)}</label>
+          <textarea class="opa-input opa-textarea" name="f${f.index}" rows="4">${OpaDom.esc('${f.original}')}
+</textarea></div>''';
+      default:
+        final origStr = f.original is String ? f.original as String : '';
+        return '''<div class="opa-field"><label class="opa-field-label">${OpaDom.esc(label)}</label>
+          <input type="text" class="opa-input" name="f${f.index}" value="${OpaDom.esc(origStr)}"${origStr.length > 60 ? ' style="width:100%"' : ''}></div>''';
+    }
   }
 
   String _modalField(web.Element host, String name) {
@@ -1192,5 +1262,43 @@ class OpaSiteView extends OpaView {
         if (text is web.HTMLInputElement) text.value = t.value;
       }
     }).toJS);
+  }
+}
+
+enum _SecKind { text, area, number, boolValue, json, nullableText }
+
+/// One editable field in the section modal — index addresses the
+/// `f{n}` input, prefix selects config vs content on save.
+class _SecField {
+  _SecField(this.index, this.prefix, this.key, this.original)
+      : kind = _kindFor(original),
+        label = _labelFor(key);
+
+  final int index;
+  final String prefix;
+  final String key;
+  final Object? original;
+  final _SecKind kind;
+  final String label;
+
+  static _SecKind _kindFor(Object? v) {
+    if (v == null) return _SecKind.nullableText;
+    if (v is bool) return _SecKind.boolValue;
+    if (v is num) return _SecKind.number;
+    if (v is Map || v is List) return _SecKind.json;
+    final s = v as String;
+    if (s.length > 120 || s.contains('\n') || s.contains('<')) {
+      return _SecKind.area;
+    }
+    return _SecKind.text;
+  }
+
+  static String _labelFor(String key) {
+    final words = key
+        .replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m[1]} ${m[2]}')
+        .replaceAll(RegExp(r'[_\-]+'), ' ')
+        .trim();
+    if (words.isEmpty) return key;
+    return words[0].toUpperCase() + words.substring(1);
   }
 }
