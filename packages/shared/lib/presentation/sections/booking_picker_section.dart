@@ -42,6 +42,9 @@ Element renderBookingPickerSection(Section section, DesignTokens? designTokens) 
     'start': null,
     'end': null,
     'notes': '',
+    'policyAck': false,
+    'policyAckRequired': false,
+    'policiesUrl': '/policies',
   };
 
   void render() {
@@ -102,6 +105,8 @@ Future<void> _boot(ApiClient client, Map<String, dynamic> config,
       }
     }
     state['provider'] = provider;
+    state['policyAckRequired'] = provider['policy_ack_required'] == true;
+    state['policiesUrl'] = provider['policies_url'] as String? ?? '/policies';
     state['step'] = 'service';
   } catch (_) {
     state['step'] = 'done';
@@ -341,6 +346,27 @@ void _detailsStep(HTMLElement container, ApiClient client,
   label.appendChild(area);
   container.appendChild(label);
 
+  // Policy acknowledgement — required when the site config demands it.
+  // The accepted policy version + timestamp are recorded server-side.
+  late HTMLInputElement ackBox;
+  if (state['policyAckRequired'] == true) {
+    final ackLabel = document.createElement('label') as HTMLLabelElement;
+    ackLabel.className = 'booking-picker-field booking-picker-ack';
+    ackBox = document.createElement('input') as HTMLInputElement
+      ..type = 'checkbox';
+    ackBox.onChange.listen((_) => state['policyAck'] = ackBox.checked);
+    final ackText = document.createElement('span');
+    ackText.textContent = 'I have read and agree to the ';
+    final policiesLink = document.createElement('a') as HTMLAnchorElement
+      ..href = state['policiesUrl'] as String? ?? '/policies'
+      ..target = '_blank'
+      ..textContent = 'practice policies';
+    ackText.appendChild(policiesLink);
+    ackLabel.appendChild(ackBox);
+    ackLabel.appendChild(ackText);
+    container.appendChild(ackLabel);
+  }
+
   final error = document.createElement('p') as HTMLElement;
   error.className = 'booking-picker-error';
   error.style.display = 'none';
@@ -349,6 +375,11 @@ void _detailsStep(HTMLElement container, ApiClient client,
   btn.className = 'cta-button booking-picker-confirm';
   btn.textContent = 'Confirm appointment';
   btn.onClick.listen((event) async {
+    if (state['policyAckRequired'] == true && state['policyAck'] != true) {
+      error.textContent = 'Please read and acknowledge the practice policies to continue.';
+      error.style.display = '';
+      return;
+    }
     btn.disabled = true;
     btn.textContent = 'Booking…';
     error.style.display = 'none';
@@ -359,6 +390,7 @@ void _detailsStep(HTMLElement container, ApiClient client,
         'starts_at': state['start'],
         'ends_at': state['end'],
         'notes': area.value,
+        'policy_acknowledged': state['policyAck'] == true,
       });
       state['step'] = 'done';
       final appt = res['appointment'];
