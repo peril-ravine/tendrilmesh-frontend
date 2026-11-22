@@ -223,6 +223,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Booking',
     'renderer': renderBookingPickerSection
   },
+  'bookingManage': {
+    'category': 'Booking',
+    'renderer': renderBookingManageSection
+  },
   'clientAppointments': {
     'category': 'Booking',
     'renderer': renderClientAppointmentsSection
