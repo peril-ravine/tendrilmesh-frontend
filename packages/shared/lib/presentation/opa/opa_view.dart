@@ -67,6 +67,7 @@ const List<OpaNavItem> opaAllNavItems = [
   OpaNavItem('overview', 'Overview', '📊'),
   OpaNavItem('village', 'Village', '🏡'),
   OpaNavItem('network', 'Network', '🕸️'),
+  OpaNavItem('commons', 'Commons', '📚'),
   OpaNavItem('projects', 'Projects', '🚀'),
   OpaNavItem('blogs', 'Blogs', '📝'),
   OpaNavItem('series', 'Series', '🗂️'),
@@ -199,6 +200,41 @@ Map<String, dynamic>? opaWidgetTabConfig(String tab) {
     }
   } catch (_) {}
   return null;
+}
+
+/// Inject the built-in Commons tab into `site.dashboard.opa.views` for
+/// every node — same pattern as [ensureBuiltinDashboardApps] for the
+/// commons widget. Sites without a `views` list already get the tab via
+/// [opaAllNavItems]; a `views` list that already declares `commons`
+/// (string or `{id: 'commons'}`) wins and is left alone.
+///
+/// Inserted after `network` when present, else before `settings`, else
+/// appended — keeps the tab near the other mesh surfaces rather than
+/// trailing the admin tabs.
+void ensureBuiltinOpaViews(Map<String, dynamic> dashboardConfig) {
+  final opa = dashboardConfig['opa'];
+  if (opa is! Map) return;
+  final views = opa['views'];
+  if (views is! List || views.isEmpty) return;
+
+  bool isCommons(dynamic v) =>
+      v == 'commons' || (v is Map && v['id']?.toString() == 'commons');
+  if (views.any(isCommons)) return;
+
+  int insertAt = views.length;
+  for (var i = 0; i < views.length; i++) {
+    final v = views[i];
+    final id = v is String ? v : (v is Map ? v['id']?.toString() : null);
+    if (id == 'network') {
+      insertAt = i + 1;
+      break;
+    }
+    if (id == 'settings') {
+      insertAt = i;
+      break;
+    }
+  }
+  views.insert(insertAt, 'commons');
 }
 
 /// Default OPA tab — `site.dashboard.opa.default`, else 'overview'.

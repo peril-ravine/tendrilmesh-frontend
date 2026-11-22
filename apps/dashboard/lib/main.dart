@@ -3,6 +3,7 @@ library trellis_frontend;
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
+import 'package:trellis_shared/presentation/opa/opa_view.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 
 // Set debug logging for development
@@ -108,6 +109,10 @@ class TrellisDashboard {
       // Built-in dashboard apps (digital commons) must exist before
       // PermissionService snapshots app permissions below.
       ensureBuiltinDashboardApps(_siteConfig.dashboard);
+      // Same for the Commons OPA tab — sites with an explicit views
+      // list get the entry injected; sites without one get it via the
+      // built-in nav registry.
+      ensureBuiltinOpaViews(_siteConfig.dashboard);
 
       // Register AuthService and PermissionService after loading site configuration
       TrellisLogger.initStep('Registering auth and permission services');

@@ -76,6 +76,11 @@ const Map<String, String> opaTabProbes = {
 /// in their `site.dashboard.opa.views` entry instead.
 const Map<String, Map<String, dynamic>> opaTabDependencies = {
   'village': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
+  'commons': {
+    'endpoint': '/digital-commons/enabled',
+    'path': 'enabled',
+    'expect': true,
+  },
 };
 
 /// OPA tab registry — one [OpaView] factory per navigation destination.
@@ -85,6 +90,10 @@ final Map<String, OpaView Function()> opaViewFactories = {
   'availability': OpaAvailabilityView.new,
   'village': OpaVillageView.new,
   'network': OpaNetworkView.new,
+  // Commons reuses the injected `digital_commons` dashboard app — its
+  // template + data endpoints come from _appConfig(); the tab is gated
+  // by the same /digital-commons/enabled dependency as the widget.
+  'commons': () => OpaWidgetView('digital_commons', const <String, dynamic>{}),
   'projects': OpaProjectsView.new,
   'blogs': () => OpaContentView(OpaContentConfig(
         id: 'blogs',
