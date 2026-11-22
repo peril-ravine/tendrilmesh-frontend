@@ -951,7 +951,25 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
   }());
 
-  onWidgetRemoved(card, () => disposed = true);
+  // Background template revalidation may deliver a newer version —
+  // swap it in and re-render without a reload.
+  final templateSub = TemplateService.onTemplateUpdated.listen((updated) {
+    if (updated != templateKey || disposed) {
+      return;
+    }
+    final fresh = TemplateService.peekCached(templateKey);
+    if (fresh?.html == null) {
+      return;
+    }
+    templateHtml = fresh!.html;
+    templateSource = fresh.source;
+    unawaited(tick());
+  });
+
+  onWidgetRemoved(card, () {
+    disposed = true;
+    templateSub.cancel();
+  });
   return card;
 }
 
