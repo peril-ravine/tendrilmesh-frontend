@@ -8,6 +8,17 @@ import '../../infrastructure/logger.dart';
 import 'realtime_service.dart';
 import 'service_locator.dart';
 
+/// Built-in dependency specs for dashboard widget app ids — surfaces
+/// that only exist while a node feature is enabled. Explicit site-def
+/// `requires` and registry specs take precedence over these.
+const Map<String, Map<String, dynamic>> widgetDependencies = {
+  'digital_commons': {
+    'endpoint': '/digital-commons/enabled',
+    'path': 'enabled',
+    'expect': true,
+  },
+};
+
 /// Generic "requires" dependency for dashboard widgets and OPA tabs.
 ///
 /// A widget or tab can declare that it only exists while some backend

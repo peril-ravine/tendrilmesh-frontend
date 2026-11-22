@@ -117,6 +117,8 @@ Map<String, dynamic>? _appRequires(String key, Map<String, dynamic> value) {
   for (final source in [content['requires'], cfg['requires']]) {
     if (source is Map) return source.cast<String, dynamic>();
   }
+  final builtin = widgetDependencies[key];
+  if (builtin != null) return builtin;
   final registry = availableWidgets[key]?['requires'];
   return registry is Map ? registry.cast<String, dynamic>() : null;
 }

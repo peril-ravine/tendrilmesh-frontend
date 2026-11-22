@@ -235,13 +235,21 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   }
 
   /// `requires` spec for a tab: built-in registry first, then the
-  /// custom widget view's declared spec. Null = no dependency.
+  /// custom widget view's declared spec, then the widget's built-in
+  /// dependency (e.g. a commons-backed tab hides with the widget).
+  /// Null = no dependency.
   Map<String, dynamic>? _tabRequires(String tab) {
     final builtin = opaTabDependencies[tab];
     if (builtin != null) return builtin;
     final widget = opaWidgetTabConfig(tab);
     final spec = widget?['requires'];
-    return spec is Map ? spec.cast<String, dynamic>() : null;
+    if (spec is Map) return spec.cast<String, dynamic>();
+    final widgetId = widget?['widget']?.toString();
+    if (widgetId != null) {
+      final dep = widgetDependencies[widgetId];
+      if (dep != null) return dep;
+    }
+    return null;
   }
 
   final loaded = <String>{};

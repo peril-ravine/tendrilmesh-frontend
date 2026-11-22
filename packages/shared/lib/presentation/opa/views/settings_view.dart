@@ -45,9 +45,14 @@ class OpaSettingsView extends OpaView {
   String _socialSuccess = '';
   bool _savingSocial = false;
 
+  // Digital commons state
+  bool? _commonsEnabled;
+  String _commonsError = '';
+  bool _commonsBusy = false;
+
   @override
   Future<void> load() async {
-    await Future.wait([_loadVillage(), _loadSocial()]);
+    await Future.wait([_loadVillage(), _loadSocial(), _loadCommons()]);
   }
 
   Future<void> _loadVillage() async {
@@ -169,6 +174,42 @@ class OpaSettingsView extends OpaView {
     }
   }
 
+  Future<void> _loadCommons() async {
+    _commonsError = '';
+    try {
+      final data = await api.getJson('/digital-commons/enabled');
+      _commonsEnabled = data['enabled'] == true;
+    } catch (e) {
+      _commonsEnabled = null;
+      _commonsError = 'Could not load commons state: $e';
+      TrellisLogger.warn('Commons state load failed: $e');
+    }
+  }
+
+  Future<void> _toggleCommons() async {
+    if (_commonsBusy || _commonsEnabled == null) return;
+    final target = !_commonsEnabled!;
+    final ok = web.window.confirm(target
+        ? 'Enable the digital commons on this node? Commons widgets and tabs will appear.'
+        : 'Disable the digital commons? Commons widgets and tabs will be hidden and the commons API will stop responding.');
+    if (!ok) return;
+    _commonsBusy = true;
+    rerender();
+    try {
+      await api.post('/digital-commons/enabled', body: {'enabled': target});
+      // Flip dependency-gated surfaces immediately — the widget watch
+      // and OPA probes pick the new state up off the cache invalidation.
+      DependencyService.instance.invalidate();
+      await _loadCommons();
+    } catch (e) {
+      _commonsError = 'Update failed: $e';
+      TrellisLogger.warn('Commons toggle failed: $e');
+    } finally {
+      _commonsBusy = false;
+      rerender();
+    }
+  }
+
   String _fieldValue(String name) {
     final el = root.querySelector('[name="$name"]');
     if (el is web.HTMLInputElement) return el.value.trim();
@@ -195,6 +236,7 @@ class OpaSettingsView extends OpaView {
     for (final (id, label, icon) in [
       ('village', 'Village', '🏡'),
       ('social', 'Social', '🔗'),
+      ('commons', 'Commons', '🌐'),
     ]) {
       buf.write('''<button type="button" class="opa-subtab ${_sub == id ? 'active' : ''}"
         data-set-sub="$id">$icon $label</button>''');
@@ -203,6 +245,8 @@ class OpaSettingsView extends OpaView {
 
     if (_sub == 'village') {
       buf.write(_villageHtml());
+    } else if (_sub == 'commons') {
+      buf.write(_commonsHtml());
     } else {
       buf.write(_socialHtml());
     }
@@ -247,6 +291,31 @@ class OpaSettingsView extends OpaView {
       </div>
       <p class="opa-hint">Hosting runs the settlement simulation on this node — members, economy, and the village map come alive. The hosting admin becomes mayor.</p>
       ${_villageError.isEmpty ? '' : '<p class="opa-error">${OpaDom.esc(_villageError)}</p>'}
+    '''));
+    return buf.toString();
+  }
+
+  String _commonsHtml() {
+    final enabled = _commonsEnabled;
+    final status = enabled == null
+        ? 'Unknown'
+        : enabled
+            ? '● Participating'
+            : '○ Not participating';
+    final buf = StringBuffer();
+    buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Digital Commons</h3>
+      <div class="opa-kv-grid">
+        <div class="opa-kv"><span>Status</span><strong>${OpaDom.esc(status)}</strong></div>
+      </div>
+      <div class="opa-form-actions">
+        <button type="button" class="opa-btn ${enabled == true ? 'opa-btn-danger' : 'opa-btn-primary'}"
+                data-action="commons-toggle" ${_commonsBusy || enabled == null ? 'disabled' : ''}>
+          ${_commonsBusy ? 'Working…' : enabled == true ? 'Leave the commons' : 'Join the commons'}
+        </button>
+      </div>
+      <p class="opa-hint">Participation shares this node's commons resources across the mesh. Leaving hides every commons widget and tab and stops the commons API on this node — stored resources are kept.</p>
+      ${_commonsError.isEmpty ? '' : '<p class="opa-error">${OpaDom.esc(_commonsError)}</p>'}
     '''));
     return buf.toString();
   }
@@ -298,6 +367,11 @@ class OpaSettingsView extends OpaView {
       if (t.closest('[data-action="host-toggle"]') != null) {
         e.preventDefault();
         unawaited(_toggleHosting());
+        return;
+      }
+      if (t.closest('[data-action="commons-toggle"]') != null) {
+        e.preventDefault();
+        unawaited(_toggleCommons());
         return;
       }
       if (t.closest('[data-action="social-save"]') != null) {
