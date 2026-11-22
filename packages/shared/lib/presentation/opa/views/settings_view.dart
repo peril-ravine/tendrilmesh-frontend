@@ -16,20 +16,11 @@ import '../../opa/ui_kit.dart';
 /// Sub-tabs:
 /// - **Village** — whether this node hosts the settlement simulation
 ///   (`GET/POST /api/village/host`), plus village vitals at a glance.
-/// - **Social** — brand presence across external platforms, stored in
-///   `site.social` of the site definition (`PUT /api/admin/site-config`).
+/// - **Commons** — digital-commons participation on/off.
+///
+/// Brand-level controls (identity, booking CTA, market, social presence)
+/// live in the Site tab's Brand sub-tab — Settings is node admin only.
 class OpaSettingsView extends OpaView {
-  static const List<(String, String, String)> _socialPlatforms = [
-    ('thevillage', 'The Village', '🏡'),
-    ('facebook', 'Facebook', '📘'),
-    ('instagram', 'Instagram', '📸'),
-    ('tiktok', 'TikTok', '🎵'),
-    ('bluesky', 'Bluesky', '🦋'),
-    ('x', 'X', '𝕏'),
-    ('mastodon', 'Mastodon', '🐘'),
-    ('substack', 'Substack', '📰'),
-  ];
-
   String _sub = 'village';
 
   // Village state
@@ -39,12 +30,6 @@ class OpaSettingsView extends OpaView {
   bool _villageUnavailable = false;
   bool _hosting = false;
 
-  // Social state
-  Map<String, dynamic> _social = {};
-  String _socialError = '';
-  String _socialSuccess = '';
-  bool _savingSocial = false;
-
   // Digital commons state
   bool? _commonsEnabled;
   String _commonsError = '';
@@ -52,7 +37,7 @@ class OpaSettingsView extends OpaView {
 
   @override
   Future<void> load() async {
-    await Future.wait([_loadVillage(), _loadSocial(), _loadCommons()]);
+    await Future.wait([_loadVillage(), _loadCommons()]);
   }
 
   Future<void> _loadVillage() async {
@@ -72,22 +57,6 @@ class OpaSettingsView extends OpaView {
       _villageInfo = null;
       _hostState = null;
       TrellisLogger.debug('Settings village load failed: $e');
-    }
-  }
-
-  Future<void> _loadSocial() async {
-    _socialError = '';
-    _socialSuccess = '';
-    try {
-      final cfg = await api.getJson('/admin/site-config');
-      final site = cfg['site'];
-      final social = site is Map ? site['social'] : null;
-      _social = social is Map
-          ? social.map((k, v) => MapEntry(k.toString(), v))
-          : <String, dynamic>{};
-    } catch (e) {
-      _socialError = 'Could not load site config: $e';
-      TrellisLogger.warn('Settings social load failed: $e');
     }
   }
 
@@ -113,63 +82,6 @@ class OpaSettingsView extends OpaView {
       TrellisLogger.warn('Village host toggle failed: $e');
     } finally {
       _hosting = false;
-      rerender();
-    }
-  }
-
-  Future<void> _saveSocial() async {
-    if (_savingSocial) return;
-    // Collect every known platform plus any extras already stored.
-    final social = <String, dynamic>{};
-    final seen = <String>{};
-    void collect(String plat) {
-      seen.add(plat);
-      final url = _fieldValue('soc-url-$plat');
-      final handle = _fieldValue('soc-handle-$plat');
-      if (url.isEmpty && handle.isEmpty) {
-        // Explicit null clears a previously saved entry (mergeInto
-        // replaces leaf values).
-        if (_social.containsKey(plat)) social[plat] = null;
-        return;
-      }
-      social[plat] = {
-        if (handle.isNotEmpty) 'handle': handle,
-        if (url.isNotEmpty) 'url': url,
-      };
-    }
-
-    for (final (plat, _, _) in _socialPlatforms) {
-      collect(plat);
-    }
-    // Preserve platforms not in the built-in list.
-    for (final e in _social.entries) {
-      if (!seen.contains(e.key) && e.value is Map) {
-        final m = (e.value as Map).cast<String, dynamic>();
-        final url = m['url']?.toString() ?? '';
-        final handle = m['handle']?.toString() ?? '';
-        if (url.isNotEmpty || handle.isNotEmpty) {
-          social[e.key] = m;
-        }
-      }
-    }
-
-    _savingSocial = true;
-    _socialError = '';
-    _socialSuccess = '';
-    rerender();
-    try {
-      await api.put('/admin/site-config', body: {
-        'config': {
-          'site': {'social': social},
-        },
-      });
-      await _loadSocial();
-      _socialSuccess = 'Saved.';
-    } catch (e) {
-      _socialError = 'Save failed: $e';
-      TrellisLogger.warn('Social save failed: $e');
-    } finally {
-      _savingSocial = false;
       rerender();
     }
   }
@@ -210,21 +122,6 @@ class OpaSettingsView extends OpaView {
     }
   }
 
-  String _fieldValue(String name) {
-    final el = root.querySelector('[name="$name"]');
-    if (el is web.HTMLInputElement) return el.value.trim();
-    if (el is web.HTMLTextAreaElement) return el.value.trim();
-    return '';
-  }
-
-  String? _socialField(String plat, String key) {
-    final v = _social[plat];
-    if (v is Map) return v[key]?.toString();
-    // Tolerate a bare-string entry (just a URL).
-    if (v is String && key == 'url') return v;
-    return null;
-  }
-
   @override
   String render() {
     final buf = StringBuffer();
@@ -235,7 +132,6 @@ class OpaSettingsView extends OpaView {
     buf.write('<div class="opa-subtabs">');
     for (final (id, label, icon) in [
       ('village', 'Village', '🏡'),
-      ('social', 'Social', '🔗'),
       ('commons', 'Commons', '🌐'),
     ]) {
       buf.write('''<button type="button" class="opa-subtab ${_sub == id ? 'active' : ''}"
@@ -243,12 +139,10 @@ class OpaSettingsView extends OpaView {
     }
     buf.write('</div>');
 
-    if (_sub == 'village') {
-      buf.write(_villageHtml());
-    } else if (_sub == 'commons') {
+    if (_sub == 'commons') {
       buf.write(_commonsHtml());
     } else {
-      buf.write(_socialHtml());
+      buf.write(_villageHtml());
     }
 
     return buf.toString();
@@ -320,34 +214,6 @@ class OpaSettingsView extends OpaView {
     return buf.toString();
   }
 
-  String _socialHtml() {
-    final inner = StringBuffer('''
-      <h3 class="opa-card-title">Brand Presence</h3>
-      <p class="opa-hint">Links to this site's profiles on social platforms. Saved profiles appear anywhere the site surfaces social links.</p>
-      ${_socialError.isEmpty ? '' : '<p class="opa-error">${OpaDom.esc(_socialError)}</p>'}
-      ${_socialSuccess.isEmpty ? '' : '<p class="opa-success">${OpaDom.esc(_socialSuccess)}</p>'}
-      <div class="opa-social-grid">''');
-    for (final (plat, label, icon) in _socialPlatforms) {
-      inner.write('''
-      <div class="opa-social-row" data-social-platform="$plat">
-        <div class="opa-social-name"><span class="opa-social-icon">$icon</span> $label</div>
-        <input type="text" class="opa-input" name="soc-handle-$plat"
-               placeholder="@handle" value="${OpaDom.esc(_socialField(plat, 'handle') ?? '')}">
-        <input type="text" class="opa-input" name="soc-url-$plat"
-               placeholder="https://…" value="${OpaDom.esc(_socialField(plat, 'url') ?? '')}">
-      </div>''');
-    }
-    inner.write('''
-      </div>
-      <div class="opa-form-actions">
-        <button type="button" class="opa-btn opa-btn-primary" data-action="social-save"
-                ${_savingSocial ? 'disabled' : ''}>
-          ${_savingSocial ? 'Saving…' : 'Save profiles'}
-        </button>
-      </div>''');
-    return OpaWidgets.card(inner.toString());
-  }
-
   @override
   void mount() {
     root.addEventListener('click', ((web.Event e) {
@@ -373,10 +239,6 @@ class OpaSettingsView extends OpaView {
         e.preventDefault();
         unawaited(_toggleCommons());
         return;
-      }
-      if (t.closest('[data-action="social-save"]') != null) {
-        e.preventDefault();
-        unawaited(_saveSocial());
       }
     }).toJS);
   }

@@ -18,10 +18,27 @@ import '../../opa/ui_kit.dart';
 ///   routes, auth, and section config/content JSON.
 /// - **Theme** — design tokens (colors/typography/spacing/radius) with a
 ///   real form UI, site identity fields, and an advanced custom-CSS area.
+/// - **Brand** — the site's public identity in one place: brand fields,
+///   booking call-to-action, Village Market participation, and per-platform
+///   social presence (each platform sets up in a modal).
 /// - **System** — diagnostics checks, site config summary, request logs.
 class OpaSiteView extends OpaView {
   String _sub = 'traffic';
   int _days = 30;
+
+  /// Social platforms offered in the Brand tab — (id, label, icon).
+  /// `thevillage` is the node's own village presence; the rest are
+  /// external networks.
+  static const List<(String, String, String)> _socialPlatforms = [
+    ('thevillage', 'The Village', '🏡'),
+    ('facebook', 'Facebook', '📘'),
+    ('instagram', 'Instagram', '📸'),
+    ('tiktok', 'TikTok', '🎵'),
+    ('bluesky', 'Bluesky', '🦋'),
+    ('x', 'X', '𝕏'),
+    ('mastodon', 'Mastodon', '🐘'),
+    ('substack', 'Substack', '📰'),
+  ];
 
   Map<String, dynamic>? _analytics;
   Map<String, dynamic>? _analyticsPages;
@@ -37,12 +54,20 @@ class OpaSiteView extends OpaView {
   String _trafficError = '';
   String _contentMsg = '';
   String _themeMsg = '';
+  String _brandMsg = '';
   bool _busy = false;
+
+  /// Brand-tab working state — `site.brand` and `site.social` mirrors.
+  /// _social holds the edited entries (platform id → field map); entries
+  /// removed via the modal are absent and saved as null to clear them.
+  Map<String, dynamic> _brand = {};
+  Map<String, dynamic> _social = {};
 
   static const List<(String, String, String)> _subs = [
     ('traffic', 'Traffic', '📈'),
     ('content', 'Content', '📄'),
     ('theme', 'Theme', '🎨'),
+    ('brand', 'Brand', '🎭'),
     ('system', 'System', '🛠️'),
   ];
 
@@ -56,7 +81,10 @@ class OpaSiteView extends OpaView {
         _pages = raw is List ? raw : [];
       }),
       _fetch('/admin/diagnostics', 'diagnostics', (d) => _diagnostics = d),
-      _fetch('/admin/site-config', 'siteConfig', (d) => _siteConfig = d),
+      _fetch('/admin/site-config', 'siteConfig', (d) {
+        _siteConfig = d;
+        _hydrateBrand();
+      }),
       _fetch('/dashboard/logs?limit=25', 'logs', (d) {
         final raw = d['logs'] ?? d['items'] ?? d['data'];
         _logs = raw is List ? raw : [];
@@ -132,6 +160,27 @@ class OpaSiteView extends OpaView {
     }
   }
 
+  /// Pull `site.brand` and `site.social` out of the loaded site config
+  /// into the editable working maps.
+  void _hydrateBrand() {
+    final site = _siteConfig?['site'];
+    if (site is! Map) return;
+    final brand = site['brand'];
+    _brand = brand is Map
+        ? brand.map((k, v) => MapEntry(k.toString(), v))
+        : <String, dynamic>{};
+    final social = site['social'];
+    _social = <String, dynamic>{};
+    if (social is Map) {
+      social.forEach((k, v) {
+        if (v is Map) {
+          _social[k.toString()] =
+              v.map((a, b) => MapEntry(a.toString(), b));
+        }
+      });
+    }
+  }
+
   // ------------------------------------------------------------------
   // Mutations
   // ------------------------------------------------------------------
@@ -195,6 +244,8 @@ class OpaSiteView extends OpaView {
         buf.write(_themeHtml());
       case 'system':
         buf.write(_systemHtml());
+      case 'brand':
+        buf.write(_brandHtml());
       default:
         buf.write(_trafficHtml());
     }
@@ -812,6 +863,226 @@ class OpaSiteView extends OpaView {
     }, okMsg: 'CSS saved.');
   }
 
+  // ------------------------------------------------------------------
+  // Brand tab — identity, booking CTA, market, social presence
+  // ------------------------------------------------------------------
+
+  Map<String, dynamic> _brandSection(String key) {
+    final v = _brand[key];
+    return v is Map ? v.map((k, x) => MapEntry(k.toString(), x)) : <String, dynamic>{};
+  }
+
+  String _brandField(String name) {
+    final el = root.querySelector('[name="$name"]');
+    if (el is web.HTMLInputElement) return el.value.trim();
+    if (el is web.HTMLTextAreaElement) return el.value.trim();
+    return '';
+  }
+
+  bool _brandChecked(String name) {
+    final el = root.querySelector('[name="$name"]');
+    return el is web.HTMLInputElement && el.checked;
+  }
+
+  String _socialSummary(String plat) {
+    final e = _social[plat];
+    if (e == null) return 'Not set up';
+    final name = e['name']?.toString() ?? '';
+    final handle = e['handle']?.toString() ?? '';
+    final url = e['url']?.toString() ?? '';
+    final label = name.isNotEmpty
+        ? name
+        : handle.isNotEmpty
+            ? handle
+            : url;
+    if (label.isEmpty) return 'Not set up';
+    return e['enabled'] == false ? '$label (hidden)' : label;
+  }
+
+  String _brandHtml() {
+    final buf = StringBuffer();
+
+    // Brand identity
+    buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Brand Identity</h3>
+      <div class="opa-form">
+        <div class="opa-form-row">
+          <div class="opa-field"><label class="opa-field-label">Name</label>
+            <input type="text" class="opa-input" name="brand-name"
+                   value="${OpaDom.esc(_brand['name']?.toString() ?? '')}" placeholder="Shown across the site"></div>
+          <div class="opa-field"><label class="opa-field-label">Tagline</label>
+            <input type="text" class="opa-input" name="brand-tagline"
+                   value="${OpaDom.esc(_brand['tagline']?.toString() ?? '')}"></div>
+        </div>
+        <div class="opa-field"><label class="opa-field-label">Logo URL</label>
+          <input type="text" class="opa-input" name="brand-logo"
+                 value="${OpaDom.esc(_brand['logo']?.toString() ?? '')}" placeholder="https://… or /media/…"></div>
+      </div>'''));
+
+    // Booking CTA
+    final cta = _brandSection('booking_cta');
+    buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Booking Call-to-Action</h3>
+      <label class="opa-field opa-field--inline"><input type="checkbox" name="brand-cta-enabled"
+        ${cta['enabled'] == false ? '' : 'checked'}> <span class="opa-field-label">Promote booking across the site</span></label>
+      <div class="opa-form" style="margin-top:8px">
+        <div class="opa-form-row">
+          <div class="opa-field"><label class="opa-field-label">Button label</label>
+            <input type="text" class="opa-input" name="brand-cta-label"
+                   value="${OpaDom.esc(cta['label']?.toString() ?? 'Book now')}"></div>
+          <div class="opa-field"><label class="opa-field-label">Link</label>
+            <input type="text" class="opa-input" name="brand-cta-url"
+                   value="${OpaDom.esc(cta['url']?.toString() ?? '/book')}"></div>
+        </div>
+      </div>'''));
+
+    // Market
+    final market = _brandSection('market');
+    buf.write(OpaWidgets.card('''
+      <h3 class="opa-card-title">Village Market</h3>
+      <label class="opa-field opa-field--inline"><input type="checkbox" name="brand-market-enabled"
+        ${market['enabled'] == true ? 'checked' : ''}> <span class="opa-field-label">Sell goods or services in the Village Market</span></label>
+      <div class="opa-form" style="margin-top:8px">
+        <div class="opa-form-row">
+          <div class="opa-field"><label class="opa-field-label">Business name</label>
+            <input type="text" class="opa-input" name="brand-market-business"
+                   value="${OpaDom.esc(market['business']?.toString() ?? '')}" placeholder="Shown on market listings"></div>
+          <div class="opa-field"><label class="opa-field-label">Category</label>
+            <input type="text" class="opa-input" name="brand-market-category"
+                   value="${OpaDom.esc(market['category']?.toString() ?? 'services')}"></div>
+        </div>
+      </div>
+      <p class="opa-hint">When enabled, this business can list products and services in the village Market and have them federate across the mesh.</p>'''));
+
+    // Social presence
+    final socialBuf = StringBuffer('''
+      <h3 class="opa-card-title">Social Presence</h3>
+      <p class="opa-hint">Each platform sets up in its own dialog — display name, handle, profile link, avatar, and whether it shows on the site.</p>''');
+    for (final (plat, label, icon) in _socialPlatforms) {
+      final configured = _social[plat] != null;
+      socialBuf.write('''
+      <div class="opa-social-row">
+        <div class="opa-social-name"><span class="opa-social-icon">$icon</span> $label</div>
+        <div class="opa-social-summary">${OpaDom.esc(_socialSummary(plat))}</div>
+        <div><button type="button" class="opa-btn opa-btn-ghost" data-brand-platform="$plat">
+          ${configured ? 'Edit' : 'Set up'}
+        </button></div>
+      </div>''');
+    }
+    buf.write(OpaWidgets.card(socialBuf.toString()));
+
+    buf.write('''
+      <div class="opa-form-actions">
+        <button type="button" class="opa-btn opa-btn-primary" data-site-action="save-brand"
+                ${_busy ? 'disabled' : ''}>${_busy ? 'Saving…' : 'Save brand'}</button>
+        ${_brandMsg.isEmpty ? '' : '<span class="opa-success">${OpaDom.esc(_brandMsg)}</span>'}
+      </div>''');
+    return buf.toString();
+  }
+
+  /// Open the per-platform setup dialog. Edits land in [_social]; the
+  /// Brand tab's Save persists everything at once.
+  void _openPlatformModal(String plat) {
+    final (_, label, icon) = _socialPlatforms.firstWhere(
+        (p) => p.$1 == plat,
+        orElse: () => (plat, plat, '🔗'));
+    final e = _social[plat] ?? <String, dynamic>{};
+    String v(String k) => OpaDom.esc('${e[k] ?? ''}');
+    final enabled = e.isEmpty || e['enabled'] != false;
+
+    OpaModal.show(
+      title: '$icon $label',
+      size: 'medium',
+      contentHtml: '''
+        <div class="opa-form">
+          <label class="opa-field opa-field--inline"><input type="checkbox" id="bp-enabled" ${enabled ? 'checked' : ''}>
+            <span class="opa-field-label">Show this platform on the site</span></label>
+          <div class="opa-field"><label class="opa-field-label">Display name</label>
+            <input type="text" class="opa-input" id="bp-name" value="${v('name')}" placeholder="e.g. Allyson Vollmer"></div>
+          <div class="opa-field"><label class="opa-field-label">Handle</label>
+            <input type="text" class="opa-input" id="bp-handle" value="${v('handle')}" placeholder="@handle"></div>
+          <div class="opa-field"><label class="opa-field-label">Profile URL</label>
+            <input type="text" class="opa-input" id="bp-url" value="${v('url')}" placeholder="https://…"></div>
+          <div class="opa-field"><label class="opa-field-label">Avatar URL</label>
+            <input type="text" class="opa-input" id="bp-avatar" value="${v('avatar')}" placeholder="https://… (optional)"></div>
+        </div>
+        <div class="opa-form-actions">
+          ${_social.containsKey(plat) ? '<button type="button" class="opa-btn opa-btn-danger" data-bp="remove">Remove</button>' : ''}
+          <button type="button" class="opa-btn opa-btn-primary" data-bp="save">Save</button>
+        </div>''',
+      onReady: (host) {
+        OpaModal.wire(host);
+        String field(String id) {
+          final el = host.querySelector('#$id');
+          return el is web.HTMLInputElement ? el.value.trim() : '';
+        }
+
+        host.addEventListener('click', ((web.Event ev) {
+          final t = ev.target as web.Element?;
+          final btn = t?.closest('[data-bp]');
+          if (btn == null) return;
+          final action = btn.getAttribute('data-bp');
+          if (action == 'save') {
+            final on = host.querySelector('#bp-enabled');
+            _social[plat] = {
+              'enabled': on is web.HTMLInputElement ? on.checked : true,
+              if (field('bp-name').isNotEmpty) 'name': field('bp-name'),
+              if (field('bp-handle').isNotEmpty) 'handle': field('bp-handle'),
+              if (field('bp-url').isNotEmpty) 'url': field('bp-url'),
+              if (field('bp-avatar').isNotEmpty) 'avatar': field('bp-avatar'),
+            };
+            OpaModal.close();
+            rerender();
+          } else if (action == 'remove') {
+            _social.remove(plat);
+            OpaModal.close();
+            rerender();
+          }
+        }).toJS);
+      },
+    );
+  }
+
+  /// Persist brand + social to `site.brand` / `site.social`. Platforms
+  /// absent from [_social] are sent as null so previously saved entries
+  /// are cleared; unknown stored platforms are left untouched.
+  void _saveBrand() {
+    _brandMsg = '';
+    String? opt(String v) => v.isEmpty ? null : v;
+    final ctaEnabled = _brandChecked('brand-cta-enabled');
+    final marketEnabled = _brandChecked('brand-market-enabled');
+
+    final socialPayload = <String, dynamic>{};
+    for (final (plat, _, _) in _socialPlatforms) {
+      socialPayload[plat] = _social[plat];
+    }
+
+    unawaited(_apiCall('PUT', '/admin/site-config', body: {
+      'config': {
+        'site': {
+          'brand': {
+            'name': opt(_brandField('brand-name')),
+            'tagline': opt(_brandField('brand-tagline')),
+            'logo': opt(_brandField('brand-logo')),
+            'booking_cta': {
+              'enabled': ctaEnabled,
+              'label': opt(_brandField('brand-cta-label')) ?? 'Book now',
+              'url': opt(_brandField('brand-cta-url')) ?? '/book',
+            },
+            'market': {
+              'enabled': marketEnabled,
+              'business': opt(_brandField('brand-market-business')),
+              'category': opt(_brandField('brand-market-category')) ?? 'services',
+            },
+          },
+          'social': socialPayload,
+        },
+      },
+    }, after: () {
+      _brandMsg = 'Brand saved.';
+    }));
+  }
+
   @override
   void mount() {
     root.addEventListener('click', ((web.Event e) {
@@ -842,6 +1113,12 @@ class OpaSiteView extends OpaView {
       if (t.closest('[data-action="refresh"]') != null) {
         e.preventDefault();
         load().then((_) => rerender());
+        return;
+      }
+
+      final platformBtn = t.closest('[data-brand-platform]');
+      if (platformBtn != null) {
+        _openPlatformModal(platformBtn.getAttribute('data-brand-platform') ?? '');
         return;
       }
 
@@ -880,6 +1157,8 @@ class OpaSiteView extends OpaView {
           _saveTokens();
         case 'save-css':
           _saveCss();
+        case 'save-brand':
+          _saveBrand();
         case 'add-token':
           // Re-render is unnecessary — the row already exists; just keep
           // focus. Tokens are collected on save.
