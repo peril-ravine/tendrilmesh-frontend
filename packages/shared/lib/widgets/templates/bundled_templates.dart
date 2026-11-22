@@ -94,6 +94,7 @@ const Map<String, String> bundledTemplates = {
       {{#if trust_label}}· trust {{trust_label}}{{/if}}
       · {{geographic_region}}
       · <span class="nm-status nm-status-{{status}}">{{status}}</span>
+      · seen {{last_seen_label}}
     </div>
   </div>
   {{else}}
