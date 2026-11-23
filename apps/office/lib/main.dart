@@ -1,0 +1,916 @@
+library trellis_office;
+
+import 'dart:convert';
+import 'dart:js_interop';
+
+import 'package:web/web.dart';
+import 'package:trellis_shared/trellis_shared.dart';
+import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
+
+void main() {
+  TrellisLogger.setLevel(TrellisLogger.INFO);
+  OfficeApp().init().catchError((error, stackTrace) {
+    TrellisLogger.error('Failed to initialize Office', error, stackTrace);
+  });
+}
+
+/// Office — the editorial board workspace. Issue-centric: pick the
+/// issue being worked on, shepherd pencraft documents through
+/// draft → review → approved → published, and assemble the edition's
+/// contents in page order. Auth-gated like the dashboard: anonymous
+/// visitors get the sign-in modal; the pencraft API enforces roles.
+class OfficeApp {
+  late ApiClient _api;
+  late AuthService _auth;
+
+  // State
+  List<Map<String, dynamic>> _issues = [];
+  String? _issueSlug;
+  Map<String, dynamic>? _issueDetail;
+  List<Map<String, dynamic>> _docs = [];
+  Map<String, dynamic>? _doc;
+  Map<String, dynamic>? _lastUser;
+  String _statusFilter = '';
+  String _rightTab = 'editor'; // 'editor' | 'assembly'
+  bool _busy = false;
+  String? _dragDocSlug;
+
+  static const _kinds = ['article', 'artwork', 'letter', 'photo', 'column', 'other'];
+  static const _statusLabels = {
+    '': 'All',
+    'draft': 'Drafts',
+    'in_review': 'In review',
+    'approved': 'Approved',
+    'published': 'Published',
+  };
+  static const _issueStatuses = ['planning', 'assembling', 'locked', 'released'];
+
+  Future<void> init() async {
+    final apiUrl = document
+            .querySelector('meta[name="api-url"]')
+            ?.getAttribute('content') ??
+        '';
+    _api = ApiClient(baseUrl: apiUrl);
+    _api.initializeFromStorage();
+    locator.register<ApiClient>(_api);
+    _auth = AuthService(_api);
+    _auth.initializeFromStorage();
+
+    final host =
+        (document.getElementById('app') as HTMLElement?) ?? document.body!;
+    host.textContent = '';
+
+    final token = window.localStorage.getItem('auth_token');
+    Map<String, dynamic>? user;
+    if (token != null && token.isNotEmpty) {
+      try {
+        user = await _auth.getCurrentUser();
+      } catch (_) {
+        final raw = window.localStorage.getItem('current_user');
+        if (raw != null) {
+          user = jsonDecode(raw) as Map<String, dynamic>;
+        }
+      }
+    }
+
+    if (user == null) {
+      _renderGate(host);
+    } else {
+      await _loadAll();
+      _renderShell(host, user);
+    }
+  }
+
+  // ---------- helpers ----------
+
+  HTMLElement _el(String tag, {String? className, String? text}) {
+    final el = document.createElement(tag) as HTMLElement;
+    if (className != null) el.className = className;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  void _status(String msg, [bool isError = false]) {
+    final el = document.getElementById('office-status') as HTMLElement?;
+    if (el != null) {
+      el.textContent = msg;
+      el.style.color = isError ? 'crimson' : 'inherit';
+      el.style.opacity = '0.8';
+    }
+  }
+
+  Future<void> _guard(Future<void> Function() fn) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await fn();
+    } catch (e) {
+      _status('Error: $e', true);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  // ---------- data ----------
+
+  Future<void> _loadAll() => _guard(() async {
+        final data = await _api.getJson('/pencraft/issues');
+        _issues = ((data['issues'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+        // Default to the first non-released issue, else the first.
+        if (_issueSlug == null ||
+            !_issues.any((i) => i['slug'] == _issueSlug)) {
+          final open = _issues
+              .where((i) => i['status'] != 'released')
+              .toList();
+          _issueSlug = (open.isNotEmpty ? open.first :
+                  _issues.isNotEmpty ? _issues.first : null)?['slug']
+              as String?;
+        }
+        await _loadIssueDetail();
+        await _loadDocs();
+      });
+
+  Future<void> _loadIssueDetail() async {
+    if (_issueSlug == null) {
+      _issueDetail = null;
+      return;
+    }
+    final data = await _api.getJson('/pencraft/issues/$_issueSlug');
+    _issueDetail = (data['issue'] as Map?)?.cast<String, dynamic>();
+  }
+
+  Future<void> _loadDocs() async {
+    final q = _statusFilter.isEmpty ? '' : '?status=$_statusFilter';
+    final data = await _api.getJson('/pencraft/docs$q');
+    _docs = ((data['docs'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  Future<void> _loadDoc(String slug) async {
+    final data = await _api.getJson('/pencraft/docs/$slug');
+    _doc = (data['doc'] as Map?)?.cast<String, dynamic>();
+  }
+
+  // ---------- shell ----------
+
+  void _renderGate(HTMLElement host) {
+    final wrap = _el('div')
+      ..style.cssText =
+          'max-width:520px;margin:12vh auto;padding:0 1.5rem;text-align:center;font-family:system-ui,sans-serif;';
+    wrap
+      ..append(_el('h1', text: 'Office')
+        ..style.cssText = 'font-size:1.6rem;margin-bottom:0.5rem;')
+      ..append(_el('p',
+              text: 'The board workspace — issues, drafts, and the '
+                  'next edition. Sign in to continue.')
+          ..style.cssText = 'opacity:0.7;margin-bottom:1.5rem;');
+    final btn = _el('button', className: 'trellis-btn', text: 'Sign in');
+    btn.onClick.listen((_) => showPortalSignIn());
+    wrap.append(btn);
+    host.append(wrap);
+  }
+
+  void _renderShell(HTMLElement host, Map<String, dynamic> user) {
+    _lastUser = user;
+    final wrap = _el('div')
+      ..style.cssText =
+          'display:flex;flex-direction:column;min-height:100vh;font-family:system-ui,sans-serif;';
+
+    // Header
+    final head = _el('header')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:0.75rem 1.25rem;border-bottom:1px solid rgba(128,128,128,0.2);';
+    head.append(_el('strong', text: 'Office')
+      ..style.cssText = 'font-size:1.1rem;');
+
+    // Issue picker
+    final issueSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = _inputStyle() + 'max-width:260px;';
+    for (final i in _issues) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = '${i['slug']}'
+        ..text = '${i['title']}${i['status'] == 'released' ? ' (released)' : ''}';
+      if ('${i['slug']}' == _issueSlug) opt.selected = true;
+      issueSel.append(opt);
+    }
+    issueSel.onChange.listen((_) {
+      _issueSlug = issueSel.value;
+      _guard(() async {
+        await _loadIssueDetail();
+        _rerender(host, user);
+      });
+    });
+    head.append(issueSel);
+
+    final newIssueBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Issue')
+          ..style.cssText = 'font-size:0.8rem;';
+    newIssueBtn.onClick.listen((_) => _showIssueForm(host));
+    head.append(newIssueBtn);
+
+    final who = _el('span',
+        text: '${user['name'] ?? 'board'} · ${user['role'] ?? ''}')
+      ..style.cssText = 'font-size:0.8rem;opacity:0.6;margin-left:auto;';
+    head.append(who);
+
+    final outBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Sign out')
+      ..style.cssText = 'font-size:0.8rem;';
+    outBtn.onClick.listen((_) async {
+      await _auth.logout();
+      window.location.href = '/';
+    });
+    head.append(outBtn);
+    wrap.append(head);
+
+    final statusEl = _el('div', text: '')
+      ..id = 'office-status'
+      ..style.cssText =
+          'padding:0.35rem 1.25rem;font-size:0.8rem;border-bottom:1px solid rgba(128,128,128,0.12);min-height:1.4em;';
+    wrap.append(statusEl);
+
+    // Filter chips + new submission
+    final bar = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;padding:0.6rem 1.25rem;border-bottom:1px solid rgba(128,128,128,0.15);';
+    for (final entry in _statusLabels.entries) {
+      final chip = _el('button',
+          className: 'trellis-btn trellis-btn-sm',
+          text: entry.value)
+        ..style.cssText =
+            'font-size:0.78rem;${_statusFilter == entry.key ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
+      chip.onClick.listen((_) {
+        _statusFilter = entry.key;
+        _guard(() async {
+          await _loadDocs();
+          _rerender(host, user);
+        });
+      });
+      bar.append(chip);
+    }
+    final spacer = _el('span')..style.cssText = 'flex:1;';
+    bar.append(spacer);
+    final subBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Submission')
+          ..style.cssText = 'font-size:0.8rem;';
+    subBtn.onClick.listen((_) => _showDocForm(host, isSubmission: true));
+    bar.append(subBtn);
+    final refreshBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '↻')
+          ..style.cssText = 'font-size:0.8rem;';
+    refreshBtn.onClick.listen((_) => _guard(() async {
+          await _loadAll();
+          _rerender(host, user);
+        }));
+    bar.append(refreshBtn);
+    wrap.append(bar);
+
+    // Body: docs list | right pane
+    final body = _el('div')
+      ..style.cssText = 'display:flex;flex:1;min-height:0;';
+
+    // Left: doc list
+    final list = _el('div')
+      ..style.cssText =
+          'width:300px;flex-shrink:0;border-right:1px solid rgba(128,128,128,0.2);overflow-y:auto;padding:0.5rem;';
+    for (final d in _docs) {
+      list.append(_docRow(d));
+    }
+    if (_docs.isEmpty) {
+      list.append(_el('p', text: 'No documents in this filter.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    }
+    body.append(list);
+
+    // Right pane
+    final right = _el('div')
+      ..style.cssText = 'flex:1;display:flex;flex-direction:column;min-width:0;';
+    right.append(_rightTabs());
+    if (_rightTab == 'editor') {
+      right.append(_editorPane());
+    } else {
+      right.append(_assemblyPane());
+    }
+    body.append(right);
+    wrap.append(body);
+
+    host.append(wrap);
+    host.style.height = '100vh';
+    (document.body as HTMLElement).style.height = '100vh';
+    (document.body as HTMLElement).style.margin = '0';
+    (document.documentElement as HTMLElement).style.height = '100%';
+  }
+
+  void _rerender(HTMLElement host, Map<String, dynamic> user) {
+    host.textContent = '';
+    _renderShell(host, user);
+  }
+
+  static String _inputStyle() =>
+      'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(128,128,128,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
+
+  // ---------- docs list ----------
+
+  HTMLElement _docRow(Map<String, dynamic> d) {
+    final slug = '${d['slug']}';
+    final selected = slug == '${_doc?['slug']}';
+    final row = _el('div')
+      ..style.cssText =
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(128,128,128,0.14);' : ''}';
+    row.onClick.listen((_) {
+      _guard(() async {
+        await _loadDoc(slug);
+        _rightTab = 'editor';
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    row
+      ..append(_el('div', text: '${d['title'] ?? '(untitled)'}')
+        ..style.cssText = 'font-size:0.88rem;font-weight:600;')
+      ..append(_el('div',
+              text:
+                  '${d['kind'] ?? 'other'} · ${_statusName('${d['status']}')}')
+          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
+    return row;
+  }
+
+  String _statusName(String s) => switch (s) {
+        'in_review' => 'in review',
+        'approved' => 'approved',
+        'published' => 'published',
+        _ => 'draft',
+      };
+
+  // ---------- right tabs ----------
+
+  HTMLElement _rightTabs() {
+    final tabs = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.25rem;padding:0.5rem 1rem 0;border-bottom:1px solid rgba(128,128,128,0.2);';
+    for (final t in [('editor', 'Document'), ('assembly', 'Issue assembly')]) {
+      final active = _rightTab == t.$1;
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: t.$2)
+        ..style.cssText =
+            'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(128,128,128,0.15);' : 'opacity:0.6;'}';
+      b.onClick.listen((_) {
+        _rightTab = t.$1;
+        _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
+      });
+      tabs.append(b);
+    }
+    return tabs;
+  }
+
+  // ---------- editor pane ----------
+
+  HTMLElement _editorPane() {
+    final pane = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+    final d = _doc;
+    if (d == null) {
+      pane.append(_el('p',
+              text: _docs.isEmpty
+                  ? 'No documents yet — add a submission or create a draft.'
+                  : 'Select a document to edit.')
+          ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      final btn =
+          _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ New document')
+            ..style.cssText = 'font-size:0.8rem;margin-top:0.5rem;';
+      btn.onClick.listen((_) => _showDocForm(
+          document.getElementById('app') as HTMLElement));
+      pane.append(btn);
+      return pane;
+    }
+
+    final slug = '${d['slug']}';
+    final status = '${d['status'] ?? 'draft'}';
+
+    // Title + meta row
+    final titleInput = document.createElement('input') as HTMLInputElement
+      ..value = '${d['title'] ?? ''}'
+      ..placeholder = 'Title'
+      ..style.cssText =
+          '${_inputStyle()}font-size:1.05rem;font-weight:600;width:100%;margin-bottom:0.5rem;';
+    pane.append(titleInput);
+
+    final meta = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center;margin-bottom:0.75rem;font-size:0.8rem;';
+    meta.append(_el('span',
+        text: 'Status: ${_statusName(status)}')
+      ..style.cssText = 'font-weight:600;');
+    meta.append(_el('span',
+        text: '${d['word_count'] ?? 0} words · by ${d['by_name'] ?? '—'}')
+      ..style.cssText = 'opacity:0.6;');
+    if ('${d['reviewed_by'] ?? ''}'.isNotEmpty) {
+      meta.append(_el('span', text: '✓ ${d['reviewed_by']}')
+        ..style.cssText = 'opacity:0.6;');
+    }
+    pane.append(meta);
+
+    // Kind + assignee
+    final kindSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = _inputStyle();
+    for (final k in _kinds) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = k
+        ..text = k;
+      if (k == '${d['kind'] ?? 'article'}') opt.selected = true;
+      kindSel.append(opt);
+    }
+    final assignInput = document.createElement('input') as HTMLInputElement
+      ..value = '${d['assigned_to'] ?? ''}'
+      ..placeholder = 'Assign to (name/email)'
+      ..style.cssText = _inputStyle() + 'flex:1;min-width:160px;';
+    final metaRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.75rem;';
+    metaRow..append(kindSel)..append(assignInput);
+    pane.append(metaRow);
+
+    // Body
+    final bodyArea = document.createElement('textarea') as HTMLTextAreaElement
+      ..value = '${d['body'] ?? ''}'
+      ..placeholder = 'Draft text…'
+      ..style.cssText =
+          '${_inputStyle()}width:100%;min-height:40vh;font-family:Georgia,serif;font-size:0.95rem;line-height:1.55;resize:vertical;';
+    pane.append(bodyArea);
+
+    // Action bar
+    final actions = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem;';
+    void act(String label, Future<void> Function() fn,
+        {bool danger = false}) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText =
+            'font-size:0.82rem;${danger ? 'color:crimson;' : ''}';
+      b.onClick.listen((_) => _guard(fn));
+      actions.append(b);
+    }
+
+    Future<void> save() async {
+      await _api.putJson('/pencraft/docs/$slug', body: {
+        'title': titleInput.value.trim(),
+        'kind': kindSel.value,
+        'assigned_to': assignInput.value.trim(),
+        'body': bodyArea.value,
+      });
+      await _loadDoc(slug);
+      await _loadDocs();
+      _status('Saved.');
+      _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
+    }
+
+    act('Save', save);
+    switch (status) {
+      case 'draft':
+        act('Submit for review', () async {
+          await save();
+          await _api.postJson('/pencraft/docs/$slug/submit');
+          await _afterAction(slug);
+        });
+        act('Delete', () async {
+          if (!window.confirm('Delete this draft?')) return;
+          await _api.delete('/pencraft/docs/$slug');
+          _doc = null;
+          await _loadDocs();
+          _status('Deleted.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }, danger: true);
+      case 'in_review':
+        act('Approve', () async {
+          await save();
+          await _api.postJson('/pencraft/docs/$slug/approve');
+          await _afterAction(slug);
+        });
+        act('Request changes', () async {
+          final note = window.prompt('What needs to change?') ?? '';
+          await save();
+          await _api.postJson('/pencraft/docs/$slug/request-changes',
+              body: {'note': note});
+          await _afterAction(slug);
+        });
+      case 'approved':
+        act('Publish', () async {
+          await save();
+          await _api.postJson('/pencraft/docs/$slug/publish');
+          await _afterAction(slug);
+        });
+    }
+    pane.append(actions);
+
+    // Revision notes
+    final notes = (d['revision_notes'] as List?) ?? const [];
+    if (notes.isNotEmpty) {
+      final card = _el('div')
+        ..style.cssText =
+            'margin-top:1.25rem;border:1px solid rgba(200,160,40,0.4);border-radius:8px;padding:0.75rem 1rem;';
+      card.append(_el('div', text: 'Revision notes')
+        ..style.cssText =
+            'font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;opacity:0.7;margin-bottom:0.4rem;');
+      for (final n in notes.whereType<Map>()) {
+        card.append(_el('div',
+                text: '• ${n['note']} — ${n['by'] ?? ''} · ${_fmtDate('${n['at']}')}')
+            ..style.cssText = 'font-size:0.82rem;padding:0.15rem 0;');
+      }
+      pane.append(card);
+    }
+
+    return pane;
+  }
+
+  Future<void> _afterAction(String slug) async {
+    await _loadDoc(slug);
+    await _loadDocs();
+    await _loadIssueDetail();
+    _status('Updated — ${_statusName('${_doc?['status']}')}.');
+    _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
+  }
+
+  // ---------- assembly pane ----------
+
+  HTMLElement _assemblyPane() {
+    final pane = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+    final issue = _issueDetail;
+    if (issue == null) {
+      pane.append(_el('p', text: 'No issue selected.')
+        ..style.cssText = 'opacity:0.65;');
+      return pane;
+    }
+
+    // Issue meta
+    final meta = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;font-size:0.85rem;';
+    meta.append(_el('strong', text: '${issue['title']}'));
+    meta.append(_el('span',
+        text: '${issue['status']}${'${issue['release_date'] ?? ''}'.isNotEmpty ? ' · ${issue['release_date']}' : ''}${'${issue['edition'] ?? ''}'.isNotEmpty ? ' · ${issue['edition']}' : ''}')
+      ..style.cssText = 'opacity:0.65;');
+    pane.append(meta);
+
+    // Contents list — drag + buttons reorder
+    final resolved = ((issue['resolved'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    final listEl = _el('div')
+      ..id = 'issue-contents'
+      ..style.cssText =
+          'border:1px dashed rgba(128,128,128,0.35);border-radius:8px;min-height:60px;margin-bottom:0.75rem;';
+
+    for (var i = 0; i < resolved.length; i++) {
+      final doc = resolved[i];
+      listEl.append(_assemblyRow(issue, doc, i));
+    }
+    if (resolved.isEmpty) {
+      listEl.append(_el('div',
+              text: 'No documents in this issue yet — add approved or published pieces below.')
+          ..style.cssText =
+              'padding:1rem;font-size:0.85rem;opacity:0.6;text-align:center;');
+    }
+    pane.append(listEl);
+
+    // Add doc select
+    final avail = ((issue['available'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    if (avail.isNotEmpty) {
+      final sel = document.createElement('select') as HTMLSelectElement
+        ..style.cssText = _inputStyle() + 'width:100%;margin-bottom:0.75rem;';
+      final opt0 = document.createElement('option') as HTMLOptionElement
+        ..value = ''
+        ..text = '+ Add document to issue…';
+      sel.append(opt0);
+      for (final a in avail) {
+        final opt = document.createElement('option') as HTMLOptionElement
+          ..value = '${a['slug']}'
+          ..text = '${a['title']} (${a['kind']})';
+        sel.append(opt);
+      }
+      sel.onChange.listen((_) {
+        final doc = sel.value;
+        if (doc.isEmpty) return;
+        _guard(() async {
+          await _api.postJson(
+              '/pencraft/issues/${issue['slug']}/items',
+              body: {'doc': doc});
+          await _loadIssueDetail();
+          _status('Added to issue.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        });
+      });
+      pane.append(sel);
+    }
+
+    // Order save + status
+    final foot = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;align-items:center;';
+
+    final statusSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = _inputStyle();
+    for (final s in _issueStatuses) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = s
+        ..text = s;
+      if (s == '${issue['status']}') opt.selected = true;
+      statusSel.append(opt);
+    }
+    foot.append(statusSel);
+
+    final saveBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save order + status')
+          ..style.cssText = 'font-size:0.82rem;';
+    saveBtn.onClick.listen((_) => _guard(() async {
+          // DOM order is authoritative — drag and arrows already
+          // persist, this captures anything not yet saved.
+          final rows = document.querySelectorAll('#issue-contents [data-sort-item]');
+          final order = <String>[];
+          for (var i = 0; i < rows.length; i++) {
+            final node = rows.item(i);
+            final v = node is Element
+                ? (node.getAttribute('data-sort-item') ?? '')
+                : '';
+            if (v.isNotEmpty) order.add(v);
+          }
+          await _api.putJson('/pencraft/issues/${issue['slug']}', body: {
+            'items': order,
+            'status': statusSel.value,
+          });
+          await _loadIssueDetail();
+          _status('Issue saved.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    foot.append(saveBtn);
+    pane.append(foot);
+
+    if ('${issue['notes'] ?? ''}'.isNotEmpty) {
+      pane.append(_el('p', text: 'Notes: ${issue['notes']}')
+        ..style.cssText = 'font-size:0.8rem;opacity:0.6;margin-top:1rem;');
+    }
+
+    return pane;
+  }
+
+  HTMLElement _assemblyRow(Map<String, dynamic> issue,
+      Map<String, dynamic> doc, int index) {
+    final issueSlug = '${issue['slug']}';
+    final docSlug = '${doc['slug']}';
+    final row = _el('div')
+      ..setAttribute('data-sort-item', docSlug)
+      ..setAttribute('draggable', 'true')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.5rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(128,128,128,0.12);font-size:0.85rem;cursor:grab;';
+    row.append(_el('span', text: '${index + 1}.')
+      ..style.cssText = 'opacity:0.5;min-width:1.4em;');
+    row.append(_el('span',
+            text:
+                '${doc['title'] ?? '(untitled)'} · ${doc['kind'] ?? ''} · ${_statusName('${doc['status']}')}')
+        ..style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+
+    void move(int dir) {
+      _guard(() async {
+        final items = ((issue['items'] as List?) ?? const [])
+            .map((e) => '$e')
+            .toList();
+        final from = items.indexOf(docSlug);
+        final to = from + dir;
+        if (from < 0 || to < 0 || to >= items.length) return;
+        final v = items.removeAt(from);
+        items.insert(to, v);
+        await _api.putJson('/pencraft/issues/$issueSlug',
+            body: {'items': items});
+        await _loadIssueDetail();
+        _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
+      });
+    }
+
+    for (final (label, dir) in [('\u2191', -1), ('\u2193', 1)]) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText = 'font-size:0.75rem;padding:0.15rem 0.4rem;';
+      b.onClick.listen((_) => move(dir));
+      row.append(b);
+    }
+    final rm = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '\u2715')
+      ..style.cssText = 'font-size:0.75rem;padding:0.15rem 0.4rem;color:crimson;';
+    rm.onClick.listen((_) => _guard(() async {
+          await _api.delete(
+              '/pencraft/issues/$issueSlug/items/$docSlug');
+          await _loadIssueDetail();
+          _status('Removed from issue.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    row.append(rm);
+
+    // HTML5 drag reorder — persists immediately on drop.
+    row.addEventListener('dragstart', ((DragEvent e) {
+      _dragDocSlug = docSlug;
+      e.dataTransfer?.setData('text/plain', docSlug);
+      e.dataTransfer?.effectAllowed = 'move';
+      row.style.opacity = '0.4';
+    }).toJS);
+    row.addEventListener('dragend', ((Event e) {
+      row.style.opacity = '';
+      _dragDocSlug = null;
+    }).toJS);
+    row.addEventListener('dragover', ((DragEvent e) {
+      if (_dragDocSlug == null) return;
+      e.preventDefault();
+      if (e.dataTransfer != null) e.dataTransfer!.dropEffect = 'move';
+    }).toJS);
+    row.addEventListener('drop', ((DragEvent e) {
+      if (_dragDocSlug == null || _dragDocSlug == docSlug) return;
+      e.preventDefault();
+      final fromSlug = _dragDocSlug!;
+      _dragDocSlug = null;
+      _guard(() async {
+        final items = ((issue['items'] as List?) ?? const [])
+            .map((e) => '$e')
+            .toList();
+        final from = items.indexOf(fromSlug);
+        var to = items.indexOf(docSlug);
+        if (from < 0 || to < 0) return;
+        final v = items.removeAt(from);
+        if (from < to) to -= 1;
+        items.insert(to, v);
+        await _api.putJson('/pencraft/issues/$issueSlug',
+            body: {'items': items});
+        await _loadIssueDetail();
+        _status('Order saved.');
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    }).toJS);
+
+    return row;
+  }
+
+  // ---------- forms ----------
+
+  void _showIssueForm(HTMLElement host) {
+    late final HTMLElement overlay;
+    overlay = _modal('New issue', [
+      _field('Title', 'title', ''),
+      _field('Release date', 'release_date', '', type: 'date'),
+      _field('Edition', 'edition', '', hint: 'e.g. b&w, colour, special'),
+      _field('Notes', 'notes', '', hint: 'Printer / layout notes'),
+    ], [
+      ('Create', () async {
+        final vals = _modalValues(overlay);
+        await _api.postJson('/pencraft/issues', body: {
+          'title': vals['title'],
+          'release_date': vals['release_date'],
+          'edition': vals['edition'],
+          'notes': vals['notes'],
+        });
+        await _loadAll();
+        _rerender(host, _lastUser!);
+      }),
+    ]);
+    host.append(overlay);
+  }
+
+  void _showDocForm(HTMLElement host, {bool isSubmission = false}) {
+    late final HTMLElement overlay;
+    overlay = _modal(isSubmission ? 'New submission' : 'New document', [
+      _field('Title', 'title', ''),
+      _kindField(),
+      _field('Assign to', 'assigned_to', '',
+          hint: 'Who should pick this up (optional)'),
+      _field('Text', 'body', '', area: true),
+    ], [
+      ('Create draft', () async {
+        final vals = _modalValues(overlay);
+        await _api.postJson('/pencraft/docs', body: {
+          'title': vals['title'],
+          'kind': vals['kind'],
+          'assigned_to': vals['assigned_to'],
+          'body': vals['body'],
+        });
+        await _loadDocs();
+        _status('Draft created.');
+        overlay.remove();
+        _rerender(host, _lastUser!);
+      }),
+    ]);
+    host.append(overlay);
+  }
+
+  HTMLElement _kindField() {
+    final label = _el('label')
+      ..style.cssText = 'display:block;margin-bottom:0.6rem;font-size:0.85rem;';
+    label.append(document.createTextNode('Kind '));
+    final sel = document.createElement('select') as HTMLSelectElement
+      ..setAttribute('data-field', 'kind')
+      ..style.cssText =
+          'display:block;margin-top:0.2rem;${_inputStyle()}width:100%;';
+    for (final k in _kinds) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = k
+        ..text = k;
+      sel.append(opt);
+    }
+    label.append(sel);
+    return label;
+  }
+
+  HTMLElement _field(String label, String key, String initial,
+      {String type = 'text', String hint = '', bool area = false}) {
+    final group = _el('label')
+      ..style.cssText = 'display:block;margin-bottom:0.6rem;font-size:0.85rem;';
+    group.append(document.createTextNode('$label '));
+    late HTMLElement input;
+    if (area) {
+      final ta = document.createElement('textarea') as HTMLTextAreaElement
+        ..rows = 6
+        ..style.cssText =
+            'display:block;width:100%;margin-top:0.2rem;${_inputStyle()}font-family:Georgia,serif;resize:vertical;box-sizing:border-box;';
+      input = ta;
+    } else {
+      input = document.createElement('input') as HTMLInputElement
+        ..type = type
+        ..style.cssText =
+            'display:block;width:100%;margin-top:0.2rem;${_inputStyle()}box-sizing:border-box;';
+    }
+    input.setAttribute('data-field', key);
+    group.append(input);
+    if (hint.isNotEmpty) {
+      group.append(_el('span', text: hint)
+        ..style.cssText =
+            'display:block;font-size:0.75rem;opacity:0.55;margin-top:0.15rem;');
+    }
+    return group;
+  }
+
+  HTMLElement _modal(String title, List<HTMLElement> fields,
+      List<(String, Future<void> Function())> actions) {
+    final overlay = _el('div')
+      ..style.cssText =
+          'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:50;';
+    final card = _el('div')
+      ..style.cssText =
+          'background:var(--surface,#fff);color:inherit;border-radius:12px;padding:1.25rem 1.5rem;width:min(560px,92vw);max-height:85vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.3);';
+    card.append(_el('h2', text: title)
+      ..style.cssText = 'font-size:1rem;margin:0 0 0.75rem;');
+    for (final f in fields) {
+      card.append(f);
+    }
+    final bar = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;';
+    for (final (label, fn) in actions) {
+      final b = _el('button', className: 'trellis-btn', text: label)
+        ..style.cssText = 'font-size:0.85rem;';
+      b.onClick.listen((_) => _guard(fn));
+      bar.append(b);
+    }
+    final cancel =
+        _el('button', className: 'trellis-btn', text: 'Cancel')
+          ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
+    cancel.onClick.listen((_) => overlay.remove());
+    bar.append(cancel);
+    card.append(bar);
+    overlay.append(card);
+    overlay.addEventListener('click', ((MouseEvent e) {
+      if (e.target == overlay) overlay.remove();
+    }).toJS);
+    return overlay;
+  }
+
+  Map<String, String> _modalValues(HTMLElement overlay) {
+    final out = <String, String>{};
+    final inputs = overlay.querySelectorAll('[data-field]');
+    for (var i = 0; i < inputs.length; i++) {
+      final el = inputs.item(i);
+      if (el is HTMLInputElement) {
+        out[el.getAttribute('data-field')!] = el.value;
+      } else if (el is HTMLTextAreaElement) {
+        out[el.getAttribute('data-field')!] = el.value;
+      } else if (el is HTMLSelectElement) {
+        out[el.getAttribute('data-field')!] = el.value;
+      }
+    }
+    return out;
+  }
+
+  String _fmtDate(String iso) {
+    if (iso.length < 10) return iso;
+    return iso.substring(0, 16).replaceAll('T', ' ');
+  }
+}
