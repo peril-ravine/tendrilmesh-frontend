@@ -1,5 +1,6 @@
 library trellis_office;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
@@ -22,6 +23,12 @@ void main() {
 class OfficeApp {
   late ApiClient _api;
   late AuthService _auth;
+  WebSocketClient? _wsClient;
+  String _wsUrl = '';
+  MeshVideoRoom? _videoRoom;
+  StreamSubscription<VideoRoomEvent>? _videoSub;
+  HTMLElement? _callOverlay;
+  Map<String, dynamic>? _callUser;
 
   // State
   List<Map<String, dynamic>> _issues = [];
@@ -48,6 +55,10 @@ class OfficeApp {
   Future<void> init() async {
     final apiUrl = document
             .querySelector('meta[name="api-url"]')
+            ?.getAttribute('content') ??
+        '';
+    _wsUrl = document
+            .querySelector('meta[name="ws-url"]')
             ?.getAttribute('content') ??
         '';
     _api = ApiClient(baseUrl: apiUrl);
@@ -217,6 +228,12 @@ class OfficeApp {
         text: '${user['name'] ?? 'board'} · ${user['role'] ?? ''}')
       ..style.cssText = 'font-size:0.8rem;opacity:0.6;margin-left:auto;';
     head.append(who);
+
+    final callBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Call')
+      ..style.cssText = 'font-size:0.8rem;';
+    callBtn.onClick.listen((_) => _showCallPanel(document.getElementById('app') as HTMLElement, user));
+    head.append(callBtn);
 
     final helpBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: '?')
@@ -770,6 +787,244 @@ class OfficeApp {
   }
 
   // ---------- forms ----------
+
+
+  // ---------- video calls (WebRTC mesh) ----------
+
+  WebSocketClient? _ensureWs() {
+    if (_wsUrl.isEmpty) return null;
+    return _wsClient ??= WebSocketClient(url: _wsUrl);
+  }
+
+  void _showCallPanel(HTMLElement host, Map<String, dynamic> user) {
+    final overlay = _el('div')
+      ..style.cssText =
+          'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:50;';
+    final card = _el('div')
+      ..style.cssText =
+          'background:var(--surface,#fff);color:inherit;border-radius:12px;padding:1.25rem 1.5rem;width:min(480px,92vw);max-height:85vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.3);';
+    card.append(_el('h2', text: 'Video calls')
+      ..style.cssText = 'font-size:1rem;margin:0 0 0.75rem;');
+    card.append(_el('p',
+            text: 'Small-group calls run peer-to-peer between board '
+                'members — nothing is recorded or routed through the server.')
+        ..style.cssText = 'font-size:0.82rem;opacity:0.65;margin:0 0 0.75rem;');
+
+    final roomsBox = _el('div');
+    card.append(roomsBox);
+
+    void loadRooms() {
+      roomsBox.textContent = '';
+      _guard(() async {
+        try {
+          final data = await _api.getJson('/video/rooms');
+          final rooms = ((data['rooms'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList();
+          roomsBox.textContent = '';
+          if (rooms.isEmpty) {
+            roomsBox.append(_el('p', text: 'No rooms yet — start one below.')
+              ..style.cssText = 'font-size:0.85rem;opacity:0.6;');
+          }
+          for (final r in rooms) {
+            final row = _el('div')
+              ..style.cssText =
+                  'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.25rem;border-bottom:1px solid rgba(128,128,128,0.15);';
+            row.append(_el('span',
+                    text: '${r['name']} · ${r['member_count']} in call')
+                ..style.cssText = 'flex:1;font-size:0.9rem;');
+            final join = _el('button',
+                className: 'trellis-btn trellis-btn-sm', text: 'Join')
+              ..style.cssText = 'font-size:0.8rem;';
+            join.onClick.listen((_) {
+              overlay.remove();
+              _joinCall('${r['slug']}', user);
+            });
+            row.append(join);
+            roomsBox.append(row);
+          }
+        } catch (e) {
+          roomsBox.textContent = '';
+          roomsBox.append(_el('p', text: 'Could not load rooms: $e')
+            ..style.cssText = 'font-size:0.85rem;color:crimson;');
+        }
+      });
+    }
+
+    loadRooms();
+
+    final bar = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;';
+    final newBtn =
+        _el('button', className: 'trellis-btn', text: 'Start a call')
+          ..style.cssText = 'font-size:0.85rem;';
+    newBtn.onClick.listen((_) => _guard(() async {
+          final data = await _api.postJson('/video/rooms', body: {'name': 'Board call'});
+          final slug = '${(data['room'] as Map?)?['slug'] ?? ''}';
+          overlay.remove();
+          if (slug.isNotEmpty) _joinCall(slug, user);
+        }));
+    bar.append(newBtn);
+    final cancel =
+        _el('button', className: 'trellis-btn', text: 'Close')
+          ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
+    cancel.onClick.listen((_) => overlay.remove());
+    bar.append(cancel);
+    card.append(bar);
+    overlay.append(card);
+    overlay.addEventListener('click', ((MouseEvent e) {
+      if (e.target == overlay) overlay.remove();
+    }).toJS);
+    host.append(overlay);
+  }
+
+  Future<void> _joinCall(String slug, Map<String, dynamic> user) async {
+    final ws = _ensureWs();
+    if (ws == null) {
+      _status('Realtime is not configured on this node — calls unavailable.', true);
+      return;
+    }
+    final userId = (user['id'] as num?)?.toInt() ?? 0;
+    final room = MeshVideoRoom(api: _api, ws: ws, selfUserId: userId);
+    try {
+      await room.join(slug);
+    } catch (e) {
+      _status('Could not join call: $e', true);
+      return;
+    }
+    _videoRoom = room;
+    _callUser = user;
+    _videoSub = room.events.listen((ev) {
+      if (ev.type == VideoRoomEventType.closed) {
+        _teardownCall();
+      } else {
+        _renderCallOverlay();
+      }
+    });
+    _renderCallOverlay();
+    _status('In call — ${room.room?.name ?? slug}');
+  }
+
+  void _teardownCall() {
+    _videoSub?.cancel();
+    _videoSub = null;
+    _callOverlay?.remove();
+    _callOverlay = null;
+    _videoRoom = null;
+    _callUser = null;
+    _status('Call ended.');
+    _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
+  }
+
+  void _renderCallOverlay() {
+    final room = _videoRoom;
+    if (room == null || !room.inCall) return;
+
+    _callOverlay?.remove();
+    final overlay = _el('div')
+      ..style.cssText =
+          'position:fixed;inset:0;background:rgba(10,10,14,0.92);z-index:60;display:flex;flex-direction:column;';
+
+    // Header
+    final head = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.75rem;padding:0.6rem 1rem;color:#eee;font-size:0.9rem;';
+    head.append(_el('strong', text: '📞 ${room.room?.name ?? 'Call'}'));
+    final count = (room.room?.members.length ?? 0);
+    head.append(_el('span', text: '$count in call')
+      ..style.cssText = 'opacity:0.6;font-size:0.8rem;');
+    final spacer = _el('span')..style.cssText = 'flex:1;';
+    head.append(spacer);
+    final leaveBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Leave')
+      ..style.cssText = 'font-size:0.8rem;';
+    leaveBtn.onClick.listen((_) async {
+      await _videoRoom?.leave();
+      _teardownCall();
+    });
+    head.append(leaveBtn);
+    overlay.append(head);
+
+    // Video grid
+    final grid = _el('div')
+      ..style.cssText =
+          'flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;padding:0.75rem;overflow-y:auto;';
+    final members = room.room?.members ?? const <VideoPeer>[];
+    String nameFor(int uid) => members
+            .where((m) => m.userId == uid)
+            .map((m) => m.name)
+            .firstOrNull ??
+        'Peer';
+
+    // Local tile (mirrored)
+    grid.append(_videoTile(room.localStream, 'You', mirror: true));
+
+    // Remote tiles
+    room.remoteStreams.forEach((uid, stream) {
+      grid.append(_videoTile(stream, nameFor(uid)));
+    });
+    for (final m in members) {
+      if (m.userId != (_callUser?['id'] as num?)?.toInt() &&
+          !room.remoteStreams.containsKey(m.userId)) {
+        grid.append(_videoTile(null, '${m.name} (connecting…)'));
+      }
+    }
+    overlay.append(grid);
+
+    // Controls
+    final ctr = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.75rem;justify-content:center;padding:0.75rem;color:#eee;';
+    bool micOn = true, camOn = true;
+    void ctl(String label, bool Function() get, void Function(bool) set) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText =
+            'font-size:0.85rem;background:rgba(255,255,255,0.12);color:#eee;';
+      void refresh() => b.textContent = '$label ${get() ? 'on' : 'off'}';
+      refresh();
+      b.onClick.listen((_) {
+        final next = !get();
+        set(next);
+        refresh();
+      });
+      ctr.append(b);
+    }
+
+    ctl('Mic', () => micOn, (v) {
+      micOn = v;
+      room.setMicEnabled(v);
+    });
+    ctl('Camera', () => camOn, (v) {
+      camOn = v;
+      room.setCameraEnabled(v);
+    });
+    overlay.append(ctr);
+
+    _callOverlay = overlay;
+    (document.body as HTMLElement).append(overlay);
+  }
+
+  HTMLElement _videoTile(MediaStream? stream, String label, {bool mirror = false}) {
+    final tile = _el('div')
+      ..style.cssText =
+          'position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:4/3;';
+    final v = document.createElement('video') as HTMLVideoElement
+      ..autoplay = true
+      ..playsInline = true
+      ..muted = mirror
+      ..style.cssText =
+          'width:100%;height:100%;object-fit:cover;${mirror ? 'transform:scaleX(-1);' : ''}';
+    if (stream != null) {
+      v.srcObject = stream;
+    }
+    tile.append(v);
+    tile.append(_el('span', text: label)
+      ..style.cssText =
+          'position:absolute;left:8px;bottom:6px;font-size:0.75rem;color:#fff;text-shadow:0 1px 3px #000;');
+    return tile;
+  }
 
   void _showHelp(HTMLElement host) {
     final body = _el('div')

@@ -35,6 +35,10 @@ export 'infrastructure/api_client.dart';
 export 'infrastructure/websocket_client.dart';
 export 'infrastructure/logger.dart';
 
+// Video (WebRTC mesh + transport seam)
+export 'video/video_room.dart';
+export 'video/mesh_video_room.dart';
+
 // Presentation
 export 'presentation/section_registry.dart';
 export 'presentation/sections/hero_section.dart';
