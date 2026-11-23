@@ -70,19 +70,12 @@ class MeshVideoRoom implements VideoRoom {
         (data['room'] as Map?)?.cast<String, dynamic>() ?? const {});
     _room = room;
 
-    // Local media first — a denied camera shouldn't kill the roster join.
-    try {
-      _local = await web.window.navigator.mediaDevices
-          .getUserMedia(web.MediaStreamConstraints(video: true.toJS, audio: true.toJS))
-          .toDart;
-      _events.add(const VideoRoomEvent(VideoRoomEventType.localStream,
-          stream: null));
-    } catch (e) {
-      TrellisLogger.warn('MeshVideoRoom: getUserMedia failed: $e');
-      _events.add(VideoRoomEvent(VideoRoomEventType.error,
-          message: 'Camera/mic unavailable: $e'));
-      rethrow;
-    }
+    // Local media with graceful degradation: camera busy (NotReadable)
+    // or denied shouldn't kill the join — drop to audio-only, then to
+    // receive-only. Peers are created after this, so whatever tracks we
+    // end up with are what gets offered.
+    _local = await _acquireLocalMedia();
+    _events.add(const VideoRoomEvent(VideoRoomEventType.localStream));
 
     _ws.subscribe(room.channel);
     _wsSub = _ws.configUpdates.listen(_onWsEvent);
@@ -142,6 +135,31 @@ class MeshVideoRoom implements VideoRoom {
     for (final track in _local?.getVideoTracks().toDart ?? <web.MediaStreamTrack>[]) {
       track.enabled = enabled;
     }
+  }
+
+  /// Try camera+mic, then mic-only, then nothing. Returns null when
+  /// even audio is unavailable — the call still joins receive-only.
+  Future<web.MediaStream?> _acquireLocalMedia() async {
+    final constraints = [
+      web.MediaStreamConstraints(video: true.toJS, audio: true.toJS),
+      web.MediaStreamConstraints(video: false.toJS, audio: true.toJS),
+    ];
+    for (var i = 0; i < constraints.length; i++) {
+      try {
+        return await web.window.navigator.mediaDevices
+            .getUserMedia(constraints[i])
+            .toDart;
+      } catch (e) {
+        TrellisLogger.warn('MeshVideoRoom: getUserMedia attempt ${i + 1} failed: $e');
+        if (i == 0) {
+          _events.add(const VideoRoomEvent(VideoRoomEventType.error,
+              message: 'Camera unavailable — joining audio-only.'));
+        }
+      }
+    }
+    _events.add(const VideoRoomEvent(VideoRoomEventType.error,
+        message: 'No camera or microphone — joining to watch/listen.'));
+    return null;
   }
 
   // ---------- peers ----------

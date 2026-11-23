@@ -1291,6 +1291,9 @@ class OfficeApp {
       if (ev.type == VideoRoomEventType.closed) {
         _teardownCall();
       } else {
+        if (ev.type == VideoRoomEventType.error && ev.message != null) {
+          _status(ev.message!, false);
+        }
         _renderCallOverlay();
       }
     });
