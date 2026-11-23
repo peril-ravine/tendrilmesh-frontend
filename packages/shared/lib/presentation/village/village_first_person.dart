@@ -2870,6 +2870,7 @@ class VillageFirstPerson {
       for (final wld in _wild) {
         for (final p in wld.paths) {
           _groundSeg(ctx, p.$1, p.$2, p.$3, p.$4, prgb, 0.4, w, h, 7);
+          _drawTrackBridge(ctx, wld, p.$1, p.$2, p.$3, p.$4, w, h);
         }
       }
     }
@@ -3181,6 +3182,45 @@ class VillageFirstPerson {
       }
     }
     return false;
+  }
+
+  /// Plank bridge where a wild-tile track fords water — tracks run
+  /// edge-to-edge and would otherwise draw straight across streams
+  /// and ponds. Samples the segment and decks each wet run, same
+  /// plank-and-rails language as the trade-road bridges.
+  void _drawTrackBridge(CanvasRenderingContext2D ctx, _Wild wld,
+      double x1, double z1, double x2, double z2, double w, double h) {
+    final dx = x2 - x1, dz = z2 - z1;
+    final len = math.sqrt(dx * dx + dz * dz);
+    if (len < 0.5) return;
+    final steps = (len / 1.5).ceil();
+    var runStart = -1.0;
+    void flush(double endF) {
+      if (runStart < 0) return;
+      final ax = x1 + dx * runStart, az = z1 + dz * runStart;
+      final bx = x1 + dx * endF, bz = z1 + dz * endF;
+      _groundSeg(ctx, ax, az, bx, bz, 0x8A6238, 0.55, w, h, 8);
+      final ddx = bx - ax, ddz = bz - az;
+      final ll = math.sqrt(ddx * ddx + ddz * ddz);
+      if (ll > 0.05) {
+        final nx = -ddz / ll * 1.1, nz = ddx / ll * 1.1;
+        _groundSeg(ctx, ax + nx, az + nz, bx + nx, bz + nz,
+            0x5E4028, 0.5, w, h, 0.8);
+        _groundSeg(ctx, ax - nx, az + nz, bx - nx, bz - nz,
+            0x5E4028, 0.5, w, h, 0.8);
+      }
+      runStart = -1.0;
+    }
+
+    for (var i = 0; i <= steps; i++) {
+      final f = i / steps;
+      if (_wildWaterAt(wld, x1 + dx * f, z1 + dz * f)) {
+        if (runStart < 0) runStart = f;
+      } else {
+        flush(f);
+      }
+    }
+    flush(1.0);
   }
 
   void _groundSeg(CanvasRenderingContext2D ctx, double ax, double az,
@@ -4180,11 +4220,12 @@ class VillageFirstPerson {
         }
         final nid = ex + ez * nx;
         if (closed[nid]) continue;
-        // Off-road cells cost ~80% more — routes prefer lanes, tracks
-        // and trade roads when one runs near the way.
+        // Off-road cells cost ~4x — routes strongly prefer lanes,
+        // tracks and trade roads, falling back to open country only
+        // when no road chain connects the way.
         final stepLen = math.sqrt(d.$1 * d.$1 + d.$2 * d.$2);
         final onRoad = _roadCells.contains(_roadCellKey(wx(ex), wz(ez)));
-        final ng = g[cur] + stepLen * (onRoad ? 1.0 : 1.8);
+        final ng = g[cur] + stepLen * (onRoad ? 1.0 : 4.0);
         if (ng < g[nid]) {
           g[nid] = ng;
           from[nid] = cur;
