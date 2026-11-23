@@ -11,6 +11,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'client_portal_common.dart' show nodeApiClient;
 import 'comments_section.dart';
 
 /// Unified content feed — faithful port of PerilRavine's FeedIndex.vue.
@@ -31,10 +32,8 @@ Element renderFeedListSection(
       ? (section.content as Map).cast<String, dynamic>()
       : <String, dynamic>{};
 
-  final apiUrl =
-      document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-  if (apiUrl == null) return container;
-  final client = ApiClient(baseUrl: apiUrl.content);
+  final client = nodeApiClient();
+  if (client == null) return container;
 
   // collection → presentation metadata (mirrors getTypeLabel/getTypeColor/
   // getTypeIcon in FeedIndex.vue).

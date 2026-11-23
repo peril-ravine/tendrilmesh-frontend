@@ -1,6 +1,7 @@
 library trellis_shared.presentation.sections.village_map;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math' as math;
 
@@ -60,6 +61,7 @@ class _VillageMap {
   Map<String, dynamic>? _overview;
   late final HTMLDivElement _overviewCard;
   bool _overviewOpen = true;
+  String? _overviewSig;
 
   /// Set when the atlas poll fails — the overview card switches from
   /// "asking…" to an offline note until the hub answers again.
@@ -158,6 +160,11 @@ class _VillageMap {
   void _renderOverview() {
     final card = _overviewCard;
     final o = _overview;
+    // Skip the rebuild when nothing the card displays has changed —
+    // the atlas poll fires every 30s and most ticks are identical.
+    final sig = '${_overviewOpen}|$_atlasFailed|${jsonEncode(o)}';
+    if (sig == _overviewSig) return;
+    _overviewSig = sig;
     card.textContent = '';
 
     final head = document.createElement('div') as HTMLDivElement

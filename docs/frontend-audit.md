@@ -113,6 +113,23 @@ Automated flags:
   nodes drop, unchanged cards keep their DOM.
 - `countdown` — the 1s tick now rewrites four text nodes instead of
   rebuilding four cells every second.
+- `village_social_widget` — transport extracted to
+  `infrastructure/village_node_client.dart`; persistent app shell,
+  post rows diff by id+signature, composer drafts survive the 60s
+  poll (previously the whole card rebuilt every refresh).
+- `village_scene` panel — five persistent slot containers
+  (membership/petitions/roster/board/vitals) synced from a single
+  `refreshPanelData()` fetch batch. Previously every `renderPanel()`
+  — including space clicks — refetched all five endpoints AND rebuilt
+  the whole panel, wiping the board compose form. Now clicks are a
+  synchronous paint; member/vouch/petition rows diff by id, vital
+  bars update width/text in place, the compose form persists.
+- `village_map` overview card — signature-skip: the 30s atlas poll no
+  longer rebuilds the visitor card when its data is unchanged.
+- `feed_list` — already compliant (keyed tile diffing, self-cleaning
+  timers); switched to `nodeApiClient()` like the other sections.
+- `village_render` (3.6k, FP widget) — reviewed: canvas renderer with
+  proper dispose/onWidgetRemoved paths; deep-dive deferred.
 
 ## Known removals
 

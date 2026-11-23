@@ -88,6 +88,49 @@ class _VillageScene {
   Timer? _refreshTimer;
   StreamSubscription<Map<String, dynamic>>? _realtimeSub;
 
+  // ------------------------------------------------------------------
+  // Panel — persistent slots synced from cached fetches. renderPanel()
+  // is a cheap synchronous paint; refreshPanelData() is the only path
+  // that hits the network, so space clicks and realtime ticks no longer
+  // refetch (or rebuild) the whole panel.
+  // ------------------------------------------------------------------
+
+  late final HTMLDivElement _slotMembership;
+  late final HTMLDivElement _slotPetitions;
+  late final HTMLDivElement _slotRoster;
+  late final HTMLDivElement _slotBoard;
+  late final HTMLDivElement _slotVitals;
+  bool _panelBuilt = false;
+
+  /// Cached panel payloads — null until the first refreshPanelData().
+  List<Map<String, dynamic>>? _members;
+  List<Map<String, dynamic>>? _petitions;
+  Map<String, dynamic>? _vitals;
+  List<Map<String, dynamic>>? _vouches;
+
+  /// Board items per civic space + in-flight guard.
+  final Map<String, List<Map<String, dynamic>>> _boardItems = {};
+  final Set<String> _boardLoading = {};
+  String? _boardSpaceId;
+  HTMLDivElement? _boardList;
+  final Map<String, Element> _boardRows = {};
+  final Map<String, String> _boardSigs = {};
+
+  /// Roster rows keyed by member user_id.
+  final Map<String, Element> _memberRows = {};
+  final Map<String, String> _memberSigs = {};
+  HTMLDivElement? _vouchList;
+  final Map<int, Element> _vouchRows = {};
+
+  /// Petition rows keyed by petition id.
+  final Map<int, Element> _petitionRows = {};
+  final Map<int, String> _petitionSigs = {};
+
+  /// Vital bars keyed by vital name — width/text update in place.
+  final Map<String, HTMLDivElement> _vitalFills = {};
+  final Map<String, HTMLSpanElement> _vitalVals = {};
+  HTMLParagraphElement? _vitalNpcNote;
+
   Element mount() {
     final content = section.content is Map
         ? (section.content as Map).cast<String, dynamic>()
@@ -352,7 +395,7 @@ class _VillageScene {
       _fp!.theme = VillageTheme.byName(themeName);
     }
     await refreshMe();
-    if (_container.isConnected) renderPanel();
+    if (_container.isConnected) unawaited(refreshPanelData());
   }
 
   Future<void> refreshMe() async {
@@ -451,81 +494,57 @@ class _VillageScene {
   int _myRank() =>
       _roleRank[_me?['member']?['role']?.toString() ?? ''] ?? -1;
 
+  /// Cheap synchronous paint — slots persist across calls so only
+  /// changed rows/elements are touched. Network fetches live in
+  /// [refreshPanelData]; call that when data may be stale.
   void renderPanel() {
     // FP views render no panel — the HUD owns join/journal/satchel.
     if (_view == 'firstPerson') return;
-    _panel.textContent = '';
     if (_view == 'tavern') {
+      _panel.textContent = '';
       _renderTavernPanel();
       return;
     }
-    // Petition/join, village chat and space sharing live in the HUD
-    // village widget — the public page only shows standing + roster.
-    _renderMembershipBar();
-    _renderPetitionQueue();
-    final roster = document.createElement('div') as HTMLDivElement;
-    _panel.appendChild(roster);
-    _renderMembers(roster);
-    _renderSpaceBoard(_panel);
-    _renderVitals();
+    _ensurePanelSlots();
+    _syncMembership();
+    _syncPetitions();
+    _syncRoster();
+    _ensureBoard();
+    _syncVitals();
   }
 
-  int _memberCount = 0;
-
-  /// Elder/reeve queue: pending join petitions awaiting a decision —
-  /// same surface as the dashboard widget's petition queue.
-  void _renderPetitionQueue() {
-    if (_myRank() < _roleRank['elder']!) return;
-    getJson('/village/petitions${qs()}').then((data) {
-      if (!_container.isConnected) return;
-      final list = (data?['petitions'] as List? ?? const [])
-          .whereType<Map>()
-          .where((p) => p['status']?.toString() == 'pending')
-          .toList();
-      if (list.isEmpty) return;
-      final box = document.createElement('div') as HTMLDivElement
-        ..className = 'village-board';
-      box.appendChild(document.createElement('h4') as HTMLHeadingElement
-        ..className = 'village-subhead'
-        ..textContent = 'Petition queue');
-      for (final p in list) {
-        final m = p.cast<String, dynamic>();
-        final row = document.createElement('div') as HTMLDivElement
-          ..className = 'village-card village-petition';
-        final who = m['user_name']?.toString() ?? 'a visitor';
-        final msg = m['message']?.toString() ?? '';
-        row.appendChild(document.createElement('span') as HTMLSpanElement
-          ..className = 'village-hint'
-          ..textContent = msg.isEmpty ? who : '$who — "$msg"');
-        for (final (decision, label) in [
-          ('approve', 'Approve'),
-          ('deny', 'Deny'),
-        ]) {
-          final btn = document.createElement('button') as HTMLButtonElement
-            ..className = 'village-btn'
-            ..type = 'button'
-            ..textContent = label;
-          btn.onClick.listen((_) async {
-            btn.disabled = true;
-            final ok = await postJson(
-                '/village/petitions/${m['id']}/$decision${qs()}', {});
-            if (ok) {
-              renderPanel();
-            } else {
-              btn.disabled = false;
-            }
-          });
-          row.appendChild(btn);
-        }
-        box.appendChild(row);
-      }
-      _panel.appendChild(box);
-    });
+  /// Build the five persistent slot containers once, in display order.
+  void _ensurePanelSlots() {
+    if (_panelBuilt) return;
+    _panelBuilt = true;
+    _slotMembership = document.createElement('div') as HTMLDivElement;
+    _slotPetitions = document.createElement('div') as HTMLDivElement;
+    _slotRoster = document.createElement('div') as HTMLDivElement;
+    _slotBoard = document.createElement('div') as HTMLDivElement;
+    _slotVitals = document.createElement('div') as HTMLDivElement;
+    for (final s in [
+      _slotMembership,
+      _slotPetitions,
+      _slotRoster,
+      _slotBoard,
+      _slotVitals,
+    ]) {
+      _panel.appendChild(s);
+    }
   }
 
-  /// Vitals bars — the settlement's needs ticking server-side. Civic
-  /// unlocks mirror the dashboard widget's member-count thresholds.
-  void _renderVitals() {
+  /// Fetch every panel dataset once, then repaint. This is the ONLY
+  /// panel path that hits the network — previously every renderPanel()
+  /// (including space clicks) refetched members/vouches/petitions/
+  /// vitals/board.
+  Future<void> refreshPanelData() async {
+    // Only the top-down view has the slot panel; tavern/fp render
+    // their own surfaces.
+    if (_view != 'topDown') {
+      renderPanel();
+      return;
+    }
+    final elderPlus = _myRank() >= _roleRank['elder']!;
     final buildings = <String>[
       'tavern',
       if (_memberCount >= 2) 'smithy',
@@ -536,11 +555,197 @@ class _VillageScene {
       if (_memberCount >= 8) 'watchtower',
       if (_memberCount >= 10) 'chapel',
     ];
-    getJson('/village/vitals${qs({'buildings': buildings.join(',')})}').then((data) {
+    final results = await Future.wait([
+      getJson('/village/members${qs()}'),
+      getJson('/village/vouches${qs()}'),
+      if (elderPlus) getJson('/village/petitions${qs()}'),
+      getJson('/village/vitals${qs({'buildings': buildings.join(',')})}'),
+    ]);
+    if (!_container.isConnected) return;
+    _members = _listOf(results[0], 'members');
+    _vouches = _listOf(results[1], 'vouches');
+    _petitions = elderPlus ? _listOf(results[2], 'petitions') : const [];
+    final vit = results[3] is Map
+        ? (results[3] as Map).cast<String, dynamic>()['vitals']
+        : null;
+    _vitals = vit is Map ? vit.cast<String, dynamic>() : null;
+    renderPanel();
+  }
+
+  List<Map<String, dynamic>> _listOf(Object? res, String key) =>
+      res is Map
+          ? ((res[key] as List? ?? const [])
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList())
+          : const [];
+
+  int _memberCount = 0;
+
+  /// Fetch one civic space's board items into the cache.
+  void _loadBoard(String spaceId) {
+    if (_boardItems.containsKey(spaceId) ||
+        !_boardLoading.add(spaceId)) {
+      return;
+    }
+    final ep = _boardSpaces[spaceId]!.$2;
+    final key = _boardSpaces[spaceId]!.$3;
+    getJson('$ep${qs()}').then((data) {
+      _boardLoading.remove(spaceId);
       if (!_container.isConnected) return;
-      final v = (data?['vitals'] as Map?)?.cast<String, dynamic>() ?? {};
-      if (v.isEmpty) return;
-      final box = document.createElement('div') as HTMLDivElement
+      _boardItems[spaceId] = data == null
+          ? const []
+          : ((data[key] as List? ?? const [])
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList());
+      if (_boardSpaceId == spaceId) _syncBoardList();
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Slot syncs — each touches DOM only when its data changed.
+  // ------------------------------------------------------------------
+
+  String? _membershipSig;
+
+  void _syncMembership() {
+    final slot = _slotMembership;
+    final member = _me?['member'] as Map?;
+    final sig = member == null
+        ? 'visitor:${_me?['petition']?['status']}'
+        : 'member:${member['role']}:${member['reputation']}';
+    if (sig == _membershipSig) return;
+    _membershipSig = sig;
+    slot.textContent = '';
+    final bar = document.createElement('div') as HTMLDivElement
+      ..className = 'village-membership';
+    if (member == null) {
+      final petition = _me?['petition'] as Map?;
+      final status = petition?['status']?.toString();
+      bar.appendChild(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-hint'
+        ..textContent = status == 'pending'
+            ? 'Petition pending — the elders will decide.'
+            : status == 'denied'
+                ? 'Not a villager (last petition denied).'
+                : 'Visitors may petition from the village widget on the dashboard.');
+    } else {
+      bar.appendChild(document.createElement('span') as HTMLSpanElement
+        ..className = 'village-role'
+        ..textContent =
+            '${member['role']} · ${(member['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} rep');
+    }
+    slot.appendChild(bar);
+  }
+
+  /// Elder/reeve queue: pending join petitions awaiting a decision —
+  /// rows diff by petition id so decisions don't rebuild siblings.
+  void _syncPetitions() {
+    final slot = _slotPetitions;
+    final petitions = _petitions;
+    if (_myRank() < _roleRank['elder']! || petitions == null) {
+      slot.textContent = '';
+      _petitionRows.clear();
+      _petitionSigs.clear();
+      return;
+    }
+    final pending = petitions
+        .where((p) => p['status']?.toString() == 'pending')
+        .toList();
+    if (pending.isEmpty) {
+      slot.textContent = '';
+      _petitionRows.clear();
+      _petitionSigs.clear();
+      return;
+    }
+
+    var box = slot.firstChild as HTMLDivElement?;
+    if (box == null || !box.classList.contains('village-board')) {
+      slot.textContent = '';
+      box = document.createElement('div') as HTMLDivElement
+        ..className = 'village-board';
+      box.appendChild(document.createElement('h4') as HTMLHeadingElement
+        ..className = 'village-subhead'
+        ..textContent = 'Petition queue');
+      slot.appendChild(box);
+    }
+
+    final live = <int>{};
+    final ordered = <int>[];
+    for (final p in pending) {
+      final id = p['id'] is int ? p['id'] as int : int.tryParse('${p['id']}');
+      if (id == null) continue;
+      live.add(id);
+      ordered.add(id);
+      final sig = '${p['user_name']}|${p['message']}';
+      var row = _petitionRows[id];
+      if (row == null || _petitionSigs[id] != sig) {
+        row?.remove();
+        row = _petitionCard(p, id);
+        _petitionRows[id] = row;
+        _petitionSigs[id] = sig;
+      }
+      // Keep petition rows after the h4 subhead, in order.
+      final ref = box.children.length > ordered.length
+          ? box.children.item(ordered.length)
+          : null;
+      if (ref != row) box.insertBefore(row, ref);
+    }
+    for (final id in _petitionRows.keys.toList()) {
+      if (!live.contains(id)) {
+        _petitionRows.remove(id)?.remove();
+        _petitionSigs.remove(id);
+      }
+    }
+  }
+
+  HTMLDivElement _petitionCard(Map<String, dynamic> m, int id) {
+    final row = document.createElement('div') as HTMLDivElement
+      ..className = 'village-card village-petition';
+    final who = m['user_name']?.toString() ?? 'a visitor';
+    final msg = m['message']?.toString() ?? '';
+    row.appendChild(document.createElement('span') as HTMLSpanElement
+      ..className = 'village-hint'
+      ..textContent = msg.isEmpty ? who : '$who — "$msg"');
+    for (final (decision, label) in [
+      ('approve', 'Approve'),
+      ('deny', 'Deny'),
+    ]) {
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = label;
+      btn.onClick.listen((_) async {
+        btn.disabled = true;
+        final ok = await postJson(
+            '/village/petitions/$id/$decision${qs()}', {});
+        if (ok) {
+          unawaited(refreshPanelData());
+        } else {
+          btn.disabled = false;
+        }
+      });
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
+  /// Vitals bars — fills update in place; the box builds once.
+  void _syncVitals() {
+    final slot = _slotVitals;
+    final v = _vitals;
+    if (v == null || v.isEmpty) {
+      slot.textContent = '';
+      _vitalFills.clear();
+      _vitalVals.clear();
+      _vitalNpcNote = null;
+      return;
+    }
+    var box = slot.firstChild as HTMLDivElement?;
+    if (box == null || !box.classList.contains('village-board')) {
+      slot.textContent = '';
+      box = document.createElement('div') as HTMLDivElement
         ..className = 'village-board';
       box.appendChild(document.createElement('h4') as HTMLHeadingElement
         ..className = 'village-subhead'
@@ -551,7 +756,6 @@ class _VillageScene {
         ('shelter', 'Shelter'),
         ('morale', 'Morale'),
       ]) {
-        final val = ((v[key] as num?)?.toDouble() ?? 0).clamp(0, 100);
         final row = document.createElement('div') as HTMLDivElement
           ..className = 'village-vital';
         row.appendChild(document.createElement('span') as HTMLSpanElement
@@ -560,23 +764,40 @@ class _VillageScene {
         final bar = document.createElement('div') as HTMLDivElement
           ..className = 'village-vital-bar';
         final fill = document.createElement('div') as HTMLDivElement
-          ..className = 'village-vital-fill${val < 30 ? ' low' : ''}'
-          ..style.width = '${val.round()}%';
+          ..className = 'village-vital-fill';
         bar.appendChild(fill);
         row.appendChild(bar);
-        row.appendChild(document.createElement('span') as HTMLSpanElement
-          ..className = 'village-vital-val'
-          ..textContent = '${val.round()}');
+        final val = document.createElement('span') as HTMLSpanElement
+          ..className = 'village-vital-val';
+        row.appendChild(val);
         box.appendChild(row);
+        _vitalFills[key] = fill;
+        _vitalVals[key] = val;
       }
-      final npcs = (v['npcs'] as num?)?.toInt();
-      if (npcs != null) {
-        box.appendChild(document.createElement('p') as HTMLParagraphElement
-          ..className = 'village-hint'
-          ..textContent = '$npcs villagers make their living here.');
+      _vitalNpcNote = document.createElement('p') as HTMLParagraphElement
+        ..className = 'village-hint';
+      box.appendChild(_vitalNpcNote!);
+      slot.appendChild(box);
+    }
+    for (final key in ['food', 'water', 'shelter', 'morale']) {
+      final val = ((v[key] as num?)?.toDouble() ?? 0).clamp(0, 100);
+      final pct = '${val.round()}%';
+      final fill = _vitalFills[key];
+      if (fill != null) {
+        if (fill.style.width != pct) fill.style.width = pct;
+        fill.classList.toggle('low', val < 30);
       }
-      _panel.appendChild(box);
-    });
+      final valEl = _vitalVals[key];
+      if (valEl != null && valEl.textContent != '${val.round()}') {
+        valEl.textContent = '${val.round()}';
+      }
+    }
+    final npcs = (v['npcs'] as num?)?.toInt();
+    final note = _vitalNpcNote;
+    if (note != null) {
+      final text = npcs != null ? '$npcs villagers make their living here.' : '';
+      if (note.textContent != text) note.textContent = text;
+    }
   }
 
   /// Tavern view panel — village identity + petition/visit actions are
@@ -643,29 +864,6 @@ class _VillageScene {
     _panel.appendChild(bar);
   }
 
-  void _renderMembershipBar() {
-    final bar = document.createElement('div') as HTMLDivElement
-      ..className = 'village-membership';
-    final member = _me?['member'] as Map?;
-    if (member == null) {
-      // Joining is a HUD action now — show standing only.
-      final petition = _me?['petition'] as Map?;
-      bar.appendChild(document.createElement('span') as HTMLSpanElement
-        ..className = 'village-hint'
-        ..textContent = petition?['status'] == 'pending'
-            ? 'Petition pending — the elders will decide.'
-            : petition?['status'] == 'denied'
-                ? 'Not a villager (last petition denied).'
-                : 'Visitors may petition from the village widget on the dashboard.');
-    } else {
-      bar.appendChild(document.createElement('span') as HTMLSpanElement
-        ..className = 'village-role'
-        ..textContent =
-            '${member['role']} · ${(member['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} rep');
-    }
-    _panel.appendChild(bar);
-  }
-
   /// Civic spaces that carry a shared board — same endpoints the
   /// dashboard widget's Village board uses.
   static const _boardSpaces = {
@@ -675,12 +873,30 @@ class _VillageScene {
     'guild_hall': ('Guild Hall', '/village/guild', 'listings'),
   };
 
-  /// Space content for the active civic building — walking to the
-  /// board/hall/commons/guild hall and pressing E (or clicking the
-  /// building in top-down) surfaces its notices in the panel.
-  void _renderSpaceBoard(HTMLDivElement parent) {
+  /// Space content for the active civic building — the board slot is
+  /// rebuilt only when the active space changes (a layout change); the
+  /// compose form persists across data refreshes so drafts survive.
+  void _ensureBoard() {
     final space = _boardSpaces[_activeSpace];
-    if (space == null) return;
+    if (space == null) {
+      if (_boardSpaceId != null) {
+        _slotBoard.textContent = '';
+        _boardSpaceId = null;
+        _boardList = null;
+        _boardRows.clear();
+        _boardSigs.clear();
+      }
+      return;
+    }
+    if (_boardSpaceId == _activeSpace) {
+      _syncBoardList();
+      return;
+    }
+    // Space changed — rebuild the slot (head + compose form + list).
+    _boardSpaceId = _activeSpace;
+    _boardRows.clear();
+    _boardSigs.clear();
+    _slotBoard.textContent = '';
     final (label, ep, key) = space;
     final box = document.createElement('div') as HTMLDivElement
       ..className = 'village-board';
@@ -691,6 +907,7 @@ class _VillageScene {
     final list = document.createElement('div') as HTMLDivElement
       ..className = 'village-list'
       ..textContent = 'Loading…';
+    _boardList = list;
     box.appendChild(list);
 
     // Compose — same role gates as the dashboard board; the server
@@ -716,25 +933,7 @@ class _VillageScene {
     form.append(submit);
     form.append(status);
     box.appendChild(form);
-    parent.appendChild(box);
-
-    void load() {
-      getJson('$ep${qs()}').then((data) {
-        if (!list.isConnected) return;
-        list.textContent = '';
-        final items = (data?[key] as List? ?? const [])
-            .whereType<Map>()
-            .toList();
-        if (items.isEmpty) {
-          list.appendChild(document.createElement('p') as HTMLParagraphElement
-            ..className = 'village-empty'
-            ..textContent = 'Nothing here yet — be the first to share.');
-        }
-        for (final item in items) {
-          list.appendChild(_boardCard(item.cast<String, dynamic>()));
-        }
-      });
-    }
+    _slotBoard.appendChild(box);
 
     form.onSubmit.listen((event) async {
       event.preventDefault();
@@ -755,13 +954,75 @@ class _VillageScene {
             };
       if (ok) {
         form.reset();
-        load();
+        _boardItems.remove(_activeSpace);
+        _loadBoard(_activeSpace);
       }
       submit.disabled = false;
     });
 
-    load();
+    _loadBoard(_activeSpace);
   }
+
+  /// Diff cached board items into the list — new posts insert, edits
+  /// rebuild only that card.
+  void _syncBoardList() {
+    final list = _boardList;
+    final spaceId = _boardSpaceId;
+    if (list == null || spaceId == null) return;
+    final items = _boardItems[spaceId];
+    if (items == null) return; // still loading — 'Loading…' stays
+    // First sync for this space: drop the 'Loading…' text node.
+    final first = list.firstChild;
+    if (first != null && first.nodeType == 3) {
+      first.parentNode?.removeChild(first);
+    }
+    final live = <String>{};
+    final ordered = <String>[];
+    for (final m in items) {
+      final key = _boardKey(m);
+      live.add(key);
+      ordered.add(key);
+      final sig = _boardSig(m);
+      var row = _boardRows[key];
+      if (row == null || _boardSigs[key] != sig) {
+        row?.remove();
+        row = _boardCard(m);
+        _boardRows[key] = row;
+        _boardSigs[key] = sig;
+      }
+      // Rows sit after the 'Loading…'/empty note position — insert at
+      // index = number of rows placed so far.
+      final ref = list.children.length > ordered.length - 1
+          ? list.children.item(ordered.length - 1)
+          : null;
+      if (ref != row) list.insertBefore(row, ref);
+    }
+    for (final k in _boardRows.keys.toList()) {
+      if (!live.contains(k)) {
+        _boardRows.remove(k)?.remove();
+        _boardSigs.remove(k);
+      }
+    }
+    // Empty note.
+    var empty = list.querySelector('.village-empty');
+    if (items.isEmpty) {
+      if (empty == null) {
+        empty = document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-empty'
+          ..textContent = 'Nothing here yet — be the first to share.';
+        list.appendChild(empty);
+      }
+    } else {
+      empty?.remove();
+    }
+  }
+
+  String _boardKey(Map<String, dynamic> m) =>
+      '${m['id'] ?? '${m['title']}|${m['created_at']}'}';
+
+  String _boardSig(Map<String, dynamic> m) =>
+      '${m['title']}|${m['author_name'] ?? m['name']}|'
+      '${m['body'] ?? m['description']}|${m['created_at']}';
 
   HTMLDivElement _boardCard(Map<String, dynamic> m) {
     final cardEl = document.createElement('div') as HTMLDivElement
@@ -788,94 +1049,175 @@ class _VillageScene {
     return cardEl;
   }
 
-  void _renderMembers(HTMLDivElement body) {
-    final loading = document.createElement('p') as HTMLParagraphElement
-      ..className = 'village-hint'
-      ..textContent = 'Loading villagers…';
-    body.appendChild(loading);
-    getJson('/village/members${qs()}').then((data) {
-      if (!_container.isConnected) return;
-      body.textContent = '';
-      final list = document.createElement('div') as HTMLDivElement
-        ..className = 'village-list';
-      body.appendChild(list);
-      final members = data?['members'] as List? ?? const [];
-      if (members.isEmpty) {
-        list.appendChild(document.createElement('p') as HTMLParagraphElement
-          ..className = 'village-empty'
-          ..textContent = 'No villagers yet.');
-        return;
+  /// Roster + pending vouches — member cards diff by user_id, vouch
+  /// rows by vouch id; both render from the refreshPanelData() cache.
+  void _syncRoster() {
+    final slot = _slotRoster;
+    final members = _members;
+    if (members == null) {
+      // First fetch in flight — show a hint until data lands.
+      if (slot.firstChild == null) {
+        slot.appendChild(document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-hint'
+          ..textContent = 'Loading villagers…');
       }
-      for (final m in members) {
-        if (m is! Map) continue;
-        final card = document.createElement('div') as HTMLDivElement
-          ..className = 'village-card village-member';
-        card.appendChild(document.createElement('strong') as HTMLElement
-          ..textContent = (m['name'] ?? 'Villager').toString());
-        card.appendChild(document.createElement('span') as HTMLSpanElement
-          ..className = 'village-card-meta'
-          ..textContent =
-              '${m['role']} · ${(m['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} rep');
+      return;
+    }
 
-        // Vouch button for denizens+
-        final uid = m['user_id'];
-        final myUid = _me?['member']?['user_id'];
-        if (_myRank() >= _roleRank['denizen']! &&
-            uid != null &&
-            '$myUid' != '$uid') {
-          final vouch = document.createElement('button') as HTMLButtonElement
-            ..className = 'village-btn village-vouch'
-            ..type = 'button'
-            ..textContent = 'Vouch';
-          vouch.onClick.listen((_) async {
-            vouch.disabled = true;
-            final ok = await postJson('/village/vouch', {'user_id': uid});
-            vouch.textContent = ok ? 'Vouched' : 'Failed';
-            vouch.disabled = !ok;
-          });
-          card.appendChild(vouch);
-        }
-        list.appendChild(card);
+    // Member list container — built once, persists.
+    var list = slot.querySelector('.village-list') as HTMLDivElement?;
+    if (list == null) {
+      slot.textContent = '';
+      list = document.createElement('div') as HTMLDivElement
+        ..className = 'village-list';
+      slot.appendChild(list);
+      _vouchList = document.createElement('div') as HTMLDivElement;
+      slot.appendChild(_vouchList!);
+      _memberRows.clear();
+      _memberSigs.clear();
+      _vouchRows.clear();
+    }
+
+    final live = <String>{};
+    final ordered = <String>[];
+    if (members.isEmpty) {
+      var empty = list.querySelector('.village-empty');
+      if (empty == null) {
+        empty = document.createElement('p') as HTMLParagraphElement
+          ..className = 'village-empty'
+          ..textContent = 'No villagers yet.';
+        list.appendChild(empty);
       }
-      _renderMyVouches(list);
-    });
+    } else {
+      list.querySelector('.village-empty')?.remove();
+      for (final m in members) {
+        final key = '${m['user_id'] ?? m['name'] ?? ordered.length}';
+        live.add(key);
+        ordered.add(key);
+        final sig =
+            '${m['name']}|${m['role']}|${m['reputation']}|${m['user_id']}';
+        var card = _memberRows[key];
+        if (card == null || _memberSigs[key] != sig) {
+          card?.remove();
+          card = _memberCard(m, key);
+          _memberRows[key] = card;
+          _memberSigs[key] = sig;
+        }
+        final ref = list.children.length > ordered.length - 1
+            ? list.children.item(ordered.length - 1)
+            : null;
+        if (ref != card) list.insertBefore(card, ref);
+      }
+    }
+    for (final k in _memberRows.keys.toList()) {
+      if (!live.contains(k)) {
+        _memberRows.remove(k)?.remove();
+        _memberSigs.remove(k);
+      }
+    }
+
+    _syncVouches();
   }
 
-  void _renderMyVouches(HTMLDivElement list) {
-    getJson('/village/vouches${qs()}').then((data) {
-      if (!_container.isConnected) return;
-      final vouches = (data?['vouches'] as List? ?? const [])
-          .whereType<Map>()
-          .toList();
-      final pending = vouches
-          .where((v) => v['status']?.toString() == 'pending')
-          .toList();
-      if (pending.isEmpty) return;
-      list.appendChild(document.createElement('h4') as HTMLHeadingElement
+  HTMLDivElement _memberCard(Map<String, dynamic> m, String key) {
+    final card = document.createElement('div') as HTMLDivElement
+      ..className = 'village-card village-member';
+    card.appendChild(document.createElement('strong') as HTMLElement
+      ..textContent = (m['name'] ?? 'Villager').toString());
+    card.appendChild(document.createElement('span') as HTMLSpanElement
+      ..className = 'village-card-meta'
+      ..textContent =
+          '${m['role']} · ${(m['reputation'] as num?)?.toStringAsFixed(0) ?? '0'} rep');
+
+    // Vouch button for denizens+
+    final uid = m['user_id'];
+    final myUid = _me?['member']?['user_id'];
+    if (_myRank() >= _roleRank['denizen']! &&
+        uid != null &&
+        '$myUid' != '$uid') {
+      final vouch = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn village-vouch'
+        ..type = 'button'
+        ..textContent = 'Vouch';
+      vouch.onClick.listen((_) async {
+        vouch.disabled = true;
+        final ok = await postJson('/village/vouch', {'user_id': uid});
+        vouch.textContent = ok ? 'Vouched' : 'Failed';
+        vouch.disabled = !ok;
+      });
+      card.appendChild(vouch);
+    }
+    return card;
+  }
+
+  /// Pending vouches the current member can resolve — diffed by id.
+  void _syncVouches() {
+    final vlist = _vouchList;
+    if (vlist == null) return;
+    final vouches = _vouches ?? const [];
+    final pending = vouches
+        .where((v) => v['status']?.toString() == 'pending')
+        .toList();
+    if (pending.isEmpty) {
+      vlist.textContent = '';
+      _vouchRows.clear();
+      return;
+    }
+
+    var head = vlist.querySelector('.village-subhead');
+    if (head == null) {
+      vlist.textContent = '';
+      _vouchRows.clear();
+      head = document.createElement('h4') as HTMLHeadingElement
         ..className = 'village-subhead'
-        ..textContent = 'Your vouches');
-      for (final v in pending) {
-        final row = document.createElement('div') as HTMLDivElement
-          ..className = 'village-card village-vouch-row';
-        row.appendChild(document.createElement('span') as HTMLSpanElement
-          ..textContent = 'Stake ${v['amount']} — pending resolution');
-        for (final resolution in ['fulfilled', 'betrayed']) {
-          final btn = document.createElement('button') as HTMLButtonElement
-            ..className = 'village-btn'
-            ..type = 'button'
-            ..textContent = resolution;
-          btn.onClick.listen((_) async {
-            btn.disabled = true;
-            await postJson('/village/vouches/${v['id']}/resolve', {
-              'status': resolution,
-            });
-            renderPanel();
-          });
-          row.appendChild(btn);
-        }
-        list.appendChild(row);
+        ..textContent = 'Your vouches';
+      vlist.appendChild(head);
+    }
+
+    final live = <int>{};
+    final ordered = <int>[];
+    for (final v in pending) {
+      final id = v['id'] is int ? v['id'] as int : int.tryParse('${v['id']}');
+      if (id == null) continue;
+      live.add(id);
+      ordered.add(id);
+      var row = _vouchRows[id];
+      if (row == null) {
+        row = _vouchRow(v, id);
+        _vouchRows[id] = row;
       }
-    });
+      final ref = vlist.children.length > ordered.length
+          ? vlist.children.item(ordered.length)
+          : null;
+      if (ref != row) vlist.insertBefore(row, ref);
+    }
+    for (final id in _vouchRows.keys.toList()) {
+      if (!live.contains(id)) {
+        _vouchRows.remove(id)?.remove();
+      }
+    }
+  }
+
+  HTMLDivElement _vouchRow(Map<String, dynamic> v, int id) {
+    final row = document.createElement('div') as HTMLDivElement
+      ..className = 'village-card village-vouch-row';
+    row.appendChild(document.createElement('span') as HTMLSpanElement
+      ..textContent = 'Stake ${v['amount']} — pending resolution');
+    for (final resolution in ['fulfilled', 'betrayed']) {
+      final btn = document.createElement('button') as HTMLButtonElement
+        ..className = 'village-btn'
+        ..type = 'button'
+        ..textContent = resolution;
+      btn.onClick.listen((_) async {
+        btn.disabled = true;
+        await postJson('/village/vouches/$id/resolve', {
+          'status': resolution,
+        });
+        unawaited(refreshPanelData());
+      });
+      row.appendChild(btn);
+    }
+    return row;
   }
 
   // ------------------------------------------------------------------
