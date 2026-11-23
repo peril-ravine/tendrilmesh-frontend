@@ -48,6 +48,14 @@ class _SocialCommunity {
   bool _signedIn = false;
   String _tab = 'feed';
 
+  /// Per-kind board diff state: post cards persist across tab switches
+  /// and reloads (re-attached to each fresh shell), rebuilt only when
+  /// their content signature changes. `_boardOrder` is the desired DOM
+  /// order — head page first, then load-more rows.
+  final Map<String, Map<int, Element>> _boardRows = {};
+  final Map<String, Map<int, String>> _boardSigs = {};
+  final Map<String, List<int>> _boardOrder = {};
+
   static const _tabLabels = {
     'feed': 'Feed',
     'market': 'Market',
@@ -284,9 +292,9 @@ class _SocialCommunity {
     final res = await _service.communityFeed(_slug!,
         kind: kind, before: before);
     if (!_wrap.isConnected) return;
-    if (!append) shell.textContent = '';
     if (res == null) {
       if (!append) {
+        _clearBoardNotes(shell);
         shell.append(document.createElement('p') as HTMLParagraphElement
           ..className = 'social-note'
           ..textContent = 'Could not load — try again.');
@@ -300,19 +308,119 @@ class _SocialCommunity {
     _cursors[kind] =
         posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
     if (!append) {
-      if (_isMember) shell.insertBefore(_composer(kind), shell.firstChild);
+      _clearBoardNotes(shell);
+      if (_isMember) {
+        final existing = shell.querySelector('.social-composer');
+        if (existing == null) {
+          shell.insertBefore(_composer(kind), shell.firstChild);
+        }
+      }
       if (posts.isEmpty) {
         shell.append(document.createElement('p') as HTMLParagraphElement
           ..className = 'social-note'
           ..textContent = 'Nothing here yet.');
+        _updateLoadMore(kind, shell);
         return;
       }
     }
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    for (final p in posts) {
-      shell.appendChild(_postCard(p, now));
-    }
+    _syncBoardPosts(kind, shell, posts, isHead: !append);
     _updateLoadMore(kind, shell);
+  }
+
+  /// Remove transient note paragraphs from a board shell — post rows,
+  /// the composer, and the load-more button are managed separately.
+  void _clearBoardNotes(HTMLDivElement shell) {
+    final notes = shell.querySelectorAll('.social-note');
+    for (var i = 0; i < notes.length; i++) {
+      (notes.item(i) as Element?)?.remove();
+    }
+  }
+
+  /// Content signature — a change rebuilds just that card.
+  static String _boardSignature(Map<String, dynamic> p) {
+    return '${p['body']}|${p['resolved_at']}|${p['can_edit']}|'
+        '${p['can_delete']}|${p['can_report']}|${p['can_moderate']}';
+  }
+
+  /// Incremental board sync: reuse unchanged cards (re-attaching them
+  /// to the current shell), rebuild changed ones, and place every row
+  /// in feed order — head page first, then load-more rows — with the
+  /// composer first and the load-more button last.
+  void _syncBoardPosts(String kind, HTMLDivElement shell,
+      List<Map<String, dynamic>> posts,
+      {required bool isHead}) {
+    final rows = _boardRows.putIfAbsent(kind, () => {});
+    final sigs = _boardSigs.putIfAbsent(kind, () => {});
+    final order = _boardOrder.putIfAbsent(kind, () => []);
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final fetchedIds = <int>[];
+
+    for (final p in posts) {
+      final id = (p['id'] as num?)?.toInt();
+      if (id == null) continue;
+      fetchedIds.add(id);
+      final sig = _boardSignature(p);
+      final existing = rows[id];
+      if (existing != null && sigs[id] == sig) {
+        continue;
+      }
+      existing?.remove();
+      final card = _postCard(p, now);
+      rows[id] = card;
+      sigs[id] = sig;
+    }
+
+    if (isHead) {
+      // Head page is authoritative for its window: rows that were on
+      // the previous head page but fell off are dropped; load-more
+      // rows (never head members) keep their place below.
+      final newPage = fetchedIds.toSet();
+      final prevHead = _boardHeadIds.putIfAbsent(kind, () => {});
+      final stale = prevHead
+          .where((id) => !newPage.contains(id) && rows.containsKey(id))
+          .toList();
+      for (final id in stale) {
+        rows.remove(id)?.remove();
+        sigs.remove(id);
+        order.remove(id);
+      }
+      prevHead
+        ..clear()
+        ..addAll(newPage);
+      // Rebuild order: head ids in feed order, then surviving extras.
+      final extras = order.where((id) => !newPage.contains(id)).toList();
+      order
+        ..clear()
+        ..addAll(fetchedIds)
+        ..addAll(extras.where(rows.containsKey));
+    } else {
+      // Append fetch: new ids slot in after everything already shown.
+      for (final id in fetchedIds) {
+        if (!order.contains(id)) order.add(id);
+      }
+    }
+
+    // Sequential insertBefore moves/attaches every row into place —
+    // no card is recreated, only repositioned.
+    for (final id in order) {
+      final row = rows[id];
+      if (row != null) _insertBoardRow(shell, row);
+    }
+  }
+
+  /// Per-kind set of ids that appeared on the last head-page sync —
+  /// used to tell "fell off the head window" (drop) from "load-more
+  /// row" (keep).
+  final Map<String, Set<int>> _boardHeadIds = {};
+
+  /// Insert a board row above the load-more button (or at the end).
+  void _insertBoardRow(HTMLDivElement shell, Element row) {
+    final btn = shell.querySelector('.social-load-more');
+    if (btn != null) {
+      shell.insertBefore(row, btn);
+    } else {
+      shell.appendChild(row);
+    }
   }
 
   void _updateLoadMore(String kind, HTMLDivElement shell) {

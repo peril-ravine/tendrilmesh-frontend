@@ -251,24 +251,60 @@ class _SocialChat {
   }
 
   // ------------------------------------------------------------------
-  // Conversation list + new chat
+  // Conversation list + new chat — diffed by conversation id: rows are
+  // created once, re-created only when their visible signature changes,
+  // and reordered by appendChild moves. The "new message"/"new group"
+  // panels are persistent elements so an open panel survives refreshes.
   // ------------------------------------------------------------------
+
+  final Map<int, Element> _convRows = {};
+  final Map<int, String> _convSig = {};
+  HTMLDetailsElement? _chatPanel;
+  HTMLDetailsElement? _groupPanel;
 
   Future<void> _refreshList({bool silent = false}) async {
     final convs = await _service.conversations();
     if (!_wrap.isConnected) return;
-    _list.textContent = '';
     if (!silent && convs.isEmpty) {
       _note.textContent = 'No conversations yet — start one with a friend.';
       _note.style.display = '';
     } else if (!silent) {
       _note.style.display = 'none';
     }
+
+    final wanted = <int>{};
+    final ordered = <int>[];
     for (final c in convs) {
-      _list.appendChild(_convRow(c));
+      final id = (c['id'] as num?)?.toInt() ?? 0;
+      if (id == 0) continue;
+      wanted.add(id);
+      ordered.add(id);
+      final sig =
+          '${_convTitle(c)}|${c['last_message'] ?? ''}|${c['unread_count'] ?? 0}|${id == _openId}';
+      if (_convSig[id] == sig) continue;
+      final row = _convRow(c);
+      _convRows[id] = row;
+      _convSig[id] = sig;
+      _list.appendChild(row);
     }
-    _list.appendChild(_newChatPanel());
-    _list.appendChild(_newGroupPanel());
+    final stale = _convRows.keys
+        .where((id) => !wanted.contains(id))
+        .toList();
+    for (final id in stale) {
+      _convRows.remove(id)?.remove();
+      _convSig.remove(id);
+    }
+    for (final id in ordered) {
+      final row = _convRows[id];
+      if (row != null) _list.appendChild(row);
+    }
+    // Panels are created once and kept — rebuilding them on every
+    // refresh used to collapse an open "New message" panel and drop
+    // the user's half-typed group selections.
+    _chatPanel ??= _newChatPanel();
+    _groupPanel ??= _newGroupPanel();
+    _list.appendChild(_chatPanel!);
+    _list.appendChild(_groupPanel!);
   }
 
   String _convTitle(Map<String, dynamic> c) {
@@ -445,20 +481,43 @@ class _SocialChat {
   }
 
   // ------------------------------------------------------------------
-  // Thread
+  // Thread — the shell (title, scroller, composer) is built once per
+  // conversation; message syncs append new bubbles and drop vanished
+  // ones. The composer is persistent, so an incoming message never
+  // wipes a half-typed draft.
   // ------------------------------------------------------------------
+
+  int? _threadConvId;
+  HTMLDivElement? _scroller;
+  final Map<String, Element> _msgRows = {};
 
   Future<void> _openThread(int id, {bool silent = false}) async {
     final conv = await _service.conversation(id);
     if (!_wrap.isConnected) return;
-    _thread.textContent = '';
     if (conv == null) {
+      _thread.textContent = '';
+      _msgRows.clear();
+      _scroller = null;
+      _threadConvId = null;
       _thread.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'social-note'
         ..textContent = 'Conversation unavailable.');
       return;
     }
     unawaited(_service.markConversationRead(id));
+
+    if (_threadConvId != id ||
+        _scroller == null ||
+        !_scroller!.isConnected) {
+      _rebuildThreadShell(conv, id);
+    }
+    _syncMessages(conv);
+  }
+
+  void _rebuildThreadShell(Map<String, dynamic> conv, int id) {
+    _thread.textContent = '';
+    _msgRows.clear();
+    _threadConvId = id;
 
     // Direct threads title by the other participant.
     var titleText = _convTitle(conv);
@@ -471,24 +530,61 @@ class _SocialChat {
         }
       }
     }
-    final title = document.createElement('div') as HTMLDivElement
+    _thread.appendChild(document.createElement('div') as HTMLDivElement
       ..className = 'social-thread-title'
-      ..textContent = titleText;
-    _thread.appendChild(title);
+      ..textContent = titleText);
 
+    _scroller = document.createElement('div') as HTMLDivElement
+      ..className = 'social-thread-messages';
+    _thread.appendChild(_scroller!);
+    _thread.appendChild(_msgComposer(id));
+  }
+
+  /// Append bubbles for messages not yet rendered, remove any that
+  /// vanished, and refresh relative timestamps in place. Scrolls to the
+  /// newest message only when the user was already near the bottom.
+  void _syncMessages(Map<String, dynamic> conv) {
+    final scroller = _scroller;
+    if (scroller == null) return;
     final msgs = (conv['messages'] as List? ?? const [])
         .whereType<Map>()
         .map((m) => m.cast<String, dynamic>())
         .toList();
-    final scroller = document.createElement('div') as HTMLDivElement
-      ..className = 'social-thread-messages';
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final wasNearBottom = scroller.scrollHeight -
+            scroller.scrollTop -
+            scroller.clientHeight <
+        120;
+
+    final seen = <String>{};
+    var appended = false;
     for (final m in msgs) {
-      scroller.appendChild(_msgBubble(m, now));
+      final key = m['id']?.toString() ??
+          '${m['created_at']}|${m['body']}';
+      seen.add(key);
+      final existing = _msgRows[key];
+      if (existing != null) {
+        final when = existing.querySelector('.social-msg-when');
+        if (when != null) {
+          when.textContent = socialWhen(
+              socialParseTs('${m['created_at'] ?? ''}'), now);
+        }
+        continue;
+      }
+      final bubble = _msgBubble(m, now);
+      _msgRows[key] = bubble;
+      scroller.appendChild(bubble);
+      appended = true;
     }
-    _thread.appendChild(scroller);
-    scroller.scrollTop = scroller.scrollHeight.toDouble();
-    _thread.appendChild(_msgComposer(id));
+    final stale = _msgRows.keys
+        .where((k) => !seen.contains(k))
+        .toList();
+    for (final k in stale) {
+      _msgRows.remove(k)?.remove();
+    }
+    if (appended && (wasNearBottom || _msgRows.length == msgs.length)) {
+      scroller.scrollTop = scroller.scrollHeight.toDouble();
+    }
   }
 
   HTMLDivElement _msgBubble(Map<String, dynamic> m, int now) {

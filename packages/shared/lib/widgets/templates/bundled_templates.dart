@@ -3167,4 +3167,11 @@ const Map<String, String> bundledTemplates = {
   <div class="village-stat-label">{{label}}</div>
 </div>
 ''',
+  // Mini-template: one live network stat card — values update in place.
+  'network_stat_card': '''
+<div class="network-stat">
+  <div class="network-stat-value">{{value}}</div>
+  <div class="network-stat-label">{{label}}</div>
+</div>
+''',
 };

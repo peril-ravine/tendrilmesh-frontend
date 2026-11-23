@@ -40,6 +40,11 @@ class _Countdown {
   late final HTMLParagraphElement _meta;
   late final HTMLParagraphElement _status;
 
+  /// The four countdown cells are built once; each tick only rewrites
+  /// the value text nodes — no per-second DOM rebuild.
+  final List<HTMLElement> _valueCells = [];
+  bool _cellsBuilt = false;
+
   Element mount() {
     final content = _content();
 
@@ -137,7 +142,11 @@ class _Countdown {
     final now = DateTime.now();
     final next = _releases.isEmpty ? null : _releases.first;
     if (next == null) {
-      _grid.textContent = '';
+      if (_cellsBuilt) {
+        _grid.textContent = '';
+        _cellsBuilt = false;
+        _valueCells.clear();
+      }
       if ((_meta.textContent ?? '').isEmpty) {
         _meta.textContent = _content()['emptyText']?.toString() ??
             'Next issue coming soon.';
@@ -168,17 +177,24 @@ class _Countdown {
       ('minutes', minutes),
       ('seconds', seconds),
     ];
-    _grid.textContent = '';
-    for (final (label, value) in parts) {
-      final cell = document.createElement('div') as HTMLDivElement
-        ..className = 'countdown-cell';
-      cell.appendChild(document.createElement('div') as HTMLDivElement
-        ..className = 'countdown-value'
-        ..textContent = value.toString().padLeft(2, '0'));
-      cell.appendChild(document.createElement('div') as HTMLDivElement
-        ..className = 'countdown-label'
-        ..textContent = label);
-      _grid.appendChild(cell);
+    if (!_cellsBuilt) {
+      _cellsBuilt = true;
+      for (final (label, _) in parts) {
+        final cell = document.createElement('div') as HTMLDivElement
+          ..className = 'countdown-cell';
+        final value = document.createElement('div') as HTMLDivElement
+          ..className = 'countdown-value';
+        _valueCells.add(value);
+        cell.appendChild(value);
+        cell.appendChild(document.createElement('div') as HTMLDivElement
+          ..className = 'countdown-label'
+          ..textContent = label);
+        _grid.appendChild(cell);
+      }
+    }
+    for (var i = 0; i < parts.length; i++) {
+      _valueCells[i].textContent =
+          parts[i].$2.toString().padLeft(2, '0');
     }
 
     final label = next.title.isNotEmpty ? next.title : 'Next issue';

@@ -1,12 +1,14 @@
 library trellis_shared.presentation.sections.network_stats;
 
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
+import '../../widgets/templates/template_service.dart';
 import '../../widgets/widget_lifecycle.dart';
 import 'client_portal_common.dart';
 
@@ -24,9 +26,14 @@ class _NetworkStats {
 
   final Section section;
   late final ApiClient _client;
+  late final TemplateService _templates;
   late final HTMLDivElement _grid;
   late final HTMLParagraphElement _status;
   Timer? _timer;
+
+  /// Stat cards keyed by label — refreshes update only the value node.
+  final Map<String, Element> _cards = {};
+  static const _cardTemplate = 'network_stat_card';
 
   Element mount() {
     final content = _content();
@@ -65,6 +72,8 @@ class _NetworkStats {
       return container;
     }
     _client = client;
+    _templates = TemplateService();
+    unawaited(_templates.fetch(_cardTemplate));
 
     unawaited(_refresh());
     final seconds = (content['refreshSeconds'] as num?)?.toInt() ?? 60;
@@ -107,16 +116,29 @@ class _NetworkStats {
       ('Live connections', _num(traffic['active_connections'])),
     ];
 
-    _grid.textContent = '';
+    // Cards persist across polls — only .network-stat-value changes.
     for (final (label, value) in stats) {
-      final card = document.createElement('div') as HTMLDivElement
-        ..className = 'network-stat';
-      card.appendChild(document.createElement('div') as HTMLDivElement
-        ..className = 'network-stat-value'
-        ..textContent = value);
-      card.appendChild(document.createElement('div') as HTMLDivElement
-        ..className = 'network-stat-label'
-        ..textContent = label);
+      final existing = _cards[label];
+      if (existing != null) {
+        final valueEl =
+            existing.querySelector('.network-stat-value');
+        if (valueEl != null && valueEl.textContent != value) {
+          valueEl.textContent = value;
+        }
+        continue;
+      }
+      final html = TemplateService.renderFragmentCached(
+          _cardTemplate, {'label': label, 'value': value});
+      if (html == null) {
+        continue; // template not warm yet — next poll fills the gap
+      }
+      final holder = document.createElement('div');
+      holder.innerHTML = html.toJS;
+      final card = holder.firstElementChild;
+      if (card == null) {
+        continue;
+      }
+      _cards[label] = card;
       _grid.appendChild(card);
     }
     _status.textContent = '';

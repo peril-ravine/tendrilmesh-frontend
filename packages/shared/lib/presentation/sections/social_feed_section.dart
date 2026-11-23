@@ -44,6 +44,14 @@ class _SocialFeed {
   int? _cursor;
   bool _loadingMore = false;
 
+  /// Rendered post cards keyed by post id, with a content signature so
+  /// edits/resolution/permission flips rebuild only that card. Page-1
+  /// ids track which rows belong to the refreshed head of the feed —
+  /// "load more" rows live below and are never treated as stale.
+  final Map<int, Element> _postRows = {};
+  final Map<int, String> _postSignatures = {};
+  Set<int> _pageIds = {};
+
   Element mount() {
     final client = nodeApiClient();
     if (client == null) return document.createElement('div');
@@ -178,7 +186,12 @@ class _SocialFeed {
       }
       _note.style.display = '';
       _note.appendChild(portalSignInButton(cls: 'social-btn social-btn-primary'));
-      _list.textContent = '';
+      for (final row in _postRows.values) {
+        row.remove();
+      }
+      _postRows.clear();
+      _postSignatures.clear();
+      _pageIds = {};
       _composer?.style.display = 'none';
       _postBtn?.style.display = 'none';
       _loadMore?.style.display = 'none';
@@ -192,7 +205,7 @@ class _SocialFeed {
         .map((p) => p.cast<String, dynamic>())
         .toList();
     _cursor = posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
-    _render(posts, replace: true);
+    _syncPosts(posts, isHead: true);
   }
 
   HTMLButtonElement? _loadMore;
@@ -229,13 +242,23 @@ class _SocialFeed {
         .toList();
     _cursor =
         posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
-    _render(posts, replace: false);
+    _syncPosts(posts, isHead: false);
   }
 
-  void _render(List<Map<String, dynamic>> posts, {required bool replace}) {
-    if (replace) _list.textContent = '';
+  /// Content signature — a change means the card must be rebuilt (edit,
+  /// resolution, permission flip). Everything else keeps its node.
+  static String _postSignature(Map<String, dynamic> p) {
+    return '${p['body']}|${p['resolved_at']}|${p['can_edit']}|'
+        '${p['can_delete']}|${p['can_report']}|${p['can_moderate']}';
+  }
+
+  /// Incremental feed sync: new posts get a card, changed posts get
+  /// theirs rebuilt in place, vanished head posts are removed, and head
+  /// order is restored — without touching "load more" rows or any card
+  /// whose content didn't change.
+  void _syncPosts(List<Map<String, dynamic>> posts, {required bool isHead}) {
     if (posts.isEmpty) {
-      if (replace) {
+      if (isHead) {
         _note.textContent = _communitySlug == null
             ? 'Nothing in your circle yet — find friends to grow it.'
             : 'No posts yet — be the first.';
@@ -246,8 +269,54 @@ class _SocialFeed {
     }
     _loadMore?.style.display = _cursor == null ? 'none' : '';
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final headIds = <int>[];
+
     for (final p in posts) {
-      _list.appendChild(_postCard(p, now));
+      final id = (p['id'] as num?)?.toInt();
+      if (id == null) continue;
+      final sig = _postSignature(p);
+      if (_postSignatures[id] == sig && _postRows.containsKey(id)) {
+        if (isHead) headIds.add(id);
+        continue;
+      }
+      // New or changed — (re)build just this card.
+      _postRows.remove(id)?.remove();
+      final card = _postCard(p, now);
+      _postRows[id] = card;
+      _postSignatures[id] = sig;
+      _list.appendChild(card);
+      if (isHead) headIds.add(id);
+    }
+
+    if (isHead) {
+      final newPage = headIds.toSet();
+      // The head page is authoritative: a row that was on the previous
+      // head page but isn't on the new one has been deleted, moderated,
+      // or pushed past the window — drop it entirely. Load-more rows
+      // were never head members, so they survive below the fold.
+      for (final id in _pageIds) {
+        if (newPage.contains(id)) continue;
+        _postRows.remove(id)?.remove();
+        _postSignatures.remove(id);
+      }
+      _pageIds = newPage;
+
+      // Restore head order at the top of the list: page rows first (in
+      // feed order), then everything else (load-more rows) below.
+      final headEls = <Element>[
+        for (final id in headIds)
+          if (_postRows[id] != null) _postRows[id]!
+      ];
+      final headSet = headEls.toSet();
+      Node? anchor = _list.firstChild;
+      while (anchor != null &&
+          anchor is Element &&
+          headSet.contains(anchor)) {
+        anchor = anchor.nextSibling;
+      }
+      for (final el in headEls) {
+        _list.insertBefore(el, anchor);
+      }
     }
   }
 

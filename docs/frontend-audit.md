@@ -19,7 +19,9 @@ screen is checked against this list; findings get fixed or ticketed.
    than building DOM strings in Dart.
 3. **No gratuitous redraws.** Re-render only on data change or layout
    change. Polling updates mutate the DOM/targeted nodes; full section
-   re-renders are for structural changes only.
+   re-renders are for structural changes only. **Lists append**: a feed
+   that gains an item inserts the new row — it does not rebuild the
+   list (see `village_journal_section` for the diff-by-key pattern).
 4. **Standardized transports.** All network I/O goes through the shared
    clients (`ApiClient`, `WebSocketClient`/`ReverbClient`,
    `service_locator.dart` services). No ad-hoc `HttpRequest`/`webSocket`
@@ -80,6 +82,25 @@ Automated flags:
   social_feed, village_map, village_scene, countdown, network_stats,
   node_showcase, series_detail — prime candidates for the
   mini-template incremental pattern proven by village_journal.
+
+- `social_chat` — conversation rows diff by id+signature (preview/
+  unread/active changes rebuild only that row); the new-message and
+  new-group panels are now persistent elements instead of being
+  recreated (and collapsed) every refresh. Thread shell builds once
+  per conversation; incoming messages append bubbles, vanished ones
+  drop, timestamps update in place, scroll follows only when near the
+  bottom, and the composer survives syncs (drafts no longer wiped).
+- `social_feed` / `social_bulletin` — post cards diff by id with a
+  content signature; head page authoritative, load-more rows persist
+  below the fold (previously every refresh wiped them).
+- `social_community` — per-kind board diff state; cards re-attach to
+  fresh tab shells without recreation.
+- `network_stats` — `network_stat_card` mini-template, values update
+  in place (was: 6 cards rebuilt every poll).
+- `node_showcase` — cards diff by node key+signature; rotated-out
+  nodes drop, unchanged cards keep their DOM.
+- `countdown` — the 1s tick now rewrites four text nodes instead of
+  rebuilding four cells every second.
 
 ## Known removals
 

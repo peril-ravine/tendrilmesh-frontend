@@ -39,6 +39,13 @@ class _SocialBulletin {
   bool _loadingMore = false;
   bool _signedIn = false;
 
+  /// Rendered post cards keyed by id with content signatures — refreshes
+  /// rebuild only new/changed cards; head-page order is restored by
+  /// node moves. Load-more rows persist below the head page.
+  final Map<int, Element> _postRows = {};
+  final Map<int, String> _postSignatures = {};
+  Set<int> _pageIds = {};
+
   Element mount() {
     final client = nodeApiClient();
     if (client == null) return document.createElement('div');
@@ -133,7 +140,12 @@ class _SocialBulletin {
             .map((p) => p.cast<String, dynamic>())
             .toList();
     if (res == null) {
-      _list.textContent = '';
+      for (final row in _postRows.values) {
+        row.remove();
+      }
+      _postRows.clear();
+      _postSignatures.clear();
+      _pageIds = {};
       _cursor = null;
       _loadMore?.style.display = 'none';
       _note.textContent =
@@ -143,7 +155,7 @@ class _SocialBulletin {
       return;
     }
     _cursor = posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
-    _render(posts, replace: true);
+    _syncPosts(posts, isHead: true);
   }
 
   Future<void> _loadMorePosts() async {
@@ -160,24 +172,70 @@ class _SocialBulletin {
         .toList();
     _cursor =
         posts.isEmpty ? null : (posts.last['id'] as num?)?.toInt();
-    _render(posts, replace: false);
+    _syncPosts(posts, isHead: false);
   }
 
-  void _render(List<Map<String, dynamic>> posts, {required bool replace}) {
-    if (replace) {
-      _list.textContent = '';
-      if (posts.isEmpty) {
+  /// Content signature — a change rebuilds just that card (edit,
+  /// resolution, permission flip).
+  static String _postSignature(Map<String, dynamic> p) {
+    return '${p['body']}|${p['resolved_at']}|${p['can_edit']}|'
+        '${p['can_delete']}|${p['can_report']}|${p['can_moderate']}';
+  }
+
+  /// Incremental sync — see social_feed_section for the same pattern.
+  void _syncPosts(List<Map<String, dynamic>> posts, {required bool isHead}) {
+    if (posts.isEmpty) {
+      if (isHead) {
         _note.textContent = 'No announcements yet.';
         _note.style.display = '';
         _loadMore?.style.display = 'none';
-        return;
       }
-      _note.style.display = 'none';
+      return;
     }
     _loadMore?.style.display = _cursor == null ? 'none' : '';
+    if (isHead) _note.style.display = 'none';
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final headIds = <int>[];
+
     for (final p in posts) {
-      _list.appendChild(_postCard(p, now));
+      final id = (p['id'] as num?)?.toInt();
+      if (id == null) continue;
+      final sig = _postSignature(p);
+      if (_postSignatures[id] == sig && _postRows.containsKey(id)) {
+        if (isHead) headIds.add(id);
+        continue;
+      }
+      _postRows.remove(id)?.remove();
+      final card = _postCard(p, now);
+      _postRows[id] = card;
+      _postSignatures[id] = sig;
+      _list.appendChild(card);
+      if (isHead) headIds.add(id);
+    }
+
+    if (isHead) {
+      final newPage = headIds.toSet();
+      for (final id in _pageIds) {
+        if (newPage.contains(id)) continue;
+        _postRows.remove(id)?.remove();
+        _postSignatures.remove(id);
+      }
+      _pageIds = newPage;
+
+      final headEls = <Element>[
+        for (final id in headIds)
+          if (_postRows[id] != null) _postRows[id]!
+      ];
+      final headSet = headEls.toSet();
+      Node? anchor = _list.firstChild;
+      while (anchor != null &&
+          anchor is Element &&
+          headSet.contains(anchor)) {
+        anchor = anchor.nextSibling;
+      }
+      for (final el in headEls) {
+        _list.insertBefore(el, anchor);
+      }
     }
   }
 

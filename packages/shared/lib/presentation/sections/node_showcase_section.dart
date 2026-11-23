@@ -30,6 +30,12 @@ class _NodeShowcase {
   late final HTMLParagraphElement _status;
   Timer? _timer;
 
+  /// Featured cards keyed by node identity + content signature — a
+  /// refresh only rebuilds cards whose data changed and drops nodes
+  /// that rotated out of the random selection.
+  final Map<String, Element> _cards = {};
+  final Map<String, String> _sigs = {};
+
   Element mount() {
     final content = _content();
 
@@ -104,25 +110,58 @@ class _NodeShowcase {
     final emptyText = content['emptyText']?.toString() ??
         'No Trellis sites are online right now — check back soon.';
 
-    _grid.textContent = '';
-
-    if (nodes.isEmpty) {
+    final shown = nodes.take(math.min(math.max(maxItems, 1), 6)).toList();
+    if (shown.isEmpty) {
       _status.textContent = online != null && online > 0
           ? '$online nodes online — featured sites refresh shortly.'
           : emptyText;
-      return;
-    }
-
-    if (online != null) {
+      _status.style.display = '';
+    } else if (online != null) {
       _status.textContent = '$online Trellis nodes online';
+      _status.style.display = '';
     } else {
       _status.textContent = '';
+      _status.style.display = 'none';
     }
-    _status.style.display = online == null ? 'none' : '';
 
-    for (final node in nodes.take(math.min(math.max(maxItems, 1), 6))) {
-      _grid.appendChild(_card(node));
+    final wanted = <String>[];
+    for (final node in shown) {
+      final key = _nodeKey(node);
+      wanted.add(key);
+      final sig = _nodeSig(node);
+      final existing = _cards[key];
+      if (existing != null && _sigs[key] == sig) {
+        continue;
+      }
+      existing?.remove();
+      final card = _card(node);
+      _cards[key] = card;
+      _sigs[key] = sig;
+      _grid.appendChild(card);
     }
+    final stale = _cards.keys.where((k) => !wanted.contains(k)).toList();
+    for (final k in stale) {
+      _cards.remove(k)?.remove();
+      _sigs.remove(k);
+    }
+    for (final k in wanted) {
+      final card = _cards[k];
+      if (card != null) _grid.appendChild(card);
+    }
+  }
+
+  /// Stable identity for a featured node — its public URL, else name.
+  static String _nodeKey(Map<String, dynamic> node) {
+    final url = node['url']?.toString() ?? '';
+    return url.isNotEmpty ? url : 'name:${node['name']}';
+  }
+
+  /// Everything the card renders — a change rebuilds just this card.
+  static String _nodeSig(Map<String, dynamic> node) {
+    final stats = node['stats'];
+    return '${node['name']}|${node['description']}|${node['image']}|'
+        '${node['url']}|${node['region']}|${node['reputation']}|'
+        '${stats is Map ? stats['total_hits'] : ''}';
   }
 
   Element _card(Map<String, dynamic> node) {
