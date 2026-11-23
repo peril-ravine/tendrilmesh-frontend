@@ -929,6 +929,131 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }));
     }).toJS);
 
+    // Sortable lists: [data-sortable] containers reorder their
+    // [data-sort-item] children via drag & drop. Items carry
+    // draggable + data-sort-item="<value>"; data-sort-name="field"
+    // on the container keeps a hidden input inside the closest
+    // [data-form] synced to the ordered values so data-collect
+    // submits them on save.
+    Element? sortDrag;
+
+    void syncSortOrder(Element list) {
+      final name = list.getAttribute('data-sort-name');
+      if (name == null || name.isEmpty) {
+        return;
+      }
+      final form = list.closest('[data-form]');
+      if (form == null) {
+        return;
+      }
+      final items = list.querySelectorAll('[data-sort-item]');
+      final values = <String>[];
+      for (var i = 0; i < items.length; i++) {
+        final node = items.item(i);
+        final v = node is Element
+            ? (node.getAttribute('data-sort-item') ?? '')
+            : '';
+        if (v.isNotEmpty) {
+          values.add(v);
+        }
+      }
+      var input = form.querySelector(
+          'input[type="hidden"][name="${name.replaceAll('"', '')}"]')
+          as HTMLInputElement?;
+      input ??= document.createElement('input') as HTMLInputElement
+        ..type = 'hidden'
+        ..setAttribute('name', name);
+      if (input.parentElement == null) {
+        form.appendChild(input);
+      }
+      input.value = values.join(',');
+    }
+
+    pane.addEventListener('dragstart', ((Event event) {
+      if (sortDrag != null) {
+        return;
+      }
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final item = target.closest('[data-sort-item]');
+      if (item == null || item.closest('[data-sortable]') == null) {
+        return;
+      }
+      sortDrag = item;
+      item.classList.add('sort-dragging');
+      final dt = (event as DragEvent).dataTransfer;
+      if (dt != null) {
+        dt.setData('text/plain', item.getAttribute('data-sort-item') ?? '');
+        dt.effectAllowed = 'move';
+      }
+    }).toJS);
+
+    pane.addEventListener('dragover', ((Event event) {
+      if (sortDrag == null) {
+        return;
+      }
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final item = target.closest('[data-sort-item]');
+      if (item == null || item == sortDrag) {
+        return;
+      }
+      event.preventDefault();
+      final dt = (event as DragEvent).dataTransfer;
+      if (dt != null) {
+        dt.dropEffect = 'move';
+      }
+      final rect = item.getBoundingClientRect();
+      final before = event.clientY < rect.top + rect.height / 2;
+      item.classList.toggle('sort-before', before);
+      item.classList.toggle('sort-after', !before);
+    }).toJS);
+
+    pane.addEventListener('drop', ((Event event) {
+      final drag = sortDrag;
+      if (drag == null) {
+        return;
+      }
+      final target = event.target;
+      sortDrag = null;
+      if (target is! Element) {
+        return;
+      }
+      final item = target.closest('[data-sort-item]');
+      final list = item?.closest('[data-sortable]');
+      if (item == null || list == null || item == drag) {
+        return;
+      }
+      event.preventDefault();
+      final rect = item.getBoundingClientRect();
+      final before = (event as DragEvent).clientY <
+          rect.top + rect.height / 2;
+      if (before) {
+        list.insertBefore(drag, item);
+      } else {
+        list.insertBefore(drag, item.nextSibling);
+      }
+      syncSortOrder(list);
+    }).toJS);
+
+    pane.addEventListener('dragend', ((Event event) {
+      sortDrag?.classList.remove('sort-dragging');
+      sortDrag = null;
+      final marked = pane.querySelectorAll('.sort-before,.sort-after');
+      for (var i = 0; i < marked.length; i++) {
+        final m = marked.item(i);
+        if (m is Element) {
+          m.classList
+            ..remove('sort-before')
+            ..remove('sort-after');
+        }
+      }
+    }).toJS);
+
     // On-demand detail inspector: [data-detail] fetches JSON and
     // renders it generically into the scope's [data-detail-out].
     pane.addEventListener('click', ((Event event) {
