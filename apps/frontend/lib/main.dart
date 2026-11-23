@@ -12,6 +12,7 @@ import 'wizard.dart';
 // Set debug logging for development
 void main() {
   TrellisLogger.setLevel(TrellisLogger.DEBUG);
+  TrellisLogger.addTransport(WebLogTransport());
   final app = TrellisFrontend();
   app.init().catchError((error, stackTrace) {
     TrellisLogger.error(

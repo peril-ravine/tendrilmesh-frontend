@@ -1,18 +1,26 @@
 library trellis_shared.infrastructure.logger;
 
-import 'dart:convert';
-import 'dart:js_interop';
-import 'package:web/web.dart';
+import 'log_store.dart';
 
-/// Logging utility for Trellis applications
+/// Sink that receives every log entry passing the level filter.
+/// Implementations own presentation/persistence — e.g.
+/// `WebLogTransport` (localStorage + BroadcastChannel) on web.
+abstract class LogTransport {
+  void onLog(LogEntry entry);
+
+  /// Persisted history for backlogs (developer view). Empty when the
+  /// transport keeps no history — callers fall back to [LogBus.recent].
+  List<Map<String, dynamic>> get history => const [];
+
+  /// Called when the log level changes (transports may clear caches).
+  void onLevelChange() {}
+}
+
+/// Logging facade for Trellis applications. Platform-neutral: entries
+/// go to [LogBus] (memory + stream) and every registered [LogTransport].
+/// Register a transport once at app start — see `WebLogTransport`.
 class TrellisLogger {
   static const String _prefix = '[Trellis]';
-  static const String _logKey = 'ui_logs';
-  static const int _maxLogEntries = 1000;
-
-  // Dedicated isolated browser communication channel
-  static final BroadcastChannel _logChannel =
-      BroadcastChannel('trellis:logger_stream');
 
   static const int DEBUG = 0;
   static const int INFO = 1;
@@ -20,16 +28,23 @@ class TrellisLogger {
   static const int ERROR = 3;
 
   static int _currentLevel = INFO;
+  static final List<LogTransport> _transports = [];
 
   static void setLevel(int level) {
     _currentLevel = level;
-    // Clear stored logs when changing levels to avoid confusion
-    try {
-      window.localStorage.removeItem(_logKey);
-    } catch (e) {
-      print('Failed to clear logs on level change: $e');
+    LogBus.instance.clear();
+    for (final t in _transports) {
+      t.onLevelChange();
     }
   }
+
+  /// Register a transport (idempotent per instance).
+  static void addTransport(LogTransport transport) {
+    if (!_transports.contains(transport)) _transports.add(transport);
+  }
+
+  static void removeTransport(LogTransport transport) =>
+      _transports.remove(transport);
 
   static void debug(String message, [Object? error, StackTrace? stackTrace]) {
     if (_currentLevel <= DEBUG) _log('DEBUG', message, error, stackTrace);
@@ -51,53 +66,32 @@ class TrellisLogger {
       [Object? error, StackTrace? stackTrace]) {
     final timestamp = DateTime.now().toIso8601String();
     final logMessage = '$_prefix [$timestamp] [$level] $message';
-    final Map<String, dynamic> logEntry = {
-      'timestamp': timestamp,
-      'level': level,
-      'message': message,
-    };
 
     print(logMessage);
     if (error != null) print('  Error: $error');
     if (stackTrace != null) print('  Stack trace: $stackTrace');
 
-    try {
-      _storeLog(logEntry);
-    } catch (e) {
-      print('Failed to store log: $e');
+    final entry = LogEntry(
+      timestamp: timestamp,
+      level: level,
+      message: message,
+      error: error?.toString(),
+      stackTrace: stackTrace?.toString(),
+    );
+    LogBus.instance.add(entry);
+    for (final t in _transports) {
+      t.onLog(entry);
     }
-
-    // Natively broadcast the structured map downstream safely as compiled JavaScript objects
-    _logChannel.postMessage(Map<Object, Object?>.from(logEntry).jsify());
   }
 
+  /// Log history for diagnostic views — transport-persisted entries when
+  /// a transport keeps them (web localStorage), else the memory buffer.
   static List<Map<String, dynamic>> getLogs() {
-    try {
-      final storage = window.localStorage;
-      final logsJson = storage.getItem(_logKey);
-      if (logsJson != null) {
-        return (jsonDecode(logsJson) as List<dynamic>)
-            .cast<Map<String, dynamic>>();
-      }
-    } catch (e) {
-      print('Failed to retrieve logs: $e');
+    for (final t in _transports) {
+      final history = t.history;
+      if (history.isNotEmpty) return history;
     }
-    return [];
-  }
-
-  static void _storeLog(Map<String, dynamic> logEntry) {
-    try {
-      final storage = window.localStorage;
-      final logsJson = storage.getItem(_logKey);
-      List<dynamic> logs =
-          logsJson != null ? jsonDecode(logsJson) as List<dynamic> : [];
-      logs.add(logEntry);
-      if (logs.length > _maxLogEntries)
-        logs = logs.sublist(logs.length - _maxLogEntries);
-      storage.setItem(_logKey, jsonEncode(logs));
-    } catch (e) {
-      print('Failed to store log: $e');
-    }
+    return LogBus.instance.recent.map((e) => e.toMap()).toList();
   }
 
   // Pass-through utility signatures left unchanged for compatibility...

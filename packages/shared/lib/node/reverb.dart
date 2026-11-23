@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../infrastructure/logger.dart';
+
 /// Pusher-protocol client for Laravel Reverb, shared by the WASM and
 /// Flutter clients. Public channels only (Trellis broadcasts are
 /// capability-addressed by channel name).
@@ -10,9 +12,6 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 /// Emits decoded event maps `{channel, event, data}`; protocol noise
 /// (`pusher:*`, `pusher_internal:*`) is handled internally.
 class ReverbClient {
-  /// Optional log sink — platform apps wire this to their logger.
-  static void Function(String message)? log;
-
   ReverbClient({required String url}) : _url = url;
 
   final String _url;
@@ -37,20 +36,20 @@ class ReverbClient {
     try {
       _channel = WebSocketChannel.connect(Uri.parse(_url));
     } catch (e) {
-      _log('ReverbClient: connect failed: $e');
+      TrellisLogger.warn('ReverbClient: connect failed: $e');
       return;
     }
     _channel!.stream.listen(
       _onMessage,
       onError: (Object e) {
-        _log('ReverbClient: error $e');
+        TrellisLogger.warn('ReverbClient: error $e');
         _teardown();
       },
       onDone: _teardown,
       cancelOnError: false,
     );
     _resetHeartbeat();
-    _log('ReverbClient: connected $_url');
+    TrellisLogger.debug('ReverbClient: connected $_url');
   }
 
   /// Subscribe to a channel (idempotent per channel name).
@@ -137,5 +136,3 @@ class ReverbClient {
     if (!_closed) _done.add(null);
   }
 }
-
-void _log(String message) => ReverbClient.log?.call(message);

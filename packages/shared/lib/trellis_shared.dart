@@ -34,6 +34,8 @@ export 'application/services/offline_outbox.dart';
 export 'infrastructure/api_client.dart';
 export 'infrastructure/websocket_client.dart';
 export 'infrastructure/logger.dart';
+export 'infrastructure/log_store.dart';
+export 'infrastructure/web_log_transport.dart';
 
 // Video (WebRTC mesh + transport seam)
 export 'video/video_room.dart';
