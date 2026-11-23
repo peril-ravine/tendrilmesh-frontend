@@ -39,6 +39,9 @@ class OfficeApp {
   int? _chatConvId;
   Timer? _chatTimer;
   int _chatUserId = 0;
+  Map<String, dynamic>? _chatUser;
+  StreamSubscription<Map<String, dynamic>>? _chatLiveSub;
+  String _siteDomain = '';
 
   // State
   List<Map<String, dynamic>> _issues = [];
@@ -69,6 +72,10 @@ class OfficeApp {
         '';
     _wsUrl = document
             .querySelector('meta[name="ws-url"]')
+            ?.getAttribute('content') ??
+        '';
+    _siteDomain = document
+            .querySelector('meta[name="site-domain"]')
             ?.getAttribute('content') ??
         '';
     _api = ApiClient(baseUrl: apiUrl);
@@ -814,6 +821,7 @@ class OfficeApp {
       return;
     }
     _chatUserId = (user['id'] as num?)?.toInt() ?? 0;
+    _chatUser = user;
 
     final panel = _el('div')
       ..style.cssText =
@@ -885,13 +893,29 @@ class OfficeApp {
     _chatThreadBox = threadBox;
     (document.body as HTMLElement).append(panel);
 
+    _chatLiveOn();
     _chatRefresh();
     _chatTimer = Timer.periodic(const Duration(seconds: 4), (_) => _chatRefresh());
+  }
+
+  void _chatLiveOn() {
+    final ws = _ensureWs();
+    if (ws == null || _siteDomain.isEmpty) return;
+    final channel = 'social-updates.$_siteDomain';
+    ws.subscribe(channel);
+    _chatLiveSub ??= ws.configUpdates.listen((ev) {
+      if (_chatPanel == null) return;
+      if ('${ev['channel']}' == channel && '${ev['event']}' == 'message.new') {
+        _chatRefresh();
+      }
+    });
   }
 
   void _closeChat() {
     _chatTimer?.cancel();
     _chatTimer = null;
+    _chatLiveSub?.cancel();
+    _chatLiveSub = null;
     _chatPanel?.remove();
     _chatPanel = null;
     _chatListBox = null;
@@ -1000,15 +1024,23 @@ class OfficeApp {
     if (!inThread) return;
 
     // Back button row
+    final header = _el('div')
+      ..style.cssText = 'display:flex;gap:0.4rem;align-items:center;';
     final back = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '‹ Conversations')
-      ..style.cssText = 'font-size:0.78rem;align-self:flex-start;';
+        className: 'trellis-btn trellis-btn-sm', text: '‹')
+      ..style.cssText = 'font-size:0.78rem;';
     back.onClick.listen((_) {
       _chatConvId = null;
       _chatDetail = null;
       _paintChat();
     });
-    threadBox.append(back);
+    header.append(back);
+    final callBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '📞 Call')
+      ..style.cssText = 'font-size:0.78rem;';
+    callBtn.onClick.listen((_) => _startConvCall());
+    header.append(callBtn);
+    threadBox.append(header);
 
     final detail = _chatDetail;
     if (detail == null) {
@@ -1042,6 +1074,42 @@ class OfficeApp {
     Timer.run(() {
       threadBox.scrollTop = threadBox.scrollHeight.toDouble();
     });
+  }
+
+  Future<void> _startConvCall() async {
+    final convId = _chatConvId;
+    final user = _chatUser;
+    if (convId == null || user == null) return;
+
+    // Title: peer name for direct, subject/participants for groups.
+    var title = '';
+    final detail = _chatDetail;
+    if (detail != null) {
+      final parts = ((detail['participants'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .where((p) => (p['user_id'] as num?)?.toInt() != _chatUserId)
+          .map((p) => '${p['name']}')
+          .toList();
+      title = parts.length == 1
+          ? parts.first
+          : ('${detail['subject'] ?? 'Group chat'}');
+    }
+    if (title.isEmpty) title = 'Chat $convId';
+
+    try {
+      final data = await _api.postJson('/video/rooms', body: {
+        'name': 'Chat · $title',
+        'ref': 'conv-$convId',
+      });
+      final slug = '${(data['room'] as Map?)?['slug'] ?? ''}';
+      if (slug.isNotEmpty) {
+        _closeChat();
+        await _joinCall(slug, user);
+      }
+    } catch (e) {
+      _status('Could not start call: $e', true);
+    }
   }
 
   void _showMemberPicker() {
