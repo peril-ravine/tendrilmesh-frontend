@@ -1,0 +1,217 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+/// Minimal REST client for a Trellis node — same JSON contract the WASM
+/// apps use. Pure Dart so it runs on Flutter without package:web.
+class TrellisApi {
+  TrellisApi({required String baseUrl})
+      : baseUrl = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+
+  final String baseUrl;
+  String? token;
+  Map<String, dynamic>? user;
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  Uri _u(String path) => Uri.parse('$baseUrl$path');
+
+  Never _fail(http.Response res) {
+    String message = 'HTTP ${res.statusCode}';
+    try {
+      final body = jsonDecode(res.body);
+      if (body is Map && body['error'] != null) message = '${body['error']}';
+    } catch (_) {}
+    throw TrellisApiException(res.statusCode, message);
+  }
+
+  Map<String, dynamic> _decode(http.Response res) {
+    if (res.statusCode >= 400) _fail(res);
+    final body = jsonDecode(res.body);
+    return body is Map<String, dynamic> ? body : {'data': body};
+  }
+
+  /// POST /api/auth/login → persists token + user on success.
+  Future<Map<String, dynamic>> login(String email, String password) async {
+    final res = await http.post(_u('/api/auth/login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'email': email, 'password': password}));
+    final body = _decode(res);
+    token = body['token'] as String?;
+    user = (body['user'] as Map?)?.cast<String, dynamic>();
+    return body;
+  }
+
+  Future<void> logout() async {
+    token = null;
+    user = null;
+  }
+
+  /// GET /api/members — id/name/role directory for new conversations.
+  Future<List<Member>> members() async {
+    final res = await http.get(_u('/api/members'), headers: _headers);
+    final body = _decode(res);
+    return ((body['data'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => Member.fromJson(e.cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// GET /api/conversations?status=all
+  Future<List<Conversation>> conversations() async {
+    final res =
+        await http.get(_u('/api/conversations?status=all'), headers: _headers);
+    final body = _decode(res);
+    return ((body['data'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => Conversation.fromJson(e.cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// GET /api/conversations/{id} → detail incl. messages + participants.
+  Future<Map<String, dynamic>> conversation(int id) async {
+    final res = await http.get(_u('/api/conversations/$id'), headers: _headers);
+    return _decode(res);
+  }
+
+  /// POST /api/conversations — direct (1 id) or group (2+ ids).
+  Future<int> createConversation(List<int> participantIds,
+      {String? subject}) async {
+    final res = await http.post(_u('/api/conversations'),
+        headers: _headers,
+        body: jsonEncode({
+          'type': participantIds.length > 1 ? 'group' : 'direct',
+          'participant_ids': participantIds,
+          'subject': participantIds.length > 1 ? (subject ?? 'Group chat') : null,
+        }));
+    final body = _decode(res);
+    final conv = (body['conversation'] as Map?)?.cast<String, dynamic>();
+    return (conv?['id'] as num?)?.toInt() ?? 0;
+  }
+
+  /// POST /api/conversations/{id}/messages
+  Future<ChatMessage> sendMessage(int conversationId, String body) async {
+    final res = await http.post(_u('/api/conversations/$conversationId/messages'),
+        headers: _headers, body: jsonEncode({'body': body}));
+    final data = _decode(res);
+    final msg = (data['message'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return ChatMessage.fromJson(msg);
+  }
+
+  /// GET /api/realtime → {ws_url, site_domain}; ws_url empty = poll only.
+  Future<Map<String, dynamic>> realtimeInfo() async {
+    try {
+      final res = await http.get(_u('/api/realtime'));
+      return _decode(res);
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// GET /api/site-config — public; carries site title + brand colors.
+  Future<Map<String, dynamic>> siteConfig() async {
+    try {
+      final res = await http.get(_u('/api/site-config'));
+      return _decode(res);
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  // ---------------- video rooms (/api/video) ----------------
+
+  /// GET /api/video/rooms
+  Future<List<Map<String, dynamic>>> videoRooms() async {
+    final res = await http.get(_u('/api/video/rooms'), headers: _headers);
+    final body = _decode(res);
+    return ((body['rooms'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  /// POST /api/video/rooms {name?, ref?} — ref makes it idempotent.
+  Future<Map<String, dynamic>> createVideoRoom({String? name, String? ref}) async {
+    final res = await http.post(_u('/api/video/rooms'),
+        headers: _headers,
+        body: jsonEncode({'name': name, 'ref': ref}));
+    final body = _decode(res);
+    return (body['room'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// GET /api/video/rooms/{slug} → room + members (roster refresh).
+  Future<Map<String, dynamic>> videoRoom(String slug) async {
+    final res = await http.get(_u('/api/video/rooms/$slug'), headers: _headers);
+    final body = _decode(res);
+    return (body['room'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// POST /api/video/rooms/{slug}/join → room + channel + members.
+  Future<Map<String, dynamic>> joinVideoRoom(String slug) async {
+    final res = await http.post(_u('/api/video/rooms/$slug/join'),
+        headers: _headers);
+    final body = _decode(res);
+    return (body['room'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// POST /api/video/rooms/{slug}/leave
+  Future<void> leaveVideoRoom(String slug) async {
+    final res = await http.post(_u('/api/video/rooms/$slug/leave'),
+        headers: _headers);
+    if (res.statusCode >= 400) _fail(res);
+  }
+
+  /// POST /api/video/rooms/{slug}/signal {type,to,data}
+  Future<void> videoSignal(String slug,
+      {required String type, String? to, Map<String, dynamic>? data}) async {
+    final res = await http.post(_u('/api/video/rooms/$slug/signal'),
+        headers: _headers,
+        body: jsonEncode({'type': type, 'to': to, 'data': data}));
+    if (res.statusCode >= 400) _fail(res);
+  }
+
+  /// GET /api/video/rooms/{slug}/signals?after=N — polling fallback.
+  Future<Map<String, dynamic>> videoSignals(String slug, int after) async {
+    final res = await http.get(_u('/api/video/rooms/$slug/signals?after=$after'),
+        headers: _headers);
+    return _decode(res);
+  }
+
+  /// POST /api/video/rooms/{slug}/ring — broadcast call.incoming on the
+  /// social-updates channel so other clients pop an incoming-call UI.
+  Future<void> ringVideoRoom(String slug, {int? conversationId}) async {
+    final res = await http.post(_u('/api/video/rooms/$slug/ring'),
+        headers: _headers,
+        body: jsonEncode({'conversation_id': conversationId}));
+    if (res.statusCode >= 400) _fail(res);
+  }
+
+  /// POST /api/video/rooms/{slug}/end — broadcast call.ended so ringing
+  /// clients dismiss their incoming-call prompt.
+  Future<void> endVideoRoomRing(String slug) async {
+    final res = await http.post(_u('/api/video/rooms/$slug/end'),
+        headers: _headers);
+    if (res.statusCode >= 400) _fail(res);
+  }
+
+  /// POST /api/conversations/{id}/read
+  Future<void> markRead(int conversationId) async {
+    final res = await http.post(_u('/api/conversations/$conversationId/read'),
+        headers: _headers);
+    if (res.statusCode >= 400) _fail(res);
+  }
+}
+
+class TrellisApiException implements Exception {
+  final int statusCode;
+  final String message;
+  const TrellisApiException(this.statusCode, this.message);
+
+  @override
+  String toString() => 'TrellisApiException($statusCode): $message';
+}

@@ -1,0 +1,86 @@
+/// Plain-Dart models mirroring the node JSON APIs. Kept dependency-free
+/// so they can move into a shared package later (the WASM frontend has
+/// its own DOM-bound equivalents).
+library trellis_shared.node.models;
+
+class Member {
+  final int id;
+  final String name;
+  final String role;
+
+  const Member({required this.id, required this.name, required this.role});
+
+  factory Member.fromJson(Map<String, dynamic> json) => Member(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        name: '${json['name'] ?? ''}',
+        role: '${json['role'] ?? 'user'}',
+      );
+}
+
+class Conversation {
+  final int id;
+  final String? subject;
+  final String type;
+  final String? peerName;
+  final int? peerId;
+  final String? lastMessage;
+  final String? lastMessageAt;
+  final int unreadCount;
+
+  const Conversation({
+    required this.id,
+    this.subject,
+    required this.type,
+    this.peerName,
+    this.peerId,
+    this.lastMessage,
+    this.lastMessageAt,
+    this.unreadCount = 0,
+  });
+
+  String get title {
+    final peer = peerName ?? '';
+    if (peer.isNotEmpty) return peer;
+    final subj = subject ?? '';
+    if (subj.isNotEmpty) return subj;
+    return 'Conversation #$id';
+  }
+
+  factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        subject: json['subject'] as String?,
+        type: '${json['type'] ?? 'direct'}',
+        peerName: json['peer_name'] as String?,
+        peerId: (json['peer_id'] as num?)?.toInt(),
+        lastMessage: json['last_message'] as String?,
+        lastMessageAt: json['last_message_at'] as String?,
+        unreadCount: (json['unread_count'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class ChatMessage {
+  final int id;
+  final int senderId;
+  final String? senderName;
+  final String? body;
+  final String messageType;
+  final String createdAt;
+
+  const ChatMessage({
+    required this.id,
+    required this.senderId,
+    this.senderName,
+    this.body,
+    required this.messageType,
+    required this.createdAt,
+  });
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        senderId: (json['sender_id'] as num?)?.toInt() ?? 0,
+        senderName: json['sender_name'] as String?,
+        body: json['body'] as String?,
+        messageType: '${json['message_type'] ?? 'text'}',
+        createdAt: '${json['created_at'] ?? ''}',
+      );
+}

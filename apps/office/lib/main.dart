@@ -269,6 +269,25 @@ class OfficeApp {
     helpBtn.onClick.listen((_) => _showHelp(document.getElementById('app') as HTMLElement));
     head.append(helpBtn);
 
+    // Mobile app download — rendered only when the site-def's mobile
+    // manifest declares one (mobile.download.url).
+    unawaited(() async {
+      try {
+        final cfg = await _api.getJson('/site-config');
+        final mobile = (cfg['mobile'] as Map?)?.cast<String, dynamic>();
+        final dl = (mobile?['download'] as Map?)
+            ?.cast<String, dynamic>();
+        final url = '${dl?['url'] ?? ''}';
+        if (url.isEmpty) return;
+        final a = document.createElement('a') as HTMLAnchorElement
+          ..className = 'trellis-btn trellis-btn-sm'
+          ..style.cssText = 'font-size:0.8rem;text-decoration:none;'
+          ..href = url
+          ..text = '${dl?['label'] ?? 'Get the app'}';
+        head.append(a);
+      } catch (_) {}
+    }());
+
     final outBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Sign out')
       ..style.cssText = 'font-size:0.8rem;';
