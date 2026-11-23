@@ -33,6 +33,7 @@ class OfficeApp {
   StreamSubscription<VideoRoomEvent>? _videoSub;
   HTMLElement? _callOverlay;
   Map<String, dynamic>? _callUser;
+  List<Map<String, dynamic>> _iceServers = const [];
 
   // Chat state
   HTMLElement? _chatPanel;
@@ -278,6 +279,12 @@ class OfficeApp {
     unawaited(() async {
       try {
         final cfg = await _api.getJson('/site-config');
+        final video = (cfg['video'] as Map?)?.cast<String, dynamic>();
+        _iceServers = (video?['iceServers'] as List?)
+                ?.whereType<Map>()
+                .map((e) => e.cast<String, dynamic>())
+                .toList() ??
+            const [];
         final mobile = (cfg['mobile'] as Map?)?.cast<String, dynamic>();
         final dl = (mobile?['download'] as Map?)
             ?.cast<String, dynamic>();
@@ -1423,7 +1430,11 @@ class OfficeApp {
       return false;
     }
     final userId = (user['id'] as num?)?.toInt() ?? 0;
-    final room = MeshVideoRoom(api: _api, ws: ws, selfUserId: userId);
+    final room = MeshVideoRoom(
+        api: _api,
+        ws: ws,
+        selfUserId: userId,
+        iceServers: _iceServers);
     try {
       await room.join(slug);
     } catch (e) {

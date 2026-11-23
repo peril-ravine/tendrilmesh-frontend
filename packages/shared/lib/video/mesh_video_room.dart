@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
+import 'package:web/web.dart' show RTCIceServer;
 import '../infrastructure/api_client.dart';
 import '../infrastructure/logger.dart';
 import '../infrastructure/websocket_client.dart';
@@ -40,9 +41,14 @@ class MeshVideoRoom implements VideoRoom {
     required ApiClient api,
     required WebSocketClient ws,
     required int selfUserId,
+    this.iceServers = const [],
   })  : _api = api,
         _ws = ws,
         _selfUserId = selfUserId;
+
+  /// STUN/TURN servers for ICE, e.g. from site-config
+  /// `video.iceServers`. Empty → host candidates only (LAN/direct).
+  final List<Map<String, dynamic>> iceServers;
 
   @override
   web.MediaStream? get localStream => _local;
@@ -164,11 +170,26 @@ class MeshVideoRoom implements VideoRoom {
     return null;
   }
 
+  web.RTCConfiguration _rtcConfig() {
+    final servers = iceServers
+        .map((s) {
+          final urls = s['urls'];
+          final list = urls is List ? urls : [urls];
+          return RTCIceServer(
+            urls: list.map((u) => '$u'.toJS).toList().toJS,
+            username: '${s['username'] ?? ''}',
+            credential: '${s['credential'] ?? ''}',
+          );
+        })
+        .toList();
+    return web.RTCConfiguration(iceServers: servers.toJS);
+  }
+
   // ---------- peers ----------
 
   _MeshPeer _ensurePeer(VideoPeer peer) {
     return _peers.putIfAbsent(peer.userId, () {
-      final pc = web.RTCPeerConnection(web.RTCConfiguration());
+      final pc = web.RTCPeerConnection(_rtcConfig());
       final mesh = _MeshPeer(peer, pc);
       mesh.polite = _selfUserId > peer.userId;
 
