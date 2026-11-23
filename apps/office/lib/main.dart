@@ -30,6 +30,16 @@ class OfficeApp {
   HTMLElement? _callOverlay;
   Map<String, dynamic>? _callUser;
 
+  // Chat state
+  HTMLElement? _chatPanel;
+  HTMLElement? _chatListBox;
+  HTMLElement? _chatThreadBox;
+  List<Map<String, dynamic>> _chatConvos = [];
+  Map<String, dynamic>? _chatDetail;
+  int? _chatConvId;
+  Timer? _chatTimer;
+  int _chatUserId = 0;
+
   // State
   List<Map<String, dynamic>> _issues = [];
   String? _issueSlug;
@@ -228,6 +238,12 @@ class OfficeApp {
         text: '${user['name'] ?? 'board'} · ${user['role'] ?? ''}')
       ..style.cssText = 'font-size:0.8rem;opacity:0.6;margin-left:auto;';
     head.append(who);
+
+    final chatBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Chat')
+      ..style.cssText = 'font-size:0.8rem;';
+    chatBtn.onClick.listen((_) => _toggleChat(user));
+    head.append(chatBtn);
 
     final callBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Call')
@@ -788,6 +804,314 @@ class OfficeApp {
 
   // ---------- forms ----------
 
+
+
+  // ---------- chat (MessagingApi) ----------
+
+  void _toggleChat(Map<String, dynamic> user) {
+    if (_chatPanel != null) {
+      _closeChat();
+      return;
+    }
+    _chatUserId = (user['id'] as num?)?.toInt() ?? 0;
+
+    final panel = _el('div')
+      ..style.cssText =
+          'position:fixed;top:0;right:0;bottom:0;width:min(400px,94vw);background:var(--surface,#1a1a22);color:inherit;border-left:1px solid rgba(128,128,128,0.3);z-index:55;display:flex;flex-direction:column;font-size:0.9rem;';
+
+    final head = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.9rem;border-bottom:1px solid rgba(128,128,128,0.2);';
+    head.append(_el('strong', text: 'Chat')..style.cssText = 'font-size:0.95rem;');
+    final spacer = _el('span')..style.cssText = 'flex:1;';
+    head.append(spacer);
+    final newBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'New')
+      ..style.cssText = 'font-size:0.78rem;';
+    newBtn.onClick.listen((_) => _showMemberPicker());
+    head.append(newBtn);
+    final closeBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '✕')
+      ..style.cssText = 'font-size:0.8rem;';
+    closeBtn.onClick.listen((_) => _closeChat());
+    head.append(closeBtn);
+    panel.append(head);
+
+    final body = _el('div')
+      ..style.cssText = 'flex:1;display:flex;flex-direction:column;min-height:0;';
+    final listBox = _el('div')
+      ..style.cssText = 'flex:1;overflow-y:auto;padding:0.4rem;';
+    final threadBox = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:0.75rem;display:none;flex-direction:column;gap:6px;';
+    body.append(listBox);
+    body.append(threadBox);
+    panel.append(body);
+
+    final inputRow = _el('div')
+      ..style.cssText =
+          'display:none;gap:0.5rem;padding:0.6rem;border-top:1px solid rgba(128,128,128,0.2);';
+    final input = document.createElement('textarea') as HTMLTextAreaElement
+      ..placeholder = 'Message…'
+      ..rows = 1
+      ..style.cssText =
+          'flex:1;resize:none;padding:0.45rem 0.6rem;border-radius:8px;border:1px solid rgba(128,128,128,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;';
+    final sendBtn = _el('button', className: 'trellis-btn', text: 'Send')
+      ..style.cssText = 'font-size:0.85rem;';
+    void send() {
+      final bodyText = input.value.trim();
+      final convId = _chatConvId;
+      if (bodyText.isEmpty || convId == null) return;
+      input.value = '';
+      _guard(() async {
+        await _api.postJson('/conversations/$convId/messages',
+            body: {'body': bodyText});
+        await _chatRefresh();
+      });
+    }
+
+    sendBtn.onClick.listen((_) => send());
+    input.onKeyDown.listen((KeyboardEvent e) {
+      if (e.key == 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+    });
+    inputRow..append(input)..append(sendBtn);
+    panel.append(inputRow);
+
+    _chatPanel = panel;
+    _chatListBox = listBox;
+    _chatThreadBox = threadBox;
+    (document.body as HTMLElement).append(panel);
+
+    _chatRefresh();
+    _chatTimer = Timer.periodic(const Duration(seconds: 4), (_) => _chatRefresh());
+  }
+
+  void _closeChat() {
+    _chatTimer?.cancel();
+    _chatTimer = null;
+    _chatPanel?.remove();
+    _chatPanel = null;
+    _chatListBox = null;
+    _chatThreadBox = null;
+    _chatDetail = null;
+    _chatConvId = null;
+    _chatConvos = [];
+  }
+
+  Future<void> _chatRefresh() async {
+    if (_chatPanel == null) return;
+    try {
+      final data = await _api.getJson('/conversations?status=all');
+      _chatConvos = ((data['data'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      final convId = _chatConvId;
+      if (convId != null) {
+        final detail = await _api.getJson('/conversations/$convId');
+        _chatDetail = detail;
+        // Mark read so the badge clears.
+        unawaited(() async {
+          try {
+            await _api.postJson('/conversations/$convId/read');
+          } catch (_) {}
+        }());
+      }
+      _paintChat();
+    } catch (e) {
+      TrellisLogger.debug('Office chat refresh failed: $e');
+    }
+  }
+
+  String _convTitle(Map<String, dynamic> c) {
+    final peer = '${c['peer_name'] ?? ''}';
+    if (peer.isNotEmpty) return peer;
+    final subject = '${c['subject'] ?? ''}';
+    if (subject.isNotEmpty) return subject;
+    return 'Conversation #${c['id']}';
+  }
+
+  void _paintChat() {
+    final listBox = _chatListBox;
+    if (listBox == null) return;
+    final inThread = _chatConvId != null;
+
+    // Conversation list
+    listBox.style.display = inThread ? 'none' : '';
+    listBox.textContent = '';
+    for (final c in _chatConvos) {
+      final id = (c['id'] as num?)?.toInt() ?? 0;
+      final row = _el('div')
+        ..style.cssText =
+            'padding:0.55rem 0.6rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${id == _chatConvId ? 'background:rgba(128,128,128,0.15);' : ''}';
+      final unread = (c['unread_count'] as num?)?.toInt() ?? 0;
+      row.onClick.listen((_) {
+        _chatConvId = id;
+        _chatRefresh();
+      });
+      final top = _el('div')
+        ..style.cssText = 'display:flex;justify-content:space-between;gap:0.5rem;';
+      top.append(_el('span', text: _convTitle(c))
+        ..style.cssText = 'font-weight:600;font-size:0.88rem;');
+      if (unread > 0) {
+        top.append(_el('span', text: '$unread')
+          ..style.cssText =
+              'font-size:0.7rem;background:#c0392b;color:#fff;border-radius:9px;padding:0 6px;line-height:18px;');
+      }
+      row.append(top);
+      final preview = '${c['last_message'] ?? ''}';
+      if (preview.isNotEmpty) {
+        row.append(_el('div',
+                text: preview.length > 60 ? '${preview.substring(0, 60)}…' : preview)
+            ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin-top:2px;');
+      }
+      listBox.append(row);
+    }
+    if (_chatConvos.isEmpty) {
+      listBox.append(_el('p',
+              text: 'No conversations yet — start one with New.')
+          ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    }
+
+    // Thread
+    final threadBox = _chatThreadBox;
+    if (threadBox == null) return;
+    threadBox.style.display = inThread ? 'flex' : 'none';
+    threadBox.textContent = '';
+
+    // Find the input row (last child of panel) and toggle it.
+    final panel = _chatPanel;
+    if (panel != null) {
+      final kids = panel.children;
+      for (var i = 0; i < kids.length; i++) {
+        final kid = kids.item(i) as HTMLElement;
+        if (kid != _chatListBox &&
+            kid != threadBox &&
+            kid.style.display == 'flex' &&
+            kid.querySelector('textarea') != null) {
+          kid.style.display = inThread ? 'flex' : 'none';
+        }
+      }
+    }
+
+    if (!inThread) return;
+
+    // Back button row
+    final back = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '‹ Conversations')
+      ..style.cssText = 'font-size:0.78rem;align-self:flex-start;';
+    back.onClick.listen((_) {
+      _chatConvId = null;
+      _chatDetail = null;
+      _paintChat();
+    });
+    threadBox.append(back);
+
+    final detail = _chatDetail;
+    if (detail == null) {
+      threadBox.append(_el('p', text: 'Loading…')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+      return;
+    }
+
+    final messages = ((detail['messages'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    for (final m in messages) {
+      final mine = (m['sender_id'] as num?)?.toInt() == _chatUserId;
+      final bubble = _el('div')
+        ..style.cssText =
+            'max-width:82%;padding:0.45rem 0.65rem;border-radius:10px;font-size:0.85rem;line-height:1.4;${mine ? 'align-self:flex-end;background:rgba(70,110,200,0.35);' : 'align-self:flex-start;background:rgba(128,128,128,0.14);'}';
+      bubble.append(_el('div', text: '${m['body'] ?? ''}'));
+      final meta = _el('div',
+              text:
+                  '${m['sender_name'] ?? ''} · ${_fmtTime('${m['created_at']}')}')
+          ..style.cssText = 'font-size:0.68rem;opacity:0.55;margin-top:3px;';
+      bubble.append(meta);
+      threadBox.append(bubble);
+    }
+    if (messages.isEmpty) {
+      threadBox.append(_el('p', text: 'No messages yet — say hello.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;margin:auto;');
+    }
+    // Scroll to bottom on next frame.
+    Timer.run(() {
+      threadBox.scrollTop = threadBox.scrollHeight.toDouble();
+    });
+  }
+
+  void _showMemberPicker() {
+    late final HTMLElement overlay;
+    overlay = _modal('New conversation', [
+      _el('p', text: 'Pick one person for a direct chat, or several for a group.')
+        ..style.cssText = 'font-size:0.85rem;opacity:0.7;margin:0 0 0.5rem;',
+    ], []);
+    final listBox = _el('div');
+    // overlay > card > [h2, intro, bar]; insert the picker before the bar.
+    final card = overlay.children.item(0) as HTMLElement;
+    final bar = card.children.item(card.children.length - 1) as HTMLElement;
+    card.insertBefore(listBox, bar);
+
+    _guard(() async {
+      final data = await _api.getJson('/members');
+      final members = ((data['data'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .where((m) => (m['id'] as num?)?.toInt() != _chatUserId)
+          .toList();
+      for (final m in members) {
+        final label = _el('label')
+          ..style.cssText =
+              'display:flex;align-items:center;gap:0.5rem;padding:0.3rem 0;font-size:0.9rem;cursor:pointer;';
+        final cb = document.createElement('input') as HTMLInputElement
+          ..type = 'checkbox';
+        cb.dataset['uid'] = '${m['id']}';
+        label
+          ..append(cb)
+          ..append(_el('span',
+              text: '${m['name']}${'${m['role']}' == 'admin' ? ' ★' : ''}'));
+        listBox.append(label);
+      }
+    });
+
+    // Inject a create button into the modal's action bar.
+    final createBtn = _el('button', className: 'trellis-btn', text: 'Start')
+      ..style.cssText = 'font-size:0.85rem;';
+    createBtn.onClick.listen((_) => _guard(() async {
+          final ids = <int>[];
+          final boxes = listBox.querySelectorAll('input[type="checkbox"]');
+          for (var i = 0; i < boxes.length; i++) {
+            final cb = boxes.item(i) as HTMLInputElement;
+            if (cb.checked) {
+              ids.add(int.parse(cb.dataset['uid']));
+            }
+          }
+          if (ids.isEmpty) return;
+          final data = await _api.postJson('/conversations', body: {
+            'type': ids.length > 1 ? 'group' : 'direct',
+            'participant_ids': ids,
+            'subject': ids.length > 1 ? 'Group chat' : null,
+          });
+          final conv = (data['conversation'] as Map?)?.cast<String, dynamic>();
+          final id = (conv?['id'] as num?)?.toInt();
+          overlay.remove();
+          if (id != null) {
+            _chatConvId = id;
+            await _chatRefresh();
+          }
+        }));
+    bar.insertBefore(createBtn, bar.children.length > 0 ? bar.children.item(0) : null);
+    (document.getElementById('app') as HTMLElement).append(overlay);
+  }
+
+  String _fmtTime(String iso) {
+    if (iso.length < 16) return iso;
+    return iso.substring(11, 16);
+  }
 
   // ---------- video calls (WebRTC mesh) ----------
 
