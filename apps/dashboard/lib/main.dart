@@ -1,5 +1,6 @@
 library trellis_frontend;
 
+import 'dart:convert';
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
@@ -42,6 +43,15 @@ class TrellisDashboard {
               .querySelector('meta[name="ws-url"]')
               ?.getAttribute('content') ??
           '';
+      List<String> wsUrls = const [];
+      try {
+        wsUrls = (jsonDecode(document
+                    .querySelector('meta[name="ws-urls"]')
+                    ?.getAttribute('content') ??
+                '[]') as List)
+            .map((e) => '$e')
+            .toList();
+      } catch (_) {}
       final domain = document
               .querySelector('meta[name="domain"]')
               ?.getAttribute('content') ??
@@ -72,7 +82,7 @@ class TrellisDashboard {
         }
 
         TrellisLogger.debug('Connecting to WebSocket: $wsUrl');
-        _wsClient = WebSocketClient(url: wsUrl);
+        _wsClient = WebSocketClient(url: wsUrl, urls: wsUrls);
 
         // Subscribe to your channels
         _wsClient!.subscribe('site-updates.$domain');

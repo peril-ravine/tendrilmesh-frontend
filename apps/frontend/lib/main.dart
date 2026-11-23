@@ -88,6 +88,15 @@ class TrellisFrontend {
               .querySelector('meta[name="ws-url"]')
               ?.getAttribute('content') ??
           '';
+      List<String> wsUrls = const [];
+      try {
+        wsUrls = (jsonDecode(document
+                    .querySelector('meta[name="ws-urls"]')
+                    ?.getAttribute('content') ??
+                '[]') as List)
+            .map((e) => '$e')
+            .toList();
+      } catch (_) {}
       final domain = document
               .querySelector('meta[name="domain"]')
               ?.getAttribute('content') ??
@@ -131,7 +140,7 @@ class TrellisFrontend {
         }
 
         TrellisLogger.debug('Connecting to WebSocket: $wsUrl');
-        _wsClient = WebSocketClient(url: wsUrl);
+        _wsClient = WebSocketClient(url: wsUrl, urls: wsUrls);
 
         // Subscribe to your channels
         _wsClient!.subscribe('site-updates.$domain');

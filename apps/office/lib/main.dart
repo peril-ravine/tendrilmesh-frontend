@@ -29,6 +29,7 @@ class OfficeApp {
   late AuthService _auth;
   WebSocketClient? _wsClient;
   String _wsUrl = '';
+  List<String> _wsUrls = const [];
   MeshVideoRoom? _videoRoom;
   StreamSubscription<VideoRoomEvent>? _videoSub;
   HTMLElement? _callOverlay;
@@ -82,6 +83,16 @@ class OfficeApp {
             .querySelector('meta[name="ws-url"]')
             ?.getAttribute('content') ??
         '';
+    try {
+      _wsUrls = (jsonDecode(document
+                  .querySelector('meta[name="ws-urls"]')
+                  ?.getAttribute('content') ??
+              '[]') as List)
+          .map((e) => '$e')
+          .toList();
+    } catch (_) {
+      _wsUrls = const [];
+    }
     _siteDomain = document
             .querySelector('meta[name="site-domain"]')
             ?.getAttribute('content') ??
@@ -1331,7 +1342,8 @@ class OfficeApp {
 
   WebSocketClient? _ensureWs() {
     if (_wsUrl.isEmpty) return null;
-    return _wsClient ??= WebSocketClient(url: _wsUrl);
+    return _wsClient ??=
+        WebSocketClient(url: _wsUrl, urls: _wsUrls);
   }
 
   void _showCallPanel(HTMLElement host, Map<String, dynamic> user) {

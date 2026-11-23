@@ -11,16 +11,31 @@ final _log = TrellisLogger.scope('reverb');
 /// Flutter clients. Public channels only (Trellis broadcasts are
 /// capability-addressed by channel name).
 ///
+/// Failover: accepts an ordered list of candidate URLs (the node's
+/// `ws_urls` — primary Reverb plus fan-out backups the node also
+/// publishes to). On connect failure or drop it rotates to the next
+/// URL and resubscribes every channel on (re)connect.
+///
 /// Emits decoded event maps `{channel, event, data}`; protocol noise
 /// (`pusher:*`, `pusher_internal:*`) is handled internally.
 class ReverbClient {
-  ReverbClient({required String url}) : _url = url;
+  /// [url] is the primary; [urls] may supply the full ordered list
+  /// (primary first). Deduped, empties dropped.
+  ReverbClient({required String url, List<String>? urls})
+      : _urls = _dedupe([url, ...?urls]) {
+    connect();
+  }
 
-  final String _url;
+  static List<String> _dedupe(List<String> urls) =>
+      urls.where((u) => u.isNotEmpty).toSet().toList();
+
+  final List<String> _urls;
+  int _urlIndex = 0;
   WebSocketChannel? _channel;
   final _events = StreamController<Map<String, dynamic>>.broadcast();
   final _subscribed = <String>{};
   Timer? _heartbeat;
+  Timer? _retryTimer;
   bool _closed = false;
 
   bool get isOpen => _channel != null && !_closed;
@@ -32,13 +47,21 @@ class ReverbClient {
   final _done = StreamController<void>.broadcast();
   Stream<void> get onDone => _done.stream;
 
-  /// Connect the socket (idempotent).
+  /// Fires when a connection is (re)established — after which all
+  /// subscribed channels have been re-registered server-side.
+  final _connected = StreamController<void>.broadcast();
+  Stream<void> get onConnected => _connected.stream;
+
+  /// Connect the socket (idempotent per attempt; auto-retries with
+  /// URL failover until [close]).
   void connect() {
-    if (_channel != null || _closed) return;
+    if (_closed || _urls.isEmpty || _channel != null) return;
+    final url = _urls[_urlIndex % _urls.length];
     try {
-      _channel = WebSocketChannel.connect(Uri.parse(_url));
+      _channel = WebSocketChannel.connect(Uri.parse(url));
     } catch (e) {
       _log.warn('ReverbClient: connect failed: $e');
+      _scheduleRetry();
       return;
     }
     _channel!.stream.listen(
@@ -51,10 +74,11 @@ class ReverbClient {
       cancelOnError: false,
     );
     _resetHeartbeat();
-    _log.debug('ReverbClient: connected $_url');
+    _log.debug('ReverbClient: connected $url');
   }
 
-  /// Subscribe to a channel (idempotent per channel name).
+  /// Subscribe to a channel (idempotent per channel name; re-applied
+  /// on every reconnect).
   void subscribe(String channel) {
     _subscribed.add(channel);
     if (!isOpen) {
@@ -78,11 +102,13 @@ class ReverbClient {
 
   void close() {
     _closed = true;
+    _retryTimer?.cancel();
     _heartbeat?.cancel();
     _channel?.sink.close();
     _channel = null;
     if (!_events.isClosed) _events.close();
     if (!_done.isClosed) _done.close();
+    if (!_connected.isClosed) _connected.close();
   }
 
   void _onMessage(dynamic raw) {
@@ -95,13 +121,15 @@ class ReverbClient {
         return;
       }
       if (name == 'pusher:connection_established') {
-        // (Re)subscribe everything — covers connect and reconnect.
+        // (Re)subscribe everything — covers connect, failover, and
+        // reconnect to the same endpoint.
         for (final ch in _subscribed) {
           _send({
             'event': 'pusher:subscribe',
             'data': {'channel': ch},
           });
         }
+        if (!_connected.isClosed) _connected.add(null);
         return;
       }
       if (name.startsWith('pusher')) return;
@@ -131,10 +159,22 @@ class ReverbClient {
     });
   }
 
+  void _scheduleRetry() {
+    if (_closed || _retryTimer != null || _urls.isEmpty) return;
+    _urlIndex = (_urlIndex + 1) % _urls.length;
+    _retryTimer = Timer(const Duration(seconds: 3), () {
+      _retryTimer = null;
+      connect();
+    });
+  }
+
   void _teardown() {
     _heartbeat?.cancel();
     _heartbeat = null;
     _channel = null;
-    if (!_closed) _done.add(null);
+    if (!_closed) {
+      _done.add(null);
+      _scheduleRetry();
+    }
   }
 }
