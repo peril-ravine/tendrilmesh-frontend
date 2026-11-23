@@ -1040,6 +1040,60 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       syncSortOrder(list);
     }).toJS);
 
+    // Keyboard reordering for [data-sortable] lists: with a
+    // [data-sort-item] row focused, Alt+ArrowUp/ArrowDown moves it one
+    // position (touch devices where HTML5 drag is unreliable, and
+    // keyboard users generally). Requires the row be focusable
+    // (tabindex) — templates should set it.
+    pane.addEventListener('keydown', ((Event event) {
+      if (event is! KeyboardEvent || !event.altKey) {
+        return;
+      }
+      final key = event.key;
+      if (key != 'ArrowUp' && key != 'ArrowDown') {
+        return;
+      }
+      final target = event.target;
+      if (target is! Element) {
+        return;
+      }
+      final item = target.closest('[data-sort-item]');
+      final list = item?.closest('[data-sortable]');
+      if (item == null || list == null) {
+        return;
+      }
+      // Sibling items only — skip non-item children (placeholders).
+      Element? sibling;
+      var node = item.nextElementSibling;
+      while (node != null) {
+        if (node.hasAttribute('data-sort-item')) {
+          sibling = node;
+          break;
+        }
+        node = node.nextElementSibling;
+      }
+      if (key == 'ArrowDown' && sibling != null) {
+        list.insertBefore(item, sibling.nextElementSibling);
+      } else if (key == 'ArrowUp') {
+        node = item.previousElementSibling;
+        while (node != null) {
+          if (node.hasAttribute('data-sort-item')) {
+            sibling = node;
+            break;
+          }
+          node = node.previousElementSibling;
+        }
+        if (sibling != null) {
+          list.insertBefore(item, sibling);
+        }
+      } else {
+        return;
+      }
+      event.preventDefault();
+      syncSortOrder(list);
+      (item as HTMLElement).focus();
+    }).toJS);
+
     pane.addEventListener('dragend', ((Event event) {
       sortDrag?.classList.remove('sort-dragging');
       sortDrag = null;
