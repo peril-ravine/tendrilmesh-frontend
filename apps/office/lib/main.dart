@@ -218,6 +218,13 @@ class OfficeApp {
       ..style.cssText = 'font-size:0.8rem;opacity:0.6;margin-left:auto;';
     head.append(who);
 
+    final helpBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '?')
+      ..style.cssText = 'font-size:0.9rem;';
+    helpBtn.title = 'How Office works';
+    helpBtn.onClick.listen((_) => _showHelp(document.getElementById('app') as HTMLElement));
+    head.append(helpBtn);
+
     final outBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Sign out')
       ..style.cssText = 'font-size:0.8rem;';
@@ -763,6 +770,50 @@ class OfficeApp {
   }
 
   // ---------- forms ----------
+
+  void _showHelp(HTMLElement host) {
+    final body = _el('div')
+      ..style.cssText = 'font-size:0.88rem;line-height:1.55;';
+
+    void section(String title, List<String> lines) {
+      body.append(_el('h3', text: title)
+        ..style.cssText =
+            'font-size:0.8rem;text-transform:uppercase;letter-spacing:0.05em;opacity:0.65;margin:1rem 0 0.3rem;');
+      for (final line in lines) {
+        body.append(_el('p', text: line)
+          ..style.cssText = 'margin:0.2rem 0;');
+      }
+    }
+
+    section('The big picture', [
+      'Office is where the paper gets made. Pick the issue you are working on at the top, then move documents through the pipeline and assemble the edition.',
+      'The public site only ever shows a countdown to the next release — nothing here is visible to readers.',
+    ]);
+    section('Issues', [
+      'An issue is one edition of the paper. It has a release date (which drives the public countdown), an edition label (e.g. b&w, colour, special), and an ordered list of documents.',
+      'Create one with "+ Issue". The picker jumps to the first unfinished issue automatically.',
+    ]);
+    section('Documents', [
+      'Everything the paper might run lives here as a document: articles, artwork, letters, photos, columns.',
+      'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes.',
+      '"Request changes" bounces a document back to draft and records a note the author can see.',
+      'Use the filter chips to focus on one stage at a time.',
+    ]);
+    section('Issue assembly', [
+      'Open the "Issue assembly" tab to build the edition: only approved or published documents can go in.',
+      'Reorder the contents by dragging rows, using the up/down arrows, or Alt+Up/Down on a focused row. Changes save immediately — "Save order + status" is mainly for locking or releasing the issue.',
+      'When the contents are final, set the status to locked, then released once it is out the door.',
+    ]);
+    section('Submissions', [
+      '"+ Submission" turns something that arrived by email or chat into a draft document so it enters the pipeline instead of getting lost.',
+    ]);
+
+    late final HTMLElement overlay;
+    overlay = _modal('How Office works', [body], [
+      ('Got it', () async => overlay.remove()),
+    ]);
+    host.append(overlay);
+  }
 
   void _showIssueForm(HTMLElement host) {
     late final HTMLElement overlay;
