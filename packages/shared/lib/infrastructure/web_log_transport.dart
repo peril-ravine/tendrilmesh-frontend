@@ -5,8 +5,8 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart';
 
-import 'log_store.dart';
-import 'logger.dart';
+import '../application/services/app_logger.dart';
+import '../domain/logging/log_entry.dart';
 
 /// Web presentation transport for [TrellisLogger]: persists entries to
 /// localStorage (`ui_logs`, bounded) and rebroadcasts them on the

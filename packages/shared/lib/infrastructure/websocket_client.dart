@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'logger.dart';
 
+final _log = TrellisLogger.scope('ws');
+
 /// WebSocket client for real-time updates
 class WebSocketClient {
   final WebSocketChannel _channel;
@@ -17,7 +19,7 @@ class WebSocketClient {
 
   WebSocketClient({required String url})
       : _channel = WebSocketChannel.connect(Uri.parse(url)) {
-    TrellisLogger.info('Connecting to WebSocket: $url');
+    _log.info('Connecting to WebSocket: $url');
 
     // Start initial heartbeat timer
     _resetHeartbeat();
@@ -40,23 +42,23 @@ class WebSocketClient {
           // Clean protocol noise out of normal logs
           if (eventName.startsWith('pusher_internal:') ||
               eventName == 'pusher:connection_established') {
-            TrellisLogger.info('WebSocket protocol event: $eventName');
+            _log.info('WebSocket protocol event: $eventName');
           } else {
             // TrellisLogger.wsMessage('updates', event);
           }
 
           _eventController.add(event);
         } catch (e) {
-          TrellisLogger.error('Error parsing WebSocket message', e);
+          _log.error('Error parsing WebSocket message', e);
         }
       },
       onError: (error) {
-        TrellisLogger.error('WebSocket error', error);
+        _log.error('WebSocket error', error);
         TrellisLogger.wsConnection(url, false);
         _cancelHeartbeat();
       },
       onDone: () {
-        TrellisLogger.warn('WebSocket connection closed');
+        _log.warn('WebSocket connection closed');
         TrellisLogger.wsConnection(url, false);
         _cancelHeartbeat();
       },
@@ -90,7 +92,7 @@ class WebSocketClient {
 
   /// Subscribe to a specific channel
   void subscribe(String channel) {
-    TrellisLogger.debug('Subscribing to WebSocket channel: $channel');
+    _log.debug('Subscribing to WebSocket channel: $channel');
     _channel.sink.add(jsonEncode({
       'event': 'pusher:subscribe',
       'data': {'channel': channel},
@@ -99,7 +101,7 @@ class WebSocketClient {
 
   /// Close the WebSocket connection
   void close() {
-    TrellisLogger.info('Closing WebSocket connection');
+    _log.info('Closing WebSocket connection');
     _cancelHeartbeat();
     _channel.sink.close();
     _eventController.close();

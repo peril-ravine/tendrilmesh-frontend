@@ -9,8 +9,11 @@ import 'package:trellis_shared/trellis_shared.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 
 void main() {
-  TrellisLogger.setLevel(TrellisLogger.INFO);
-  TrellisLogger.addTransport(WebLogTransport());
+  final appLogger = AppLogger()
+    ..setLevel(TrellisLogger.INFO)
+    ..addTransport(WebLogTransport());
+  locator.register<AppLogger>(appLogger);
+  TrellisLogger.attach(appLogger);
   OfficeApp().init().catchError((error, stackTrace) {
     TrellisLogger.error('Failed to initialize Office', error, stackTrace);
   });

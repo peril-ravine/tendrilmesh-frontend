@@ -6,6 +6,8 @@ import '../../infrastructure/api_client.dart';
 import '../../infrastructure/websocket_client.dart';
 import '../../infrastructure/logger.dart';
 
+final _log = TrellisLogger.scope('realtime');
+
 /// Unified real-time source with graceful degradation for the LAMP target.
 ///
 /// On a cheap LAMP host a Reverb daemon may not be running. This service prefers
@@ -30,9 +32,9 @@ class RealtimeService {
         _wsClient = wsClient {
     if (_wsClient != null) {
       _wsClient!.configUpdates.listen(_events.add);
-      TrellisLogger.info('RealtimeService: using live WebSocket transport');
+      _log.info('RealtimeService: using live WebSocket transport');
     } else {
-      TrellisLogger.warn(
+      _log.warn(
           'RealtimeService: no WebSocket — falling back to REST polling');
     }
   }
@@ -69,13 +71,13 @@ class RealtimeService {
         final raw = await _apiClient.get(endpoint);
         _events.add({'event': eventName, 'data': raw, 'source': 'poll'});
       } catch (e) {
-        TrellisLogger.debug('Poll failed for $endpoint: $e');
+        _log.debug('Poll failed for $endpoint: $e');
       }
     }
 
     tick();
     _pollers[eventName] = Timer.periodic(interval, (_) => tick());
-    TrellisLogger.info('RealtimeService: polling $endpoint every '
+    _log.info('RealtimeService: polling $endpoint every '
         '${interval.inSeconds}s as "$eventName"');
   }
 

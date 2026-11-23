@@ -10,6 +10,8 @@ import '../infrastructure/logger.dart';
 import '../infrastructure/websocket_client.dart';
 import 'video_room.dart';
 
+final _log = TrellisLogger.scope('video');
+
 /// WebRTC mesh video room.
 ///
 /// Signaling is relayed by the node: joins/leaves persist the roster via
@@ -116,7 +118,7 @@ class MeshVideoRoom implements VideoRoom {
       try {
         await _api.postJson('/video/rooms/$slug/leave');
       } catch (e) {
-        TrellisLogger.debug('MeshVideoRoom: leave failed: $e');
+        _log.debug('MeshVideoRoom: leave failed: $e');
       }
     }
     _room = null;
@@ -150,7 +152,7 @@ class MeshVideoRoom implements VideoRoom {
             .getUserMedia(constraints[i])
             .toDart;
       } catch (e) {
-        TrellisLogger.warn('MeshVideoRoom: getUserMedia attempt ${i + 1} failed: $e');
+        _log.warn('MeshVideoRoom: getUserMedia attempt ${i + 1} failed: $e');
         if (i == 0) {
           _events.add(const VideoRoomEvent(VideoRoomEventType.error,
               message: 'Camera unavailable — joining audio-only.'));
@@ -193,7 +195,7 @@ class MeshVideoRoom implements VideoRoom {
       pc.onconnectionstatechange = ((web.Event e) {
         final state = '${pc.connectionState}';
         if (state == 'failed' || state == 'closed' || state == 'disconnected') {
-          TrellisLogger.warn('MeshVideoRoom: pc ${peer.userId} $state');
+          _log.warn('MeshVideoRoom: pc ${peer.userId} $state');
         }
       }).toJS;
 
@@ -215,7 +217,7 @@ class MeshVideoRoom implements VideoRoom {
       await _sendSignal(
           peerId, 'offer', {'sdp': {'type': offer.type, 'sdp': offer.sdp}});
     } catch (e) {
-      TrellisLogger.warn('MeshVideoRoom: offer to $peerId failed: $e');
+      _log.warn('MeshVideoRoom: offer to $peerId failed: $e');
     } finally {
       mesh.makingOffer = false;
     }
@@ -233,7 +235,7 @@ class MeshVideoRoom implements VideoRoom {
         'data': data,
       });
     } catch (e) {
-      TrellisLogger.debug('MeshVideoRoom: signal $type failed: $e');
+      _log.debug('MeshVideoRoom: signal $type failed: $e');
     }
   }
 
@@ -278,7 +280,7 @@ class MeshVideoRoom implements VideoRoom {
         }
       }
     } catch (e) {
-      TrellisLogger.debug('MeshVideoRoom: roster refresh failed: $e');
+      _log.debug('MeshVideoRoom: roster refresh failed: $e');
     }
   }
 
@@ -358,7 +360,7 @@ class MeshVideoRoom implements VideoRoom {
               peer: mesh.peer));
       }
     } catch (e) {
-      TrellisLogger.warn('MeshVideoRoom: signal $type from $peerId failed: $e');
+      _log.warn('MeshVideoRoom: signal $type from $peerId failed: $e');
     }
   }
 }

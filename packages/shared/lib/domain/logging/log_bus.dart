@@ -1,36 +1,12 @@
-library trellis_shared.infrastructure.log_store;
+library trellis_shared.domain.logging.log_bus;
 
 import 'dart:async';
 
-/// One structured log record — the currency passed between the
-/// platform-neutral log bus and whatever transport displays it.
-class LogEntry {
-  const LogEntry({
-    required this.timestamp,
-    required this.level,
-    required this.message,
-    this.error,
-    this.stackTrace,
-  });
-
-  final String timestamp;
-  final String level;
-  final String message;
-  final String? error;
-  final String? stackTrace;
-
-  Map<String, dynamic> toMap() => {
-        'timestamp': timestamp,
-        'level': level,
-        'message': message,
-        if (error != null) 'error': error,
-        if (stackTrace != null) 'stack_trace': stackTrace,
-      };
-}
+import 'log_entry.dart';
 
 /// In-memory log buffer + broadcast stream. Pure Dart — infrastructure
 /// code (API clients, realtime) can emit here on any platform; a
-/// registered [LogTransport] decides where entries surface
+/// registered transport decides where entries surface
 /// (localStorage/BroadcastChannel on web, console on Flutter, …).
 class LogBus {
   LogBus._();

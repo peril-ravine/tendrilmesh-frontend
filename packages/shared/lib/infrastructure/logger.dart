@@ -1,98 +1,56 @@
 library trellis_shared.infrastructure.logger;
 
-import 'log_store.dart';
+import '../application/services/app_logger.dart';
 
-/// Sink that receives every log entry passing the level filter.
-/// Implementations own presentation/persistence — e.g.
-/// `WebLogTransport` (localStorage + BroadcastChannel) on web.
-abstract class LogTransport {
-  void onLog(LogEntry entry);
-
-  /// Persisted history for backlogs (developer view). Empty when the
-  /// transport keeps no history — callers fall back to [LogBus.recent].
-  List<Map<String, dynamic>> get history => const [];
-
-  /// Called when the log level changes (transports may clear caches).
-  void onLevelChange() {}
-}
-
-/// Logging facade for Trellis applications. Platform-neutral: entries
-/// go to [LogBus] (memory + stream) and every registered [LogTransport].
-/// Register a transport once at app start — see `WebLogTransport`.
+/// Static logging facade — thin delegate over the registered
+/// [AppLogger] so existing `TrellisLogger.x` call sites keep working.
+/// Apps register the service in the locator and attach transports at
+/// startup; until then a private default instance keeps logging
+/// functional (console + memory only).
 class TrellisLogger {
-  static const String _prefix = '[Trellis]';
+  static AppLogger? _app;
 
-  static const int DEBUG = 0;
-  static const int INFO = 1;
-  static const int WARN = 2;
-  static const int ERROR = 3;
+  /// The backing service — lazily created so the facade works without
+  /// explicit registration (Flutter apps, tests).
+  static AppLogger get instance => _app ??= AppLogger();
 
-  static int _currentLevel = INFO;
-  static final List<LogTransport> _transports = [];
-
-  static void setLevel(int level) {
-    _currentLevel = level;
-    LogBus.instance.clear();
-    for (final t in _transports) {
-      t.onLevelChange();
-    }
+  /// Point the facade at a specific service (e.g. the locator-registered
+  /// one). Returns it for chaining.
+  static AppLogger attach(AppLogger logger) {
+    _app = logger;
+    return logger;
   }
 
-  /// Register a transport (idempotent per instance).
-  static void addTransport(LogTransport transport) {
-    if (!_transports.contains(transport)) _transports.add(transport);
-  }
+  static const int DEBUG = AppLogger.DEBUG;
+  static const int INFO = AppLogger.INFO;
+  static const int WARN = AppLogger.WARN;
+  static const int ERROR = AppLogger.ERROR;
 
+  static void setLevel(int level) => instance.setLevel(level);
+  static void addTransport(LogTransport transport) =>
+      instance.addTransport(transport);
   static void removeTransport(LogTransport transport) =>
-      _transports.remove(transport);
+      instance.removeTransport(transport);
 
-  static void debug(String message, [Object? error, StackTrace? stackTrace]) {
-    if (_currentLevel <= DEBUG) _log('DEBUG', message, error, stackTrace);
-  }
+  /// [source] tags the emitting subsystem ('api', 'ws', 'video', …).
+  static void debug(String message,
+          [Object? error, StackTrace? stackTrace, String? source]) =>
+      instance.debug(message, error, stackTrace, source);
+  static void info(String message,
+          [Object? error, StackTrace? stackTrace, String? source]) =>
+      instance.info(message, error, stackTrace, source);
+  static void warn(String message,
+          [Object? error, StackTrace? stackTrace, String? source]) =>
+      instance.warn(message, error, stackTrace, source);
+  static void error(String message,
+          [Object? error, StackTrace? stackTrace, String? source]) =>
+      instance.error(message, error, stackTrace, source);
 
-  static void info(String message, [Object? error, StackTrace? stackTrace]) {
-    if (_currentLevel <= INFO) _log('INFO', message, error, stackTrace);
-  }
+  /// Log history for diagnostic views.
+  static List<Map<String, dynamic>> getLogs() => instance.getLogs();
 
-  static void warn(String message, [Object? error, StackTrace? stackTrace]) {
-    if (_currentLevel <= WARN) _log('WARN', message, error, stackTrace);
-  }
-
-  static void error(String message, [Object? error, StackTrace? stackTrace]) {
-    if (_currentLevel <= ERROR) _log('ERROR', message, error, stackTrace);
-  }
-
-  static void _log(String level, String message,
-      [Object? error, StackTrace? stackTrace]) {
-    final timestamp = DateTime.now().toIso8601String();
-    final logMessage = '$_prefix [$timestamp] [$level] $message';
-
-    print(logMessage);
-    if (error != null) print('  Error: $error');
-    if (stackTrace != null) print('  Stack trace: $stackTrace');
-
-    final entry = LogEntry(
-      timestamp: timestamp,
-      level: level,
-      message: message,
-      error: error?.toString(),
-      stackTrace: stackTrace?.toString(),
-    );
-    LogBus.instance.add(entry);
-    for (final t in _transports) {
-      t.onLog(entry);
-    }
-  }
-
-  /// Log history for diagnostic views — transport-persisted entries when
-  /// a transport keeps them (web localStorage), else the memory buffer.
-  static List<Map<String, dynamic>> getLogs() {
-    for (final t in _transports) {
-      final history = t.history;
-      if (history.isNotEmpty) return history;
-    }
-    return LogBus.instance.recent.map((e) => e.toMap()).toList();
-  }
+  /// Logger bound to a subsystem tag.
+  static ScopedLogger scope(String source) => instance.scope(source);
 
   // Pass-through utility signatures left unchanged for compatibility...
   static void configLoad(String domain, bool success) =>

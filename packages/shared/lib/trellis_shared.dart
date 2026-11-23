@@ -24,6 +24,7 @@ export 'application/services/dashboard_layout_service.dart';
 export 'application/services/dashboard_theme_service.dart';
 export 'application/services/widget_visibility_service.dart';
 export 'application/services/analytics_service.dart';
+export 'application/services/app_logger.dart';
 export 'application/services/service_locator.dart';
 export 'application/services/style_resolver.dart';
 export 'application/services/widget_poller.dart';
@@ -33,8 +34,9 @@ export 'application/services/offline_outbox.dart';
 // Infrastructure
 export 'infrastructure/api_client.dart';
 export 'infrastructure/websocket_client.dart';
+export 'domain/logging/log_bus.dart';
+export 'domain/logging/log_entry.dart';
 export 'infrastructure/logger.dart';
-export 'infrastructure/log_store.dart';
 export 'infrastructure/web_log_transport.dart';
 
 // Video (WebRTC mesh + transport seam)

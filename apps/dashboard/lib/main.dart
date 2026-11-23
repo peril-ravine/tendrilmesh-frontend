@@ -8,8 +8,11 @@ import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 
 // Set debug logging for development
 void main() {
-  TrellisLogger.setLevel(TrellisLogger.DEBUG);
-  TrellisLogger.addTransport(WebLogTransport());
+  final appLogger = AppLogger()
+    ..setLevel(TrellisLogger.DEBUG)
+    ..addTransport(WebLogTransport());
+  locator.register<AppLogger>(appLogger);
+  TrellisLogger.attach(appLogger);
   final app = TrellisDashboard();
   app.init().catchError((error, stackTrace) {
     TrellisLogger.error(

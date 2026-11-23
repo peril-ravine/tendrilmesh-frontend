@@ -7,6 +7,8 @@ import 'dart:js_interop';
 import '../domain/entities/site_config.dart';
 import 'logger.dart';
 
+final _log = TrellisLogger.scope('api');
+
 /// Thrown when a request fails authentication after refresh has been exhausted.
 class UnauthorizedException implements Exception {
   final String message;
@@ -193,7 +195,7 @@ class ApiClient {
               accessToken: data['token'] as String?,
               refreshToken: data['refresh_token'] as String?,
             );
-            TrellisLogger.info('Access token refreshed');
+            _log.info('Access token refreshed');
             completer.complete(true);
             return;
           } catch (_) {
@@ -207,7 +209,7 @@ class ApiClient {
             break;
           }
         }
-        TrellisLogger.warn('Token refresh failed');
+        _log.warn('Token refresh failed');
         clearTokens();
         completer.complete(false);
       } finally {
@@ -233,7 +235,7 @@ class ApiClient {
       final json = jsonDecode(response) as Map<String, dynamic>;
       return SiteConfig.fromJson(json);
     } catch (e, stackTrace) {
-      TrellisLogger.error('Failed to fetch page config', e, stackTrace);
+      _log.error('Failed to fetch page config', e, stackTrace);
       rethrow;
     }
   }
@@ -248,7 +250,7 @@ class ApiClient {
       final json = jsonDecode(response) as Map<String, dynamic>;
       return SiteConfig.fromJson(json);
     } catch (e, stackTrace) {
-      TrellisLogger.error('Failed to fetch site config', e, stackTrace);
+      _log.error('Failed to fetch site config', e, stackTrace);
       rethrow;
     }
   }
@@ -261,7 +263,7 @@ class ApiClient {
     try {
       return await _makeRequest('GET', url);
     } catch (e, stackTrace) {
-      TrellisLogger.error('GET request failed', e, stackTrace);
+      _log.error('GET request failed', e, stackTrace);
       rethrow;
     }
   }
@@ -274,7 +276,7 @@ class ApiClient {
     try {
       return await _makeRequest('POST', url, body: body);
     } catch (e, stackTrace) {
-      TrellisLogger.error('POST request failed', e, stackTrace);
+      _log.error('POST request failed', e, stackTrace);
       rethrow;
     }
   }
@@ -287,7 +289,7 @@ class ApiClient {
     try {
       return await _makeRequest('PUT', url, body: body);
     } catch (e, stackTrace) {
-      TrellisLogger.error('PUT request failed', e, stackTrace);
+      _log.error('PUT request failed', e, stackTrace);
       rethrow;
     }
   }
@@ -300,7 +302,7 @@ class ApiClient {
     try {
       return await _makeRequest('PATCH', url, body: body);
     } catch (e, stackTrace) {
-      TrellisLogger.error('PATCH request failed', e, stackTrace);
+      _log.error('PATCH request failed', e, stackTrace);
       rethrow;
     }
   }
@@ -313,7 +315,7 @@ class ApiClient {
     try {
       return await _makeRequest('DELETE', url);
     } catch (e, stackTrace) {
-      TrellisLogger.error('DELETE request failed', e, stackTrace);
+      _log.error('DELETE request failed', e, stackTrace);
       rethrow;
     }
   }
