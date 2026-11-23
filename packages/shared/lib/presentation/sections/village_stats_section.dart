@@ -1,13 +1,16 @@
 library trellis_shared.presentation.sections.village_stats;
 
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
+import '../../widgets/templates/template_service.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'client_portal_common.dart';
 
 /// Village world stats — totals from `GET /api/village/overview`
 /// (proxied to the configured hub). Renders a compact offline note when
@@ -24,9 +27,14 @@ class _VillageStats {
 
   final Section section;
   late final ApiClient _client;
+  late final TemplateService _templates;
   late final HTMLDivElement _grid;
   late final HTMLParagraphElement _status;
   Timer? _timer;
+
+  /// Stat cards keyed by label — values update in place on refresh.
+  final Map<String, Element> _cards = {};
+  static const _cardTemplate = 'village_stat_card';
 
   Element mount() {
     final content = _content();
@@ -59,13 +67,14 @@ class _VillageStats {
       ..className = 'village-stats-grid';
     container.appendChild(_grid);
 
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) {
+    final client = nodeApiClient();
+    if (client == null) {
       _status.textContent = _offlineText(content);
       return container;
     }
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _client = client;
+    _templates = TemplateService();
+    unawaited(_templates.fetch(_cardTemplate));
 
     unawaited(_refresh());
     final seconds = (content['refreshSeconds'] as num?)?.toInt() ?? 60;
@@ -100,6 +109,9 @@ class _VillageStats {
     }
   }
 
+  /// Render stats through the cached `village_stat_card` mini-template.
+  /// Cards persist across refreshes — only the `.village-stat-value`
+  /// text node changes, so a poll never rebuilds the grid.
   void _render(Map<String, dynamic> data) {
     final totals = (data['totals'] as Map?)?.cast<String, dynamic>() ?? {};
     final roads = data['roads'] as List? ?? const [];
@@ -114,16 +126,28 @@ class _VillageStats {
           : _num(roads.length)),
     ];
 
-    _grid.textContent = '';
     for (final (label, value) in stats) {
-      final card = document.createElement('div') as HTMLDivElement
-        ..className = 'village-stat';
-      card.appendChild(document.createElement('div') as HTMLDivElement
-        ..className = 'village-stat-value'
-        ..textContent = value);
-      card.appendChild(document.createElement('div') as HTMLDivElement
-        ..className = 'village-stat-label'
-        ..textContent = label);
+      final existing = _cards[label];
+      if (existing != null) {
+        final valueEl =
+            existing.querySelector('.village-stat-value');
+        if (valueEl != null && valueEl.textContent != value) {
+          valueEl.textContent = value;
+        }
+        continue;
+      }
+      final html = TemplateService.renderFragmentCached(
+          _cardTemplate, {'label': label, 'value': value});
+      if (html == null) {
+        continue; // template not warm yet — next poll fills the gap
+      }
+      final holder = document.createElement('div');
+      holder.innerHTML = html.toJS;
+      final card = holder.firstElementChild;
+      if (card == null) {
+        continue;
+      }
+      _cards[label] = card;
       _grid.appendChild(card);
     }
     _status.textContent = '';

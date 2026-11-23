@@ -8,6 +8,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'client_portal_common.dart';
 
 /// Issue countdown — counts down to the nearest future release date
 /// published in the `releases` content collection
@@ -72,13 +73,12 @@ class _Countdown {
       ..textContent = 'Loading…';
     _container.appendChild(_status);
 
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) {
+    final client = nodeApiClient();
+    if (client == null) {
       _status.textContent = '';
       return _container;
     }
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _client = client;
 
     unawaited(_load());
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());

@@ -53,7 +53,7 @@ class _VillageJournal {
   };
 
   Element mount() {
-    _client = locator.get<ApiClient>();
+    final client = nodeApiClient();
     _templates = TemplateService();
 
     _wrap = document.createElement('div') as HTMLDivElement
@@ -67,6 +67,14 @@ class _VillageJournal {
       ..className = 'village-journal-list';
     _wrap.appendChild(_note);
     _wrap.appendChild(_list);
+
+    if (client == null) {
+      _note.textContent =
+          'The journal is unavailable — no node connection.';
+      _note.style.display = '';
+      return _wrap;
+    }
+    _client = client;
 
     // Deferred: mount() runs before the element is attached, so an
     // immediate _refresh() would bail on the isConnected guard.

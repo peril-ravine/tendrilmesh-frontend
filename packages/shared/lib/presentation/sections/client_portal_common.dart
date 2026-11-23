@@ -4,6 +4,7 @@ import 'package:web/web.dart';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../infrastructure/api_client.dart';
 import 'login_modal_section.dart';
@@ -20,6 +21,20 @@ ApiClient? portalApiClient() {
   final client = ApiClient(baseUrl: meta.content);
   client.initializeFromStorage();
   return client;
+}
+
+/// The node's shared [ApiClient] — the standardized transport every
+/// section/widget should use. Prefers the app-registered instance
+/// (locator); falls back to a meta-tag client for contexts where the
+/// app shell didn't register one. Returns null when no api-url meta
+/// exists and nothing is registered.
+ApiClient? nodeApiClient() {
+  try {
+    return locator.get<ApiClient>();
+  } catch (_) {
+    // Not registered — fall through to the meta-tag client.
+  }
+  return portalApiClient();
 }
 
 /// Sign-in / create-account prompt shown to anonymous visitors.

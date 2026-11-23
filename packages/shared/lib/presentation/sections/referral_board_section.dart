@@ -9,7 +9,8 @@ import 'dart:js_interop';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
-import 'client_portal_common.dart' show showPortalSignIn;
+import 'client_portal_common.dart'
+    show nodeApiClient, showPortalSignIn;
 
 /// Village referral board — villagers post "seeking" or "offering"
 /// cards for referrals (a client looking for a specialist, a
@@ -60,13 +61,12 @@ class _ReferralBoard {
     board.appendChild(note);
     _container.appendChild(board);
 
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) {
+    final client = nodeApiClient();
+    if (client == null) {
       note.textContent = 'The referral board is unavailable.';
       return _container;
     }
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _client = client;
     final rawUser = window.localStorage.getItem('current_user');
     if (rawUser != null && rawUser.isNotEmpty) {
       try {

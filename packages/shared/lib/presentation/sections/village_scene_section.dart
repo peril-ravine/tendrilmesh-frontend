@@ -95,12 +95,11 @@ class _VillageScene {
     _villageSlug = content['village']?.toString();
     _view = content['view']?.toString() ?? 'topDown';
 
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) {
+    final client = nodeApiClient();
+    if (client == null) {
       return document.createElement('div');
     }
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _client = client;
     final domainMeta =
         document.querySelector('meta[name="domain"]') as HTMLMetaElement?;
     _host = domainMeta?.content ?? window.location.hostname;

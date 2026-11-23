@@ -15,6 +15,7 @@ import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import '../../widgets/widget_lifecycle.dart';
 import '../village/village_biomes.dart';
+import 'client_portal_common.dart';
 
 /// The Village atlas map — a top-down view of the geospatial village
 /// grid: each connected village is a tile, avatars appear as dots at
@@ -83,10 +84,9 @@ class _VillageMap {
   web.CanvasRenderingContext2D? _ctx;
 
   Element mount() {
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) return document.createElement('div');
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    final client = nodeApiClient();
+    if (client == null) return document.createElement('div');
+    _client = client;
 
     final content = section.content is Map
         ? (section.content as Map).cast<String, dynamic>()

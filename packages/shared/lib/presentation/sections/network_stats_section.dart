@@ -8,6 +8,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'client_portal_common.dart';
 
 /// Live network stats — mesh node counts, website counts, and summed
 /// traffic reported by online nodes via `GET /api/public/stats`.
@@ -58,13 +59,12 @@ class _NetworkStats {
       ..className = 'network-stats-grid';
     container.appendChild(_grid);
 
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) {
+    final client = nodeApiClient();
+    if (client == null) {
       _status.textContent = 'Live stats unavailable.';
       return container;
     }
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _client = client;
 
     unawaited(_refresh());
     final seconds = (content['refreshSeconds'] as num?)?.toInt() ?? 60;

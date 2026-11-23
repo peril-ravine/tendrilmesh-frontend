@@ -57,10 +57,9 @@ class _SocialCommunity {
   };
 
   Element mount() {
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) return document.createElement('div');
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    final client = nodeApiClient();
+    if (client == null) return document.createElement('div');
+    _client = client;
     _service = SocialService(_client);
     _village = VillageService();
 

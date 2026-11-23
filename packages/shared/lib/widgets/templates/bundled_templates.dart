@@ -3159,4 +3159,12 @@ const Map<String, String> bundledTemplates = {
   <span class="village-journal-when">{{when}}</span>
 </div>
 ''',
+  // Mini-template: one village stat card. Values update in place —
+  // village_stats_section only touches .village-stat-value on refresh.
+  'village_stat_card': '''
+<div class="village-stat">
+  <div class="village-stat-value">{{value}}</div>
+  <div class="village-stat-label">{{label}}</div>
+</div>
+''',
 };

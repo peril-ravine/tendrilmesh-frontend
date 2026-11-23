@@ -9,6 +9,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../widgets/widget_lifecycle.dart';
+import 'client_portal_common.dart';
 
 /// Live mesh-node showcase — up to `maxItems` (default 3) randomly
 /// selected online nodes, each card linking to the site's public URL.
@@ -60,13 +61,12 @@ class _NodeShowcase {
       ..className = 'node-showcase-grid';
     container.appendChild(_grid);
 
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) {
+    final client = nodeApiClient();
+    if (client == null) {
       _status.textContent = 'Live node data unavailable.';
       return container;
     }
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _client = client;
 
     unawaited(_refresh());
     final seconds = (content['refreshSeconds'] as num?)?.toInt() ?? 60;

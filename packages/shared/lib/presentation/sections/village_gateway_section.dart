@@ -69,13 +69,12 @@ class _VillageGateway {
     }
     container.appendChild(_stage);
 
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) {
+    final client = nodeApiClient();
+    if (client == null) {
       _showOffline(content);
       return container;
     }
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _client = client;
 
     unawaited(_load(content));
     return container;

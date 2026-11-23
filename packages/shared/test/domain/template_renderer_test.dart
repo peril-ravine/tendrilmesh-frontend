@@ -108,4 +108,16 @@ test('village_journal_row bundled mini-template renders an item', () {
   expect(out, contains('An explorer returned from the wilds.'));
   expect(out, contains('>5m<'));
 });
+
+test('village_stat_card bundled mini-template renders a stat', () {
+  final tpl = bundledTemplates['village_stat_card'];
+  expect(tpl, isNotNull);
+  final out = TemplateRenderer.render(tpl!, {
+    'label': 'Members',
+    'value': '42',
+  });
+  expect(out, contains('village-stat-value'));
+  expect(out, contains('>42<'));
+  expect(out, contains('>Members<'));
+});
 }
