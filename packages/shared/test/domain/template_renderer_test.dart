@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:trellis_shared/domain/template_renderer.dart';
+import 'package:trellis_shared/widgets/templates/bundled_templates.dart';
 
 void main() {
   test('interpolates escaped variables and dotted paths', () {
@@ -93,4 +94,18 @@ test('ifeq renders on literal match with else inverse', () {
   expect(out, 'A;I;');
 });
 
+
+test('village_journal_row bundled mini-template renders an item', () {
+  final tpl = bundledTemplates['village_journal_row'];
+  expect(tpl, isNotNull);
+  final out = TemplateRenderer.render(tpl!, {
+    'icon': '🧭',
+    'text': 'An explorer returned from the wilds.',
+    'when': '5m',
+  });
+  expect(out, contains('village-journal-row'));
+  expect(out, contains('🧭'));
+  expect(out, contains('An explorer returned from the wilds.'));
+  expect(out, contains('>5m<'));
+});
 }

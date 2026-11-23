@@ -93,6 +93,37 @@ class TemplateService {
     return c == null ? null : TemplateResult(c.html, c.source);
   }
 
+  /// Render a **mini-template** — a cached fragment template filled with
+  /// caller-supplied data. This is the service-side counterpart to
+  /// [TemplateWidget]'s whole-pane rendering: a service (journal feed,
+  /// chat line, notification row) fetches its data, calls this per item,
+  /// and inserts the returned HTML into an existing DOM node — no widget
+  /// re-render, no full redraw. Returns null when the template is
+  /// unavailable (caller should skip or degrade gracefully).
+  Future<String?> renderFragment(
+      String key, Map<String, dynamic> context) async {
+    final res = await fetch(key);
+    final html = res.html;
+    if (html == null || html.isEmpty) {
+      return null;
+    }
+    return TemplateRenderer.render(html, context);
+  }
+
+  /// Synchronous fragment render against the warm cache — for hot paths
+  /// (realtime events) where awaiting a fetch would add latency. Returns
+  /// null when the template hasn't been fetched yet; callers should
+  /// `await fetch(key)` once up front, then use this per event.
+  static String? renderFragmentCached(
+      String key, Map<String, dynamic> context) {
+    final res = peekCached(key);
+    final html = res?.html;
+    if (html == null || html.isEmpty) {
+      return null;
+    }
+    return TemplateRenderer.render(html, context);
+  }
+
   Future<TemplateResult> _fetchRemote(String key) async {
     try {
       final data = await _apiClient.getJson('/templates/$key');

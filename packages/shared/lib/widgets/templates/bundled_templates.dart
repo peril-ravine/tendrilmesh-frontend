@@ -3149,4 +3149,14 @@ const Map<String, String> bundledTemplates = {
   </div>
 </div>
 ''',
+  // Mini-template: one village journal row. Rendered per item by
+  // services (village_journal_section) via TemplateService.renderFragment
+  // and inserted into the existing list — never a full re-render.
+  'village_journal_row': '''
+<div class="village-journal-row">
+  <span class="village-journal-icon">{{icon}}</span>
+  <span class="village-journal-text">{{text}}</span>
+  <span class="village-journal-when">{{when}}</span>
+</div>
+''',
 };

@@ -1,6 +1,7 @@
 library trellis_shared.presentation.sections.village_journal;
 
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 import 'package:web/web.dart';
@@ -10,6 +11,7 @@ import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
+import '../../widgets/templates/template_service.dart';
 import '../../widgets/widget_lifecycle.dart';
 import 'client_portal_common.dart';
 
@@ -28,12 +30,20 @@ class _VillageJournal {
 
   final Section section;
   late final ApiClient _client;
+  late final TemplateService _templates;
   Timer? _timer;
   StreamSubscription<Map<String, dynamic>>? _liveSub;
+  StreamSubscription<String>? _templateSub;
 
   late final HTMLDivElement _wrap;
   late final HTMLDivElement _list;
   late final HTMLParagraphElement _note;
+
+  /// Rendered rows keyed by item identity (`ts|kind|text`) — the diff
+  /// state that lets polls and live events append/remove single rows
+  /// instead of rebuilding the list.
+  final Map<String, Element> _rows = {};
+  static const _rowTemplate = 'village_journal_row';
 
   static const _icons = {
     'member': '🏡', 'petition': '📜', 'trade': '🤝',
@@ -43,10 +53,8 @@ class _VillageJournal {
   };
 
   Element mount() {
-    final apiMeta =
-        document.querySelector('meta[name="api-url"]') as HTMLMetaElement?;
-    if (apiMeta == null) return document.createElement('div');
-    _client = ApiClient(baseUrl: apiMeta.content)..initializeFromStorage();
+    _client = locator.get<ApiClient>();
+    _templates = TemplateService();
 
     _wrap = document.createElement('div') as HTMLDivElement
       ..className = 'village-journal trellis-widget-content';
@@ -67,9 +75,20 @@ class _VillageJournal {
       if (!web.document.hidden) unawaited(_refresh());
     });
     _connectLive();
+    // Warm the row template, then listen for server-side template
+    // updates — a new version is the only case that warrants a full
+    // list re-render (a layout change, per the audit standard).
+    unawaited(_templates.fetch(_rowTemplate));
+    _templateSub = TemplateService.onTemplateUpdated.listen((key) {
+      if (key != _rowTemplate || !_wrap.isConnected) return;
+      _rows.clear();
+      _list.textContent = '';
+      unawaited(_refresh());
+    });
     onWidgetRemoved(_wrap, () {
       _timer?.cancel();
       unawaited(_liveSub?.cancel() ?? Future.value());
+      unawaited(_templateSub?.cancel() ?? Future.value());
     });
     return _wrap;
   }
@@ -147,31 +166,82 @@ class _VillageJournal {
     }
   }
 
+  /// Incremental render: each news item becomes one row produced by the
+  /// cached `village_journal_row` mini-template. Existing rows are kept
+  /// (only their relative timestamp is refreshed); new items are
+  /// inserted and stale ones removed — the list is never rebuilt unless
+  /// the template itself changes.
   void _render(List<Map<String, dynamic>> items) {
     _loaded = true;
     if (items.isEmpty) {
       _note.textContent = 'Nothing has been written yet.';
       _note.style.display = '';
       _list.textContent = '';
+      _rows.clear();
       return;
     }
     _note.style.display = 'none';
-    _list.textContent = '';
+
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final wanted = <String>{};
+    final orderedKeys = <String>[];
+    // Identical items (same ts/kind/text) get an occurrence suffix so
+    // each keeps its own row; order is stable because the feed is
+    // prepend-only.
+    final occurrences = <String, int>{};
+
     for (final n in items) {
       final ts = (n['ts'] as num?)?.toInt() ?? 0;
-      final row = document.createElement('div') as HTMLDivElement
-        ..className = 'village-journal-row';
-      row.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'village-journal-icon'
-        ..textContent = _icons[n['kind']] ?? '•');
-      row.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'village-journal-text'
-        ..textContent = '${n['text']}');
-      row.append(document.createElement('span') as HTMLSpanElement
-        ..className = 'village-journal-when'
-        ..textContent = _when(ts, now));
-      _list.appendChild(row);
+      final base = '$ts|${n['kind']}|${n['text']}';
+      final occ = occurrences[base] ?? 0;
+      occurrences[base] = occ + 1;
+      final key = occ == 0 ? base : '$base#$occ';
+      wanted.add(key);
+      orderedKeys.add(key);
+
+      final existing = _rows[key];
+      if (existing != null) {
+        // "now" → "5m" → "2h" drift is the only field that changes on
+        // an already-rendered row.
+        final when = existing
+            .querySelector('.village-journal-when');
+        if (when != null) {
+          when.textContent = _when(ts, now);
+        }
+        continue;
+      }
+
+      final html = TemplateService.renderFragmentCached(_rowTemplate, {
+        'icon': _icons[n['kind']] ?? '•',
+        'text': '${n['text']}',
+        'when': _when(ts, now),
+      });
+      if (html == null) {
+        continue; // template not warm yet — next poll fills the gap
+      }
+      final holder = document.createElement('div');
+      holder.innerHTML = html.toJS;
+      final row = holder.firstElementChild;
+      if (row == null) {
+        continue;
+      }
+      _rows[key] = row;
+    }
+
+    // Drop rows that fell off the feed, then re-append in feed order —
+    // appendChild moves existing nodes, so this reorders without
+    // recreating any DOM.
+    final stale = _rows.keys
+        .where((k) => !wanted.contains(k))
+        .toList();
+    for (final k in stale) {
+      _rows.remove(k)?.remove();
+    }
+    for (final key in orderedKeys) {
+      final row = _rows[key];
+      if (row != null) {
+        _list.appendChild(row);
+      }
     }
   }
 
