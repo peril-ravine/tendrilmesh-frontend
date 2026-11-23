@@ -219,6 +219,10 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderNetworkStatsSection
   },
+  'countdown': {
+    'category': 'Frontend',
+    'renderer': renderCountdownSection
+  },
   'bookingPicker': {
     'category': 'Booking',
     'renderer': renderBookingPickerSection

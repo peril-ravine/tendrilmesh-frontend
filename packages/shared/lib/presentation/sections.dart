@@ -40,6 +40,7 @@ export 'sections/cart_panel_section.dart';
 export 'sections/video_embed_section.dart';
 export 'sections/service_menu_section.dart';
 export 'sections/testimonials_grid_section.dart';
+export 'sections/countdown_section.dart';
 export 'sections/cta_block_section.dart';
 export 'sections/feature_matrix_section.dart';
 export 'sections/stats_counter_section.dart';
