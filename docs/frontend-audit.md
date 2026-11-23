@@ -49,7 +49,48 @@ Sections: `presentation/sections/` (~85 renderers, registered in
 Shared widgets: `widgets/` (templates/, social/, village/, log_viewer/…).
 Dashboard surfaces: `apps/{frontend,dashboard,domicile,office}/lib/`.
 
+## Inventory scan (first pass)
+
+~85 section renderers, 15 OPA views, ~20 shared widget modules,
+~20k lines in `presentation/sections/` alone. Largest files:
+`village_render.dart` (3.6k), `template_widget.dart` (1.4k),
+`village_map_section.dart` (1.3k), `site_view.dart` (1.3k),
+`availability_view.dart` (1k), `village_service.dart` (1k).
+
+Automated flags:
+
+- **RAW-NET**: `widgets/social/village_social_widget.dart` uses a
+  hand-rolled `XMLHttpRequest` + own session store. Justification: it
+  talks to *multiple* village node baseUrls with village credentials
+  separate from the Control session — `ApiClient` is single-baseUrl.
+  Fix direction: per-node `ApiClient` instances with token injection,
+  or a small `NodeClient` wrapper; do NOT leave raw XHR.
+- **innerHTML**: 19 sections + several widgets build HTML strings in
+  Dart. Legitimate where the string comes from `TemplateRenderer`
+  (template output); violations where markup literals live in Dart —
+  each needs case-by-case review (bio_page, body, tabbed_content,
+  price_tiers, retro_desktop, content_view, opa_view_render…).
+- **Redraws**: `template_widget.dart` replaces `pane.innerHTML` on every
+  data tick (default 30s). It already preserves tab/focus state, but a
+  real fix is DOM-level diffing or targeted node updates — tracked as
+  the central "no gratuitous redraw" work item.
+- **Cleanup**: all 18 files with Timer/StreamSubscription have
+  `onWidgetRemoved`/cancel paths — no leaks found in the scan.
+- **Async sections** (poll+live): feed_list, social_chat,
+  social_feed, village_map, village_scene, countdown, network_stats,
+  node_showcase, series_detail — prime candidates for the
+  mini-template incremental pattern proven by village_journal.
+
 ## Known removals
 
 - `productConfigurator` section — removed (outdated, unreferenced by any
   site-def).
+
+## Done
+
+- `village_journal_section` — exemplar migration: rows render via the
+  cached `village_journal_row` mini-template
+  (`TemplateService.renderFragment`/`renderFragmentCached`), feed diffs
+  by item key so polls/live events insert/remove single rows; only a
+  template version change triggers a full re-render. Uses locator
+  `ApiClient`/`TemplateService` (standardized transports).
