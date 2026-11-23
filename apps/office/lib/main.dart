@@ -1436,15 +1436,15 @@ class OfficeApp {
     }
 
     section('The big picture', [
-      'Office is where the paper gets made. Pick the issue you are working on at the top, then move documents through the pipeline and assemble the edition.',
-      'The public site only ever shows a countdown to the next release — nothing here is visible to readers.',
+      'Office is the editorial workspace: pick the issue you are working on at the top, move documents through the pipeline, and assemble the edition.',
+      'Only signed-in editors can see this — nothing here is part of the public site.',
     ]);
     section('Issues', [
-      'An issue is one edition of the paper. It has a release date (which drives the public countdown), an edition label (e.g. b&w, colour, special), and an ordered list of documents.',
+      'An issue is one edition of the publication. It has a release date (which drives the public countdown), an edition label (e.g. b&w, colour, special), and an ordered list of documents.',
       'Create one with "+ Issue". The picker jumps to the first unfinished issue automatically.',
     ]);
     section('Documents', [
-      'Everything the paper might run lives here as a document: articles, artwork, letters, photos, columns.',
+      'Everything a publication might run lives here as a document: articles, artwork, letters, photos, columns.',
       'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes.',
       '"Request changes" bounces a document back to draft and records a note the author can see.',
       'Use the filter chips to focus on one stage at a time.',
