@@ -45,16 +45,17 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   // all-in-one widget); the trio views carve it into dedicated apps:
   //   avatar  — avatar prefs + stats + known-lands map
   //   control — village settings + control + stats + trade offers
-  //   widget  — the first-person village scene (same renderer as
-  //             /village's firstPerson mode)
+  //   widget  — entry card to /village (the first-person scene was
+  //             too heavy for dashboards and has been removed)
   final view = config['view']?.toString() ?? 'overview';
   const viewSections = {
     'avatar': {'avatar', 'stats'},
     'control': {'config', 'control', 'stats', 'status', 'trade', 'commons'},
-    'widget': {'scene'},
   };
-  bool show(String s) =>
-      view == 'overview' || (viewSections[view]?.contains(s) ?? false);
+  // 'scene' is excluded unconditionally — no dashboard view mounts the
+  // first-person renderer anymore.
+  bool show(String s) => s != 'scene' &&
+      (view == 'overview' || (viewSections[view]?.contains(s) ?? false));
 
   // Avatar prefs + dashboard wander-mode presence poster + journal.
   var prefs = VillagePrefs.load();
@@ -3350,10 +3351,20 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       _connectLive();
       _journalLoad();
       if (view == 'widget') {
-        // The widget view IS the first-person scene — mount it once
-        // and let later polls refresh only the theme; wiping the pane
-        // here would reset the camera and position every refresh.
-        _loadSceneView(info);
+        // FP scene removed from dashboards — the widget view is now a
+        // lightweight card that links through to /village.
+        if (!_chromeBuilt) {
+          _chromeBuilt = true;
+          final village = _asMap(info['village']) ?? {};
+          pane.append(document.createElement('p') as HTMLParagraphElement
+            ..className = 'village-hint'
+            ..textContent =
+                '${village['name'] ?? 'The Village'} — ${info['member_count'] ?? 0} villagers');
+          pane.append(document.createElement('a') as HTMLAnchorElement
+            ..className = 'village-btn'
+            ..href = '/village'
+            ..textContent = 'Enter the village →');
+        }
         return;
       }
       // Signature gate: identical info means every section below would

@@ -167,7 +167,25 @@ class _VillageScene {
       unawaited(refreshInfo());
     } else if (_view == 'firstPerson') {
       _scene.classList.add('village-fp-host');
-      _mountFirstPerson(content, spawnX, spawnZ);
+      // The first-person renderer is heavy — show a lightweight landing
+      // and mount it only when the visitor explicitly enters.
+      _scene.textContent = '';
+      final landing = document.createElement('div') as HTMLDivElement
+        ..style.cssText =
+            'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.9rem;height:100%;min-height:220px;color:inherit;';
+      landing.append(document.createElement('p') as HTMLParagraphElement
+        ..textContent = 'The village is waiting.');
+      final enterBtn = document.createElement('button') as HTMLButtonElement
+        ..textContent = 'Enter the village'
+        ..style.cssText =
+            'padding:0.6rem 1.4rem;border-radius:8px;border:0;cursor:pointer;'
+            'background:var(--accent,#5f7f45);color:#fff;font-size:0.95rem;';
+      enterBtn.onClick.listen((_) {
+        _scene.textContent = '';
+        _mountFirstPerson(content, spawnX, spawnZ);
+      });
+      landing.append(enterBtn);
+      _scene.appendChild(landing);
       // Header + panel still need village info/membership; presence is
       // owned by the first-person renderer itself.
       unawaited(refreshInfo());
