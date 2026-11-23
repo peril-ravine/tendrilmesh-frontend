@@ -1,9 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
+
+import '../../infrastructure/village_node_client.dart';
 
 /// Village Social widget — the village *social network* client inside
 /// the Control dashboard. Distinct from the village game widgets
@@ -48,20 +49,33 @@ class _VillageSocialState {
   List<Map<String, dynamic>> _nodes = const [];
   int _nodeIndex = 0;
 
-  /// Village session — separate credentials from Control.
-  String? _token;
-  String? _refreshToken;
-  Map<String, dynamic>? _user;
-  String _storageKey = '';
+  /// Village session — separate credentials from Control, one
+  /// [VillageNodeClient] per selected node (transport lives in
+  /// infrastructure; this widget owns discovery + rendering only).
+  VillageNodeClient? _village;
+  String? get _token => _village?.token;
+  Map<String, dynamic>? get _user => _village?.user;
 
-  /// Feed state.
-  final List<Map<String, dynamic>> _posts = [];
+  /// Feed state — head page plus accumulated "load more" rows, diffed
+  /// by post id so refreshes append/update instead of rebuilding.
+  final List<Map<String, dynamic>> _headPosts = [];
+  final List<Map<String, dynamic>> _extraPosts = [];
+  final Map<int, Element> _postRows = {};
+  final Map<int, String> _postSigs = {};
   bool _feedLoading = false;
   String? _error;
 
+  /// Persistent app shell — built once per sign-in; refreshes update
+  /// the feed rows in place so the composer draft survives polls.
+  HTMLDivElement? _appCol;
+  HTMLSpanElement? _userEl;
+  HTMLDivElement? _errEl;
+  HTMLDivElement? _feedEl;
+  HTMLButtonElement? _moreBtn;
+  HTMLDivElement? _emptyEl;
+
   String get _nodeBase =>
       '${_nodes[_nodeIndex]['address']}'.replaceAll(RegExp(r'/+$'), '');
-  String get _apiBase => '$_nodeBase/api';
 
   // ------------------------------------------------------------------
   // Boot / node discovery
@@ -87,7 +101,7 @@ class _VillageSocialState {
       _renderError('No village servers online.');
       return;
     }
-    _restoreSession();
+    _selectNode(0);
     if (_token != null) {
       await _validateSession();
     }
@@ -98,113 +112,59 @@ class _VillageSocialState {
     }
   }
 
-  void _restoreSession() {
-    _storageKey = 'trellis.villageSocial.${_nodes[_nodeIndex]['id']}';
-    try {
-      final raw = window.localStorage.getItem(_storageKey);
-      if (raw == null) return;
-      final s = jsonDecode(raw);
-      if (s is Map) {
-        _token = s['token']?.toString();
-        _refreshToken = s['refresh_token']?.toString();
-        final u = s['user'];
-        _user = u is Map ? u.cast<String, dynamic>() : null;
-      }
-    } catch (_) {}
-  }
-
-  void _saveSession(Map<String, dynamic> body) {
-    _token = body['token']?.toString();
-    _refreshToken = body['refresh_token']?.toString();
-    final u = body['user'];
-    _user = u is Map ? u.cast<String, dynamic>() : _user;
-    if (_token != null) {
-      window.localStorage.setItem(
-          _storageKey,
-          jsonEncode({
-            'token': _token,
-            'refresh_token': _refreshToken,
-            'user': _user,
-          }));
-    }
+  /// (Re)create the session client for the selected node and hydrate
+  /// any stored credentials.
+  void _selectNode(int index) {
+    _nodeIndex = index;
+    _resetFeed();
+    _village = VillageNodeClient(
+      baseUrl: _nodeBase,
+      storageKey: 'trellis.villageSocial.${_nodes[_nodeIndex]['id']}',
+    )..restore();
   }
 
   void _clearSession() {
-    _token = null;
-    _refreshToken = null;
-    _user = null;
-    window.localStorage.removeItem(_storageKey);
+    _village?.clear();
+    _resetFeed();
   }
 
-  // ------------------------------------------------------------------
-  // Village HTTP — direct to the node with the village bearer token.
-  // ------------------------------------------------------------------
-
-  Future<Map<String, dynamic>> _req(String method, String path,
-      {Map<String, dynamic>? body, bool auth = true, String? bearer}) async {
-    final url = '$_apiBase$path';
-    final headers = <String, String>{'Accept': 'application/json'};
-    final token = bearer ?? (_token != null && auth ? _token : null);
-    if (token != null) {
-      headers['Authorization'] = 'Bearer $token';
-    }
-    String? payload;
-    if (body != null) {
-      headers['Content-Type'] = 'application/json';
-      payload = jsonEncode(body);
-    }
-
-    final completer = Completer<Map<String, dynamic>>();
-    final xhr = XMLHttpRequest();
-    xhr.open(method, url);
-    headers.forEach((k, v) => xhr.setRequestHeader(k, v));
-    xhr.onload = ((Event _) {
-      Map<String, dynamic> decoded = const {};
-      try {
-        final j = jsonDecode(xhr.responseText);
-        if (j is Map) decoded = j.cast<String, dynamic>();
-      } catch (_) {}
-      if (xhr.status >= 200 && xhr.status < 300) {
-        completer.complete(decoded);
-      } else {
-        completer.completeError(_VillageApiError(xhr.status, decoded));
-      }
-    }).toJS;
-    xhr.onerror = ((Event _) => completer
-            .completeError(_VillageApiError(0, const {})))
-        .toJS;
-    xhr.send(payload?.toJS);
-    return completer.future;
-  }
-
-  /// On 401, try one refresh-token exchange then replay once.
+  /// Village HTTP — delegated to [VillageNodeClient] (infrastructure).
   Future<Map<String, dynamic>> _authReq(String method, String path,
-      {Map<String, dynamic>? body}) async {
-    try {
-      return await _req(method, path, body: body);
-    } on _VillageApiError catch (e) {
-      if (e.status != 401 || _refreshToken == null) rethrow;
-      // Node refresh contract: the refresh token itself is the bearer.
-      final refreshed = await _req('POST', '/auth/refresh',
-          bearer: _refreshToken);
-      _saveSession(refreshed);
-      return _req(method, path, body: body);
-    }
-  }
+          {Map<String, dynamic>? body}) =>
+      _village!.authReq(method, path, body: body);
 
-  Future<void> _validateSession() async {
-    try {
-      final me = await _authReq('GET', '/auth/me');
-      final u = me['user'];
-      if (u is Map) _user = u.cast<String, dynamic>();
-    } catch (_) {
-      _clearSession();
-    }
-  }
+  Future<void> _validateSession() => _village!.validate();
 
   // ------------------------------------------------------------------
   // Feed
   // ------------------------------------------------------------------
+
+  /// All loaded posts in display order: head page, then load-more.
+  List<Map<String, dynamic>> get _orderedPosts =>
+      [..._headPosts, ..._extraPosts];
+
+  int? _postId(Map<String, dynamic> p) {
+    final id = p['id'];
+    return id is int ? id : int.tryParse('$id');
+  }
+
+  String _postSig(Map<String, dynamic> p) => [
+        p['body'],
+        p['kind'],
+        p['created_at'],
+        p['can_delete'],
+        p['author'] is Map ? p['author']['name'] : null,
+        p['community'] is Map ? p['community']['name'] : null,
+      ].join('|');
+
+  /// Drop all feed state — called on node switch and sign-out.
+  void _resetFeed() {
+    _headPosts.clear();
+    _extraPosts.clear();
+    _postRows.clear();
+    _postSigs.clear();
+    _error = null;
+  }
 
   Future<void> refreshFeed() async {
     if (_token == null || _feedLoading) return;
@@ -212,7 +172,7 @@ class _VillageSocialState {
     try {
       final res = await _authReq('GET', '/social/feed?limit=30');
       final posts = res['posts'];
-      _posts
+      _headPosts
         ..clear()
         ..addAll(posts is List
             ? posts
@@ -221,7 +181,7 @@ class _VillageSocialState {
                 .toList()
             : const []);
       _error = null;
-    } on _VillageApiError catch (e) {
+    } on VillageApiError catch (e) {
       if (e.status == 401) {
         _clearSession();
         _renderLogin(error: 'Session expired — sign in again.');
@@ -237,18 +197,19 @@ class _VillageSocialState {
   }
 
   Future<void> loadMore() async {
-    if (_token == null || _posts.isEmpty || _feedLoading) return;
+    final all = _orderedPosts;
+    if (_token == null || all.isEmpty || _feedLoading) return;
     _feedLoading = true;
     try {
-      final before = _posts.last['id'];
+      final before = all.last['id'];
       final res = await _authReq(
           'GET', '/social/feed?limit=30&before=${before ?? ''}');
       final posts = res['posts'];
       if (posts is List) {
-        _posts.addAll(posts
+        _extraPosts.addAll(posts
             .whereType<Map>()
             .map((e) => e.cast<String, dynamic>())
-            .where((p) => !_posts.any((x) => x['id'] == p['id'])));
+            .where((p) => !_orderedPosts.any((x) => x['id'] == p['id'])));
       }
     } catch (_) {}
     _feedLoading = false;
@@ -261,7 +222,7 @@ class _VillageSocialState {
     try {
       await _authReq('POST', '/social/posts', body: {'body': body});
       await refreshFeed();
-    } on _VillageApiError catch (e) {
+    } on VillageApiError catch (e) {
       _error = e.status == 429
           ? 'Slow down — too many posts this hour.'
           : 'Post failed (${e.status}).';
@@ -272,7 +233,10 @@ class _VillageSocialState {
   Future<void> removePost(int id) async {
     try {
       await _authReq('DELETE', '/social/posts/$id');
-      _posts.removeWhere((p) => p['id'] == id);
+      _headPosts.removeWhere((p) => _postId(p) == id);
+      _extraPosts.removeWhere((p) => _postId(p) == id);
+      _postRows.remove(id)?.remove();
+      _postSigs.remove(id);
       _renderApp();
     } catch (_) {}
   }
@@ -280,12 +244,9 @@ class _VillageSocialState {
   Future<void> villageLogin(String email, String password) async {
     _renderLoading('Signing in to the village…');
     try {
-      final res = await _req('POST', '/auth/login',
-          body: {'email': email, 'password': password}, auth: false);
-      _saveSession(res);
-      await _validateSession();
+      await _village!.login(email, password);
       await refreshFeed();
-    } on _VillageApiError catch (e) {
+    } on VillageApiError catch (e) {
       final msg = e.status == 401 || e.status == 422
           ? 'Invalid village credentials.'
           : 'Sign-in failed (${e.status}).';
@@ -296,13 +257,8 @@ class _VillageSocialState {
   }
 
   void villageLogout() {
-    // Best-effort server revoke, then drop local state.
-    if (_token != null) {
-      unawaited(_req('POST', '/auth/logout', body: const {}, auth: true)
-          .catchError((_) => <String, dynamic>{}));
-    }
+    unawaited(_village?.logout());
     _clearSession();
-    _posts.clear();
     _renderLogin();
   }
 
@@ -364,9 +320,7 @@ class _VillageSocialState {
         sel.appendChild(opt);
       }
       sel.addEventListener('change', ((Event _) {
-        _nodeIndex = int.tryParse(sel.value) ?? 0;
-        _token = null;
-        _restoreSession();
+        _selectNode(int.tryParse(sel.value) ?? 0);
         _renderLogin();
       }).toJS);
       wrap.appendChild(sel);
@@ -410,10 +364,14 @@ class _VillageSocialState {
     card.appendChild(wrap);
   }
 
-  void _renderApp() {
-    _clear();
+  /// Ensure the persistent app shell exists (built once per card
+  /// mount; rebuilt only after a full _clear from another state).
+  void _ensureAppShell() {
+    if (_appCol != null && _appCol!.isConnected) return;
+
     final col = document.createElement('div') as HTMLDivElement
       ..style.cssText = 'flex:1;display:flex;flex-direction:column;min-height:0;';
+    _appCol = col;
 
     // Header — village node, signed-in member, controls.
     final head = document.createElement('div') as HTMLDivElement
@@ -436,8 +394,8 @@ class _VillageSocialState {
         sel.appendChild(opt);
       }
       sel.addEventListener('change', ((Event _) {
-        _nodeIndex = int.tryParse(sel.value) ?? 0;
-        _restoreSession();
+        final i = int.tryParse(sel.value) ?? 0;
+        _selectNode(i);
         if (_token == null) {
           _renderLogin();
         } else {
@@ -449,12 +407,10 @@ class _VillageSocialState {
     final spacer = document.createElement('span') as HTMLElement
       ..style.cssText = 'flex:1;';
     head.appendChild(spacer);
-    if (_user != null) {
-      final who = document.createElement('span') as HTMLElement
-        ..textContent = '${_user!['name'] ?? _user!['email'] ?? 'member'}'
-        ..style.cssText = 'font-size:0.78rem;opacity:.7;';
-      head.appendChild(who);
-    }
+    final who = document.createElement('span') as HTMLSpanElement
+      ..style.cssText = 'font-size:0.78rem;opacity:.7;';
+    _userEl = who;
+    head.appendChild(who);
     final refresh = document.createElement('button') as HTMLButtonElement
       ..textContent = '↻'
       ..title = 'Refresh feed'
@@ -471,15 +427,13 @@ class _VillageSocialState {
     head.appendChild(out);
     col.appendChild(head);
 
-    if (_error != null) {
-      final e = document.createElement('div') as HTMLDivElement
-        ..textContent = _error
-        ..style.cssText =
-            'padding:7px 14px;font-size:0.78rem;color:#e0705f;border-bottom:1px solid var(--border,rgba(128,128,128,0.15));';
-      col.appendChild(e);
-    }
+    final err = document.createElement('div') as HTMLDivElement
+      ..style.cssText =
+          'padding:7px 14px;font-size:0.78rem;color:#e0705f;border-bottom:1px solid var(--border,rgba(128,128,128,0.15));display:none;';
+    _errEl = err;
+    col.appendChild(err);
 
-    // Composer.
+    // Composer — persistent so drafts survive polls.
     final composer = document.createElement('div') as HTMLDivElement
       ..style.cssText =
           'display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border,rgba(128,128,128,0.15));';
@@ -493,35 +447,114 @@ class _VillageSocialState {
       ..className = 'trellis-btn trellis-btn-primary'
       ..style.cssText = 'align-self:flex-end;padding:7px 16px;font-size:0.82rem;cursor:pointer;';
     send.addEventListener('click', ((Event _) {
-      unawaited(post(ta.value));
+      final v = ta.value;
+      unawaited(post(v));
       ta.value = '';
     }).toJS);
     composer.appendChild(ta);
     composer.appendChild(send);
     col.appendChild(composer);
 
-    // Feed.
+    // Feed container — rows are diffed into it by _syncFeed.
     final feed = document.createElement('div') as HTMLDivElement
       ..style.cssText = 'flex:1;overflow-y:auto;padding:10px 14px;';
-    if (_posts.isEmpty && !_feedLoading) {
-      final empty = document.createElement('div') as HTMLDivElement
-        ..textContent = 'No posts yet — be the first to share.'
-        ..style.cssText = 'text-align:center;opacity:.55;padding:2rem 0;';
-      feed.appendChild(empty);
-    }
-    for (final p in _posts) {
-      feed.appendChild(_postCard(p));
-    }
-    if (_posts.isNotEmpty) {
-      final more = document.createElement('button') as HTMLButtonElement
-        ..textContent = _feedLoading ? 'Loading…' : 'Load more'
-        ..style.cssText =
-            'display:block;margin:8px auto;padding:6px 18px;font-size:0.78rem;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;cursor:pointer;';
-      more.addEventListener('click', ((Event _) => unawaited(loadMore())).toJS);
-      feed.appendChild(more);
-    }
+    _feedEl = feed;
     col.appendChild(feed);
     card.appendChild(col);
+  }
+
+  void _renderApp() {
+    _ensureAppShell();
+    final user = _user;
+    _userEl?.textContent =
+        user != null ? '${user['name'] ?? user['email'] ?? 'member'}' : '';
+    final err = _errEl;
+    if (err != null) {
+      if (_error != null) {
+        err.textContent = _error;
+        err.style.display = '';
+      } else {
+        err.style.display = 'none';
+      }
+    }
+    _syncFeed();
+  }
+
+  /// Diff loaded posts into the feed container: unchanged rows keep
+  /// their DOM (no flicker, delete buttons stay wired), new posts
+  /// insert, vanished posts drop. Head page + load-more rows share
+  /// the keyed map; the "Load more" button stays last.
+  void _syncFeed() {
+    final feed = _feedEl;
+    if (feed == null) return;
+    final all = _orderedPosts;
+    final orderedIds = <int>[];
+    for (final p in _headPosts) {
+      final id = _postId(p);
+      if (id != null) orderedIds.add(id);
+    }
+    for (final p in _extraPosts) {
+      final id = _postId(p);
+      if (id != null) orderedIds.add(id);
+    }
+
+    // Rebuild only rows whose content signature changed.
+    var i = 0;
+    for (final p in all) {
+      final id = _postId(p);
+      if (id == null) continue;
+      final sig = _postSig(p);
+      var row = _postRows[id];
+      if (row == null || _postSigs[id] != sig) {
+        row?.remove();
+        row = _postCard(p);
+        _postRows[id] = row;
+        _postSigs[id] = sig;
+      }
+      // Position: insert before whatever currently occupies slot i
+      // (a row, the empty note, or the Load-more button).
+      final ref = i < feed.children.length ? feed.children.item(i) : null;
+      if (ref != row) {
+        feed.insertBefore(row, ref);
+      }
+      i++;
+    }
+
+    // Drop rows no longer present.
+    final live = orderedIds.toSet();
+    for (final id in _postRows.keys.toList()) {
+      if (!live.contains(id)) {
+        _postRows.remove(id)?.remove();
+        _postSigs.remove(id);
+      }
+    }
+
+    // Empty state + Load more button.
+    if (all.isEmpty && !_feedLoading) {
+      if (_emptyEl == null) {
+        _emptyEl = document.createElement('div') as HTMLDivElement
+          ..textContent = 'No posts yet — be the first to share.'
+          ..style.cssText = 'text-align:center;opacity:.55;padding:2rem 0;';
+        feed.insertBefore(_emptyEl!, _moreBtn);
+      }
+    } else {
+      _emptyEl?.remove();
+      _emptyEl = null;
+    }
+    if (all.isNotEmpty) {
+      if (_moreBtn == null) {
+        _moreBtn = document.createElement('button') as HTMLButtonElement
+          ..style.cssText =
+              'display:block;margin:8px auto;padding:6px 18px;font-size:0.78rem;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;cursor:pointer;';
+        _moreBtn!.addEventListener('click',
+            ((Event _) => unawaited(loadMore())).toJS);
+        feed.appendChild(_moreBtn!);
+      }
+      _moreBtn!.textContent = _feedLoading ? 'Loading…' : 'Load more';
+    } else {
+      _moreBtn?.remove();
+      _moreBtn = null;
+    }
   }
 
   HTMLElement _postCard(Map<String, dynamic> p) {
@@ -603,12 +636,4 @@ class _VillageSocialState {
     if (diff.inDays < 7) return '${diff.inDays}d';
     return '${(diff.inDays / 7).floor()}w';
   }
-}
-
-class _VillageApiError implements Exception {
-  _VillageApiError(this.status, this.body);
-  final int status;
-  final Map<String, dynamic> body;
-  @override
-  String toString() => 'VillageApiError($status)';
 }

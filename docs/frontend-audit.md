@@ -61,21 +61,33 @@ Dashboard surfaces: `apps/{frontend,dashboard,domicile,office}/lib/`.
 
 Automated flags:
 
-- **RAW-NET**: `widgets/social/village_social_widget.dart` uses a
-  hand-rolled `XMLHttpRequest` + own session store. Justification: it
-  talks to *multiple* village node baseUrls with village credentials
-  separate from the Control session — `ApiClient` is single-baseUrl.
-  Fix direction: per-node `ApiClient` instances with token injection,
-  or a small `NodeClient` wrapper; do NOT leave raw XHR.
+- **RAW-NET — FIXED**: `village_social_widget.dart` no longer owns
+  transport. The session + XHR + refresh-replay logic moved to
+  `infrastructure/village_node_client.dart` (`VillageNodeClient` +
+  `VillageApiError`), one instance per selected village node. The
+  widget keeps node discovery (`/admin/village/nodes` via locator
+  `ApiClient`) and rendering only. This was the last raw-XHR
+  offender in `lib/`.
 - **innerHTML**: 19 sections + several widgets build HTML strings in
   Dart. Legitimate where the string comes from `TemplateRenderer`
   (template output); violations where markup literals live in Dart —
   each needs case-by-case review (bio_page, body, tabbed_content,
   price_tiers, retro_desktop, content_view, opa_view_render…).
-- **Redraws**: `template_widget.dart` replaces `pane.innerHTML` on every
-  data tick (default 30s). It already preserves tab/focus state, but a
-  real fix is DOM-level diffing or targeted node updates — tracked as
-  the central "no gratuitous redraw" work item.
+- **Redraws — template_widget**: `initializeTemplateWidget` now caches
+  the last rendered HTML string; when a poll tick produces identical
+  output the `pane.innerHTML` write, action rewiring, and tab/focus
+  restoration are all skipped — steady-state polls cost zero DOM
+  work. A genuine content or template-version change still re-renders
+  (that *is* a layout change). Remaining limitation: intra-template
+  list diffs are not yet granular — a changed list rebuilds that
+  template's pane once per actual change, which is acceptable per the
+  standard (redraw only on real change).
+- **Redraws — village_social_widget**: the app shell (header, error
+  banner, composer, feed container) is now persistent; refreshes diff
+  post rows by id + content signature — new posts insert at the top,
+  edits rebuild only that card, "Load more" rows persist. The
+  composer draft previously survived nothing: every 60s poll rebuilt
+  the whole card.
 - **Cleanup**: all 18 files with Timer/StreamSubscription have
   `onWidgetRemoved`/cancel paths — no leaks found in the scan.
 - **Async sections** (poll+live): feed_list, social_chat,

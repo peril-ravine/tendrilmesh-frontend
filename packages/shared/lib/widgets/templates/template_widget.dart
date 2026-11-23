@@ -120,6 +120,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
 
   final widgetId = config['_widgetId']?.toString() ?? 'template-$templateKey';
   String? templateHtml;
+  String? _lastRenderedHtml;
   var templateSource = 'none';
   var disposed = false;
 
@@ -204,6 +205,14 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (disposed) {
         return;
       }
+      final rendered = TemplateRenderer.render(templateHtml!, context);
+      // Unchanged output → skip the DOM write entirely. Steady-state
+      // polls then cost zero layout work: hooks, tab state, focus, and
+      // probe results all persist from the previous render.
+      if (rendered == _lastRenderedHtml) {
+        return;
+      }
+      _lastRenderedHtml = rendered;
       // Remember a focused [data-cycle] select across the re-render so
       // arrow-key cycling survives data-refresh ticks.
       String cycleVar = '';
@@ -214,8 +223,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
           cycleVar = focused.getAttribute('data-set') ?? '';
         }
       }
-      pane.innerHTML =
-          TemplateRenderer.render(templateHtml!, context).toJS;
+      pane.innerHTML = rendered.toJS;
       applyTab(activeTabId);
       // Wire any rich editors the template rendered (toolbar commands +
       // hidden-input sync so data-collect picks up the HTML).
