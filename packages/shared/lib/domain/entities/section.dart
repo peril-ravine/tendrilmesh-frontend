@@ -149,7 +149,6 @@ enum SectionType {
   // Interactive page primitives (five-site rubric)
   blockGrid,
   sparkline,
-  productConfigurator,
   retroDesktop,
   countdown,
   uiKit,

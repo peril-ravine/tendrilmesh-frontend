@@ -254,10 +254,6 @@ final Map<String, Map<String, dynamic>> availableSections = {
   'template': {'category': 'Frontend', 'renderer': renderTemplateSection},
   'blockGrid': {'category': 'Frontend', 'renderer': renderBlockGridSection},
   'sparkline': {'category': 'Frontend', 'renderer': renderSparklineSection},
-  'productConfigurator': {
-    'category': 'Frontend',
-    'renderer': renderProductConfiguratorSection
-  },
   'retroDesktop': {
     'category': 'Frontend',
     'renderer': renderRetroDesktopSection
