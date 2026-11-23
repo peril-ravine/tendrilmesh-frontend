@@ -41,6 +41,9 @@ class OfficeApp {
   int _chatUserId = 0;
   Map<String, dynamic>? _chatUser;
   StreamSubscription<Map<String, dynamic>>? _chatLiveSub;
+  StreamSubscription<Map<String, dynamic>>? _liveSub;
+  HTMLElement? _ringOverlay;
+  String _ringSlug = '';
   String _siteDomain = '';
 
   // State
@@ -205,6 +208,7 @@ class OfficeApp {
 
   void _renderShell(HTMLElement host, Map<String, dynamic> user) {
     _lastUser = user;
+    _liveOn();
     final wrap = _el('div')
       ..style.cssText =
           'display:flex;flex-direction:column;min-height:100vh;font-family:system-ui,sans-serif;';
@@ -911,6 +915,114 @@ class OfficeApp {
     });
   }
 
+  /// App-wide social channel listener — incoming calls and message
+  /// notifications work even when the chat panel is closed. Chat-open
+  /// refresh stays on _chatLiveSub; this only adds what the panel
+  /// can't see.
+  void _liveOn() {
+    final ws = _ensureWs();
+    if (ws == null || _siteDomain.isEmpty) return;
+    final channel = 'social-updates.$_siteDomain';
+    ws.subscribe(channel);
+    _liveSub ??= ws.configUpdates.listen((ev) {
+      if ('${ev['channel']}' != channel) return;
+      final raw = ev['data'];
+      var data = const <String, dynamic>{};
+      if (raw is String && raw.isNotEmpty) {
+        try {
+          data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+        } catch (_) {}
+      } else if (raw is Map) {
+        data = raw.cast<String, dynamic>();
+      }
+      switch ('${ev['event']}') {
+        case 'call.incoming':
+          _onCallIncoming(data);
+        case 'call.ended':
+          _onCallEnded(data);
+        case 'message.new':
+          _onMessageNew();
+      }
+    });
+  }
+
+  void _onMessageNew() {
+    // Panel open → _chatLiveSub already refreshes; closed → nudge.
+    if (_chatPanel != null) return;
+    _status('New message — open Chat to read.', false);
+  }
+
+  void _onCallIncoming(Map<String, dynamic> data) {
+    if (_videoRoom != null || _ringOverlay != null) return;
+    final me = (_lastUser?['id'] as num?)?.toInt() ?? 0;
+    final user = (data['user'] as Map?)?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final from = (user['user_id'] as num?)?.toInt() ?? 0;
+    if (from == me) return; // own ring echo
+    final slug = '${data['room'] ?? ''}';
+    if (slug.isEmpty) return;
+
+    final name = '${user['name'] ?? 'Someone'}';
+    final roomName = '${data['room_name'] ?? ''}';
+    final host =
+        (document.getElementById('app') as HTMLElement?) ?? document.body!;
+
+    final overlay = _el('div')
+      ..style.cssText =
+          'position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:80;';
+    final card = _el('div')
+      ..style.cssText =
+          'background:var(--surface,#1a1a22);color:inherit;border-radius:14px;padding:1.5rem 1.75rem;width:min(380px,92vw);text-align:center;box-shadow:0 10px 50px rgba(0,0,0,0.5);';
+    card.append(_el('div', text: '📞')
+      ..style.cssText = 'font-size:2rem;margin-bottom:0.4rem;');
+    card.append(_el('h2', text: 'Incoming call')
+      ..style.cssText = 'font-size:1.05rem;margin:0 0 0.35rem;');
+    card.append(_el('p',
+            text: roomName.isEmpty
+                ? '$name is calling…'
+                : '$name is calling — $roomName')
+        ..style.cssText = 'font-size:0.9rem;opacity:0.8;margin:0 0 1.1rem;');
+
+    final bar = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.6rem;justify-content:center;';
+    void dismiss() {
+      _ringOverlay = null;
+      _ringSlug = '';
+      overlay.remove();
+    }
+
+    final decline =
+        _el('button', className: 'trellis-btn', text: 'Decline')
+          ..style.cssText = 'font-size:0.9rem;';
+    decline.onClick.listen((_) => dismiss());
+    bar.append(decline);
+
+    final answer = _el('button',
+        className: 'trellis-btn trellis-btn-primary', text: 'Answer')
+      ..style.cssText = 'font-size:0.9rem;';
+    answer.onClick.listen((_) {
+      dismiss();
+      final me = _lastUser;
+      if (me != null) unawaited(_joinCall(slug, me));
+    });
+    bar.append(answer);
+    card.append(bar);
+    overlay.append(card);
+    host.append(overlay);
+    _ringOverlay = overlay;
+    _ringSlug = slug;
+  }
+
+  void _onCallEnded(Map<String, dynamic> data) {
+    final overlay = _ringOverlay;
+    if (overlay != null && '${data['room']}' == _ringSlug) {
+      _ringOverlay = null;
+      _ringSlug = '';
+      overlay.remove();
+    }
+  }
+
   void _closeChat() {
     _chatTimer?.cancel();
     _chatTimer = null;
@@ -1105,7 +1217,11 @@ class OfficeApp {
       final slug = '${(data['room'] as Map?)?['slug'] ?? ''}';
       if (slug.isNotEmpty) {
         _closeChat();
-        await _joinCall(slug, user);
+        if (await _joinCall(slug, user)) {
+          // Ring the conversation's other members.
+          unawaited(_api.postJson('/video/rooms/$slug/ring',
+              body: {'conversation_id': convId}));
+        }
       }
     } catch (e) {
       _status('Could not start call: $e', true);
@@ -1252,10 +1368,14 @@ class OfficeApp {
         _el('button', className: 'trellis-btn', text: 'Start a call')
           ..style.cssText = 'font-size:0.85rem;';
     newBtn.onClick.listen((_) => _guard(() async {
-          final data = await _api.postJson('/video/rooms', body: {'name': 'Board call'});
+          final data = await _api.postJson('/video/rooms',
+              body: {'name': 'Board call', 'ref': 'board'});
           final slug = '${(data['room'] as Map?)?['slug'] ?? ''}';
           overlay.remove();
-          if (slug.isNotEmpty) _joinCall(slug, user);
+          if (slug.isNotEmpty && await _joinCall(slug, user)) {
+            unawaited(
+                _api.postJson('/video/rooms/$slug/ring', body: const {}));
+          }
         }));
     bar.append(newBtn);
     final cancel =
@@ -1271,11 +1391,13 @@ class OfficeApp {
     host.append(overlay);
   }
 
-  Future<void> _joinCall(String slug, Map<String, dynamic> user) async {
+  /// Returns true once the local media pipeline is up — callers use
+  /// that to decide whether ringing the room makes sense.
+  Future<bool> _joinCall(String slug, Map<String, dynamic> user) async {
     final ws = _ensureWs();
     if (ws == null) {
       _status('Realtime is not configured on this node — calls unavailable.', true);
-      return;
+      return false;
     }
     final userId = (user['id'] as num?)?.toInt() ?? 0;
     final room = MeshVideoRoom(api: _api, ws: ws, selfUserId: userId);
@@ -1283,7 +1405,7 @@ class OfficeApp {
       await room.join(slug);
     } catch (e) {
       _status('Could not join call: $e', true);
-      return;
+      return false;
     }
     _videoRoom = room;
     _callUser = user;
@@ -1299,6 +1421,7 @@ class OfficeApp {
     });
     _renderCallOverlay();
     _status('In call — ${room.room?.name ?? slug}');
+    return true;
   }
 
   void _teardownCall() {
