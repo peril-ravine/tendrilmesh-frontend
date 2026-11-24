@@ -16,7 +16,8 @@ import 'client_portal_common.dart';
 /// public content: the timer is the whole page.
 ///
 /// Content keys: title, subtitle, emptyText, collection (default
-/// "releases"), dateField (default "date").
+/// "releases"), dateField (default "date"), bare (hide the
+/// "Issue X — date" meta line; timer cells only).
 Element renderCountdownSection(Section section, DesignTokens? designTokens) {
   return _Countdown(section).mount();
 }
@@ -64,7 +65,11 @@ class _Countdown {
 
     _meta = document.createElement('p') as HTMLParagraphElement
       ..className = 'countdown-meta';
-    _container.appendChild(_meta);
+    // "bare" surfaces (e.g. BMH's no-online-presence front door) show
+    // the timer cells only — no title/meta/subtitle text at all.
+    if (content['bare'] != true) {
+      _container.appendChild(_meta);
+    }
 
     final subtitle = content['subtitle']?.toString() ?? '';
     if (subtitle.isNotEmpty) {
@@ -76,7 +81,9 @@ class _Countdown {
     _status = document.createElement('p') as HTMLParagraphElement
       ..className = 'countdown-status'
       ..textContent = 'Loading…';
-    _container.appendChild(_status);
+    if (content['bare'] != true) {
+      _container.appendChild(_status);
+    }
 
     final client = nodeApiClient();
     if (client == null) {
