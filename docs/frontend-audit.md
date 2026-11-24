@@ -275,3 +275,37 @@ Verified already-correct (no change):
   `LayoutModeService` (has `dispose()` closing its channel),
   `UiLogViewerService` (exported but currently uninstantiated —
   candidate for removal or a `dispose()` if it gets used).
+
+## OPA giants spot-check — resolved
+
+Deep-checked the three largest views (`site_view` 1.3k,
+`availability_view` 1k, `projects_view` 1k lines):
+
+- **No polling** — zero `Timer`/`periodic`/`Future.delayed`/`setInterval`
+  in any of them; `rerender()` fires only on user actions (clicks, form
+  submits, tab navigation, explicit reloads). Satisfies repaint-on-change
+  for admin surfaces.
+- **No leaks** — zero stream subscriptions, timers, or window/document
+  listeners; all `addEventListener` calls target elements inside the
+  freshly-rendered `innerHTML` tree, which are GC'd on the next paint.
+  `availability_view`'s `document.getElementById` lookups resolve inside
+  its own markup (OPA shows one view at a time).
+- **`destroy()` correctly a no-op** for all three — they hold no
+  external resources. (`overview_view`/`widget_view` override it where
+  needed.)
+- **No `innerHTML` string-building in Dart** — `render()` returns the
+  view HTML once per paint; that is the OPA pattern.
+
+`paint()` (`container.innerHTML = render()` → `mount()`) remains the
+single choke point if incremental OPA rendering is ever wanted; not
+needed today since rerenders are user-triggered only.
+
+## Audit status — complete
+
+All checklist categories resolved: mini-templates, transport
+standardization, append-only/diff rendering, innerHTML sweep, lifecycle
+sweep, village surfaces, stylistic uniformity, OPA review. Standing
+follow-ups (non-blocking): `UiLogViewerService` removal-or-dispose
+decision; `.village-vouch-row` dead `grid-template-columns` rule (no
+`display` — rows render as block divs today; fix deliberately if the
+intended grid layout is wanted).
