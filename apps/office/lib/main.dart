@@ -44,6 +44,9 @@ class OfficeApp {
   HTMLElement? _chatListBox;
   HTMLElement? _chatThreadBox;
   HTMLElement? _chatInputRow;
+  HTMLElement? _chatReplyBar;
+  Map<String, dynamic>? _chatReplyTo;
+  Timer? _presenceTimer;
   List<Map<String, dynamic>> _chatConvos = [];
   Map<String, dynamic>? _chatDetail;
   int? _chatConvId;
@@ -3039,6 +3042,11 @@ class OfficeApp {
     callBtn.onClick.listen((_) => _showCallPanel(
         document.getElementById('app') as HTMLElement, user));
     bar.append(callBtn);
+    final meBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Me')
+      ..style.cssText = 'font-size:0.78rem;';
+    meBtn.onClick.listen((_) => _showChatProfile(user));
+    bar.append(meBtn);
     pane.append(bar);
 
     final box = _el('div')
@@ -3053,6 +3061,13 @@ class OfficeApp {
     box.append(listBox);
     box.append(threadBox);
 
+    // "Replying to…" banner — shown above the composer while a reply
+    // target is set; _paintChat fills/clears it.
+    final replyBar = _el('div')
+      ..style.cssText =
+          'display:none;gap:0.5rem;align-items:center;padding:0.4rem 1.25rem;font-size:0.78rem;border-top:1px solid rgba(112,86,60,0.15);';
+    box.append(replyBar);
+
     final inputRow = _el('div')
       ..style.cssText =
           'display:none;gap:0.5rem;padding:0.6rem 1.25rem;border-top:1px solid rgba(112,86,60,0.2);';
@@ -3061,6 +3076,58 @@ class OfficeApp {
       ..rows = 1
       ..style.cssText =
           'flex:1;resize:none;padding:0.45rem 0.6rem;border-radius:8px;border:1px solid rgba(112,86,60,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;';
+
+    // Attachment picker — image or short video, uploaded to user-assets
+    // then sent as its own message (current text becomes the caption).
+    final fileInput = document.createElement('input') as HTMLInputElement
+      ..type = 'file'
+      ..accept = 'image/*,video/*'
+      ..style.display = 'none';
+    fileInput.onChange.listen((_) {
+      final files = fileInput.files;
+      final file = files != null && files.length > 0 ? files.item(0) : null;
+      fileInput.value = '';
+      if (file == null) return;
+      final convId = _chatConvId;
+      final caption = input.value.trim();
+      if (convId == null) return;
+      _guard(() async {
+        _status('Uploading…');
+        try {
+          final raw = await _api.uploadFile('/assets/user', file, 'file');
+          final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+          final url = '${data['url'] ?? ''}';
+          if (url.isEmpty) {
+            _status('Upload failed — no URL returned.', true);
+            return;
+          }
+          input.value = '';
+          await _api.postJson('/conversations/$convId/messages', body: {
+            'message_type': '${file.type}'.startsWith('video/') ? 'video' : 'image',
+            'attachment_url': url,
+            'body': caption.isEmpty ? null : caption,
+            'reply_to_id': _chatReplyTo?['id'],
+          });
+          _chatReplyTo = null;
+          await _chatRefresh();
+          _status('Sent.');
+        } catch (e) {
+          _status('Upload failed: $e', true);
+        }
+      });
+    });
+    final attachBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '📎')
+      ..style.cssText = 'font-size:0.85rem;';
+    attachBtn.title = 'Send an image or video';
+    attachBtn.onClick.listen((_) => fileInput.click());
+
+    final pollBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '📊')
+      ..style.cssText = 'font-size:0.85rem;';
+    pollBtn.title = 'Start a poll';
+    pollBtn.onClick.listen((_) => _showPollComposer());
+
     final sendBtn = _el('button', className: 'trellis-btn', text: 'Send')
       ..style.cssText = 'font-size:0.85rem;';
     void send() {
@@ -3069,8 +3136,11 @@ class OfficeApp {
       if (bodyText.isEmpty || convId == null) return;
       input.value = '';
       _guard(() async {
-        await _api.postJson('/conversations/$convId/messages',
-            body: {'body': bodyText});
+        await _api.postJson('/conversations/$convId/messages', body: {
+          'body': bodyText,
+          'reply_to_id': _chatReplyTo?['id'],
+        });
+        _chatReplyTo = null;
         await _chatRefresh();
       });
     }
@@ -3083,6 +3153,9 @@ class OfficeApp {
       }
     });
     inputRow
+      ..append(attachBtn)
+      ..append(pollBtn)
+      ..append(fileInput)
       ..append(input)
       ..append(sendBtn);
     box.append(inputRow);
@@ -3091,6 +3164,7 @@ class OfficeApp {
     _chatListBox = listBox;
     _chatThreadBox = threadBox;
     _chatInputRow = inputRow;
+    _chatReplyBar = replyBar;
     pane.append(box);
 
     unawaited(_chatRefresh());
@@ -3110,6 +3184,7 @@ class OfficeApp {
     _chatListBox = null;
     _chatThreadBox = null;
     _chatInputRow = null;
+    _chatReplyBar = null;
   }
 
   void _chatLiveOn() {
@@ -3134,6 +3209,13 @@ class OfficeApp {
     if (ws == null || _siteDomain.isEmpty) return;
     final channel = 'social-updates.$_siteDomain';
     ws.subscribe(channel);
+    // Presence heartbeat — keeps last_activity fresh so chat shows us
+    // online. 45s cadence vs the server's 120s online window.
+    _presenceTimer ??= Timer.periodic(const Duration(seconds: 45), (_) {
+      unawaited(_guard(() async {
+        await _api.postJson('/presence/ping');
+      }));
+    });
     _liveSub ??= ws.configUpdates.listen((ev) {
       if ('${ev['channel']}' != channel) return;
       final raw = ev['data'];
@@ -3343,10 +3425,63 @@ class OfficeApp {
     threadBox.append(header);
 
     final detail = _chatDetail;
+
+    // Reply banner — visible while a reply target is set.
+    final replyBar = _chatReplyBar;
+    if (replyBar != null) {
+      final rt = _chatReplyTo;
+      replyBar.style.display = (inThread && rt != null) ? 'flex' : 'none';
+      if (rt != null) {
+        replyBar.textContent = '';
+        replyBar.append(_el('span',
+                text: 'Replying to ${rt['sender_name'] ?? 'message'}: ${(rt['body'] ?? rt['preview'] ?? '').toString().length > 60 ? '${(rt['body'] ?? '').toString().substring(0, 60)}…' : (rt['body'] ?? '')}')
+            ..style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0.8;');
+        final cancel = _el('button',
+            className: 'trellis-btn trellis-btn-sm', text: '✕')
+          ..style.cssText = 'font-size:0.7rem;padding:0.05rem 0.4rem;';
+        cancel.onClick.listen((_) {
+          _chatReplyTo = null;
+          _paintChat();
+        });
+        replyBar.append(cancel);
+      }
+    }
+
     if (detail == null) {
       threadBox.append(_el('p', text: 'Loading…')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
       return;
+    }
+
+    // Members strip — who's in this conversation, with online dots.
+    final parts = ((detail['participants'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    if (parts.length > 1 || (parts.isNotEmpty && '${parts.first['user_id']}' != '$_chatUserId')) {
+      final strip = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.9rem;flex-wrap:wrap;padding:0.4rem 0.2rem 0.7rem;border-bottom:1px solid rgba(112,86,60,0.12);margin-bottom:0.6rem;';
+      for (final p in parts) {
+        final chip = _el('div')
+          ..style.cssText =
+              'display:flex;flex-direction:column;align-items:center;gap:3px;min-width:52px;';
+        final online = p['is_online'] == true;
+        final avWrap = _el('div')
+          ..style.cssText = 'position:relative;';
+        avWrap.append(_avatarEl('${p['avatar_url'] ?? ''}', '${p['name'] ?? '?'}', 30));
+        if (online) {
+          avWrap.append(_el('span')
+            ..style.cssText =
+                'position:absolute;bottom:0;right:0;width:9px;height:9px;border-radius:50%;background:#2e9e5b;border:2px solid #f5efe3;');
+        }
+        chip.append(avWrap);
+        chip.append(_el('span', text: '${p['name'] ?? '?'}')
+          ..style.cssText =
+              'font-size:0.68rem;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${online ? 'font-weight:600;' : 'opacity:0.65;'}');
+        strip.append(chip);
+      }
+      threadBox.append(strip);
     }
 
     final messages = ((detail['messages'] as List?) ?? const [])
@@ -3354,17 +3489,7 @@ class OfficeApp {
         .map((e) => e.cast<String, dynamic>())
         .toList();
     for (final m in messages) {
-      final mine = (m['sender_id'] as num?)?.toInt() == _chatUserId;
-      final bubble = _el('div')
-        ..style.cssText =
-            'max-width:82%;padding:0.45rem 0.65rem;border-radius:10px;font-size:0.85rem;line-height:1.4;${mine ? 'align-self:flex-end;background:rgba(70,110,200,0.35);' : 'align-self:flex-start;background:rgba(112,86,60,0.14);'}';
-      bubble.append(_el('div', text: '${m['body'] ?? ''}'));
-      final meta = _el('div',
-              text:
-                  '${m['sender_name'] ?? ''} · ${_fmtTime('${m['created_at']}')}')
-          ..style.cssText = 'font-size:0.68rem;opacity:0.55;margin-top:3px;';
-      bubble.append(meta);
-      threadBox.append(bubble);
+      threadBox.append(_chatMsgRow(m));
     }
     if (messages.isEmpty) {
       threadBox.append(_el('p', text: 'No messages yet — say hello.')
@@ -3374,6 +3499,212 @@ class OfficeApp {
     Timer.run(() {
       threadBox.scrollTop = threadBox.scrollHeight.toDouble();
     });
+  }
+
+  /// Avatar: image when avatar_url is set, otherwise an initial disc.
+  HTMLElement _avatarEl(String url, String name, double size) {
+    if (url.isNotEmpty) {
+      return (document.createElement('img') as HTMLImageElement)
+        ..src = url
+        ..style.cssText =
+            'width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex-shrink:0;';
+    }
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
+    return _el('div', text: initial)
+      ..style.cssText =
+          'width:${size}px;height:${size}px;border-radius:50%;background:rgba(112,86,60,0.28);color:inherit;display:flex;align-items:center;justify-content:center;font-size:${(size * 0.45).round()}px;font-weight:700;flex-shrink:0;';
+  }
+
+  /// One chat message: avatar + sender meta + typed content (text bubble,
+  /// image/video attachment, poll card) + reply action.
+  HTMLElement _chatMsgRow(Map<String, dynamic> m) {
+    final mine = (m['sender_id'] as num?)?.toInt() == _chatUserId;
+    final senderName = '${m['sender_name'] ?? ''}';
+    final type = '${m['message_type'] ?? 'text'}';
+
+    final row = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.55rem;align-items:flex-start;${mine ? '' : ''}';
+    row.append(_avatarEl('${m['sender_avatar'] ?? ''}', senderName, 30));
+
+    final col = _el('div')
+      ..style.cssText = 'flex:1;min-width:0;';
+
+    // Meta line: name · time · reply action
+    final meta = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.45rem;font-size:0.72rem;margin-bottom:2px;';
+    meta.append(_el('span', text: senderName)
+      ..style.cssText = 'font-weight:600;${mine ? 'opacity:0.85;' : ''}');
+    meta.append(_el('span', text: _fmtTime('${m['created_at']}'))
+      ..style.cssText = 'opacity:0.5;');
+    final replyBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '↩')
+      ..style.cssText = 'font-size:0.65rem;padding:0 0.35rem;opacity:0.55;';
+    replyBtn.title = 'Reply';
+    replyBtn.onClick.listen((_) {
+      _chatReplyTo = m;
+      _paintChat();
+    });
+    meta.append(replyBtn);
+    col.append(meta);
+
+    // Reply quote
+    final rt = m['reply_to'];
+    if (rt is Map) {
+      final rtm = rt.cast<String, dynamic>();
+      col.append(_el('div',
+              text: '↳ ${rtm['sender_name'] ?? ''}: ${rtm['body'] ?? ''}')
+        ..style.cssText =
+            'font-size:0.75rem;opacity:0.65;border-left:2px solid rgba(112,86,60,0.4);padding:0.1rem 0.5rem;margin-bottom:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+    }
+
+    // Typed content
+    if (type == 'poll') {
+      col.append(_chatPollCard(m));
+    } else {
+      final attUrl = '${m['attachment_url'] ?? ''}';
+      if (attUrl.isNotEmpty) {
+        if ('${m['attachment_type']}' == 'video') {
+          col.append((document.createElement('video') as HTMLVideoElement)
+            ..src = attUrl
+            ..controls = true
+            ..style.cssText =
+                'max-width:280px;max-height:320px;border-radius:10px;display:block;margin-bottom:4px;');
+        } else {
+          final img = (document.createElement('img') as HTMLImageElement)
+            ..src = attUrl
+            ..style.cssText =
+                'max-width:280px;max-height:320px;border-radius:10px;display:block;margin-bottom:4px;cursor:pointer;';
+          img.onClick.listen((_) => window.open(attUrl, '_blank'));
+          col.append(img);
+        }
+      }
+      final body = '${m['body'] ?? ''}';
+      if (body.isNotEmpty) {
+        col.append(_el('div', text: body)
+          ..style.cssText =
+              'max-width:82%;padding:0.45rem 0.65rem;border-radius:10px;font-size:0.85rem;line-height:1.4;${mine ? 'background:rgba(70,110,200,0.35);' : 'background:rgba(112,86,60,0.14);'}');
+      }
+    }
+    row.append(col);
+    return row;
+  }
+
+  /// Poll card: question (message body) + option rows with tallies.
+  /// Clicking an option casts/changes the vote (same option again does
+  /// nothing server-side beyond refresh; retract isn't exposed in UI yet).
+  HTMLElement _chatPollCard(Map<String, dynamic> m) {
+    final card = _el('div')
+      ..style.cssText =
+          'border:1px solid rgba(112,86,60,0.35);border-radius:10px;padding:0.6rem 0.75rem;max-width:340px;background:rgba(112,86,60,0.06);';
+    card.append(_el('div', text: '${m['body'] ?? 'Poll'}')
+      ..style.cssText = 'font-size:0.85rem;font-weight:700;margin-bottom:0.45rem;');
+    final poll = (m['poll'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final options = ((poll['options'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    final convId = _chatConvId;
+    for (final o in options) {
+      final oid = (o['id'] as num?)?.toInt() ?? 0;
+      final mine = o['voted_by_me'] == true;
+      final votes = (o['votes'] as num?)?.toInt() ?? 0;
+      final btn = _el('button',
+          className: 'trellis-btn trellis-btn-sm',
+          text: '${o['label']}  ·  $votes')
+        ..style.cssText =
+            'display:flex;justify-content:space-between;width:100%;font-size:0.8rem;margin-bottom:0.3rem;text-align:left;${mine ? 'outline:2px solid #2e9e5b;' : ''}';
+      btn.onClick.listen((_) => _guard(() async {
+            if (convId == null) return;
+            await _api.postJson(
+                '/conversations/$convId/messages/${m['id']}/vote',
+                body: {'option_id': oid});
+            await _chatRefresh();
+          }));
+      card.append(btn);
+    }
+    return card;
+  }
+
+  /// Poll composer modal: question + option rows.
+  void _showPollComposer() {
+    final convId = _chatConvId;
+    if (convId == null) return;
+    HTMLInputElement mkInput(String placeholder) =>
+        (document.createElement('input') as HTMLInputElement)
+          ..placeholder = placeholder
+          ..style.cssText = _inputStyle() + 'width:100%;margin-bottom:0.45rem;';
+    final q = mkInput('Question (e.g. When should we meet?)');
+    final opts = [mkInput('Option 1'), mkInput('Option 2'), mkInput('Option 3 (optional)')];
+    late final HTMLElement overlay;
+    overlay = _modal('New poll', [q, ...opts], [
+      ('Post poll', () async {
+        final question = q.value.trim();
+        final labels = opts
+            .map((o) => o.value.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+        if (question.isEmpty || labels.length < 2) {
+          _status('Question and at least 2 options are required.', true);
+          return;
+        }
+        await _api.postJson('/conversations/$convId/messages', body: {
+          'message_type': 'poll',
+          'body': question,
+          'poll_options': labels,
+        });
+        overlay.remove();
+        await _chatRefresh();
+        _status('Poll posted.');
+      }),
+    ]);
+    (document.getElementById('app') as HTMLElement).append(overlay);
+  }
+
+  /// "Me" profile modal: chat nickname + avatar upload.
+  void _showChatProfile(Map<String, dynamic> user) {
+    final prefs = (user['preferences'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final nameI = (document.createElement('input') as HTMLInputElement)
+      ..value = '${prefs['chat_name'] ?? ''}'
+      ..placeholder = 'Nickname (shown in chat instead of your name)'
+      ..style.cssText = _inputStyle() + 'width:100%;margin-bottom:0.5rem;';
+    final hint = _el('p',
+            text: 'Leave blank to use your account name (${user['name'] ?? ''}).')
+        ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin:-0.3rem 0 0.7rem;';
+    final avatarI = document.createElement('input') as HTMLInputElement
+      ..type = 'file'
+      ..accept = 'image/*'
+      ..style.display = 'none';
+    final avatarBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Change avatar')
+      ..style.cssText = 'font-size:0.8rem;';
+    avatarI.onChange.listen((_) {
+      final files = avatarI.files;
+      final file = files != null && files.length > 0 ? files.item(0) : null;
+      avatarI.value = '';
+      if (file == null) return;
+      _guard(() async {
+        _status('Uploading avatar…');
+        final raw = await _api.uploadFile('/profile/avatar', file, 'avatar');
+        final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+        _status('Avatar updated: ${data['avatar_url'] ?? ''}');
+      });
+    });
+    avatarBtn.onClick.listen((_) => avatarI.click());
+    late final HTMLElement overlay;
+    overlay = _modal('Your chat profile', [nameI, hint, avatarBtn, avatarI], [
+      ('Save', () async {
+        final nick = nameI.value.trim();
+        await _api.putJson('/auth/profile',
+            body: {'preferences': {'chat_name': nick}});
+        overlay.remove();
+        _lastUser = await _auth.getCurrentUser();
+        _status(nick.isEmpty ? 'Nickname cleared.' : 'Nickname set to "$nick".');
+        _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
+      }),
+    ]);
+    (document.getElementById('app') as HTMLElement).append(overlay);
   }
 
   Future<void> _startConvCall() async {
