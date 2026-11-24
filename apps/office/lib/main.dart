@@ -4208,6 +4208,32 @@ class OfficeApp {
     capI.onChange.listen((_) => commit(() => f['caption'] = capI.value));
     card.append(capI);
 
+    // Z-order — frames render in array order, later = on top.
+    final zRow = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.4rem;margin-bottom:0.45rem;';
+    for (final (label, dir) in [('Send back', -1), ('Bring forward', 1)]) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText = 'font-size:0.72rem;';
+      b.onClick.listen((_) => commit(() {
+            for (final p in workPages) {
+              final fs =
+                  ((p['frames'] as List?) ?? const []).toList();
+              final idx = fs.indexWhere((e) =>
+                  e is Map && '${e['id']}' == '${f['id']}');
+              if (idx < 0) continue;
+              final to = idx + dir;
+              if (to < 0 || to >= fs.length) return;
+              fs.insert(to, fs.removeAt(idx));
+              p['frames'] = fs;
+              return;
+            }
+          }));
+      zRow.append(b);
+    }
+    card.append(zRow);
+
     // Delete frame
     final del = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Delete frame')
@@ -4299,18 +4325,22 @@ class OfficeApp {
       final oh = (f['h'] as num?)?.toDouble() ?? 10;
       var moved = false;
 
+      // Snap to a 1% grid while dragging/resizing — keeps flatplan
+      // geometry tidy and the JSON readable.
+      double snap(double v) => v.roundToDouble();
+
       void onMove(MouseEvent ev) {
         final dx = ((ev.clientX - sx) / r.width) * 100;
         final dy = ((ev.clientY - sy) / r.height) * 100;
         if (dx.abs() > 0.3 || dy.abs() > 0.3) moved = true;
         if (resize) {
-          f['w'] = (ow + dx).clamp(2.0, 100.0);
-          f['h'] = (oh + dy).clamp(2.0, 100.0);
+          f['w'] = snap((ow + dx).clamp(2.0, 100.0));
+          f['h'] = snap((oh + dy).clamp(2.0, 100.0));
           el.style.width = '${f['w']}%';
           el.style.height = '${f['h']}%';
         } else {
-          f['x'] = (ox + dx).clamp(0.0, 100.0 - (f['w'] as num).toDouble());
-          f['y'] = (oy + dy).clamp(0.0, 100.0 - (f['h'] as num).toDouble());
+          f['x'] = snap((ox + dx).clamp(0.0, 100.0 - (f['w'] as num).toDouble()));
+          f['y'] = snap((oy + dy).clamp(0.0, 100.0 - (f['h'] as num).toDouble()));
           el.style.left = '${f['x']}%';
           el.style.top = '${f['y']}%';
         }
