@@ -70,7 +70,7 @@ class OfficeApp {
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
-  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'publication'
+  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'publication'
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
   List<Map<String, dynamic>> _tasks = [];
@@ -78,6 +78,9 @@ class OfficeApp {
   List<Map<String, dynamic>> _meetings = [];
   Map<String, dynamic>? _meeting;
   String _meetScope = 'active'; // 'active' | 'past' | 'all'
+  Map<String, dynamic>? _ledgerSummary;
+  List<Map<String, dynamic>> _ledgerEntries = [];
+  String _ledgerKindFilter = '';
 
   static const _kinds = ['article', 'artwork', 'letter', 'photo', 'column', 'other'];
   static const _statusLabels = {
@@ -254,6 +257,19 @@ class OfficeApp {
     _meeting = (data['meeting'] as Map?)?.cast<String, dynamic>();
   }
 
+  Future<void> _loadLedger() async {
+    final q = _ledgerKindFilter.isEmpty ? '' : '?kind=$_ledgerKindFilter';
+    final results = await Future.wait([
+      _api.getJson('/studio/ledger/summary'),
+      _api.getJson('/studio/ledger/entries$q'),
+    ]);
+    _ledgerSummary = results[0];
+    _ledgerEntries = ((results[1]['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
   // ---------- shell ----------
 
   void _renderGate(HTMLElement host) {
@@ -407,6 +423,15 @@ class OfficeApp {
       (document.documentElement as HTMLElement).style.height = '100%';
       return;
     }
+    if (_view == 'ledger') {
+      wrap.append(_ledgerPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
 
     // Filter chips + new submission
     final bar = _el('div')
@@ -498,6 +523,7 @@ class OfficeApp {
       ('desk', 'Desk'),
       ('tasks', 'Tasks'),
       ('meetings', 'Meetings'),
+      ('ledger', 'Ledger'),
       ('publication', 'Publication'),
     ]) {
       final active = _view == t.$1;
@@ -530,6 +556,8 @@ class OfficeApp {
       if (_meeting == null && _meetings.isNotEmpty) {
         await _loadMeeting('${_meetings.first['slug']}');
       }
+    } else if (_view == 'ledger') {
+      await _loadLedger();
     } else if (_view == 'publication') {
       await _loadAll();
     }
@@ -1328,6 +1356,331 @@ class OfficeApp {
     } catch (_) {
       return iso;
     }
+  }
+
+  // ---------- ledger ----------
+
+  static const _ledgerKinds = [
+    ('income', 'Income'),
+    ('expense', 'Expense'),
+    ('contribution', 'Contribution'),
+    ('inventory_in', 'Restock inventory'),
+    ('inventory_out', 'Use inventory'),
+    ('inventory_adjust', 'Stock adjustment'),
+  ];
+
+  static const _moneyKinds = {'income', 'expense', 'contribution'};
+
+  static String _fmtMoney(int cents, {bool sign = false}) {
+    final neg = cents < 0;
+    final abs = cents.abs();
+    final s = '\$${(abs / 100).toStringAsFixed(2)}';
+    if (neg) return '-$s';
+    return sign && cents > 0 ? '+$s' : s;
+  }
+
+  bool _canModerateEntry(Map<String, dynamic> e) {
+    final role = '${_lastUser?['role'] ?? ''}';
+    return '${e['created_by']}' == '$_myUid' ||
+        role == 'admin' ||
+        role == 'superAdmin';
+  }
+
+  String _ledgerKindLabel(String kind) => switch (kind) {
+        'income' => 'Income',
+        'expense' => 'Expense',
+        'contribution' => 'Contribution',
+        'inventory_in' => 'Restock',
+        'inventory_out' => 'Used',
+        'inventory_adjust' => 'Adjust',
+        _ => kind,
+      };
+
+  HTMLElement _ledgerPane() {
+    final pane = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1.25rem;display:flex;flex-direction:column;align-items:center;';
+    final col = _el('div')
+      ..style.cssText = 'width:100%;max-width:980px;';
+
+    // Summary cards
+    final s = _ledgerSummary ?? const {};
+    final cards = _el('div')
+      ..style.cssText =
+          'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.6rem;margin-bottom:1rem;';
+    for (final c in [
+      ('Income', _fmtMoney((s['income_cents'] as num?)?.toInt() ?? 0), false),
+      ('Expenses', _fmtMoney((s['expense_cents'] as num?)?.toInt() ?? 0), false),
+      ('Contributions', _fmtMoney((s['contribution_cents'] as num?)?.toInt() ?? 0), false),
+      ('Net', _fmtMoney((s['net_cents'] as num?)?.toInt() ?? 0), true),
+    ]) {
+      final card = _el('div')
+        ..style.cssText =
+            'border:1px solid rgba(128,128,128,0.25);border-radius:10px;padding:0.7rem 0.9rem;';
+      card
+        ..append(_el('div', text: c.$1)
+          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:2px;')
+        ..append(_el('div', text: c.$2)
+          ..style.cssText =
+              'font-size:1.25rem;font-weight:700;${c.$1 == 'Net' && (s['net_cents'] as num? ?? 0) < 0 ? 'color:crimson;' : ''}');
+      cards.append(card);
+    }
+    col.append(cards);
+
+    // Kind filter chips
+    final chips = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.4rem;margin-bottom:0.75rem;flex-wrap:wrap;';
+    for (final f in [('', 'All'), ..._ledgerKinds]) {
+      final active = _ledgerKindFilter == f.$1;
+      final chip = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: f.$2)
+        ..style.cssText =
+            'font-size:0.75rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
+      chip.onClick.listen((_) => _guard(() async {
+            _ledgerKindFilter = f.$1;
+            await _loadLedger();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      chips.append(chip);
+    }
+    col.append(chips);
+
+    // Entries + side column
+    final split = _el('div')
+      ..style.cssText = 'display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;';
+
+    // Entries list
+    final list = _el('div')
+      ..style.cssText = 'flex:1;min-width:320px;';
+    if (_ledgerEntries.isEmpty) {
+      list.append(_el('p', text: 'No entries yet — record the first one.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+    }
+    for (final e in _ledgerEntries) {
+      list.append(_ledgerRow(e));
+    }
+    split.append(list);
+
+    // Right column: add form + inventory
+    final side = _el('div')
+      ..style.cssText =
+          'width:320px;flex-shrink:0;border:1px solid rgba(128,128,128,0.2);border-radius:10px;padding:0.9rem;';
+    side.append(_ledgerForm());
+    side.append(_el('div')..style.cssText = 'height:1rem;');
+    side.append(_inventoryPanel(s));
+    split.append(side);
+    col.append(split);
+    pane.append(col);
+    return pane;
+  }
+
+  HTMLElement _ledgerRow(Map<String, dynamic> e) {
+    final slug = '${e['slug']}';
+    final kind = '${e['kind']}';
+    final isMoney = _moneyKinds.contains(kind);
+    final cents = (e['amount_cents'] as num?)?.toInt() ?? 0;
+    final amountLabel = switch (kind) {
+      'expense' => '-${_fmtMoney(cents)}',
+      'inventory_in' => cents > 0 ? '-${_fmtMoney(cents)}' : '',
+      _ => _fmtMoney(cents, sign: true),
+    };
+    final desc = isMoney
+        ? ('${e['category'] ?? ''}'.isEmpty ? '—' : '${e['category']}')
+        : '${e['item'] ?? ''}${e['qty'] != null ? ' · ${_fmtQty(e['qty'])} ${e['unit'] ?? ''}'.trim() : ''}';
+
+    final row = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(128,128,128,0.12);font-size:0.85rem;';
+    row.append(_el('span', text: _fmtDate('${e['entry_date']}'))
+      ..style.cssText = 'font-size:0.75rem;opacity:0.6;min-width:64px;');
+    row.append(_el('span', text: _ledgerKindLabel(kind))
+      ..style.cssText =
+          'font-size:0.7rem;font-weight:600;border:1px solid rgba(128,128,128,0.35);border-radius:9px;padding:0.05rem 0.45rem;min-width:58px;text-align:center;');
+    row
+      ..append(_el('span', text: desc)
+        ..style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+      ..append(_el('span',
+              text: '${e['note'] ?? ''}'.isEmpty ? '' : '· ${e['note']}')
+        ..style.cssText = 'font-size:0.75rem;opacity:0.55;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+      ..append(_el('span',
+              text: amountLabel.isEmpty ? '' : amountLabel)
+        ..style.cssText =
+            'font-size:0.85rem;font-weight:600;min-width:70px;text-align:right;${kind == 'expense' || kind == 'inventory_in' ? 'color:crimson;' : ''}')
+      ..append(_el('span', text: '${e['created_by_name'] ?? ''}')
+        ..style.cssText = 'font-size:0.7rem;opacity:0.5;min-width:56px;');
+    if (_canModerateEntry(e)) {
+      final del = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '✕')
+        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
+      del.onClick.listen((_) => _guard(() async {
+            await _api.delete('/studio/ledger/entries/$slug');
+            await _loadLedger();
+            _status('Entry deleted.');
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      row.append(del);
+    }
+    return row;
+  }
+
+  static String _fmtQty(dynamic qty) {
+    final f = (qty as num?)?.toDouble() ?? 0;
+    return f == f.roundToDouble() ? f.toInt().toString() : f.toString();
+  }
+
+  // ---------- ledger add form ----------
+
+  HTMLElement _ledgerForm() {
+    final form = _el('div');
+    form.append(_el('div', text: 'Record entry')
+      ..style.cssText = 'font-size:0.9rem;font-weight:700;margin-bottom:0.6rem;');
+
+    final kindSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    for (final k in _ledgerKinds) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = k.$1
+        ..text = k.$2;
+      kindSel.append(opt);
+    }
+    form.append(kindSel);
+
+    // Money fields (hidden for pure-inventory kinds)
+    final moneyWrap = _el('div');
+    final amountInput = document.createElement('input') as HTMLInputElement
+      ..type = 'number'
+      ..min = '0'
+      ..step = '0.01'
+      ..placeholder = 'Amount (\$)'
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    final catInput = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Category (e.g. subscriptions, printing)'
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    moneyWrap
+      ..append(amountInput)
+      ..append(catInput);
+    form.append(moneyWrap);
+
+    // Inventory fields (hidden for money kinds)
+    final invWrap = _el('div')..style.display = 'none';
+    final itemInput = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Item (e.g. Envelopes, Stamps)'
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    final qtyRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.5rem;';
+    final qtyInput = document.createElement('input') as HTMLInputElement
+      ..type = 'number'
+      ..step = 'any'
+      ..placeholder = 'Qty'
+      ..style.cssText = '${_inputStyle()}width:90px;';
+    final unitInput = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Unit (count, sheet…)'
+      ..style.cssText = '${_inputStyle()}flex:1;';
+    qtyRow
+      ..append(qtyInput)
+      ..append(unitInput);
+    invWrap
+      ..append(itemInput)
+      ..append(qtyRow);
+    form.append(invWrap);
+
+    void syncKind() {
+      final k = kindSel.value;
+      final isMoney = _moneyKinds.contains(k);
+      moneyWrap.style.display = isMoney || k == 'inventory_in' ? 'block' : 'none';
+      // category only for money kinds; amount also on restock
+      catInput.style.display = isMoney ? 'block' : 'none';
+      amountInput.placeholder = k == 'inventory_in' ? 'Cost (\$, optional)' : 'Amount (\$)';
+      invWrap.style.display = isMoney ? 'none' : 'block';
+      // adjustment qty may be negative
+      qtyInput.min = k == 'inventory_adjust' ? '' : '0';
+    }
+
+    kindSel.onChange.listen((_) => syncKind());
+    syncKind();
+
+    final noteInput = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Note (optional)'
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    final dateInput = document.createElement('input') as HTMLInputElement
+      ..type = 'date'
+      ..value = _todayStr()
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.6rem;';
+    form
+      ..append(noteInput)
+      ..append(dateInput);
+
+    final submit =
+        _el('button', className: 'trellis-btn', text: 'Record')
+          ..style.cssText = 'font-size:0.85rem;width:100%;';
+    submit.onClick.listen((_) => _guard(() async {
+          final kind = kindSel.value;
+          final body = <String, dynamic>{
+            'kind': kind,
+            'note': noteInput.value.trim(),
+            'entry_date': dateInput.value.isEmpty ? null : dateInput.value,
+          };
+          if (_moneyKinds.contains(kind) || kind == 'inventory_in') {
+            final dollars = double.tryParse(amountInput.value) ?? 0;
+            if (_moneyKinds.contains(kind) && dollars <= 0) {
+              _status('Enter an amount greater than zero.', true);
+              return;
+            }
+            body['amount_cents'] = (dollars * 100).round();
+          }
+          if (_moneyKinds.contains(kind)) {
+            body['category'] = catInput.value.trim();
+          } else {
+            body['item'] = itemInput.value.trim();
+            body['qty'] = double.tryParse(qtyInput.value);
+            body['unit'] = unitInput.value.trim();
+          }
+          await _api.postJson('/studio/ledger/entries', body: body);
+          await _loadLedger();
+          _status('Entry recorded.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    form.append(submit);
+    return form;
+  }
+
+  // ---------- inventory panel ----------
+
+  HTMLElement _inventoryPanel(Map<String, dynamic> s) {
+    final panel = _el('div');
+    panel.append(_el('div', text: 'Inventory on hand')
+      ..style.cssText =
+          'font-size:0.9rem;font-weight:700;margin-bottom:0.5rem;');
+    final stock = (s['inventory'] as Map?) ?? const {};
+    if (stock.isEmpty) {
+      panel.append(_el('p',
+              text: 'No stock tracked yet — restock something above.')
+        ..style.cssText = 'font-size:0.8rem;opacity:0.6;');
+      return panel;
+    }
+    final names = stock.keys.map((k) => '$k').toList()..sort();
+    for (final name in names) {
+      final v = (stock[name] as Map?) ?? const {};
+      final onHand = v['on_hand'];
+      final unit = '${v['unit'] ?? ''}';
+      final low = (onHand is num) && onHand <= 0;
+      final row = _el('div')
+        ..style.cssText =
+            'display:flex;justify-content:space-between;font-size:0.85rem;padding:0.3rem 0;border-bottom:1px solid rgba(128,128,128,0.12);';
+      row
+        ..append(_el('span', text: name)
+          ..style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+        ..append(_el('span',
+                text: '${_fmtQty(onHand)}${unit.isEmpty ? '' : ' $unit'}')
+            ..style.cssText =
+                'font-weight:600;${low ? 'color:crimson;' : ''}');
+      panel.append(row);
+    }
+    return panel;
   }
 
   // ---------- docs list ----------
