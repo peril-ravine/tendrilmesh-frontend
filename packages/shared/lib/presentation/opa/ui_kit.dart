@@ -220,6 +220,8 @@ class OpaRichEditor {
             <button type="button" data-cmd="insertUnorderedList" title="List">•≡</button>
             <button type="button" data-cmd="formatBlock" data-value="blockquote" title="Quote">❝</button>
             <button type="button" data-cmd="createLink" title="Link">🔗</button>
+            <button type="button" data-cmd="insertImage" title="Image"
+                    style="display:none">🖼</button>
           </div>
           <div class="opa-rich-body" contenteditable="true"
                style="min-height:${minHeightPx}px">$bodyHtml</div>
@@ -229,7 +231,11 @@ class OpaRichEditor {
   }
 
   /// Wire all rich editors inside [root]: toolbar commands, input syncing.
-  static void mount(web.Element root) {
+  ///
+  /// [onPickImage], when provided, reveals each editor's hidden image
+  /// button; it should resolve to a URL (e.g. after an upload) or null.
+  static void mount(web.Element root,
+      {Future<String?> Function()? onPickImage}) {
     final editors = root.querySelectorAll('[data-rich-editor]');
     for (var i = 0; i < editors.length; i++) {
       final editor = editors.item(i) as web.Element?;
@@ -259,6 +265,23 @@ class OpaRichEditor {
       for (var j = 0; j < buttons.length; j++) {
         final btn = buttons.item(j) as web.Element?;
         if (btn == null) continue;
+        if (btn.getAttribute('data-cmd') == 'insertImage') {
+          if (onPickImage == null) continue;
+          (btn as web.HTMLElement).style.display = '';
+          btn.addEventListener(
+            'click',
+            ((web.MouseEvent e) {
+              e.preventDefault();
+              onPickImage().then((url) {
+                if (url != null && url.isNotEmpty) {
+                  web.document.execCommand('insertImage', false, url);
+                  sync();
+                }
+              });
+            }).toJS,
+          );
+          continue;
+        }
         btn.addEventListener(
           'click',
           ((web.MouseEvent e) {

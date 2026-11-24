@@ -101,7 +101,10 @@ class OfficeApp {
   String _linkPickerType = 'task';
   String _linkPickerSlug = '';
 
-  static const _kinds = ['article', 'artwork', 'letter', 'photo', 'column', 'other'];
+  static const _kinds = [
+    'article', 'artwork', 'letter', 'photo', 'column',
+    'want_ad', 'crossword', 'doodle', 'other',
+  ];
   static const _statusLabels = {
     '': 'All',
     'draft': 'Drafts',
@@ -1447,8 +1450,38 @@ class OfficeApp {
     wrap.innerHTML = OpaRichEditor.field(label, name,
             html: content, minHeightPx: minHeightPx, format: format)
         .toJS;
-    OpaRichEditor.mount(wrap);
+    OpaRichEditor.mount(wrap, onPickImage: _pickRichImage);
     return wrap;
+  }
+
+  /// Image button for rich editors — picks a file, uploads to
+  /// user-assets, resolves to the asset URL for insertImage.
+  Future<String?> _pickRichImage() async {
+    final input = document.createElement('input') as HTMLInputElement
+      ..type = 'file'
+      ..accept = 'image/*';
+    final completer = Completer<String?>();
+    input.onChange.listen((_) {
+      final file = input.files?.item(0);
+      input.remove();
+      if (file == null) {
+        completer.complete(null);
+        return;
+      }
+      _guard(() async {
+        try {
+          final raw = await _api.uploadFile('/assets/user', file, 'file');
+          final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+          final url = '${data['url'] ?? ''}';
+          completer.complete(url.isEmpty ? null : url);
+        } catch (_) {
+          completer.complete(null);
+        }
+      });
+    });
+    document.body?.append(input);
+    input.click();
+    return completer.future;
   }
 
   String _richValue(HTMLElement wrap, String name) {
