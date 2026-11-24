@@ -148,12 +148,7 @@ class _VillageMap {
   /// mesh: who's out there, the roads, and what's being built.
   HTMLDivElement _buildOverviewCard() {
     final card = document.createElement('div') as HTMLDivElement
-      ..className = 'village-map-overview'
-      ..style.cssText =
-          'position:absolute;top:8px;left:8px;z-index:2;max-width:230px;'
-          'background:rgba(18,26,20,0.88);border:1px solid rgba(240,230,200,0.18);'
-          'border-radius:8px;color:#efe6cc;font-size:11px;line-height:1.45;'
-          'padding:8px 10px;backdrop-filter:blur(3px)';
+      ..className = 'village-map-overview';
     return card;
   }
 
@@ -168,11 +163,10 @@ class _VillageMap {
     card.textContent = '';
 
     final head = document.createElement('div') as HTMLDivElement
-      ..style.cssText = 'display:flex;justify-content:space-between;'
-          'align-items:center;cursor:pointer;user-select:none';
+      ..className = 'village-map-overview-head';
     head.appendChild(document.createElement('span') as HTMLSpanElement
       ..textContent = 'The village world'
-      ..style.fontWeight = '600');
+      ..className = 'village-map-overview-title');
     final toggle = document.createElement('span') as HTMLSpanElement
       ..textContent = _overviewOpen ? '–' : '+';
     head.appendChild(toggle);
@@ -186,7 +180,7 @@ class _VillageMap {
     if (o == null) {
       card.appendChild((document.createElement('div') as HTMLDivElement)
         ..textContent = _atlasFailed ? _offlineText : 'Asking the villages…'
-        ..style.opacity = '0.6');
+        ..className = 'village-map-overview-status');
       return;
     }
 
@@ -196,11 +190,11 @@ class _VillageMap {
           '${totals['villages'] ?? 0} villages · ${totals['members'] ?? 0} members · '
           '${totals['people_now'] ?? 0} about now · '
           '${o['roads_completed'] ?? 0}/${(o['roads'] as List? ?? const []).length} roads'
-      ..style.cssText = 'opacity:0.85;margin:2px 0 6px';
+      ..className = 'village-map-overview-stats';
     card.appendChild(stats);
 
     final list = document.createElement('div') as HTMLDivElement
-      ..style.cssText = 'max-height:120px;overflow-y:auto';
+      ..className = 'village-map-overview-list';
     for (final v in (o['villages'] as List? ?? const [])) {
       if (v is! Map) continue;
       final m = v.cast<String, dynamic>();
@@ -215,8 +209,7 @@ class _VillageMap {
             '${pop is num ? '$pop' : m['member_count']} residents'
             '${out is num ? ' · ~$out out' : ''}'
             '${construction.isNotEmpty ? ' · raising: $construction' : ''}'
-        ..style.cssText = 'padding:1px 0;white-space:nowrap;overflow:hidden;'
-            'text-overflow:ellipsis';
+        ..className = 'village-map-overview-row';
       list.appendChild(row);
     }
     card.appendChild(list);
@@ -224,16 +217,14 @@ class _VillageMap {
     final a = document.createElement('a') as HTMLAnchorElement
       ..href = _enterLink
       ..textContent = _enterText
-      ..style.cssText = 'display:inline-block;margin-top:6px;color:#e8c86a;'
-          'text-decoration:none';
+      ..className = 'village-map-overview-enter';
     card.appendChild(a);
   }
 
   /// Zoom / pan / reset controls overlaid on the map.
   void _addMapControls() {
     final ctl = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'position:absolute;top:8px;right:8px;display:flex;gap:4px;z-index:2';
+      ..className = 'village-map-controls';
     for (final (label, action) in [
       ('+', () => _zoomBy(1.4)),
       ('−', () => _zoomBy(1 / 1.4)),
@@ -245,17 +236,14 @@ class _VillageMap {
     ]) {
       final b = document.createElement('button') as HTMLButtonElement
         ..textContent = label
-        ..style.cssText =
-            'width:26px;height:26px;border-radius:6px;border:1px solid rgba(255,255,255,0.25);'
-            'background:rgba(20,30,22,0.85);color:#f0e6c8;font-size:14px;cursor:pointer';
+        ..className = 'village-map-ctl-btn';
       b.onClick.listen((_) => action());
       ctl.appendChild(b);
     }
     _wrap.appendChild(ctl);
     final hint = document.createElement('div') as HTMLDivElement
       ..textContent = 'scroll to zoom · drag to pan'
-      ..style.cssText =
-          'position:absolute;left:10px;bottom:6px;font-size:10px;color:rgba(240,230,200,0.5);pointer-events:none';
+      ..className = 'village-map-hint';
     _wrap.appendChild(hint);
   }
 

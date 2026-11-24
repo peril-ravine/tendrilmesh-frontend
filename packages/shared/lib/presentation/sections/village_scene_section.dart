@@ -213,15 +213,12 @@ class _VillageScene {
       // and mount it only when the visitor explicitly enters.
       _scene.textContent = '';
       final landing = document.createElement('div') as HTMLDivElement
-        ..style.cssText =
-            'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.9rem;height:100%;min-height:220px;color:inherit;';
+        ..className = 'village-fp-landing';
       landing.append(document.createElement('p') as HTMLParagraphElement
         ..textContent = 'The village is waiting.');
       final enterBtn = document.createElement('button') as HTMLButtonElement
         ..textContent = 'Enter the village'
-        ..style.cssText =
-            'padding:0.6rem 1.4rem;border-radius:8px;border:0;cursor:pointer;'
-            'background:var(--accent,#5f7f45);color:#fff;font-size:0.95rem;';
+        ..className = 'village-fp-enter';
       enterBtn.onClick.listen((_) {
         _scene.textContent = '';
         _mountFirstPerson(content, spawnX, spawnZ);

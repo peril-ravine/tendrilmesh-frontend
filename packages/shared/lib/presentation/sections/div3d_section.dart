@@ -44,15 +44,6 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
   viewport.className = 'div3d-viewport-stage';
   viewport.id = section.id;
 
-  viewport.style.position = 'relative';
-  viewport.style.overflow = 'hidden';
-  viewport.style.width = '100%';
-  viewport.style.height = '100%';
-
-  viewport.style.perspective = '8000px';
-  viewport.style.perspectiveOrigin = '50% 50%';
-  viewport.style.transformStyle = 'preserve-3d';
-
   final List<Div3DItem> items = [];
   final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
   final random = math.Random();
@@ -171,35 +162,20 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               final bool needsMeasure =
                   declaredSize.width == null || declaredSize.height == null;
 
-              widgetRenderContainer.style.position = 'absolute';
-              widgetRenderContainer.style.left = '50%';
-              widgetRenderContainer.style.top = '50%';
-              widgetRenderContainer.style.transformOrigin = 'center center';
-              widgetRenderContainer.style.backfaceVisibility = 'hidden';
-              widgetRenderContainer.style.display = 'flex';
-              widgetRenderContainer.style.flexDirection = 'column';
+              // Static card chrome (flex column, surface bg, 3D
+              // transform hints) lives in .div3d-widget-card; the RAF
+              // loop owns position/left/top/transform/zIndex per frame.
               // Opaque card background — widgets stay in document.body
               // (positioned in 3D space), so scoped CSS can't reach them
               // and the translucent content fill lets cards bleed through.
-              widgetRenderContainer.style.background =
-                  'var(--surface, #22262c)';
+              widgetRenderContainer.classList.add('div3d-widget-card');
 
               final headerBar = document.createElement('div') as HTMLDivElement;
-              headerBar.className = 'trellis-widget-header';
-              headerBar.style.display = 'flex';
-              headerBar.style.alignItems = 'center';
-              headerBar.style.justifyContent = 'space-between';
-              headerBar.style.padding = '8px 12px';
-              headerBar.style.background = 'var(--color-surface)';
-              headerBar.style.borderBottom = '1px solid var(--color-border)';
-              headerBar.style.userSelect = 'none';
-              headerBar.style.cursor = 'pointer';
+              headerBar.className = 'trellis-widget-header div3d-widget-header';
 
               final leftSection =
-                  document.createElement('div') as HTMLDivElement;
-              leftSection.style.display = 'flex';
-              leftSection.style.alignItems = 'center';
-              leftSection.style.gap = '8px';
+                  document.createElement('div') as HTMLDivElement
+                    ..className = 'div3d-widget-header-side';
 
               final iconEl = document.createElement('span');
               iconEl.className = 'widget-header-icon';
@@ -209,26 +185,20 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
 
               final titleEl = document.createElement('span') as HTMLSpanElement;
               titleEl.className = 'widget-header-title';
-              titleEl.style.fontWeight = '600';
               titleEl.innerText = itemTitle;
               leftSection.appendChild(titleEl);
               headerBar.appendChild(leftSection);
 
               final controlSection =
-                  document.createElement('div') as HTMLDivElement;
-              controlSection.style.display = 'flex';
-              controlSection.style.alignItems = 'center';
-              controlSection.style.gap = '6px';
+                  document.createElement('div') as HTMLDivElement
+                    ..className = 'div3d-widget-header-controls';
 
               final maxButton =
                   document.createElement('button') as HTMLButtonElement;
               maxButton.id = 'max-btn-$itemId';
-              maxButton.className = 'trellis-widget-control-btn maximize';
+              maxButton.className =
+                  'trellis-widget-control-btn maximize div3d-widget-control-btn';
               maxButton.innerText = '🗖';
-              maxButton.style.background = 'none';
-              maxButton.style.border = 'none';
-              maxButton.style.cursor = 'pointer';
-              maxButton.style.padding = '2px 6px';
 
               controlSection.appendChild(maxButton);
 
@@ -238,13 +208,10 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               if (target != null) {
                 final openButton =
                     document.createElement('button') as HTMLButtonElement;
-                openButton.className = 'trellis-widget-control-btn open';
+                openButton.className =
+                    'trellis-widget-control-btn open div3d-widget-control-btn';
                 openButton.innerText = '↗';
                 openButton.title = 'Open $itemTitle';
-                openButton.style.background = 'none';
-                openButton.style.border = 'none';
-                openButton.style.cursor = 'pointer';
-                openButton.style.padding = '2px 6px';
                 openButton.addEventListener(
                     'click',
                     ((Event e) {

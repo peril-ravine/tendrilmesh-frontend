@@ -208,18 +208,20 @@ Element _renderNoirFooter(Section section) {
           .querySelector('meta[name="api-url"]') as HTMLMetaElement?;
       if (apiUrl == null) return;
       status.textContent = 'Subscribing…';
+      status.classList.remove('is-ok');
+      status.classList.remove('is-error');
       try {
         await ApiClient(baseUrl: apiUrl.content).postJson(
           '/newsletter/subscribe',
           body: {'email': email.value, 'source': 'footer'},
         );
         status.textContent = 'Subscribed!';
-        status.style.color = 'var(--color-terminal-green, #39ff14)';
+        status.classList.add('is-ok');
         form.reset();
       } catch (e) {
         TrellisLogger.error('newsletter subscribe failed', e);
         status.textContent = 'Could not subscribe.';
-        status.style.color = '#f87171';
+        status.classList.add('is-error');
       }
     });
 

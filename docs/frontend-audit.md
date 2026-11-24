@@ -175,6 +175,50 @@ Every `innerHTML` use in `lib/` is now classified:
   template version change triggers a full re-render. Uses locator
   `ApiClient`/`TemplateService` (standardized transports).
 
+## Stylistic-uniformity pass (inline styles → CSS)
+
+Rule: static chrome lives in `trellis.css` (public surfaces) or
+`apps/dashboard/web/dashboard.css` (dashboard surfaces); inline styles
+are reserved for config/data-driven values (colors from site-def,
+widths/heights, display toggles, per-frame transforms).
+
+Migrated this pass:
+
+- `village_social_widget` — ~35 cssText blocks → `.village-social-*`
+  classes in trellis.css (the widget's entire chrome was inline).
+- `village_map_section` — overview card, zoom controls, hint →
+  `.village-map-overview-*` / `.village-map-controls` classes.
+  Canvas `fillStyle`/`strokeStyle` hex values stay (canvas can't use
+  CSS classes).
+- `price_tiers_section` — the whole section was inline-styled with
+  class names that had no CSS rules; now `.price-tiers-*` /
+  `.price-tier-*` in trellis.css. Only config `backgroundColor` /
+  `paddingY` overrides stay inline.
+- `showcase_galleries_section` — same story; `.showcase-*` classes.
+  JS mouseenter/leave hover handlers replaced by pure CSS `:hover`
+  (`.showcase-item--hoverable`, `.showcase-item-cta:hover`).
+- `hero_section` — overlay inset, text-layer position/z-index, CTA
+  padding → `.hero-overlay`, `.hero-text`, `.hero-section .cta-button`.
+- `animated_hero_section` — container/canvas/overlay chrome →
+  `.animated-hero-section`, `.hero-content-overlay`.
+- `village_scene_section` — FP landing + enter button →
+  `.village-fp-landing`, `.village-fp-enter`.
+- `footer_section` — newsletter status colors → `.is-ok`/`.is-error`
+  state classes in dashboard.css.
+- `div3d_section` — viewport box + widget-card chrome + header +
+  control buttons → `.div3d-viewport-stage`, `.div3d-widget-card`,
+  `.div3d-widget-header*`, `.div3d-widget-control-btn` in
+  dashboard.css. NOTE: widget cards mount to `document.body` (3D
+  space) so scoped viewport selectors can't reach them — the new
+  rules are deliberately unscoped, like `.trellis-widget-header`.
+  Per-frame RAF position/transform/zIndex stays inline.
+
+Verified already-compliant: `div2d_section`/`cockpit_section` were
+already class-driven; `social_feed`/`login_modal`/`client_intake`/
+`retro_desktop` style sets are display toggles + dynamic px values;
+`village_render` has ~60 mixed static/dynamic sets — flagged for a
+dedicated deep-dive pass (3.6k-line canvas widget).
+
 ## Lifecycle sweep (window/document listeners, timers, channels)
 
 Swept every `window`/`document.addEventListener`, `Timer.periodic`, and

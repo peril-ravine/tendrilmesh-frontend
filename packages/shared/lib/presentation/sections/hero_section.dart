@@ -108,13 +108,11 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
     }
   }
 
-  // Apply background image
+  // Apply background image — size/position come from .hero-section.
   final backgroundImage = config['backgroundImage'];
   if (backgroundImage is String && backgroundImage.isNotEmpty) {
     (hero as HTMLElement).style.backgroundImage =
         'url($backgroundImage)';
-    (hero).style.backgroundSize = 'cover';
-    (hero).style.backgroundPosition = 'center';
   }
 
   // Apply height — an explicit height must also clear the class's
@@ -125,19 +123,13 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
     hero.style.minHeight = '0';
   }
 
-  // Apply overlay opacity
+  // Apply overlay opacity — position/inset come from .hero-overlay.
   final overlayOpacity = (config['overlayOpacity'] as num?)?.toDouble() ?? 0.3;
-  (hero).style.position = 'relative';
 
   // Create overlay
   final overlay = document.createElement('div');
   overlay.className = 'hero-overlay';
-  (overlay as HTMLElement).style.position = 'absolute';
-  (overlay).style.top = '0';
-  (overlay).style.left = '0';
-  (overlay).style.right = '0';
-  (overlay).style.bottom = '0';
-  (overlay).style.backgroundColor =
+  (overlay as HTMLElement).style.backgroundColor =
       'rgba(0, 0, 0, $overlayOpacity)';
   hero.append(overlay);
 
@@ -147,13 +139,11 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
     hero.classList.add('hero-content-bottom');
   }
 
-  // Create text container
+  // Create text container — position/z-index/text-align come from
+  // .hero-text; only the config text color stays inline.
   final textDiv = document.createElement('div');
   textDiv.className = 'hero-text';
-  (textDiv as HTMLElement).style.position = 'relative';
-  (textDiv).style.zIndex = '1';
-  (textDiv).style.textAlign = 'center';
-  (textDiv).style.color =
+  (textDiv as HTMLElement).style.color =
       config['textColor'] as String? ?? 'var(--color-textDark)';
 
   // Add image
@@ -184,11 +174,6 @@ Element renderHeroSection(Section section, DesignTokens? designTokens) {
     button.href = cta['link'] as String? ?? '/';
     button.className = 'cta-button';
     button.textContent = cta['text'] as String? ?? 'Learn More';
-    button.style.display = 'inline-block';
-    button.style.padding = '12px 24px';
-    button.style.marginTop = '16px';
-    button.style.textDecoration = 'none';
-    button.style.borderRadius = '4px';
     textDiv.append(button);
   }
 

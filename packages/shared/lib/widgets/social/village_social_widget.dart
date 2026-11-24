@@ -25,10 +25,8 @@ HTMLDivElement initializeVillageSocialRenderer(Map<String, dynamic> config) {
 
   final card = document.createElement('div') as HTMLDivElement
     ..className = 'template-widget village-social'
-    ..style.cssText =
-        'width:$w;height:$h;overflow:hidden;display:flex;flex-direction:column;'
-        'font-size:0.85rem;border:1px solid var(--border,rgba(128,128,128,0.25));'
-        'border-radius:12px;background:var(--surface,#1a1a1a);color:var(--text,#eee);';
+    ..style.width = w
+    ..style.height = h;
 
   final state = _VillageSocialState(card);
   unawaited(state.boot());
@@ -273,8 +271,7 @@ class _VillageSocialState {
   void _renderLoading(String msg) {
     _clear();
     final el = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'flex:1;display:flex;align-items:center;justify-content:center;opacity:.7;';
+      ..className = 'village-social-state';
     el.textContent = msg;
     card.appendChild(el);
   }
@@ -282,8 +279,7 @@ class _VillageSocialState {
   void _renderError(String msg) {
     _clear();
     final el = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:.8;padding:1rem;text-align:center;';
+      ..className = 'village-social-error-state';
     final p = document.createElement('p') as HTMLParagraphElement
       ..textContent = msg;
     el.appendChild(p);
@@ -293,24 +289,22 @@ class _VillageSocialState {
   void _renderLogin({String? error}) {
     _clear();
     final wrap = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:1.25rem;';
+      ..className = 'village-social-login';
 
     final title = document.createElement('div') as HTMLDivElement
       ..textContent = 'Village Social'
-      ..style.cssText = 'font-weight:700;font-size:1.05rem;';
+      ..className = 'village-social-login-title';
     wrap.appendChild(title);
 
     final sub = document.createElement('div') as HTMLDivElement
       ..textContent =
           'Sign in with your village account — separate from your Control login.'
-      ..style.cssText = 'font-size:0.78rem;opacity:.65;text-align:center;max-width:26rem;';
+      ..className = 'village-social-login-sub';
     wrap.appendChild(sub);
 
     if (_nodes.length > 1) {
       final sel = document.createElement('select') as HTMLSelectElement
-        ..style.cssText =
-            'padding:5px 8px;font-size:0.8rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;';
+        ..className = 'village-social-select';
       for (var i = 0; i < _nodes.length; i++) {
         final n = _nodes[i];
         final opt = document.createElement('option') as HTMLOptionElement
@@ -327,14 +321,14 @@ class _VillageSocialState {
     } else {
       final node = document.createElement('div') as HTMLDivElement
         ..textContent = '${_nodes.first['display_name']}'
-        ..style.cssText = 'font-size:0.75rem;opacity:.55;';
+        ..className = 'village-social-node-name';
       wrap.appendChild(node);
     }
 
     if (error != null) {
       final e = document.createElement('div') as HTMLDivElement
         ..textContent = error
-        ..style.cssText = 'color:#e0705f;font-size:0.8rem;';
+        ..className = 'village-social-login-error';
       wrap.appendChild(e);
     }
 
@@ -342,16 +336,15 @@ class _VillageSocialState {
       ..type = 'email'
       ..placeholder = 'Village email'
       ..autocomplete = 'username'
-      ..style.cssText = _inputStyle;
+      ..className = 'village-social-input';
     final pass = document.createElement('input') as HTMLInputElement
       ..type = 'password'
       ..placeholder = 'Village password'
       ..autocomplete = 'current-password'
-      ..style.cssText = _inputStyle;
+      ..className = 'village-social-input';
     final btn = document.createElement('button') as HTMLButtonElement
       ..textContent = 'Sign in to the village'
-      ..className = 'trellis-btn trellis-btn-primary'
-      ..style.cssText = 'padding:7px 18px;font-size:0.85rem;cursor:pointer;';
+      ..className = 'trellis-btn trellis-btn-primary village-social-login-btn';
 
     btn.addEventListener('click', ((Event _) {
       if (email.value.trim().isEmpty || pass.value.isEmpty) return;
@@ -370,21 +363,19 @@ class _VillageSocialState {
     if (_appCol != null && _appCol!.isConnected) return;
 
     final col = document.createElement('div') as HTMLDivElement
-      ..style.cssText = 'flex:1;display:flex;flex-direction:column;min-height:0;';
+      ..className = 'village-social-app';
     _appCol = col;
 
     // Header — village node, signed-in member, controls.
     final head = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border,rgba(128,128,128,0.2));flex-wrap:wrap;';
+      ..className = 'village-social-head';
     final name = document.createElement('strong') as HTMLElement
       ..textContent = 'Village Social'
-      ..style.cssText = 'font-size:0.9rem;';
+      ..className = 'village-social-head-name';
     head.appendChild(name);
     if (_nodes.length > 1) {
       final sel = document.createElement('select') as HTMLSelectElement
-        ..style.cssText =
-            'padding:3px 6px;font-size:0.75rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;';
+        ..className = 'village-social-select village-social-select-sm';
       for (var i = 0; i < _nodes.length; i++) {
         final n = _nodes[i];
         final opt = document.createElement('option') as HTMLOptionElement
@@ -405,47 +396,42 @@ class _VillageSocialState {
       head.appendChild(sel);
     }
     final spacer = document.createElement('span') as HTMLElement
-      ..style.cssText = 'flex:1;';
+      ..className = 'village-social-spacer';
     head.appendChild(spacer);
     final who = document.createElement('span') as HTMLSpanElement
-      ..style.cssText = 'font-size:0.78rem;opacity:.7;';
+      ..className = 'village-social-who';
     _userEl = who;
     head.appendChild(who);
     final refresh = document.createElement('button') as HTMLButtonElement
       ..textContent = '↻'
       ..title = 'Refresh feed'
       ..setAttribute('aria-label', 'Refresh feed')
-      ..style.cssText =
-          'background:none;border:none;color:inherit;cursor:pointer;font-size:0.95rem;padding:2px 6px;opacity:.7;';
+      ..className = 'village-social-refresh';
     refresh.addEventListener('click', ((Event _) => unawaited(refreshFeed())).toJS);
     head.appendChild(refresh);
     final out = document.createElement('button') as HTMLButtonElement
       ..textContent = 'Sign out'
-      ..style.cssText =
-          'background:none;border:1px solid var(--border,rgba(128,128,128,0.3));border-radius:6px;color:inherit;cursor:pointer;font-size:0.72rem;padding:3px 9px;opacity:.75;';
+      ..className = 'village-social-signout';
     out.addEventListener('click', ((Event _) => villageLogout()).toJS);
     head.appendChild(out);
     col.appendChild(head);
 
     final err = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'padding:7px 14px;font-size:0.78rem;color:#e0705f;border-bottom:1px solid var(--border,rgba(128,128,128,0.15));display:none;';
+      ..className = 'village-social-errbar'
+      ..style.display = 'none';
     _errEl = err;
     col.appendChild(err);
 
     // Composer — persistent so drafts survive polls.
     final composer = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border,rgba(128,128,128,0.15));';
+      ..className = 'village-social-composer';
     final ta = document.createElement('textarea') as HTMLTextAreaElement
       ..placeholder = 'Share something with the village…'
       ..rows = 2
-      ..style.cssText =
-          'flex:1;resize:vertical;padding:7px 10px;font-size:0.82rem;border-radius:8px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;font-family:inherit;';
+      ..className = 'village-social-composer-input';
     final send = document.createElement('button') as HTMLButtonElement
       ..textContent = 'Post'
-      ..className = 'trellis-btn trellis-btn-primary'
-      ..style.cssText = 'align-self:flex-end;padding:7px 16px;font-size:0.82rem;cursor:pointer;';
+      ..className = 'trellis-btn trellis-btn-primary village-social-send';
     send.addEventListener('click', ((Event _) {
       final v = ta.value;
       unawaited(post(v));
@@ -457,7 +443,7 @@ class _VillageSocialState {
 
     // Feed container — rows are diffed into it by _syncFeed.
     final feed = document.createElement('div') as HTMLDivElement
-      ..style.cssText = 'flex:1;overflow-y:auto;padding:10px 14px;';
+      ..className = 'village-social-feed';
     _feedEl = feed;
     col.appendChild(feed);
     card.appendChild(col);
@@ -534,7 +520,7 @@ class _VillageSocialState {
       if (_emptyEl == null) {
         _emptyEl = document.createElement('div') as HTMLDivElement
           ..textContent = 'No posts yet — be the first to share.'
-          ..style.cssText = 'text-align:center;opacity:.55;padding:2rem 0;';
+          ..className = 'village-social-empty';
         feed.insertBefore(_emptyEl!, _moreBtn);
       }
     } else {
@@ -544,8 +530,7 @@ class _VillageSocialState {
     if (all.isNotEmpty) {
       if (_moreBtn == null) {
         _moreBtn = document.createElement('button') as HTMLButtonElement
-          ..style.cssText =
-              'display:block;margin:8px auto;padding:6px 18px;font-size:0.78rem;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;cursor:pointer;';
+          ..className = 'village-social-more';
         _moreBtn!.addEventListener('click',
             ((Event _) => unawaited(loadMore())).toJS);
         feed.appendChild(_moreBtn!);
@@ -559,50 +544,46 @@ class _VillageSocialState {
 
   HTMLElement _postCard(Map<String, dynamic> p) {
     final el = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'border:1px solid var(--border,rgba(128,128,128,0.18));border-radius:10px;padding:10px 12px;margin-bottom:9px;';
+      ..className = 'village-social-post';
 
     final meta = document.createElement('div') as HTMLDivElement
-      ..style.cssText =
-          'display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;';
+      ..className = 'village-social-post-meta';
     final author = p['author'];
     final authorName = author is Map
         ? (author['name'] ?? 'villager').toString()
         : 'villager';
     final nameEl = document.createElement('strong') as HTMLElement
       ..textContent = authorName
-      ..style.cssText = 'font-size:0.83rem;';
+      ..className = 'village-social-post-author';
     meta.appendChild(nameEl);
 
     final kind = p['kind']?.toString() ?? 'post';
     if (kind != 'post') {
       final chip = document.createElement('span') as HTMLElement
         ..textContent = kind
-        ..style.cssText =
-            'font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;background:rgba(128,128,128,0.15);border-radius:5px;padding:1px 6px;opacity:.8;';
+        ..className = 'village-social-post-kind';
       meta.appendChild(chip);
     }
     final community = p['community'];
     if (community is Map && community['name'] != null) {
       final c = document.createElement('span') as HTMLElement
         ..textContent = 'in ${community['name']}'
-        ..style.cssText = 'font-size:0.72rem;opacity:.6;';
+        ..className = 'village-social-post-community';
       meta.appendChild(c);
     }
     final spacer = document.createElement('span') as HTMLElement
-      ..style.cssText = 'flex:1;';
+      ..className = 'village-social-spacer';
     meta.appendChild(spacer);
     final time = document.createElement('span') as HTMLElement
       ..textContent = _timeAgo(p['created_at']?.toString())
-      ..style.cssText = 'font-size:0.7rem;opacity:.55;';
+      ..className = 'village-social-post-time';
     meta.appendChild(time);
     if (p['can_delete'] == true) {
       final del = document.createElement('button') as HTMLButtonElement
         ..textContent = '✕'
         ..title = 'Delete post'
         ..setAttribute('aria-label', 'Delete post')
-        ..style.cssText =
-            'background:none;border:none;color:inherit;cursor:pointer;font-size:0.75rem;opacity:.5;padding:0 4px;';
+        ..className = 'village-social-post-del';
       final id = p['id'];
       if (id != null) {
         del.addEventListener('click',
@@ -614,15 +595,10 @@ class _VillageSocialState {
 
     final body = document.createElement('div') as HTMLDivElement
       ..textContent = p['body']?.toString() ?? ''
-      ..style.cssText = 'white-space:pre-wrap;line-height:1.45;font-size:0.85rem;';
+      ..className = 'village-social-post-body';
     el.appendChild(body);
     return el;
   }
-
-  static const String _inputStyle =
-      'width:100%;box-sizing:border-box;padding:8px 10px;font-size:0.82rem;'
-      'border-radius:8px;border:1px solid var(--border,rgba(128,128,128,0.3));'
-      'background:transparent;color:inherit;font-family:inherit;';
 
   String _timeAgo(String? raw) {
     if (raw == null) return '';

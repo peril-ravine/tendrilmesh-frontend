@@ -21,10 +21,8 @@ Element renderAnimatedHeroSection(Section section, DesignTokens? designTokens) {
   final styles = section.styles;
   final containerElement = container as HTMLElement;
 
-  containerElement.style.position = 'relative';
-  containerElement.style.overflow = 'hidden';
-  containerElement.style.width = '100%';
-
+  // position/overflow/width/min-height come from .animated-hero-section;
+  // styles.minHeight is the only inline override.
   if (styles != null) {
     if (styles['paddingY'] != null) {
       containerElement.style.paddingTop = styles['paddingY'] as String;
@@ -35,29 +33,18 @@ Element renderAnimatedHeroSection(Section section, DesignTokens? designTokens) {
     }
     if (styles['minHeight'] != null) {
       containerElement.style.minHeight = styles['minHeight'] as String;
-    } else {
-      containerElement.style.minHeight = '550px';
     }
-  } else {
-    containerElement.style.minHeight = '550px';
   }
 
-  // Generate Core Infrastructure Web Canvas Element
+  // Generate Core Infrastructure Web Canvas Element — absolute
+  // full-bleed positioning comes from .animated-hero-section > canvas.
   final canvas = document.createElement('canvas') as HTMLCanvasElement;
-  canvas.style.position = 'absolute';
-  canvas.style.top = '0';
-  canvas.style.left = '0';
-  canvas.style.width = '100%';
-  canvas.style.height = '100%';
-  canvas.style.zIndex = '1';
   container.appendChild(canvas);
 
-  // Layout Text Copy Elements Layer Overlay
-  final contentOverlay = document.createElement('div') as HTMLElement;
-  contentOverlay.className = 'hero-content-overlay';
-  contentOverlay.style.position = 'relative';
-  contentOverlay.style.zIndex = '2';
-  contentOverlay.style.pointerEvents = 'none';
+  // Layout Text Copy Elements Layer Overlay — position/z-index/
+  // pointer-events come from .hero-content-overlay.
+  final contentOverlay = document.createElement('div') as HTMLElement
+    ..className = 'hero-content-overlay';
 
   final content = section.content;
   if (content is Map) {
