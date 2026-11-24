@@ -6,6 +6,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
+import 'package:trellis_shared/presentation/opa/ui_kit.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 
 void main() {
@@ -1150,27 +1151,15 @@ class OfficeApp {
             'font-size:0.95rem;font-weight:600;margin-bottom:1rem;');
     }
 
-    // Agenda
-    detail.append(_el('div', text: 'Agenda')
-      ..style.cssText = 'font-size:0.85rem;font-weight:600;margin-bottom:0.35rem;');
-    final agendaArea = document.createElement('textarea') as HTMLTextAreaElement
-      ..value = '${m['agenda'] ?? ''}'
-      ..placeholder = 'What will be discussed…'
-      ..style.cssText =
-          '${_inputStyle()}width:100%;min-height:90px;font-family:inherit;font-size:0.88rem;line-height:1.5;resize:vertical;';
-    detail.append(agendaArea);
-
-    // Minutes
-    detail.append(_el('div',
-            text: 'Minutes ${status == 'held' || '${m['minutes'] ?? ''}'.isNotEmpty ? '' : '(filled in after the meeting)'}')
-        ..style.cssText =
-            'font-size:0.85rem;font-weight:600;margin:0.9rem 0 0.35rem;');
-    final minutesArea = document.createElement('textarea') as HTMLTextAreaElement
-      ..value = '${m['minutes'] ?? ''}'
-      ..placeholder = 'Notes for members who could not attend…'
-      ..style.cssText =
-          '${_inputStyle()}width:100%;min-height:110px;font-family:inherit;font-size:0.88rem;line-height:1.5;resize:vertical;';
-    detail.append(minutesArea);
+    // Agenda + minutes — shared rich-text documents (contenteditable,
+    // toolbar formatting; stored as HTML on the meeting).
+    final agendaWrap = _richEditor('agenda', 'Agenda',
+        '${m['agenda'] ?? ''}', 110);
+    detail.append(agendaWrap);
+    detail.append(_el('div')..style.cssText = 'height:0.9rem;');
+    final minutesWrap = _richEditor('minutes', 'Minutes',
+        '${m['minutes'] ?? ''}', 130);
+    detail.append(minutesWrap);
 
     // Save agenda+minutes
     final saveBtn =
@@ -1178,8 +1167,8 @@ class OfficeApp {
           ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
     saveBtn.onClick.listen((_) => _guard(() async {
           await _api.putJson('/studio/meetings/$slug', body: {
-            'agenda': agendaArea.value,
-            'minutes': minutesArea.value,
+            'agenda': _richValue(agendaWrap, 'agenda'),
+            'minutes': _richValue(minutesWrap, 'minutes'),
           });
           await _loadMeeting(slug);
           _status('Saved.');
@@ -1243,6 +1232,23 @@ class OfficeApp {
     }
     detail.append(actions);
     return detail;
+  }
+
+  /// Contenteditable rich-text field (OpaRichEditor markup + wiring).
+  /// The synced hidden input carries the HTML on save.
+  HTMLElement _richEditor(
+      String name, String label, String html, int minHeightPx) {
+    final wrap = _el('div');
+    wrap.innerHTML = OpaRichEditor.field(label, name,
+            html: html, minHeightPx: minHeightPx)
+        .toJS;
+    OpaRichEditor.mount(wrap);
+    return wrap;
+  }
+
+  String _richValue(HTMLElement wrap, String name) {
+    final input = wrap.querySelector('input[name="$name"]');
+    return input is HTMLInputElement ? input.value : '';
   }
 
   HTMLElement _slotRow(String slug, int index, Map<String, dynamic> slot) {
