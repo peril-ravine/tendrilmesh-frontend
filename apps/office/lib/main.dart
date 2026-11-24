@@ -3689,7 +3689,31 @@ class OfficeApp {
     for (final p in pages.whereType<Map>()) {
       pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, size));
     }
+    // Auto-fit typeset fonts once the pane has been laid out.
+    Future.delayed(const Duration(milliseconds: 150),
+        () => _fpAutoFitAll(pane));
     return pane;
+  }
+
+  /// Shrinks each .fp-doc-body font until its content fits the cell —
+  /// both axes checked because multi-column frames can overflow
+  /// horizontally. No-op for frames that aren't laid out.
+  Future<void> _fpAutoFitAll(Element root) async {
+    final bodies = root.querySelectorAll('.fp-doc-body');
+    for (var i = 0; i < bodies.length; i++) {
+      final el = bodies.item(i);
+      if (el is! HTMLElement || el.clientHeight <= 0) continue;
+      var px = 10.5;
+      while (px > 6.0) {
+        el.style.fontSize = '${px}px';
+        if (el.scrollHeight <= el.clientHeight + 1 &&
+            el.scrollWidth <= el.clientWidth + 1) {
+          break;
+        }
+        px -= 0.6;
+      }
+      el.style.fontSize = '${px}px';
+    }
   }
 
   HTMLElement _flatplanSheet(Map<String, dynamic> page,
@@ -3910,6 +3934,8 @@ class OfficeApp {
       pane.append(_flatplanSheetEdit(
           ps[pi], docs, '${work['size'] ?? size}', pi, workPages(), rerender));
     }
+    Future.delayed(const Duration(milliseconds: 150),
+        () => _fpAutoFitAll(pane));
     return pane;
   }
 
@@ -4197,7 +4223,7 @@ class OfficeApp {
   /// with each page as an inch-sized sheet, then window.print(). The
   /// print stylesheet hides everything else. "Save as PDF" in the
   /// print dialog produces the PDF — no server round-trip.
-  void _flatplanPrint() {
+  Future<void> _flatplanPrint() async {
     final issue = _issueDetail;
     if (issue == null) return;
     final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
@@ -4234,6 +4260,22 @@ class OfficeApp {
       root.append(sheet);
     }
     document.body?.append(root);
+
+    // Measure offscreen before printing so doc frames auto-fit their
+    // typeset fonts at print-sheet size (display:none can't be
+    // measured, so briefly render it laid-out but invisible).
+    root.style.display = 'block';
+    root.style.position = 'fixed';
+    root.style.left = '-10000px';
+    root.style.top = '0';
+    root.style.visibility = 'hidden';
+    await _fpAutoFitAll(root);
+    // Restore stylesheet control so @media print rules apply.
+    root.style.display = '';
+    root.style.position = '';
+    root.style.left = '';
+    root.style.top = '';
+    root.style.visibility = '';
 
     var cleaned = false;
     void cleanup() {
