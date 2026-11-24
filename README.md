@@ -17,6 +17,7 @@ trellis-frontend/
 ├── dart_update.sh       # Upgrades + refreshes pub deps across shared + all four apps
 ├── docs/
 │   ├── frontend-audit.md  # Rendering/transport/lifecycle audit standards + findings
+│   ├── mobile-apps.md     # Flutter mobile strategy (node apps + Control app)
 │   └── milestones.md      # Shipped-milestone log
 └── build.yaml           # dart2js build_runner config (used for dev/serve only)
 ```

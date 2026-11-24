@@ -2,7 +2,16 @@
 
 Cross-cutting notes on shipped capabilities across the Trellis ecosystem
 (trellis-node, trellis-frontend, trellis-control, trellis-flutter-toolbox,
-node `trellis-mobile` apps).
+node `trellis-mobile` apps). Mobile app strategy: `docs/mobile-apps.md`.
+
+## Mobile app family
+
+Per-node Flutter apps (`Nodes/<Node>/trellis-mobile`) scaffolded from
+each site-def's `mobile` manifest via
+`trellis-flutter-toolbox/tool/create_node_app.dart`; all run
+`TrellisNodeApp` from the toolkit. `trellis-control-mobile` is the
+operator console (editable node URL, superadmin-gated node switching).
+Strategy doc: `docs/mobile-apps.md`.
 
 ## 2026-11 — First successful end-to-end video call
 
