@@ -3928,7 +3928,8 @@ class OfficeApp {
   }
 
   String _fmtDate(String iso) {
-    if (iso.length < 10) return iso;
-    return iso.substring(0, 16).replaceAll('T', ' ');
+    if (iso.length <= 10) return iso;
+    final end = iso.length < 16 ? iso.length : 16;
+    return iso.substring(0, end).replaceAll('T', ' ');
   }
 }
