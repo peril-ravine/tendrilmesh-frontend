@@ -3594,7 +3594,7 @@ class OfficeApp {
             text: '$size · ${pages.length} page${pages.length == 1 ? '' : 's'}')
         ..style.cssText = 'opacity:0.6;');
     bar.append(_el('span')..style.cssText = 'flex:1;');
-    if (!_flatplanEdit) {
+    if (!_flatplanEdit && !_flatplanFrames) {
       final framesBtn = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: 'Edit frames')
         ..style.cssText = 'font-size:0.78rem;';
@@ -3618,6 +3618,13 @@ class OfficeApp {
             _lastUser!);
       });
       bar.append(editBtn);
+      final printBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Print / PDF')
+        ..style.cssText = 'font-size:0.78rem;';
+      printBtn.onClick.listen((_) => _guard(() async {
+            _flatplanPrint();
+          }));
+      bar.append(printBtn);
     }
     pane.append(bar);
 
@@ -4153,6 +4160,61 @@ class OfficeApp {
       e.stopPropagation();
       startDrag(e, true);
     }).toJS);
+  }
+
+  /// Print/PDF export: injects a .flatplan-print area at body level
+  /// with each page as an inch-sized sheet, then window.print(). The
+  /// print stylesheet hides everything else. "Save as PDF" in the
+  /// print dialog produces the PDF — no server round-trip.
+  void _flatplanPrint() {
+    final issue = _issueDetail;
+    if (issue == null) return;
+    final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
+        {'size': 'letter', 'pages': const <dynamic>[]};
+    final pages = (fp['pages'] as List?) ?? const [];
+    if (pages.isEmpty) {
+      _status('Nothing to print — the flatplan has no pages.', true);
+      return;
+    }
+    final docs = _flatplanDocLookup(issue);
+    final size = '${fp['size'] ?? 'letter'}';
+
+    // Printable width per page size (inches) — fits inside @page
+    // margins on letter/tabloid paper.
+    final widthIn = switch (size) {
+      'tabloid' => '10.4in',
+      'legal' => '7.6in',
+      'square' => '7.6in',
+      _ => '7.6in', // letter + custom
+    };
+
+    final root = _el('div')..className = 'flatplan-print';
+    for (final p in pages.whereType<Map>()) {
+      final pm = p.cast<String, dynamic>();
+      final sheet = _el('div')
+        ..className = 'fp-sheet'
+        ..style.cssText =
+            'position:relative;width:$widthIn;aspect-ratio:${_pageRatio(size)};'
+            'background:#fff;color:#222;border:1px solid #ccc;overflow:hidden;';
+      for (final f in ((pm['frames'] as List?) ?? const [])
+          .whereType<Map>()) {
+        sheet.append(_flatplanFrame(f.cast<String, dynamic>(), docs));
+      }
+      root.append(sheet);
+    }
+    document.body?.append(root);
+
+    var cleaned = false;
+    void cleanup() {
+      if (cleaned) return;
+      cleaned = true;
+      root.remove();
+    }
+
+    window.addEventListener('afterprint', ((Event _) => cleanup()).toJS);
+    // Fallback if afterprint never fires (some browsers/dialogs).
+    Timer(const Duration(seconds: 90), cleanup);
+    window.print();
   }
 
   static String _excerpt(String html, [int max = 220]) {
