@@ -1,6 +1,5 @@
 library trellis_shared.presentation.sections.price_tiers;
 
-import 'dart:js_interop';
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
@@ -186,10 +185,14 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
           featureItem.style.display = 'flex';
           featureItem.style.alignItems = 'center';
 
-          featureItem.innerHTML =
-              '<span style="color: var(--color-primary); margin-right: 12px; font-weight: 700; font-size: 1.1rem;">✓</span> '
-                      '<span style="line-height: 1.2;">${feature.toString()}</span>'
-                  .toJS;
+          final check = document.createElement('span') as HTMLElement
+            ..textContent = '✓'
+            ..style.cssText =
+                'color: var(--color-primary); margin-right: 12px; font-weight: 700; font-size: 1.1rem;';
+          featureItem.appendChild(check);
+          featureItem.appendChild(document.createElement('span') as HTMLElement
+            ..textContent = feature.toString()
+            ..style.lineHeight = '1.2');
           featuresList.appendChild(featureItem);
         }
         card.appendChild(featuresList);

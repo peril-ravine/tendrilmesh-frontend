@@ -335,15 +335,16 @@ void _detailsStep(HTMLElement container, ApiClient client,
 
   final summary = document.createElement('div') as HTMLElement;
   summary.className = 'booking-picker-summary';
-  final serviceName = _esc(service['name'] as String? ?? '');
-  final dayLabel = _esc(_formatDay(state['date'] as String));
-  final timeLabel = _esc(_formatTime(state['start'] as String));
+  final dayLabel = _formatDay(state['date'] as String);
+  final timeLabel = _formatTime(state['start'] as String);
   final priceLabel = service['price_cents'] != null
       ? ' · \$${((service['price_cents'] as num) / 100).toStringAsFixed(0)}'
       : '';
-  summary.innerHTML =
-      '<strong>$serviceName</strong><br>$dayLabel · $timeLabel$priceLabel'
-          .toJS;
+  summary.appendChild(document.createElement('strong') as HTMLElement
+    ..textContent = service['name']?.toString() ?? '');
+  summary.appendChild(document.createElement('br'));
+  summary.appendChild(document.createTextNode(
+      '$dayLabel · $timeLabel$priceLabel'));
   container.appendChild(summary);
 
   // Guest identity — required when booking without an account. The
@@ -538,9 +539,3 @@ String _formatTime(String iso) {
   final ap = d.hour < 12 ? 'am' : 'pm';
   return '$h:$m$ap';
 }
-
-String _esc(String s) => s
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');

@@ -115,8 +115,10 @@ Element renderPostDetailSection(
     final list = document.createElement('ul') as HTMLUListElement
       ..className = 'post-detail-facts';
     facts.forEach((key, value) {
-      final li = document.createElement('li') as HTMLLIElement
-        ..innerHTML = '<strong>${key}:</strong> $value'.toJS;
+      final li = document.createElement('li') as HTMLLIElement;
+      li.appendChild(document.createElement('strong') as HTMLElement
+        ..textContent = '$key:');
+      li.appendChild(document.createTextNode(' $value'));
       list.appendChild(li);
     });
     container.appendChild(list);

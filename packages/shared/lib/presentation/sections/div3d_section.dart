@@ -203,7 +203,8 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
 
               final iconEl = document.createElement('span');
               iconEl.className = 'widget-header-icon';
-              iconEl.innerHTML = "<i class='${itemIcon}'></i>".toJS;
+              iconEl.appendChild(
+                  document.createElement('i')..className = itemIcon);
               leftSection.appendChild(iconEl);
 
               final titleEl = document.createElement('span') as HTMLSpanElement;

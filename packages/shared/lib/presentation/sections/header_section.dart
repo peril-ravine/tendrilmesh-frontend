@@ -88,9 +88,10 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
       ..type = 'button'
       ..className = 'header-nav-toggle'
       ..setAttribute('aria-label', 'Menu')
-      ..setAttribute('aria-expanded', 'false')
-      ..innerHTML =
-          '<span></span><span></span><span></span>'.toJS;
+      ..setAttribute('aria-expanded', 'false');
+    for (var i = 0; i < 3; i++) {
+      toggle.appendChild(document.createElement('span'));
+    }
 
     final nav = document.createElement('nav');
     nav.className = 'header-navigation';

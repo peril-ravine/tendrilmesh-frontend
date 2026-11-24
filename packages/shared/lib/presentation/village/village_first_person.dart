@@ -411,6 +411,7 @@ class VillageFirstPerson {
   bool _satchelOpen = false;
   String _myRole = 'Stranger';
   List<Map<String, dynamic>> _satchelItems = [];
+  String? _satchelSig;
 
   String get _qs => villageSlug == null || villageSlug!.isEmpty
       ? ''
@@ -1893,10 +1894,30 @@ class VillageFirstPerson {
         ? '<div class="village-fp-satchel-row">…and ${nearby.length - 6} more</div>'
         : '';
     final loc = _tileAt(_x, _z);
+    // Signature-skip: the 2s HUD tick calls this while the panel is
+    // open — when nothing it displays changed, keep the DOM (and the
+    // pack's note draft) instead of rebuilding every tick.
+    final sig = [
+      name,
+      _myRole,
+      VillagePrefs.exploredCount(),
+      _finds.length,
+      hereOthers,
+      nearby.length,
+      loc?.name,
+      _vitals['food'],
+      _vitals['water'],
+      _vitals['morale'],
+      for (final e in nearby.take(6))
+        '${e.key}:${e.value.meta['name']}:${e.value.meta['user_id']}',
+      for (final it in _satchelItems) '${it['id']}:${it['qty']}:${it['name']}',
+    ].join('|');
+    if (sig == _satchelSig) return;
+    _satchelSig = sig;
     final rows = <String>[
       '<div class="village-fp-satchel-name">'
-          '${name != null && name.isNotEmpty ? name : 'Wanderer'}</div>',
-      '<div class="village-fp-satchel-role">$_myRole</div>',
+          '${name != null && name.isNotEmpty ? _escHtml(name) : 'Wanderer'}</div>',
+      '<div class="village-fp-satchel-role">${_escHtml(_myRole)}</div>',
       '<div class="village-fp-satchel-row">'
           'Charted ${VillagePrefs.exploredCount()} cells</div>',
       '<div class="village-fp-satchel-row">'
@@ -1906,7 +1927,7 @@ class VillageFirstPerson {
       if (whoRows.isNotEmpty) whoRows,
       if (whoMore.isNotEmpty) whoMore,
       '<div class="village-fp-satchel-row">'
-          'Location: ${loc?.name ?? 'the wilds'}</div>',
+          'Location: ${_escHtml(loc?.name ?? 'the wilds')}</div>',
     ];
     if (_vitals.isNotEmpty) {
       rows.add('<div class="village-fp-satchel-vitals">'

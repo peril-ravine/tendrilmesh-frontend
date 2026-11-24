@@ -131,6 +131,35 @@ Automated flags:
 - `village_render` (3.6k, FP widget) — reviewed: canvas renderer with
   proper dispose/onWidgetRemoved paths; deep-dive deferred.
 
+### innerHTML sweep — resolved
+
+Every `innerHTML` use in `lib/` is now classified:
+
+- **Template output (intended)**: `template_widget` pane renders
+  `TemplateRenderer` output; village_journal/stats/network_stats inject
+  mini-template fragments. This IS the target architecture.
+- **Authored content (legitimate)**: `body`, `bio_page`, `footer`,
+  `post_detail`/`project_detail` bodies, `retro_desktop` window html —
+  site-authored rich text, not chrome.
+- **OPA kit templating**: `ui_kit`, `image_picker`, `overview_rep` —
+  the OPA layer's own markup-string pattern with `OpaDom.esc`
+  escaping; consistent, self-contained. Candidate for mini-template
+  migration if OPA adopts server templates later.
+- **Clears**: `innerHTML = ''` resets — fine.
+- **Fixed this pass**: `price_tiers` feature rows (was an HTML literal
+  AND unescaped interpolation — now DOM-built, injection closed);
+  `post_detail` fact list (unescaped value — now DOM-built);
+  `div3d` header icon (class-attr interpolation — now DOM-built);
+  `booking_picker` summary (literal — now DOM-built, `_esc` helper
+  removed); `header` hamburger spans (literal — now DOM-built; the
+  cart SVG stays, SVG needs markup).
+- **village_first_person satchel**: was a full `innerHTML` rebuild on
+  every 2s HUD tick while open. Now signature-skips when displayed
+  data is unchanged (keeps DOM + pack note draft), and the previously
+  unescaped name/role/location interpolations go through `_escHtml`.
+  Row markup itself remains string-built — a mini-template migration
+  (`village_satchel`) is the follow-up if the panel grows.
+
 ## Known removals
 
 - `productConfigurator` section — removed (outdated, unreferenced by any
