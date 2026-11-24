@@ -813,12 +813,9 @@ class OfficeApp {
         ..style.cssText = 'opacity:0.6;');
     editor.append(meta);
 
-    final bodyArea = document.createElement('textarea') as HTMLTextAreaElement
-      ..value = '${n['body'] ?? ''}'
-      ..placeholder = 'Scratch pad…'
-      ..style.cssText =
-          '${_inputStyle()}flex:1;min-height:40vh;font-family:Georgia,serif;font-size:0.95rem;line-height:1.55;resize:vertical;';
-    editor.append(bodyArea);
+    final bodyWrap = _richEditor('body', 'Body', '${n['body'] ?? ''}', 320,
+        format: 'md');
+    editor.append(bodyWrap);
 
     final actions = _el('div')
       ..style.cssText =
@@ -836,7 +833,7 @@ class OfficeApp {
     act('Save', () async {
       await _api.putJson('/studio/notes/$slug', body: {
         'title': titleInput.value.trim(),
-        'body': bodyArea.value,
+        'body': _richValue(bodyWrap, 'body'),
         'pinned': pinBox.checked,
       });
       await _loadNotes();
@@ -1358,14 +1355,14 @@ class OfficeApp {
             'font-size:0.95rem;font-weight:600;margin-bottom:1rem;');
     }
 
-    // Agenda + minutes — shared rich-text documents (contenteditable,
-    // toolbar formatting; stored as HTML on the meeting).
+    // Agenda + minutes — shared rich-text documents. Stored as markdown
+    // (smaller, portable); legacy HTML content migrates on first save.
     final agendaWrap = _richEditor('agenda', 'Agenda',
-        '${m['agenda'] ?? ''}', 110);
+        '${m['agenda'] ?? ''}', 110, format: 'md');
     detail.append(agendaWrap);
     detail.append(_el('div')..style.cssText = 'height:0.9rem;');
     final minutesWrap = _richEditor('minutes', 'Minutes',
-        '${m['minutes'] ?? ''}', 130);
+        '${m['minutes'] ?? ''}', 130, format: 'md');
     detail.append(minutesWrap);
 
     // Save agenda+minutes
@@ -1443,11 +1440,12 @@ class OfficeApp {
 
   /// Contenteditable rich-text field (OpaRichEditor markup + wiring).
   /// The synced hidden input carries the HTML on save.
-  HTMLElement _richEditor(
-      String name, String label, String html, int minHeightPx) {
+  HTMLElement _richEditor(String name, String label, String content,
+      int minHeightPx,
+      {String format = 'html'}) {
     final wrap = _el('div');
     wrap.innerHTML = OpaRichEditor.field(label, name,
-            html: html, minHeightPx: minHeightPx)
+            html: content, minHeightPx: minHeightPx, format: format)
         .toJS;
     OpaRichEditor.mount(wrap);
     return wrap;
@@ -2483,7 +2481,7 @@ class OfficeApp {
 
     form.append(_el('div', text: 'Notes')
       ..style.cssText = 'font-size:0.82rem;font-weight:600;margin:0.4rem 0 0.35rem;');
-    final notesWrap = _richEditor('notes', 'Notes', '', 120);
+    final notesWrap = _richEditor('notes', 'Notes', '', 120, format: 'md');
     form.append(notesWrap);
 
     final createBtn =
@@ -2583,7 +2581,8 @@ class OfficeApp {
     detail.append(fields);
 
     // Notes rich editor
-    final notesWrap = _richEditor('notes', 'Notes', '${e['notes'] ?? ''}', 140);
+    final notesWrap = _richEditor('notes', 'Notes', '${e['notes'] ?? ''}', 140,
+        format: 'md');
     detail.append(notesWrap);
 
     // Save fields + notes
@@ -2784,7 +2783,7 @@ class OfficeApp {
 
     form.append(_el('div', text: 'Notes')
       ..style.cssText = 'font-size:0.82rem;font-weight:600;margin:0.4rem 0 0.35rem;');
-    final bodyWrap = _richEditor('body', 'Notes', '', 120);
+    final bodyWrap = _richEditor('body', 'Notes', '', 120, format: 'md');
     form.append(bodyWrap);
 
     final createBtn =
@@ -2872,7 +2871,8 @@ class OfficeApp {
       ..append(stageSel);
     detail.append(fields);
 
-    final bodyWrap = _richEditor('body', 'Notes', '${p['body'] ?? ''}', 140);
+    final bodyWrap = _richEditor('body', 'Notes', '${p['body'] ?? ''}', 140,
+        format: 'md');
     detail.append(bodyWrap);
 
     final saveBtn =
@@ -3173,13 +3173,9 @@ class OfficeApp {
     metaRow..append(kindSel)..append(assignInput);
     pane.append(metaRow);
 
-    // Body
-    final bodyArea = document.createElement('textarea') as HTMLTextAreaElement
-      ..value = '${d['body'] ?? ''}'
-      ..placeholder = 'Draft text…'
-      ..style.cssText =
-          '${_inputStyle()}width:100%;min-height:40vh;font-family:Georgia,serif;font-size:0.95rem;line-height:1.55;resize:vertical;';
-    pane.append(bodyArea);
+    // Body — articles store HTML (they become the printed page).
+    final bodyWrap = _richEditor('body', 'Body', '${d['body'] ?? ''}', 420);
+    pane.append(bodyWrap);
 
     // Action bar
     final actions = _el('div')
@@ -3200,7 +3196,7 @@ class OfficeApp {
         'title': titleInput.value.trim(),
         'kind': kindSel.value,
         'assigned_to': assignInput.value.trim(),
-        'body': bodyArea.value,
+        'body': _richValue(bodyWrap, 'body'),
       });
       await _loadDoc(slug);
       await _loadDocs();

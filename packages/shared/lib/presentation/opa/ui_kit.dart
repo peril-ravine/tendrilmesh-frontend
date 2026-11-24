@@ -4,6 +4,8 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import 'markdown.dart';
+
 /// Shared DOM/HTML helpers for OPA dashboard views — consolidated port of
 /// the PerilRavine dashboard's `ui/dom.dart`, `ui/widgets.dart`, `ui/modal.dart`
 /// and `ui/tile.dart`, adapted to package:web and the Trellis design tokens.
@@ -195,12 +197,21 @@ class OpaRichEditor {
   OpaRichEditor._();
 
   /// Field markup: label + toolbar + editable div + hidden input `name`.
+  ///
+  /// [format] controls what the hidden input stores: `'html'` (default)
+  /// keeps innerHTML; `'md'` stores markdown — [html] is then treated as
+  /// the *stored source* (markdown or legacy HTML, auto-detected) and is
+  /// converted for editing by [OpaMarkdown].
   static String field(String label, String name,
-      {String html = '', int minHeightPx = 220}) {
+      {String html = '', int minHeightPx = 220, String format = 'html'}) {
+    final isMd = format == 'md';
+    final bodyHtml = isMd ? '' : html;
+    final srcAttr =
+        isMd ? ' data-rich-source="${OpaDom.esc(html)}"' : '';
     return '''
       <div class="opa-field">
         <label class="opa-field-label">${OpaDom.esc(label)}</label>
-        <div class="opa-rich-editor" data-rich-editor>
+        <div class="opa-rich-editor" data-rich-editor data-rich-format="$format"$srcAttr>
           <div class="opa-rich-toolbar">
             <button type="button" data-cmd="bold" title="Bold"><b>B</b></button>
             <button type="button" data-cmd="italic" title="Italic"><i>I</i></button>
@@ -211,7 +222,7 @@ class OpaRichEditor {
             <button type="button" data-cmd="createLink" title="Link">🔗</button>
           </div>
           <div class="opa-rich-body" contenteditable="true"
-               style="min-height:${minHeightPx}px">${html}</div>
+               style="min-height:${minHeightPx}px">$bodyHtml</div>
           <input type="hidden" name="$name" value="">
         </div>
       </div>''';
@@ -226,9 +237,19 @@ class OpaRichEditor {
       final body = editor.querySelector('.opa-rich-body');
       final input = editor.querySelector('input[type="hidden"]');
       if (body == null || input == null) continue;
+      final isMd =
+          (editor.getAttribute('data-rich-format') ?? 'html') == 'md';
+
+      if (isMd) {
+        final src = editor.getAttribute('data-rich-source') ?? '';
+        body.innerHTML = OpaMarkdown.toHtml(src).toJS;
+      }
 
       void sync() {
-        (input as web.HTMLInputElement).value = (body.innerHTML as JSString?)?.toDart ?? '';
+        final value = isMd
+            ? OpaMarkdown.fromElement(body)
+            : (body.innerHTML as JSString?)?.toDart ?? '';
+        (input as web.HTMLInputElement).value = value;
       }
 
       body.addEventListener('input', ((web.Event _) => sync()).toJS);
