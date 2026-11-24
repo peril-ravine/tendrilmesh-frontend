@@ -74,7 +74,7 @@ class OfficeApp {
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
-  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'chat' | 'publication'
+  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'projects' | 'chat' | 'publication'
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
   List<Map<String, dynamic>> _tasks = [];
@@ -93,6 +93,13 @@ class OfficeApp {
   Map<String, dynamic>? _event;
   String _eventScope = 'upcoming'; // 'upcoming' | 'past' | 'all'
   bool _eventFormOpen = false;
+  List<Map<String, dynamic>> _projects = [];
+  Map<String, dynamic>? _project;
+  String _projScope = 'active';
+  bool _projFormOpen = false;
+  Map<String, List<Map<String, dynamic>>> _linkCandidates = {};
+  String _linkPickerType = 'task';
+  String _linkPickerSlug = '';
 
   static const _kinds = ['article', 'artwork', 'letter', 'photo', 'column', 'other'];
   static const _statusLabels = {
@@ -310,6 +317,81 @@ class OfficeApp {
     _event = (data['event'] as Map?)?.cast<String, dynamic>();
   }
 
+  Future<void> _loadProjects() async {
+    final data = await _api.getJson('/studio/projects?scope=$_projScope');
+    _projects = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  Future<void> _loadProject(String slug) async {
+    final data = await _api.getJson('/studio/projects/$slug');
+    _project = (data['project'] as Map?)?.cast<String, dynamic>();
+  }
+
+  /// Lazy-load link-picker candidates for one type.
+  Future<void> _ensureLinkCandidates(String type) async {
+    if (_linkCandidates.containsKey(type)) return;
+    _linkCandidates[type] = const [];
+    try {
+      switch (type) {
+        case 'task':
+          final d = await _api.getJson('/studio/tasks?scope=all');
+          _linkCandidates[type] = ((d['items'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => {
+                    'slug': '${e['slug']}',
+                    'title': '${e['done'] == true ? '✓ ' : ''}${e['text'] ?? ''}',
+                    'sub': e['due'] != null ? 'due ${e['due']}' : '',
+                  })
+              .toList();
+        case 'note':
+          final d = await _api.getJson('/studio/notes');
+          _linkCandidates[type] = ((d['items'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => {
+                    'slug': '${e['slug']}',
+                    'title': '${e['title'] ?? '(untitled)'}',
+                    'sub': 'note',
+                  })
+              .toList();
+        case 'meeting':
+          final d = await _api.getJson('/studio/meetings?scope=all');
+          _linkCandidates[type] = ((d['items'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => {
+                    'slug': '${e['slug']}',
+                    'title': '${e['title'] ?? '(untitled)'}',
+                    'sub': '${e['stage'] ?? ''}',
+                  })
+              .toList();
+        case 'event':
+          final d = await _api.getJson('/studio/events?scope=all');
+          _linkCandidates[type] = ((d['items'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => {
+                    'slug': '${e['slug']}',
+                    'title': '${e['title'] ?? '(untitled)'}',
+                    'sub': '${e['event_date'] ?? ''} ${e['stage'] ?? ''}',
+                  })
+              .toList();
+        case 'doc':
+          final d = await _api.getJson('/pencraft/docs');
+          _linkCandidates[type] = ((d['docs'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => {
+                    'slug': '${e['slug']}',
+                    'title': '${e['title'] ?? '(untitled)'}',
+                    'sub': '${e['kind'] ?? ''} · ${e['status'] ?? ''}',
+                  })
+              .toList();
+      }
+    } catch (_) {
+      _linkCandidates[type] = const [];
+    }
+  }
+
   // ---------- shell ----------
 
   void _renderGate(HTMLElement host) {
@@ -478,6 +560,15 @@ class OfficeApp {
       (document.documentElement as HTMLElement).style.height = '100%';
       return;
     }
+    if (_view == 'projects') {
+      wrap.append(_projectsPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
     if (_view == 'chat') {
       wrap.append(_chatTabPane(user));
       host.append(wrap);
@@ -590,6 +681,7 @@ class OfficeApp {
       ('ledger', 'Ledger'),
       ('shipments', 'Shipments'),
       ('events', 'Events'),
+      ('projects', 'Projects'),
       ('chat', 'Chat'),
       ('publication', 'Publication'),
     ]) {
@@ -634,6 +726,11 @@ class OfficeApp {
       await _loadShipments();
       if (_shipment == null && _shipments.isNotEmpty) {
         await _loadShipment('${_shipments.first['slug']}');
+      }
+    } else if (_view == 'projects') {
+      await _loadProjects();
+      if (_project == null && _projects.isNotEmpty) {
+        await _loadProject('${_projects.first['slug']}');
       }
     } else if (_view == 'events') {
       await _loadEvents();
@@ -2555,6 +2652,402 @@ class OfficeApp {
           }));
       actions.append(del);
     }
+    detail.append(actions);
+    return detail;
+  }
+
+  // ---------- projects ----------
+
+  static const _projScopes = [
+    ('active', 'Active'),
+    ('paused', 'Paused'),
+    ('done', 'Done'),
+    ('all', 'All'),
+  ];
+  static const _projStages = ['active', 'paused', 'done', 'archived'];
+  static const _linkTypes = ['task', 'note', 'meeting', 'event', 'doc'];
+
+  HTMLElement _projectsPane() {
+    final pane = _el('div')
+      ..style.cssText = 'flex:1;display:flex;min-height:0;';
+
+    final list = _el('div')
+      ..style.cssText =
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
+    final newBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Project')
+          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
+    newBtn.onClick.listen((_) => _guard(() async {
+          _projFormOpen = true;
+          _project = null;
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    list.append(newBtn);
+    final chips = _el('div')
+      ..style.cssText = 'display:flex;gap:0.3rem;flex-wrap:wrap;margin-bottom:0.5rem;';
+    for (final s in _projScopes) {
+      final active = _projScope == s.$1;
+      final chip = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+        ..style.cssText =
+            'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
+      chip.onClick.listen((_) => _guard(() async {
+            _projScope = s.$1;
+            await _loadProjects();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      chips.append(chip);
+    }
+    list.append(chips);
+    for (final p in _projects) {
+      list.append(_projectRow(p));
+    }
+    if (_projects.isEmpty) {
+      list.append(_el('p',
+              text: 'No projects — group related tasks, notes, and articles.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    }
+    pane.append(list);
+
+    final detail = _el('div')
+      ..style.cssText = 'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+    if (_projFormOpen) {
+      detail.append(_projectForm());
+    } else {
+      detail.append(_projectDetail());
+    }
+    pane.append(detail);
+    return pane;
+  }
+
+  HTMLElement _projectRow(Map<String, dynamic> p) {
+    final slug = '${p['slug']}';
+    final selected = slug == '${_project?['slug']}' && !_projFormOpen;
+    final links = (p['links'] as List?) ?? const [];
+    final series = '${p['series'] ?? ''}';
+    final due = p['due_date'] != null ? '${p['due_date']}' : '';
+    final row = _el('div')
+      ..style.cssText =
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
+    row.onClick.listen((_) {
+      _guard(() async {
+        _projFormOpen = false;
+        await _loadProject(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    row
+      ..append(_el('div',
+              text: '${p['title'] ?? '(untitled)'}',
+            )
+        ..style.cssText =
+            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+      ..append(_el('div',
+              text:
+                  '${series.isNotEmpty ? '$series · ' : ''}${due.isNotEmpty ? 'due $due · ' : ''}${'${p['stage'] ?? 'active'}'} · ${links.length} link${links.length == 1 ? '' : 's'}')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
+    return row;
+  }
+
+  // ---------- project create form ----------
+
+  HTMLElement _projectForm() {
+    final form = _el('div')
+      ..style.cssText = 'max-width:560px;';
+    form.append(_el('h3', text: 'New project')
+      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+
+    HTMLInputElement input(String placeholder, {String value = ''}) =>
+        (document.createElement('input') as HTMLInputElement)
+          ..type = 'text'
+          ..placeholder = placeholder
+          ..value = value
+          ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+
+    final titleInput = input('Title (e.g. Issue 12 coverage)');
+    final row = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.5rem;';
+    final seriesInput = input('Series (optional, e.g. Monthly issues)')
+      ..style.cssText = '${_inputStyle()}flex:1;margin-bottom:0;';
+    final dueInput = (document.createElement('input') as HTMLInputElement)
+      ..type = 'date'
+      ..style.cssText = '${_inputStyle()}flex:1;margin-bottom:0;';
+    row
+      ..append(seriesInput)
+      ..append(dueInput);
+    form
+      ..append(titleInput)
+      ..append(row);
+
+    form.append(_el('div', text: 'Notes')
+      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin:0.4rem 0 0.35rem;');
+    final bodyWrap = _richEditor('body', 'Notes', '', 120);
+    form.append(bodyWrap);
+
+    final createBtn =
+        _el('button', className: 'trellis-btn', text: 'Create project')
+          ..style.cssText = 'font-size:0.85rem;margin-top:0.8rem;';
+    createBtn.onClick.listen((_) => _guard(() async {
+          final title = titleInput.value.trim();
+          if (title.isEmpty) {
+            _status('Title is required.', true);
+            return;
+          }
+          final data = await _api.postJson('/studio/projects', body: {
+            'title': title,
+            'series': seriesInput.value.trim(),
+            'due_date': dueInput.value.isEmpty ? null : dueInput.value,
+            'body': _richValue(bodyWrap, 'body'),
+          });
+          final slug = '${(data['project'] as Map?)?['slug'] ?? ''}';
+          _projFormOpen = false;
+          await _loadProjects();
+          if (slug.isNotEmpty) await _loadProject(slug);
+          _status('Project created.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    form.append(createBtn);
+    return form;
+  }
+
+  // ---------- project detail ----------
+
+  HTMLElement _projectDetail() {
+    final detail = _el('div');
+    final p = _project;
+    if (p == null) {
+      detail.append(_el('p',
+              text: _projects.isEmpty
+                  ? 'No projects in this view — create one.'
+                  : 'Select a project, or create a new one.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      return detail;
+    }
+
+    final slug = '${p['slug']}';
+    final stage = '${p['stage'] ?? 'active'}';
+
+    final head = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.25rem;';
+    head.append(_el('h2', text: '${p['title'] ?? '(untitled)'}')
+      ..style.cssText = 'margin:0;font-size:1.15rem;');
+    head.append(_el('span', text: stage)
+      ..style.cssText =
+          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(112,86,60,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
+    detail.append(head);
+    detail.append(_el('div',
+            text: 'updated ${_fmtStamp('${p['updated_at']}')}')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.6;margin-bottom:1rem;');
+
+    // Editable fields: title, series, due, stage
+    final fields = _el('div')
+      ..style.cssText =
+          'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.5rem;margin-bottom:0.9rem;';
+    HTMLInputElement mkInput(String type, String value, [String ph = '']) =>
+        (document.createElement('input') as HTMLInputElement)
+          ..type = type
+          ..value = value
+          ..placeholder = ph
+          ..style.cssText = _inputStyle();
+    final titleI = mkInput('text', '${p['title'] ?? ''}', 'Title');
+    final seriesI = mkInput('text', '${p['series'] ?? ''}', 'Series');
+    final dueI = mkInput('date', '${p['due_date'] ?? ''}');
+    final stageSel = (document.createElement('select') as HTMLSelectElement)
+      ..style.cssText = _inputStyle();
+    for (final s in _projStages) {
+      stageSel.append((document.createElement('option') as HTMLOptionElement)
+        ..value = s
+        ..text = s
+        ..selected = s == stage);
+    }
+    fields
+      ..append(titleI)
+      ..append(seriesI)
+      ..append(dueI)
+      ..append(stageSel);
+    detail.append(fields);
+
+    final bodyWrap = _richEditor('body', 'Notes', '${p['body'] ?? ''}', 140);
+    detail.append(bodyWrap);
+
+    final saveBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save details')
+          ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
+    saveBtn.onClick.listen((_) => _guard(() async {
+          final title = titleI.value.trim();
+          if (title.isEmpty) {
+            _status('Title is required.', true);
+            return;
+          }
+          await _api.putJson('/studio/projects/$slug', body: {
+            'title': title,
+            'series': seriesI.value.trim(),
+            'due_date': dueI.value.isEmpty ? null : dueI.value,
+            'stage': stageSel.value,
+            'body': _richValue(bodyWrap, 'body'),
+          });
+          await _loadProject(slug);
+          await _loadProjects();
+          _status('Project saved.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    detail.append(saveBtn);
+
+    // Linked items
+    detail.append(_el('div', text: 'Linked items')
+      ..style.cssText =
+          'font-size:0.82rem;font-weight:600;margin:1.1rem 0 0.4rem;');
+    final items = (p['items'] as List?) ?? const [];
+    if (items.isEmpty) {
+      detail.append(_el('p', text: 'Nothing linked yet.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+    }
+    final linksWrap = _el('div')
+      ..style.cssText = 'display:flex;flex-direction:column;gap:0.3rem;';
+    for (final it in items.whereType<Map>()) {
+      final m = it.cast<String, dynamic>();
+      final type = '${m['type']}';
+      final itemSlug = '${m['slug']}';
+      final chip = _el('div')
+        ..style.cssText =
+            'display:flex;align-items:center;gap:0.5rem;padding:0.4rem 0.6rem;border:1px solid rgba(112,86,60,0.25);border-radius:8px;font-size:0.85rem;';
+      chip.append(_el('span', text: type)
+        ..style.cssText =
+            'font-size:0.68rem;font-weight:700;text-transform:uppercase;opacity:0.55;width:52px;flex-shrink:0;');
+      chip.append(_el('span', text: '${m['title'] ?? '(untitled)'}')
+        ..style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+      chip.append(_el('span', text: '${m['sub'] ?? ''}')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;');
+      final rm = _el('button', text: '✕')
+        ..style.cssText =
+            'background:none;border:none;cursor:pointer;font-size:0.8rem;opacity:0.5;padding:0 0.2rem;';
+      rm.onClick.listen((_) => _guard(() async {
+            final raw = ((p['links'] as List?) ?? const [])
+                .whereType<Map>()
+                .map((e) => e.cast<String, dynamic>())
+                .where((l) =>
+                    !('${l['type']}' == type && '${l['slug']}' == itemSlug))
+                .map((l) => {'type': l['type'], 'slug': l['slug']})
+                .toList();
+            await _api.putJson('/studio/projects/$slug',
+                body: {'links': raw});
+            await _loadProject(slug);
+            await _loadProjects();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      chip.append(rm);
+      linksWrap.append(chip);
+    }
+    detail.append(linksWrap);
+
+    // Add-link picker
+    final picker = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.4rem;align-items:center;margin-top:0.6rem;flex-wrap:wrap;';
+    final typeSel = (document.createElement('select') as HTMLSelectElement)
+      ..style.cssText = _inputStyle();
+    for (final t in _linkTypes) {
+      typeSel.append((document.createElement('option') as HTMLOptionElement)
+        ..value = t
+        ..text = t
+        ..selected = t == _linkPickerType);
+    }
+    final itemSel = (document.createElement('select') as HTMLSelectElement)
+      ..style.cssText = _inputStyle();
+    void fillItems() {
+      final type = _linkPickerType;
+      final cands = _linkCandidates[type] ?? const [];
+      itemSel.textContent = '';
+      var picked = false;
+      for (final c in cands) {
+        final opt = (document.createElement('option') as HTMLOptionElement)
+          ..value = '${c['slug']}'
+          ..text =
+              '${c['title']}${(c['sub'] ?? '').toString().isNotEmpty ? ' — ${c['sub']}' : ''}';
+        if ('${c['slug']}' == _linkPickerSlug) {
+          opt.selected = true;
+          picked = true;
+        }
+        itemSel.append(opt);
+      }
+      if (!picked && itemSel.options.length > 0) {
+        itemSel.selectedIndex = 0;
+      }
+    }
+
+    typeSel.onChange.listen((_) => _guard(() async {
+          _linkPickerType = typeSel.value;
+          _linkPickerSlug = '';
+          await _ensureLinkCandidates(_linkPickerType);
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    picker.append(typeSel);
+    picker.append(itemSel);
+    final addBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Link')
+          ..style.cssText = 'font-size:0.78rem;';
+    addBtn.onClick.listen((_) => _guard(() async {
+          final type = _linkPickerType;
+          await _ensureLinkCandidates(type);
+          fillItems();
+          final itemSlug = itemSel.value;
+          _linkPickerSlug = itemSlug;
+          if (itemSlug.isEmpty) {
+            _status('Pick an item to link.', true);
+            return;
+          }
+          final raw = ((p['links'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .map((l) => {'type': l['type'], 'slug': l['slug']})
+              .toList();
+          final exists = raw.any((l) =>
+              '${l['type']}' == type && '${l['slug']}' == itemSlug);
+          if (!exists) {
+            raw.add({'type': type, 'slug': itemSlug});
+          }
+          await _api.putJson('/studio/projects/$slug',
+              body: {'links': raw});
+          await _loadProject(slug);
+          await _loadProjects();
+          _status('Link added.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    picker.append(addBtn);
+    detail.append(picker);
+    // Kick off candidate load for the current picker type if needed.
+    if (!_linkCandidates.containsKey(_linkPickerType)) {
+      _ensureLinkCandidates(_linkPickerType).then((_) {
+        fillItems();
+      });
+    } else {
+      fillItems();
+    }
+
+    // Delete (owner or admin — API enforces)
+    final actions = _el('div')
+      ..style.cssText = 'margin-top:1rem;';
+    final del = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Delete project')
+      ..style.cssText = 'font-size:0.8rem;color:crimson;';
+    del.onClick.listen((_) => _guard(() async {
+          await _api.delete('/studio/projects/$slug');
+          _project = null;
+          await _loadProjects();
+          _status('Project deleted.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    actions.append(del);
     detail.append(actions);
     return detail;
   }
