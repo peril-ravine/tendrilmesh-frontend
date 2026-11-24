@@ -3719,7 +3719,8 @@ class OfficeApp {
       ..style.cssText =
           'position:absolute;left:${pct('x')}%;top:${pct('y')}%;width:${pct('w')}%;height:${pct('h')}%;'
           'border:1px dashed rgba(112,86,60,0.45);border-radius:3px;padding:4px;overflow:hidden;'
-          'font-size:0.72rem;line-height:1.35;background:rgba(255,255,255,0.6);box-sizing:border-box;';
+          'font-size:0.72rem;line-height:1.35;background:rgba(255,255,255,0.6);box-sizing:border-box;'
+          'display:flex;flex-direction:column;';
     final type = '${f['type'] ?? 'doc'}';
     frame.append(_el('div', text: type)
       ..style.cssText =
@@ -3747,17 +3748,25 @@ class OfficeApp {
         } else {
           final docStatus = _statusName('${doc['status'] ?? 'draft'}');
           final docKind = '${doc['kind'] ?? 'doc'}';
+          final cols = (f['columns'] as num?)?.toInt() ?? 1;
           frame
             ..append(_el('div',
                     text: '${doc['title'] ?? '(untitled)'}',
                   )
-                ..style.cssText = 'font-weight:700;font-size:0.8rem;')
+                ..style.cssText =
+                    'font-weight:700;font-size:0.74rem;margin-bottom:1px;')
             ..append(_el('div', text: '$docKind · $docStatus')
               ..style.cssText =
-                  'font-size:0.62rem;opacity:0.55;margin:1px 0 3px;')
-            ..append(_el('div',
-                    text: _excerpt('${doc['body'] ?? ''}'))
-                ..style.cssText = 'opacity:0.8;');
+                  'font-size:0.6rem;opacity:0.55;margin-bottom:2px;');
+          // Typeset preview: the article body flows inside the frame
+          // (columns when set); overflow is clipped like a real
+          // flatplan cell.
+          final bodyDiv = _el('div')..className = 'fp-doc-body';
+          bodyDiv.innerHTML = '${doc['body'] ?? ''}'.toJS;
+          bodyDiv.style.cssText =
+              'flex:1;min-height:0;overflow:hidden;font-size:0.64rem;line-height:1.4;'
+              '${cols > 1 ? 'column-count:$cols;column-gap:10px;' : ''}';
+          frame.append(bodyDiv);
         }
         final cap = '${f['caption'] ?? ''}';
         if (cap.isNotEmpty) {
@@ -4009,6 +4018,28 @@ class OfficeApp {
     }
     card.append(geo);
 
+    // Columns (doc frames) — text flow density
+    if (type == 'doc') {
+      final colsRow = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.5rem;align-items:center;margin-bottom:0.45rem;';
+      colsRow.append(_el('span', text: 'columns')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.65;width:52px;');
+      final colsI = (document.createElement('input') as HTMLInputElement)
+        ..type = 'number'
+        ..min = '1'
+        ..max = '6'
+        ..step = '1'
+        ..value = '${(f['columns'] as num?)?.toInt() ?? 1}'
+        ..style.cssText = '${_inputStyle()}width:64px;';
+      colsI.onChange.listen((_) => commit(() {
+            final v = int.tryParse(colsI.value) ?? 1;
+            f['columns'] = v.clamp(1, 6);
+          }));
+      colsRow.append(colsI);
+      card.append(colsRow);
+    }
+
     // Caption (doc/asset) or text body
     if (type == 'text') {
       final ta = document.createElement('textarea') as HTMLTextAreaElement
@@ -4217,13 +4248,6 @@ class OfficeApp {
     window.print();
   }
 
-  static String _excerpt(String html, [int max = 220]) {
-    final text = html
-        .replaceAll(RegExp(r'<[^>]*>'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    return text.length <= max ? text : '${text.substring(0, max)}…';
-  }
 
   // ---------- forms ----------
 
