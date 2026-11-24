@@ -69,11 +69,14 @@ class OfficeApp {
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
-  String _view = 'publication'; // 'desk' | 'tasks' | 'publication'
+  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'publication'
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
   List<Map<String, dynamic>> _tasks = [];
   String _taskScope = 'all'; // 'all' | 'today' | 'upcoming' | 'done'
+  List<Map<String, dynamic>> _meetings = [];
+  Map<String, dynamic>? _meeting;
+  String _meetScope = 'active'; // 'active' | 'past' | 'all'
 
   static const _kinds = ['article', 'artwork', 'letter', 'photo', 'column', 'other'];
   static const _statusLabels = {
@@ -237,6 +240,19 @@ class OfficeApp {
         .toList();
   }
 
+  Future<void> _loadMeetings() async {
+    final data = await _api.getJson('/studio/meetings?scope=$_meetScope');
+    _meetings = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  Future<void> _loadMeeting(String slug) async {
+    final data = await _api.getJson('/studio/meetings/$slug');
+    _meeting = (data['meeting'] as Map?)?.cast<String, dynamic>();
+  }
+
   // ---------- shell ----------
 
   void _renderGate(HTMLElement host) {
@@ -381,6 +397,15 @@ class OfficeApp {
       (document.documentElement as HTMLElement).style.height = '100%';
       return;
     }
+    if (_view == 'meetings') {
+      wrap.append(_meetingsPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
 
     // Filter chips + new submission
     final bar = _el('div')
@@ -471,6 +496,7 @@ class OfficeApp {
     for (final t in [
       ('desk', 'Desk'),
       ('tasks', 'Tasks'),
+      ('meetings', 'Meetings'),
       ('publication', 'Publication'),
     ]) {
       final active = _view == t.$1;
@@ -498,6 +524,11 @@ class OfficeApp {
       }
     } else if (_view == 'tasks') {
       await _loadTasks();
+    } else if (_view == 'meetings') {
+      await _loadMeetings();
+      if (_meeting == null && _meetings.isNotEmpty) {
+        await _loadMeeting('${_meetings.first['slug']}');
+      }
     } else if (_view == 'publication') {
       await _loadAll();
     }
@@ -821,6 +852,475 @@ class OfficeApp {
       return '${months[d.month - 1]} ${d.day}, ${two(d.hour)}:${two(d.minute)}';
     } catch (_) {
       return ts;
+    }
+  }
+
+  // ---------- meetings ----------
+
+  static const _meetScopes = [
+    ('active', 'Upcoming'),
+    ('past', 'Past'),
+    ('all', 'All'),
+  ];
+
+  int _myUid() => (_lastUser?['id'] as num?)?.toInt() ?? 0;
+
+  bool _canDeleteMeeting(Map<String, dynamic> m) {
+    final role = '${_lastUser?['role'] ?? ''}';
+    return '${m['created_by']}' == '$_myUid' ||
+        role == 'admin' ||
+        role == 'superAdmin';
+  }
+
+  HTMLElement _meetingsPane() {
+    final pane = _el('div')
+      ..style.cssText = 'flex:1;display:flex;min-height:0;';
+
+    // Meeting list
+    final list = _el('div')
+      ..style.cssText =
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(128,128,128,0.2);overflow-y:auto;padding:0.5rem;';
+    final newBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Meeting')
+          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
+    newBtn.onClick.listen((_) => _guard(() async {
+          _meetingFormOpen = true;
+          _meeting = null;
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    list.append(newBtn);
+    // Scope chips
+    final chips = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.3rem;margin-bottom:0.5rem;';
+    for (final s in _meetScopes) {
+      final active = _meetScope == s.$1;
+      final chip = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+        ..style.cssText =
+            'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
+      chip.onClick.listen((_) => _guard(() async {
+            _meetScope = s.$1;
+            await _loadMeetings();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      chips.append(chip);
+    }
+    list.append(chips);
+    for (final m in _meetings) {
+      list.append(_meetingRow(m));
+    }
+    if (_meetings.isEmpty) {
+      list.append(_el('p',
+              text: _meetScope == 'past'
+                  ? 'No past meetings.'
+                  : 'No meetings scheduled — plan the next one.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    }
+    pane.append(list);
+
+    // Detail / create form
+    final detail = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+    if (_meetingFormOpen) {
+      detail.append(_meetingForm());
+    } else {
+      detail.append(_meetingDetail());
+    }
+    pane.append(detail);
+    return pane;
+  }
+
+  HTMLElement _meetingRow(Map<String, dynamic> m) {
+    final slug = '${m['slug']}';
+    final selected = slug == '${_meeting?['slug']}' && !_meetingFormOpen;
+    final status = '${m['status'] ?? 'planning'}';
+    final when = '${m['scheduled_start'] ?? ''}';
+    final subtitle = status == 'planning' && when.isEmpty
+        ? 'polling for a time · ${((m['slots'] as List?) ?? const []).length} slots'
+        : when.isNotEmpty
+            ? _fmtSlot(when)
+            : status;
+    final row = _el('div')
+      ..style.cssText =
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(128,128,128,0.14);' : ''}';
+    row.onClick.listen((_) {
+      _guard(() async {
+        _meetingFormOpen = false;
+        await _loadMeeting(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    row
+      ..append(_el('div', text: '${m['title'] ?? '(untitled)'}')
+        ..style.cssText =
+            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+      ..append(_el('div',
+              text: '$subtitle · ${_meetStatusName(status)}')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
+    return row;
+  }
+
+  String _meetStatusName(String s) => switch (s) {
+        'scheduled' => 'scheduled',
+        'held' => 'held',
+        'cancelled' => 'cancelled',
+        _ => 'planning',
+      };
+
+  // ---------- meeting create form ----------
+
+  bool _meetingFormOpen = false;
+
+  HTMLElement _meetingForm() {
+    final form = _el('div')
+      ..style.cssText = 'max-width:560px;';
+    form.append(_el('h3', text: 'New meeting')
+      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+
+    final titleInput = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Meeting title (e.g. Weekly sync)'
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.75rem;';
+    form.append(titleInput);
+
+    form.append(_el('div', text: 'Proposed times — members vote yes / maybe / no:')
+      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin-bottom:0.4rem;');
+    final slotRows = _el('div')
+      ..style.cssText = 'display:flex;flex-direction:column;gap:0.4rem;margin-bottom:0.4rem;';
+    final slotInputs = <HTMLInputElement>[];
+
+    void addSlotRow() {
+      final row = _el('div')
+        ..style.cssText = 'display:flex;gap:0.4rem;align-items:center;';
+      final inp = document.createElement('input') as HTMLInputElement
+        ..type = 'datetime-local'
+        ..style.cssText = _inputStyle();
+      slotInputs.add(inp);
+      final rm = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '✕')
+        ..style.cssText = 'font-size:0.7rem;opacity:0.6;';
+      rm.onClick.listen((_) {
+        slotInputs.remove(inp);
+        row.remove();
+      });
+      row
+        ..append(inp)
+        ..append(rm);
+      slotRows.append(row);
+    }
+
+    addSlotRow();
+    addSlotRow();
+    addSlotRow();
+    form.append(slotRows);
+    final addSlotBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Add a time')
+          ..style.cssText = 'font-size:0.78rem;margin-bottom:0.9rem;';
+    addSlotBtn.onClick.listen((_) => addSlotRow());
+    form.append(addSlotBtn);
+
+    form.append(_el('div',
+            text: '—or schedule for an exact time (no poll):')
+        ..style.cssText = 'font-size:0.82rem;font-weight:600;margin-bottom:0.4rem;');
+    final exactInput = document.createElement('input') as HTMLInputElement
+      ..type = 'datetime-local'
+      ..style.cssText = _inputStyle();
+    form.append(exactInput);
+    form.append(_el('p',
+            text: 'If an exact time is set it wins; otherwise the meeting '
+                'opens as a poll over the proposed times.')
+        ..style.cssText = 'font-size:0.75rem;opacity:0.55;margin:0.4rem 0 0.9rem;');
+
+    final createBtn =
+        _el('button', className: 'trellis-btn', text: 'Create meeting')
+          ..style.cssText = 'font-size:0.85rem;';
+    createBtn.onClick.listen((_) => _guard(() async {
+          final title = titleInput.value.trim();
+          if (title.isEmpty) {
+            _status('Give the meeting a title.', true);
+            return;
+          }
+          final slots = slotInputs
+              .map((i) => i.value)
+              .where((v) => v.isNotEmpty)
+              .toList();
+          final body = <String, dynamic>{'title': title};
+          if (exactInput.value.isNotEmpty) {
+            body['scheduled_start'] = exactInput.value;
+          }
+          if (slots.isNotEmpty) body['slots'] = slots;
+          if (slots.isEmpty && exactInput.value.isEmpty) {
+            _status('Add at least one proposed time or an exact time.', true);
+            return;
+          }
+          final data = await _api.postJson('/studio/meetings', body: body);
+          final slug = '${(data['meeting'] as Map?)?['slug'] ?? ''}';
+          _meetingFormOpen = false;
+          await _loadMeetings();
+          if (slug.isNotEmpty) await _loadMeeting(slug);
+          _status('Meeting created.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    form.append(createBtn);
+    return form;
+  }
+
+  // ---------- meeting detail ----------
+
+  HTMLElement _meetingDetail() {
+    final detail = _el('div');
+    final m = _meeting;
+    if (m == null) {
+      detail.append(_el('p',
+              text: _meetings.isEmpty
+                  ? 'No meetings in this view — create one.'
+                  : 'Select a meeting, or create a new one.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      return detail;
+    }
+
+    final slug = '${m['slug']}';
+    final status = '${m['status'] ?? 'planning'}';
+
+    // Header
+    final head = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.25rem;';
+    head.append(_el('h2', text: '${m['title'] ?? '(untitled)'}')
+      ..style.cssText = 'margin:0;font-size:1.15rem;');
+    head.append(_el('span', text: _meetStatusName(status))
+      ..style.cssText =
+          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(128,128,128,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
+    detail.append(head);
+    detail.append(_el('div',
+            text:
+                'by ${m['created_by_name'] ?? '—'} · updated ${_fmtStamp('${m['updated_at']}')}')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.6;margin-bottom:1rem;');
+
+    // Time section
+    final when = '${m['scheduled_start'] ?? ''}';
+    if (status == 'planning' || when.isEmpty) {
+      final slots = (m['slots'] as List?) ?? const [];
+      if (slots.isNotEmpty) {
+        detail.append(_el('div', text: 'Proposed times — tap your answer:')
+          ..style.cssText =
+              'font-size:0.85rem;font-weight:600;margin-bottom:0.5rem;');
+        for (var i = 0; i < slots.length; i++) {
+          detail.append(_slotRow(slug, i, slots[i] as Map<String, dynamic>));
+        }
+        detail.append(_el('div')..style.cssText = 'height:0.75rem;');
+      }
+
+      // Pick-a-slot / custom time scheduler
+      final sched = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;';
+      final dtInput = document.createElement('input') as HTMLInputElement
+        ..type = 'datetime-local'
+        ..style.cssText = _inputStyle();
+      final setBtn =
+          _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Set time')
+            ..style.cssText = 'font-size:0.8rem;';
+      setBtn.onClick.listen((_) => _guard(() async {
+            if (dtInput.value.isEmpty) {
+              _status('Pick a date and time first.', true);
+              return;
+            }
+            await _api.putJson('/studio/meetings/$slug', body: {
+              'scheduled_start': dtInput.value,
+              'status': 'scheduled',
+            });
+            await _loadMeeting(slug);
+            _status('Meeting scheduled.');
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      sched
+        ..append(dtInput)
+        ..append(setBtn);
+      detail.append(sched);
+    } else {
+      detail.append(_el('div', text: 'When: ${_fmtSlot(when)}')
+        ..style.cssText =
+            'font-size:0.95rem;font-weight:600;margin-bottom:1rem;');
+    }
+
+    // Agenda
+    detail.append(_el('div', text: 'Agenda')
+      ..style.cssText = 'font-size:0.85rem;font-weight:600;margin-bottom:0.35rem;');
+    final agendaArea = document.createElement('textarea') as HTMLTextAreaElement
+      ..value = '${m['agenda'] ?? ''}'
+      ..placeholder = 'What will be discussed…'
+      ..style.cssText =
+          '${_inputStyle()}width:100%;min-height:90px;font-family:inherit;font-size:0.88rem;line-height:1.5;resize:vertical;';
+    detail.append(agendaArea);
+
+    // Minutes
+    detail.append(_el('div',
+            text: 'Minutes ${status == 'held' || '${m['minutes'] ?? ''}'.isNotEmpty ? '' : '(filled in after the meeting)'}')
+        ..style.cssText =
+            'font-size:0.85rem;font-weight:600;margin:0.9rem 0 0.35rem;');
+    final minutesArea = document.createElement('textarea') as HTMLTextAreaElement
+      ..value = '${m['minutes'] ?? ''}'
+      ..placeholder = 'Notes for members who could not attend…'
+      ..style.cssText =
+          '${_inputStyle()}width:100%;min-height:110px;font-family:inherit;font-size:0.88rem;line-height:1.5;resize:vertical;';
+    detail.append(minutesArea);
+
+    // Save agenda+minutes
+    final saveBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save agenda & minutes')
+          ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
+    saveBtn.onClick.listen((_) => _guard(() async {
+          await _api.putJson('/studio/meetings/$slug', body: {
+            'agenda': agendaArea.value,
+            'minutes': minutesArea.value,
+          });
+          await _loadMeeting(slug);
+          _status('Saved.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    detail.append(saveBtn);
+
+    // Lifecycle actions
+    final actions = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.9rem;';
+    void act(String label, Future<void> Function() fn,
+        {bool danger = false}) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText =
+            'font-size:0.8rem;${danger ? 'color:crimson;' : ''}';
+      b.onClick.listen((_) => _guard(fn));
+      actions.append(b);
+    }
+
+    if (status != 'held') {
+      act('Mark held', () async {
+        await _api.putJson('/studio/meetings/$slug',
+            body: {'status': 'held'});
+        await _loadMeetings();
+        await _loadMeeting(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    }
+    if (status == 'cancelled') {
+      act('Reopen', () async {
+        await _api.putJson('/studio/meetings/$slug',
+            body: {'status': 'planning'});
+        await _loadMeetings();
+        await _loadMeeting(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    } else {
+      act('Cancel meeting', () async {
+        await _api.putJson('/studio/meetings/$slug',
+            body: {'status': 'cancelled'});
+        await _loadMeetings();
+        await _loadMeeting(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      }, danger: true);
+    }
+    if (_canDeleteMeeting(m)) {
+      act('Delete', () async {
+        await _api.delete('/studio/meetings/$slug');
+        _meeting = null;
+        await _loadMeetings();
+        _status('Meeting deleted.');
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      }, danger: true);
+    }
+    detail.append(actions);
+    return detail;
+  }
+
+  HTMLElement _slotRow(String slug, int index, Map<String, dynamic> slot) {
+    final responses = (slot['responses'] as Map?) ?? const {};
+    var yes = 0, maybe = 0, no = 0;
+    String? myResponse;
+    for (final entry in responses.entries) {
+      final r = '${(entry.value as Map?)?['r'] ?? ''}';
+      if (r == 'yes') yes++;
+      if (r == 'maybe') maybe++;
+      if (r == 'no') no++;
+      if ('${entry.key}' == '$_myUid') myResponse = r;
+    }
+
+    final row = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border:1px solid rgba(128,128,128,0.2);border-radius:8px;margin-bottom:0.4rem;flex-wrap:wrap;';
+    row.append(_el('span', text: _fmtSlot('${slot['start']}'))
+      ..style.cssText = 'font-size:0.88rem;font-weight:600;min-width:130px;');
+    row.append(_el('span',
+            text: '✓$yes   ?$maybe   ✗$no')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.7;');
+
+    // My vote buttons — tapping the active one clears it (server toggles).
+    for (final v in [('yes', 'Yes'), ('maybe', 'Maybe'), ('no', 'No')]) {
+      final active = myResponse == v.$1;
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: v.$2)
+        ..style.cssText =
+            'font-size:0.75rem;padding:0.15rem 0.55rem;${active ? 'outline:2px solid currentColor;font-weight:700;' : 'opacity:0.6;'}';
+      b.onClick.listen((_) => _guard(() async {
+            await _api.postJson('/studio/meetings/$slug/respond',
+                body: {'slot': index, 'response': v.$1});
+            await _loadMeeting(slug);
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      row.append(b);
+    }
+
+    // Pick this slot as the meeting time
+    final pick = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Pick')
+      ..style.cssText = 'font-size:0.75rem;margin-left:auto;';
+    pick.title = 'Schedule the meeting for this time';
+    pick.onClick.listen((_) => _guard(() async {
+          await _api.putJson('/studio/meetings/$slug', body: {
+            'scheduled_start': '${slot['start']}',
+            'status': 'scheduled',
+          });
+          await _loadMeeting(slug);
+          await _loadMeetings();
+          _status('Meeting scheduled.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    row.append(pick);
+    return row;
+  }
+
+  static String _fmtSlot(String iso) {
+    // Accepts "YYYY-MM-DDTHH:MM" (datetime-local) or "YYYY-MM-DD HH:MM[:SS]"
+    try {
+      final d = DateTime.parse(iso.replaceFirst(' ', 'T'));
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      var h = d.hour % 12;
+      if (h == 0) h = 12;
+      final mm = d.minute.toString().padLeft(2, '0');
+      final ap = d.hour < 12 ? 'AM' : 'PM';
+      final day = d.weekday == DateTime.saturday || d.weekday == DateTime.sunday
+          ? ' (weekend)'
+          : '';
+      return '${months[d.month - 1]} ${d.day}, $h:$mm $ap$day';
+    } catch (_) {
+      return iso;
     }
   }
 
