@@ -70,7 +70,7 @@ class OfficeApp {
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
-  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'publication'
+  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'publication'
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
   List<Map<String, dynamic>> _tasks = [];
@@ -81,6 +81,10 @@ class OfficeApp {
   Map<String, dynamic>? _ledgerSummary;
   List<Map<String, dynamic>> _ledgerEntries = [];
   String _ledgerKindFilter = '';
+  List<Map<String, dynamic>> _shipments = [];
+  Map<String, dynamic>? _shipment;
+  String _shipScope = 'open'; // 'open' | 'done' | 'all'
+  bool _shipFormOpen = false;
 
   static const _kinds = ['article', 'artwork', 'letter', 'photo', 'column', 'other'];
   static const _statusLabels = {
@@ -270,6 +274,19 @@ class OfficeApp {
         .toList();
   }
 
+  Future<void> _loadShipments() async {
+    final data = await _api.getJson('/studio/shipments?status=$_shipScope');
+    _shipments = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  Future<void> _loadShipment(String slug) async {
+    final data = await _api.getJson('/studio/shipments/$slug');
+    _shipment = (data['shipment'] as Map?)?.cast<String, dynamic>();
+  }
+
   // ---------- shell ----------
 
   void _renderGate(HTMLElement host) {
@@ -432,6 +449,15 @@ class OfficeApp {
       (document.documentElement as HTMLElement).style.height = '100%';
       return;
     }
+    if (_view == 'shipments') {
+      wrap.append(_shipmentsPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
 
     // Filter chips + new submission
     final bar = _el('div')
@@ -524,6 +550,7 @@ class OfficeApp {
       ('tasks', 'Tasks'),
       ('meetings', 'Meetings'),
       ('ledger', 'Ledger'),
+      ('shipments', 'Shipments'),
       ('publication', 'Publication'),
     ]) {
       final active = _view == t.$1;
@@ -558,6 +585,11 @@ class OfficeApp {
       }
     } else if (_view == 'ledger') {
       await _loadLedger();
+    } else if (_view == 'shipments') {
+      await _loadShipments();
+      if (_shipment == null && _shipments.isNotEmpty) {
+        await _loadShipment('${_shipments.first['slug']}');
+      }
     } else if (_view == 'publication') {
       await _loadAll();
     }
@@ -1681,6 +1713,462 @@ class OfficeApp {
       panel.append(row);
     }
     return panel;
+  }
+
+  // ---------- shipments (fulfillment) ----------
+
+  static const _shipScopes = [
+    ('open', 'Open'),
+    ('done', 'Done'),
+    ('all', 'All'),
+  ];
+
+  HTMLElement _shipmentsPane() {
+    final pane = _el('div')
+      ..style.cssText = 'flex:1;display:flex;min-height:0;';
+
+    final list = _el('div')
+      ..style.cssText =
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(128,128,128,0.2);overflow-y:auto;padding:0.5rem;';
+    final newBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Shipment')
+          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
+    newBtn.onClick.listen((_) => _guard(() async {
+          _shipFormOpen = true;
+          _shipment = null;
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    list.append(newBtn);
+    final chips = _el('div')
+      ..style.cssText = 'display:flex;gap:0.3rem;margin-bottom:0.5rem;';
+    for (final s in _shipScopes) {
+      final active = _shipScope == s.$1;
+      final chip = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+        ..style.cssText =
+            'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
+      chip.onClick.listen((_) => _guard(() async {
+            _shipScope = s.$1;
+            await _loadShipments();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      chips.append(chip);
+    }
+    list.append(chips);
+    for (final s in _shipments) {
+      list.append(_shipmentRow(s));
+    }
+    if (_shipments.isEmpty) {
+      list.append(_el('p',
+              text: _shipScope == 'done'
+                  ? 'No completed shipments.'
+                  : 'No shipments yet — create a fulfillment batch.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    }
+    pane.append(list);
+
+    final detail = _el('div')
+      ..style.cssText = 'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+    if (_shipFormOpen) {
+      detail.append(_shipmentForm());
+    } else {
+      detail.append(_shipmentDetail());
+    }
+    pane.append(detail);
+    return pane;
+  }
+
+  HTMLElement _shipmentRow(Map<String, dynamic> s) {
+    final slug = '${s['slug']}';
+    final selected = slug == '${_shipment?['slug']}' && !_shipFormOpen;
+    final p = (s['progress'] as Map?) ?? const {};
+    final total = (p['total'] as num?)?.toInt() ?? 0;
+    final shipped = (p['shipped'] as num?)?.toInt() ?? 0;
+    final status = '${s['status'] ?? 'open'}';
+    final row = _el('div')
+      ..style.cssText =
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(128,128,128,0.14);' : ''}';
+    row.onClick.listen((_) {
+      _guard(() async {
+        _shipFormOpen = false;
+        await _loadShipment(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    row
+      ..append(_el('div',
+              text: '${s['title'] ?? '(untitled)'}',
+            )
+        ..style.cssText =
+            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+      ..append(_el('div',
+              text: '$shipped/$total shipped · ${_shipStatusName(status)}')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
+    return row;
+  }
+
+  String _shipStatusName(String s) => switch (s) {
+        'done' => 'done',
+        'cancelled' => 'cancelled',
+        _ => 'open',
+      };
+
+  // ---------- shipment create form ----------
+
+  HTMLElement _shipmentForm() {
+    final form = _el('div')
+      ..style.cssText = 'max-width:580px;';
+    form.append(_el('h3', text: 'New shipment batch')
+      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+
+    final titleInput = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Title (e.g. Issue 12 mailing)'
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.75rem;';
+    form.append(titleInput);
+
+    form.append(_el('div', text: 'Orders — one per line (name + address, or whatever identifies the package):')
+      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin-bottom:0.4rem;');
+    final ordersArea = document.createElement('textarea') as HTMLTextAreaElement
+      ..placeholder = 'Jane D. — 12 Pine St\nBob R. — 44 Oak Ave'
+      ..style.cssText =
+          '${_inputStyle()}width:100%;min-height:110px;font-family:inherit;font-size:0.85rem;';
+    form.append(ordersArea);
+
+    form.append(_el('div',
+            text: 'Consumables used per package (packing auto-logs these to the ledger):')
+        ..style.cssText =
+            'font-size:0.82rem;font-weight:600;margin:0.9rem 0 0.4rem;');
+    final consRows = _el('div')
+      ..style.cssText = 'display:flex;flex-direction:column;gap:0.4rem;';
+    void addConsRow([String item = '', String qty = '1', String unit = 'count']) {
+      final row = _el('div')
+        ..style.cssText = 'display:flex;gap:0.4rem;align-items:center;';
+      final itemInp = document.createElement('input') as HTMLInputElement
+        ..placeholder = 'Item'
+        ..value = item
+        ..style.cssText = '${_inputStyle()}flex:1;';
+      final qtyInp = document.createElement('input') as HTMLInputElement
+        ..type = 'number'
+        ..step = 'any'
+        ..min = '0'
+        ..value = qty
+        ..style.cssText = '${_inputStyle()}width:70px;';
+      final unitInp = document.createElement('input') as HTMLInputElement
+        ..placeholder = 'unit'
+        ..value = unit
+        ..style.cssText = '${_inputStyle()}width:90px;';
+      final rm = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '✕')
+        ..style.cssText = 'font-size:0.7rem;opacity:0.6;';
+      rm.onClick.listen((_) => row.remove());
+      row
+        ..append(itemInp)
+        ..append(qtyInp)
+        ..append(unitInp)
+        ..append(rm);
+      consRows.append(row);
+    }
+
+    addConsRow('Envelopes');
+    addConsRow('Stamps');
+    form.append(consRows);
+    final addConsBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Consumable')
+          ..style.cssText = 'font-size:0.75rem;margin:0.4rem 0 0.9rem;';
+    addConsBtn.onClick.listen((_) => addConsRow());
+    form.append(addConsBtn);
+
+    final createBtn =
+        _el('button', className: 'trellis-btn', text: 'Create shipment')
+          ..style.cssText = 'font-size:0.85rem;';
+    createBtn.onClick.listen((_) => _guard(() async {
+          final title = titleInput.value.trim();
+          if (title.isEmpty) {
+            _status('Give the shipment a title.', true);
+            return;
+          }
+          final orderLines = ordersArea.value
+              .split('\n')
+              .map((l) => l.trim())
+              .where((l) => l.isNotEmpty)
+              .toList();
+          final consumables = <Map<String, dynamic>>[];
+          for (var ri = 0; ri < consRows.children.length; ri++) {
+            final row = consRows.children.item(ri);
+            if (row is! HTMLElement) continue;
+            final inputs = row.querySelectorAll('input');
+            if (inputs.length < 3) continue;
+            final item = inputs.item(0) is HTMLInputElement
+                ? (inputs.item(0) as HTMLInputElement).value.trim()
+                : '';
+            final qty = inputs.item(1) is HTMLInputElement
+                ? double.tryParse((inputs.item(1) as HTMLInputElement).value) ?? 0
+                : 0;
+            final unit = inputs.item(2) is HTMLInputElement
+                ? (inputs.item(2) as HTMLInputElement).value.trim()
+                : '';
+            if (item.isNotEmpty && qty > 0) {
+              consumables.add({'item': item, 'qty': qty, 'unit': unit});
+            }
+          }
+          final data = await _api.postJson('/studio/shipments', body: {
+            'title': title,
+            'orders': orderLines,
+            'consumables': consumables,
+          });
+          final slug = '${(data['shipment'] as Map?)?['slug'] ?? ''}';
+          _shipFormOpen = false;
+          await _loadShipments();
+          if (slug.isNotEmpty) await _loadShipment(slug);
+          _status('Shipment created.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    form.append(createBtn);
+    return form;
+  }
+
+  // ---------- shipment detail ----------
+
+  HTMLElement _shipmentDetail() {
+    final detail = _el('div');
+    final s = _shipment;
+    if (s == null) {
+      detail.append(_el('p',
+              text: _shipments.isEmpty
+                  ? 'No shipments in this view — create a batch.'
+                  : 'Select a shipment, or create a new one.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      return detail;
+    }
+
+    final slug = '${s['slug']}';
+    final status = '${s['status'] ?? 'open'}';
+    final p = (s['progress'] as Map?) ?? const {};
+    final total = (p['total'] as num?)?.toInt() ?? 0;
+    final packed = (p['packed'] as num?)?.toInt() ?? 0;
+    final shipped = (p['shipped'] as num?)?.toInt() ?? 0;
+
+    // Header + progress
+    final head = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.25rem;';
+    head.append(_el('h2', text: '${s['title'] ?? '(untitled)'}')
+      ..style.cssText = 'margin:0;font-size:1.15rem;');
+    head.append(_el('span', text: _shipStatusName(status))
+      ..style.cssText =
+          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(128,128,128,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
+    detail.append(head);
+    detail.append(_el('div',
+            text: 'by ${s['created_by_name'] ?? '—'} · updated ${_fmtStamp('${s['updated_at']}')}')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.6;margin-bottom:0.6rem;');
+
+    // Progress bar
+    final pct = total == 0 ? 0 : (shipped / total * 100).round();
+    final bar = _el('div')
+      ..style.cssText =
+          'height:8px;border-radius:4px;background:rgba(128,128,128,0.18);overflow:hidden;margin-bottom:0.3rem;';
+    final fill = _el('div')
+      ..style.cssText =
+          'height:100%;width:${pct}%;background:currentColor;opacity:0.7;border-radius:4px;';
+    bar.append(fill);
+    detail
+      ..append(bar)
+      ..append(_el('div', text: '$shipped of $total shipped · $packed packed')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.65;margin-bottom:0.9rem;');
+
+    // Consumables note
+    final cons = (s['consumables'] as List?) ?? const [];
+    if (cons.isNotEmpty) {
+      final parts = cons.map((c) {
+        final m = (c as Map?)?.cast<String, dynamic>() ?? const {};
+        return '${_fmtQty(m['qty'])} ${m['unit'] ?? ''} ${m['item'] ?? ''}'.trim();
+      }).join(' + ');
+      detail.append(_el('div',
+              text: 'Each package consumes: $parts — packing logs this to the ledger automatically.')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.6;margin-bottom:0.9rem;');
+    }
+
+    // Orders checklist
+    detail.append(_el('div', text: 'Orders')
+      ..style.cssText = 'font-size:0.85rem;font-weight:600;margin-bottom:0.5rem;');
+    final orders = (s['orders'] as List?) ?? const [];
+    if (orders.isEmpty) {
+      detail.append(_el('p', text: 'No orders — add one below.')
+        ..style.cssText = 'font-size:0.82rem;opacity:0.6;margin-bottom:0.5rem;');
+    }
+    for (final o in orders) {
+      detail.append(_orderRow(slug, o as Map<String, dynamic>));
+    }
+
+    // Add order
+    if (status != 'cancelled') {
+      final addRow = _el('div')
+        ..style.cssText = 'display:flex;gap:0.4rem;margin:0.6rem 0 1rem;';
+      final labelInput = document.createElement('input') as HTMLInputElement
+        ..placeholder = 'Add an order (name + address…)'
+        ..style.cssText = '${_inputStyle()}flex:1;';
+      final addBtn =
+          _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Add')
+            ..style.cssText = 'font-size:0.8rem;';
+      Future<void> addOrder() async {
+        final label = labelInput.value.trim();
+        if (label.isEmpty) return;
+        await _api.postJson('/studio/shipments/$slug/orders',
+            body: {'label': label});
+        labelInput.value = '';
+        await _loadShipment(slug);
+        await _loadShipments();
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      }
+
+      addBtn.onClick.listen((_) => _guard(addOrder));
+      labelInput.onKeyDown.listen((e) {
+        if (e.key == 'Enter') _guard(addOrder);
+      });
+      addRow
+        ..append(labelInput)
+        ..append(addBtn);
+      detail.append(addRow);
+    }
+
+    // Batch actions
+    final actions = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;';
+    void act(String label, Future<void> Function() fn,
+        {bool danger = false}) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText =
+            'font-size:0.8rem;${danger ? 'color:crimson;' : ''}';
+      b.onClick.listen((_) => _guard(fn));
+      actions.append(b);
+    }
+
+    if (status == 'open') {
+      act('Mark done', () async {
+        await _api.putJson('/studio/shipments/$slug',
+            body: {'status': 'done'});
+        await _loadShipments();
+        await _loadShipment(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      act('Cancel shipment', () async {
+        await _api.putJson('/studio/shipments/$slug',
+            body: {'status': 'cancelled'});
+        await _loadShipments();
+        await _loadShipment(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      }, danger: true);
+    }
+    if (status == 'done' || status == 'cancelled') {
+      act('Reopen', () async {
+        await _api.putJson('/studio/shipments/$slug',
+            body: {'status': 'open'});
+        await _loadShipments();
+        await _loadShipment(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    }
+    final role = '${_lastUser?['role'] ?? ''}';
+    if ('${s['created_by']}' == '$_myUid' ||
+        role == 'admin' ||
+        role == 'superAdmin') {
+      act('Delete', () async {
+        await _api.delete('/studio/shipments/$slug');
+        _shipment = null;
+        await _loadShipments();
+        _status('Shipment deleted.');
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      }, danger: true);
+    }
+    detail.append(actions);
+    return detail;
+  }
+
+  HTMLElement _orderRow(String slug, Map<String, dynamic> o) {
+    final oid = '${o['id']}';
+    final status = '${o['status'] ?? 'pending'}';
+    final row = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border:1px solid rgba(128,128,128,0.18);border-radius:8px;margin-bottom:0.4rem;flex-wrap:wrap;';
+
+    final chip = _el('span', text: status)
+      ..style.cssText =
+          'font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;border:1px solid rgba(128,128,128,0.4);border-radius:9px;padding:0.08rem 0.5rem;min-width:56px;text-align:center;${status == 'shipped' ? 'opacity:0.55;' : ''}';
+    row.append(chip);
+    row.append(_el('span', text: '${o['label']}')
+      ..style.cssText =
+          'flex:1;min-width:140px;font-size:0.88rem;${status == 'shipped' ? 'opacity:0.55;text-decoration:line-through;' : ''}');
+
+    // Who/when stamps
+    if (status == 'packed' || status == 'shipped') {
+      row.append(_el('span',
+              text: 'packed by ${o['packed_by_name'] ?? '—'}')
+        ..style.cssText = 'font-size:0.7rem;opacity:0.55;');
+    }
+    if (status == 'shipped') {
+      row.append(_el('span',
+              text: 'shipped by ${o['shipped_by_name'] ?? '—'}')
+        ..style.cssText = 'font-size:0.7rem;opacity:0.55;');
+    }
+
+    Future<void> transition(String to) async {
+      await _api.postJson(
+          '/studio/shipments/$slug/orders/$oid/transition',
+          body: {'to': to});
+      await _loadShipment(slug);
+      await _loadShipments();
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    }
+
+    void tbtn(String label, String to, {bool primary = false}) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText =
+            'font-size:0.75rem;${primary ? 'font-weight:700;' : 'opacity:0.75;'}';
+      b.onClick.listen((_) => _guard(() => transition(to)));
+      row.append(b);
+    }
+
+    if (status == 'pending') {
+      tbtn('Pack', 'packed', primary: true);
+    } else if (status == 'packed') {
+      tbtn('Mark shipped', 'shipped', primary: true);
+      tbtn('Reopen', 'pending');
+    } else {
+      tbtn('Reopen', 'pending');
+    }
+
+    // Delete — pending orders anyone; packed/shipped creator/admin
+    // (server enforces; hide for non-privileged on packed+).
+    final canDelete = status == 'pending' ||
+        '${_shipment?['created_by']}' == '$_myUid' ||
+        ['admin', 'superAdmin'].contains('${_lastUser?['role'] ?? ''}');
+    if (canDelete) {
+      final del = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '✕')
+        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
+      del.onClick.listen((_) => _guard(() async {
+            await _api.delete('/studio/shipments/$slug/orders/$oid');
+            await _loadShipment(slug);
+            await _loadShipments();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      row.append(del);
+    }
+    return row;
   }
 
   // ---------- docs list ----------
