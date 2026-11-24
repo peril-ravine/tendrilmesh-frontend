@@ -19,11 +19,13 @@ void main() {
   });
 }
 
-/// Office — the editorial board workspace. Issue-centric: pick the
-/// issue being worked on, shepherd pencraft documents through
-/// draft → review → approved → published, and assemble the edition's
-/// contents in page order. Auth-gated like the dashboard: anonymous
-/// visitors get the sign-in modal; the pencraft API enforces roles.
+/// Office — the node studio: a distraction-free workspace where members
+/// do their work. Top-level views: **Desk** (private scratch-pad notes),
+/// **Tasks** (daily + persistent to-dos), and **Publication** (the
+/// editorial pipeline — issues, pencraft documents draft → review →
+/// approved → published, and edition assembly). Auth-gated like the
+/// dashboard: anonymous visitors get the sign-in modal; node APIs
+/// enforce ownership and roles.
 class OfficeApp {
   late ApiClient _api;
   late AuthService _auth;
@@ -63,6 +65,15 @@ class OfficeApp {
   String _rightTab = 'editor'; // 'editor' | 'assembly'
   bool _busy = false;
   String? _dragDocSlug;
+
+  // Studio state — Desk (notes) and Tasks are per-user private
+  // surfaces backed by /api/studio/*; Publication is the shared
+  // editorial pipeline.
+  String _view = 'publication'; // 'desk' | 'tasks' | 'publication'
+  List<Map<String, dynamic>> _notes = [];
+  Map<String, dynamic>? _note;
+  List<Map<String, dynamic>> _tasks = [];
+  String _taskScope = 'all'; // 'all' | 'today' | 'upcoming' | 'done'
 
   static const _kinds = ['article', 'artwork', 'letter', 'photo', 'column', 'other'];
   static const _statusLabels = {
@@ -203,6 +214,29 @@ class OfficeApp {
     _doc = (data['doc'] as Map?)?.cast<String, dynamic>();
   }
 
+  // ---------- studio data ----------
+
+  Future<void> _loadNotes() async {
+    final data = await _api.getJson('/studio/notes');
+    _notes = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  Future<void> _loadNote(String slug) async {
+    final data = await _api.getJson('/studio/notes/$slug');
+    _note = (data['note'] as Map?)?.cast<String, dynamic>();
+  }
+
+  Future<void> _loadTasks() async {
+    final data = await _api.getJson('/studio/tasks?scope=$_taskScope');
+    _tasks = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
   // ---------- shell ----------
 
   void _renderGate(HTMLElement host) {
@@ -326,6 +360,28 @@ class OfficeApp {
           'padding:0.35rem 1.25rem;font-size:0.8rem;border-bottom:1px solid rgba(128,128,128,0.12);min-height:1.4em;';
     wrap.append(statusEl);
 
+    // View switcher — the studio's top-level modules.
+    wrap.append(_viewTabs());
+
+    if (_view == 'desk') {
+      wrap.append(_deskPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
+    if (_view == 'tasks') {
+      wrap.append(_tasksPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
+
     // Filter chips + new submission
     final bar = _el('div')
       ..style.cssText =
@@ -405,6 +461,368 @@ class OfficeApp {
 
   static String _inputStyle() =>
       'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(128,128,128,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
+
+  // ---------- view switcher ----------
+
+  HTMLElement _viewTabs() {
+    final tabs = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.25rem;padding:0.5rem 1.25rem 0;border-bottom:1px solid rgba(128,128,128,0.2);';
+    for (final t in [
+      ('desk', 'Desk'),
+      ('tasks', 'Tasks'),
+      ('publication', 'Publication'),
+    ]) {
+      final active = _view == t.$1;
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: t.$2)
+        ..style.cssText =
+            'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(128,128,128,0.15);' : 'opacity:0.6;'}';
+      b.onClick.listen((_) => _guard(() async {
+            _view = t.$1;
+            await _loadViewData();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      tabs.append(b);
+    }
+    return tabs;
+  }
+
+  /// Lazy-load whichever studio dataset the active view needs.
+  Future<void> _loadViewData() async {
+    if (_view == 'desk' && _notes.isEmpty) {
+      await _loadNotes();
+      if (_note == null && _notes.isNotEmpty) {
+        await _loadNote('${_notes.first['slug']}');
+      }
+    } else if (_view == 'tasks') {
+      await _loadTasks();
+    } else if (_view == 'publication') {
+      await _loadAll();
+    }
+  }
+
+  // ---------- desk (scratch pad) ----------
+
+  HTMLElement _deskPane() {
+    final pane = _el('div')
+      ..style.cssText = 'flex:1;display:flex;min-height:0;';
+
+    // Note list
+    final list = _el('div')
+      ..style.cssText =
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(128,128,128,0.2);overflow-y:auto;padding:0.5rem;';
+    final newBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Note')
+          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
+    newBtn.onClick.listen((_) => _guard(() async {
+          final data = await _api.postJson('/studio/notes', body: {
+            'title': '',
+            'body': ' ',
+          });
+          final slug = '${(data['note'] as Map?)?['slug'] ?? ''}';
+          await _loadNotes();
+          if (slug.isNotEmpty) await _loadNote(slug);
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    list.append(newBtn);
+    for (final n in _notes) {
+      list.append(_noteRow(n));
+    }
+    if (_notes.isEmpty) {
+      list.append(_el('p', text: 'No notes yet — start a scratch pad.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    }
+    pane.append(list);
+
+    // Note editor
+    final editor = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1rem 1.25rem;display:flex;flex-direction:column;';
+    final n = _note;
+    if (n == null) {
+      editor.append(_el('p', text: 'Select a note, or create one.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      pane.append(editor);
+      return pane;
+    }
+
+    final slug = '${n['slug']}';
+    final titleInput = document.createElement('input') as HTMLInputElement
+      ..value = '${n['title'] ?? ''}'
+      ..placeholder = 'Title (optional)'
+      ..style.cssText =
+          '${_inputStyle()}font-size:1.05rem;font-weight:600;width:100%;margin-bottom:0.5rem;';
+    editor.append(titleInput);
+
+    final meta = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.75rem;align-items:center;margin-bottom:0.75rem;font-size:0.8rem;';
+    final pinLabel = _el('label')
+      ..style.cssText = 'display:flex;gap:0.35rem;align-items:center;cursor:pointer;';
+    final pinBox = document.createElement('input') as HTMLInputElement
+      ..type = 'checkbox';
+    pinBox.checked = n['pinned'] == true;
+    pinLabel
+      ..append(pinBox)
+      ..append(_el('span', text: 'Pinned'));
+    meta.append(pinLabel);
+    meta.append(_el('span',
+            text: 'updated ${_fmtStamp('${n['updated_at']}')}')
+        ..style.cssText = 'opacity:0.6;');
+    editor.append(meta);
+
+    final bodyArea = document.createElement('textarea') as HTMLTextAreaElement
+      ..value = '${n['body'] ?? ''}'
+      ..placeholder = 'Scratch pad…'
+      ..style.cssText =
+          '${_inputStyle()}flex:1;min-height:40vh;font-family:Georgia,serif;font-size:0.95rem;line-height:1.55;resize:vertical;';
+    editor.append(bodyArea);
+
+    final actions = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.5rem;margin-top:0.75rem;';
+    void act(String label, Future<void> Function() fn,
+        {bool danger = false}) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText =
+            'font-size:0.82rem;${danger ? 'color:crimson;' : ''}';
+      b.onClick.listen((_) => _guard(fn));
+      actions.append(b);
+    }
+
+    act('Save', () async {
+      await _api.putJson('/studio/notes/$slug', body: {
+        'title': titleInput.value.trim(),
+        'body': bodyArea.value,
+        'pinned': pinBox.checked,
+      });
+      await _loadNotes();
+      await _loadNote(slug);
+      _status('Note saved.');
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
+    act('Delete', () async {
+      await _api.delete('/studio/notes/$slug');
+      _note = null;
+      await _loadNotes();
+      if (_notes.isNotEmpty) await _loadNote('${_notes.first['slug']}');
+      _status('Note deleted.');
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    }, danger: true);
+    editor.append(actions);
+    pane.append(editor);
+    return pane;
+  }
+
+  HTMLElement _noteRow(Map<String, dynamic> n) {
+    final slug = '${n['slug']}';
+    final selected = slug == '${_note?['slug']}';
+    final preview = ('${n['body'] ?? ''}')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final label = ('${n['title'] ?? ''}').isNotEmpty
+        ? '${n['title']}'
+        : (preview.isEmpty ? '(empty note)' : preview);
+    final row = _el('div')
+      ..style.cssText =
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(128,128,128,0.14);' : ''}${n['pinned'] == true ? 'border-left:3px solid currentColor;' : ''}';
+    row.onClick.listen((_) {
+      _guard(() async {
+        await _loadNote(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    row
+      ..append(_el('div',
+              text: '${n['pinned'] == true ? '📌 ' : ''}$label')
+        ..style.cssText =
+            'font-size:0.85rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+      ..append(_el('div', text: _fmtStamp('${n['updated_at']}'))
+        ..style.cssText = 'font-size:0.7rem;opacity:0.55;margin-top:2px;');
+    return row;
+  }
+
+  // ---------- tasks ----------
+
+  static const _taskScopes = [
+    ('all', 'All'),
+    ('today', 'Today'),
+    ('upcoming', 'Upcoming'),
+    ('done', 'Done'),
+  ];
+
+  HTMLElement _tasksPane() {
+    final pane = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1.25rem;display:flex;flex-direction:column;align-items:center;';
+    final col = _el('div')
+      ..style.cssText = 'width:100%;max-width:680px;';
+
+    // Add-task form
+    final addRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.75rem;';
+    final textInput = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Add a task…'
+      ..style.cssText = '${_inputStyle()}flex:1;';
+    final dueInput = document.createElement('input') as HTMLInputElement
+      ..type = 'date'
+      ..style.cssText = _inputStyle();
+    final addBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Add')
+          ..style.cssText = 'font-size:0.82rem;';
+    Future<void> addTask() async {
+      final text = textInput.value.trim();
+      if (text.isEmpty) return;
+      await _api.postJson('/studio/tasks', body: {
+        'text': text,
+        'due': dueInput.value.isEmpty ? null : dueInput.value,
+      });
+      textInput.value = '';
+      dueInput.value = '';
+      await _loadTasks();
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    }
+
+    addBtn.onClick.listen((_) => _guard(addTask));
+    textInput.onKeyDown.listen((e) {
+      if (e.key == 'Enter') _guard(addTask);
+    });
+    addRow
+      ..append(textInput)
+      ..append(dueInput)
+      ..append(addBtn);
+    col.append(addRow);
+
+    // Scope chips
+    final chips = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.4rem;margin-bottom:0.75rem;flex-wrap:wrap;';
+    for (final s in _taskScopes) {
+      final active = _taskScope == s.$1;
+      final chip = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+        ..style.cssText =
+            'font-size:0.78rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
+      chip.onClick.listen((_) => _guard(() async {
+            _taskScope = s.$1;
+            await _loadTasks();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      chips.append(chip);
+    }
+    col.append(chips);
+
+    // Task rows
+    if (_tasks.isEmpty) {
+      col.append(_el('p',
+              text: _taskScope == 'done'
+                  ? 'Nothing done yet.'
+                  : 'No tasks here — add one above.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+    }
+    for (final t in _tasks) {
+      col.append(_taskRow(t));
+    }
+    pane.append(col);
+    return pane;
+  }
+
+  HTMLElement _taskRow(Map<String, dynamic> t) {
+    final slug = '${t['slug']}';
+    final done = t['done'] == true;
+    final row = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.6rem;padding:0.55rem 0.65rem;border-radius:8px;margin-bottom:2px;${done ? 'opacity:0.55;' : ''}';
+
+    final box = document.createElement('input') as HTMLInputElement
+      ..type = 'checkbox';
+    box.checked = done;
+    box.onChange.listen((_) => _guard(() async {
+          await _api.putJson('/studio/tasks/$slug',
+              body: {'done': box.checked});
+          await _loadTasks();
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    row.append(box);
+
+    final label = _el('span', text: '${t['text']}')
+      ..style.cssText =
+          'flex:1;font-size:0.9rem;${done ? 'text-decoration:line-through;' : ''}';
+    row.append(label);
+
+    final due = '${t['due'] ?? ''}';
+    if (due.isNotEmpty) {
+      final isToday = due == _todayStr();
+      final isOverdue = !done && due.compareTo(_todayStr()) < 0;
+      row.append(_el('span',
+              text: isToday ? 'today' : _fmtDueDate(due))
+        ..style.cssText =
+            'font-size:0.72rem;${isOverdue ? 'color:crimson;font-weight:600;' : 'opacity:0.6;'}');
+    }
+    final list = '${t['list'] ?? ''}';
+    if (list.isNotEmpty) {
+      row.append(_el('span', text: list)
+        ..style.cssText =
+            'font-size:0.7rem;opacity:0.5;border:1px solid rgba(128,128,128,0.3);border-radius:10px;padding:0.05rem 0.5rem;');
+    }
+
+    final del = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '✕')
+      ..style.cssText = 'font-size:0.7rem;opacity:0.6;';
+    del.onClick.listen((_) => _guard(() async {
+          await _api.delete('/studio/tasks/$slug');
+          await _loadTasks();
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    row.append(del);
+    return row;
+  }
+
+  static String _todayStr() {
+    final n = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${n.year}-${two(n.month)}-${two(n.day)}';
+  }
+
+  static String _fmtDueDate(String iso) {
+    // "2026-12-19" → "Dec 19"
+    try {
+      final d = DateTime.parse(iso);
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      return '${months[d.month - 1]} ${d.day}';
+    } catch (_) {
+      return iso;
+    }
+  }
+
+  static String _fmtStamp(String ts) {
+    // "2026-11-24 19:19:34" → "Nov 24, 19:19"
+    try {
+      final d = DateTime.parse(ts.replaceFirst(' ', 'T'));
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      String two(int v) => v.toString().padLeft(2, '0');
+      return '${months[d.month - 1]} ${d.day}, ${two(d.hour)}:${two(d.minute)}';
+    } catch (_) {
+      return ts;
+    }
+  }
 
   // ---------- docs list ----------
 
