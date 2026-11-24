@@ -133,7 +133,7 @@ class OfficeApp {
         (document.getElementById('app') as HTMLElement?) ?? document.body!;
     host.textContent = '';
     (document.body as HTMLElement).style.backgroundColor = '#f5efe3';
-    (document.body as HTMLElement).style.color = '#33291f';
+    (document.body as HTMLElement).style.color = '#2b2118';
 
     final token = window.localStorage.getItem('auth_token');
     Map<String, dynamic>? user;
@@ -335,7 +335,7 @@ class OfficeApp {
     // Header
     final head = _el('header')
       ..style.cssText =
-          'display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:0.75rem 1.25rem;border-bottom:1px solid rgba(140,110,80,0.2);';
+          'display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:0.75rem 1.25rem;border-bottom:1px solid rgba(112,86,60,0.2);';
     head.append(_el('strong', text: 'Office')
       ..style.cssText = 'font-size:1.1rem;');
 
@@ -426,7 +426,7 @@ class OfficeApp {
     final statusEl = _el('div', text: '')
       ..id = 'office-status'
       ..style.cssText =
-          'padding:0.35rem 1.25rem;font-size:0.8rem;border-bottom:1px solid rgba(140,110,80,0.12);min-height:1.4em;';
+          'padding:0.35rem 1.25rem;font-size:0.8rem;border-bottom:1px solid rgba(112,86,60,0.12);min-height:1.4em;';
     wrap.append(statusEl);
 
     // View switcher — the studio's top-level modules.
@@ -490,7 +490,7 @@ class OfficeApp {
     // Filter chips + new submission
     final bar = _el('div')
       ..style.cssText =
-          'display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;padding:0.6rem 1.25rem;border-bottom:1px solid rgba(140,110,80,0.15);';
+          'display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;padding:0.6rem 1.25rem;border-bottom:1px solid rgba(112,86,60,0.15);';
     for (final entry in _statusLabels.entries) {
       final chip = _el('button',
           className: 'trellis-btn trellis-btn-sm',
@@ -530,7 +530,7 @@ class OfficeApp {
     // Left: doc list
     final list = _el('div')
       ..style.cssText =
-          'width:300px;flex-shrink:0;border-right:1px solid rgba(140,110,80,0.2);overflow-y:auto;padding:0.5rem;';
+          'width:300px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     for (final d in _docs) {
       list.append(_docRow(d));
     }
@@ -565,14 +565,14 @@ class OfficeApp {
   }
 
   static String _inputStyle() =>
-      'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(140,110,80,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
+      'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(112,86,60,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
 
   // ---------- view switcher ----------
 
   HTMLElement _viewTabs() {
     final tabs = _el('div')
       ..style.cssText =
-          'display:flex;gap:0.25rem;padding:0.5rem 1.25rem 0;border-bottom:1px solid rgba(140,110,80,0.2);';
+          'display:flex;gap:0.25rem;padding:0.5rem 1.25rem 0;border-bottom:1px solid rgba(112,86,60,0.2);';
     for (final t in [
       ('desk', 'Desk'),
       ('tasks', 'Tasks'),
@@ -588,7 +588,7 @@ class OfficeApp {
               '${active ? ' office-tab-active' : ''}',
           text: t.$2)
         ..style.cssText =
-            'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(140,110,80,0.15);' : 'opacity:0.6;'}';
+            'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(112,86,60,0.15);' : 'opacity:0.6;'}';
       b.onClick.listen((_) => _guard(() async {
             _view = t.$1;
             await _loadViewData();
@@ -640,7 +640,7 @@ class OfficeApp {
     // Note list
     final list = _el('div')
       ..style.cssText =
-          'width:280px;flex-shrink:0;border-right:1px solid rgba(140,110,80,0.2);overflow-y:auto;padding:0.5rem;';
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
         _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Note')
           ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
@@ -759,7 +759,7 @@ class OfficeApp {
         : (preview.isEmpty ? '(empty note)' : preview);
     final row = _el('div')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(140,110,80,0.14);' : ''}${n['pinned'] == true ? 'border-left:3px solid currentColor;' : ''}';
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}${n['pinned'] == true ? 'border-left:3px solid currentColor;' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         await _loadNote(slug);
@@ -901,7 +901,7 @@ class OfficeApp {
     if (list.isNotEmpty) {
       row.append(_el('span', text: list)
         ..style.cssText =
-            'font-size:0.7rem;opacity:0.5;border:1px solid rgba(140,110,80,0.3);border-radius:10px;padding:0.05rem 0.5rem;');
+            'font-size:0.7rem;opacity:0.5;border:1px solid rgba(112,86,60,0.3);border-radius:10px;padding:0.05rem 0.5rem;');
     }
 
     final del = _el('button',
@@ -976,7 +976,7 @@ class OfficeApp {
     // Meeting list
     final list = _el('div')
       ..style.cssText =
-          'width:280px;flex-shrink:0;border-right:1px solid rgba(140,110,80,0.2);overflow-y:auto;padding:0.5rem;';
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
         _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Meeting')
           ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
@@ -1043,7 +1043,7 @@ class OfficeApp {
             : status;
     final row = _el('div')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(140,110,80,0.14);' : ''}';
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         _meetingFormOpen = false;
@@ -1192,7 +1192,7 @@ class OfficeApp {
       ..style.cssText = 'margin:0;font-size:1.15rem;');
     head.append(_el('span', text: _meetStatusName(status))
       ..style.cssText =
-          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(140,110,80,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
+          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(112,86,60,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
     detail.append(head);
     detail.append(_el('div',
             text:
@@ -1361,7 +1361,7 @@ class OfficeApp {
 
     final row = _el('div')
       ..style.cssText =
-          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border:1px solid rgba(140,110,80,0.2);border-radius:8px;margin-bottom:0.4rem;flex-wrap:wrap;';
+          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border:1px solid rgba(112,86,60,0.2);border-radius:8px;margin-bottom:0.4rem;flex-wrap:wrap;';
     row.append(_el('span', text: _fmtSlot('${slot['start']}'))
       ..style.cssText = 'font-size:0.88rem;font-weight:600;min-width:130px;');
     row.append(_el('span',
@@ -1484,7 +1484,7 @@ class OfficeApp {
     ]) {
       final card = _el('div')
         ..style.cssText =
-            'border:1px solid rgba(140,110,80,0.25);border-radius:10px;padding:0.7rem 0.9rem;';
+            'border:1px solid rgba(112,86,60,0.25);border-radius:10px;padding:0.7rem 0.9rem;';
       card
         ..append(_el('div', text: c.$1)
           ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:2px;')
@@ -1534,7 +1534,7 @@ class OfficeApp {
     // Right column: add form + inventory
     final side = _el('div')
       ..style.cssText =
-          'width:320px;flex-shrink:0;border:1px solid rgba(140,110,80,0.2);border-radius:10px;padding:0.9rem;';
+          'width:320px;flex-shrink:0;border:1px solid rgba(112,86,60,0.2);border-radius:10px;padding:0.9rem;';
     side.append(_ledgerForm());
     side.append(_el('div')..style.cssText = 'height:1rem;');
     side.append(_inventoryPanel(s));
@@ -1560,12 +1560,12 @@ class OfficeApp {
 
     final row = _el('div')
       ..style.cssText =
-          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(140,110,80,0.12);font-size:0.85rem;';
+          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(112,86,60,0.12);font-size:0.85rem;';
     row.append(_el('span', text: _fmtDate('${e['entry_date']}'))
       ..style.cssText = 'font-size:0.75rem;opacity:0.6;min-width:64px;');
     row.append(_el('span', text: _ledgerKindLabel(kind))
       ..style.cssText =
-          'font-size:0.7rem;font-weight:600;border:1px solid rgba(140,110,80,0.35);border-radius:9px;padding:0.05rem 0.45rem;min-width:58px;text-align:center;');
+          'font-size:0.7rem;font-weight:600;border:1px solid rgba(112,86,60,0.35);border-radius:9px;padding:0.05rem 0.45rem;min-width:58px;text-align:center;');
     row
       ..append(_el('span', text: desc)
         ..style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
@@ -1738,7 +1738,7 @@ class OfficeApp {
       final low = (onHand is num) && onHand <= 0;
       final row = _el('div')
         ..style.cssText =
-            'display:flex;justify-content:space-between;font-size:0.85rem;padding:0.3rem 0;border-bottom:1px solid rgba(140,110,80,0.12);';
+            'display:flex;justify-content:space-between;font-size:0.85rem;padding:0.3rem 0;border-bottom:1px solid rgba(112,86,60,0.12);';
       row
         ..append(_el('span', text: name)
           ..style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
@@ -1765,7 +1765,7 @@ class OfficeApp {
 
     final list = _el('div')
       ..style.cssText =
-          'width:280px;flex-shrink:0;border-right:1px solid rgba(140,110,80,0.2);overflow-y:auto;padding:0.5rem;';
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
         _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Shipment')
           ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
@@ -1825,7 +1825,7 @@ class OfficeApp {
     final status = '${s['status'] ?? 'open'}';
     final row = _el('div')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(140,110,80,0.14);' : ''}';
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         _shipFormOpen = false;
@@ -1996,7 +1996,7 @@ class OfficeApp {
       ..style.cssText = 'margin:0;font-size:1.15rem;');
     head.append(_el('span', text: _shipStatusName(status))
       ..style.cssText =
-          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(140,110,80,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
+          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(112,86,60,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
     detail.append(head);
     detail.append(_el('div',
             text: 'by ${s['created_by_name'] ?? '—'} · updated ${_fmtStamp('${s['updated_at']}')}')
@@ -2006,7 +2006,7 @@ class OfficeApp {
     final pct = total == 0 ? 0 : (shipped / total * 100).round();
     final bar = _el('div')
       ..style.cssText =
-          'height:8px;border-radius:4px;background:rgba(140,110,80,0.18);overflow:hidden;margin-bottom:0.3rem;';
+          'height:8px;border-radius:4px;background:rgba(112,86,60,0.18);overflow:hidden;margin-bottom:0.3rem;';
     final fill = _el('div')
       ..style.cssText =
           'height:100%;width:${pct}%;background:currentColor;opacity:0.7;border-radius:4px;';
@@ -2136,11 +2136,11 @@ class OfficeApp {
     final status = '${o['status'] ?? 'pending'}';
     final row = _el('div')
       ..style.cssText =
-          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border:1px solid rgba(140,110,80,0.18);border-radius:8px;margin-bottom:0.4rem;flex-wrap:wrap;';
+          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border:1px solid rgba(112,86,60,0.18);border-radius:8px;margin-bottom:0.4rem;flex-wrap:wrap;';
 
     final chip = _el('span', text: status)
       ..style.cssText =
-          'font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;border:1px solid rgba(140,110,80,0.4);border-radius:9px;padding:0.08rem 0.5rem;min-width:56px;text-align:center;${status == 'shipped' ? 'opacity:0.55;' : ''}';
+          'font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;border:1px solid rgba(112,86,60,0.4);border-radius:9px;padding:0.08rem 0.5rem;min-width:56px;text-align:center;${status == 'shipped' ? 'opacity:0.55;' : ''}';
     row.append(chip);
     row.append(_el('span', text: '${o['label']}')
       ..style.cssText =
@@ -2255,7 +2255,7 @@ class OfficeApp {
 
     final list = _el('div')
       ..style.cssText =
-          'width:280px;flex-shrink:0;border-right:1px solid rgba(140,110,80,0.2);overflow-y:auto;padding:0.5rem;';
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
         _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Event')
           ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
@@ -2312,7 +2312,7 @@ class OfficeApp {
     final expected = (e['expected_cents'] as num?)?.toInt();
     final row = _el('div')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(140,110,80,0.14);' : ''}';
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         _eventFormOpen = false;
@@ -2432,7 +2432,7 @@ class OfficeApp {
       ..style.cssText = 'margin:0;font-size:1.15rem;');
     head.append(_el('span', text: _eventStatusName(status))
       ..style.cssText =
-          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(140,110,80,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
+          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(112,86,60,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
     detail.append(head);
     detail.append(_el('div', text: _eventWhen(e))
       ..style.cssText = 'font-size:0.9rem;font-weight:600;margin-bottom:0.25rem;');
@@ -2552,7 +2552,7 @@ class OfficeApp {
     final selected = slug == '${_doc?['slug']}';
     final row = _el('div')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(140,110,80,0.14);' : ''}';
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         await _loadDoc(slug);
@@ -2583,13 +2583,13 @@ class OfficeApp {
   HTMLElement _rightTabs() {
     final tabs = _el('div')
       ..style.cssText =
-          'display:flex;gap:0.25rem;padding:0.5rem 1rem 0;border-bottom:1px solid rgba(140,110,80,0.2);';
+          'display:flex;gap:0.25rem;padding:0.5rem 1rem 0;border-bottom:1px solid rgba(112,86,60,0.2);';
     for (final t in [('editor', 'Document'), ('assembly', 'Issue assembly')]) {
       final active = _rightTab == t.$1;
       final b = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: t.$2)
         ..style.cssText =
-            'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(140,110,80,0.15);' : 'opacity:0.6;'}';
+            'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(112,86,60,0.15);' : 'opacity:0.6;'}';
       b.onClick.listen((_) {
         _rightTab = t.$1;
         _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
@@ -2799,7 +2799,7 @@ class OfficeApp {
     final listEl = _el('div')
       ..id = 'issue-contents'
       ..style.cssText =
-          'border:1px dashed rgba(140,110,80,0.35);border-radius:8px;min-height:60px;margin-bottom:0.75rem;';
+          'border:1px dashed rgba(112,86,60,0.35);border-radius:8px;min-height:60px;margin-bottom:0.75rem;';
 
     for (var i = 0; i < resolved.length; i++) {
       final doc = resolved[i];
@@ -2905,7 +2905,7 @@ class OfficeApp {
       ..setAttribute('data-sort-item', docSlug)
       ..setAttribute('draggable', 'true')
       ..style.cssText =
-          'display:flex;align-items:center;gap:0.5rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(140,110,80,0.12);font-size:0.85rem;cursor:grab;';
+          'display:flex;align-items:center;gap:0.5rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(112,86,60,0.12);font-size:0.85rem;cursor:grab;';
     row.append(_el('span', text: '${index + 1}.')
       ..style.cssText = 'opacity:0.5;min-width:1.4em;');
     row.append(_el('span',
@@ -3009,11 +3009,11 @@ class OfficeApp {
 
     final panel = _el('div')
       ..style.cssText =
-          'position:fixed;top:0;right:0;bottom:0;width:min(400px,94vw);background:var(--surface,#1a1a22);color:inherit;border-left:1px solid rgba(140,110,80,0.3);z-index:55;display:flex;flex-direction:column;font-size:0.9rem;';
+          'position:fixed;top:0;right:0;bottom:0;width:min(400px,94vw);background:var(--surface,#1a1a22);color:inherit;border-left:1px solid rgba(112,86,60,0.3);z-index:55;display:flex;flex-direction:column;font-size:0.9rem;';
 
     final head = _el('div')
       ..style.cssText =
-          'display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.9rem;border-bottom:1px solid rgba(140,110,80,0.2);';
+          'display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.9rem;border-bottom:1px solid rgba(112,86,60,0.2);';
     head.append(_el('strong', text: 'Chat')..style.cssText = 'font-size:0.95rem;');
     final spacer = _el('span')..style.cssText = 'flex:1;';
     head.append(spacer);
@@ -3042,12 +3042,12 @@ class OfficeApp {
 
     final inputRow = _el('div')
       ..style.cssText =
-          'display:none;gap:0.5rem;padding:0.6rem;border-top:1px solid rgba(140,110,80,0.2);';
+          'display:none;gap:0.5rem;padding:0.6rem;border-top:1px solid rgba(112,86,60,0.2);';
     final input = document.createElement('textarea') as HTMLTextAreaElement
       ..placeholder = 'Message…'
       ..rows = 1
       ..style.cssText =
-          'flex:1;resize:none;padding:0.45rem 0.6rem;border-radius:8px;border:1px solid rgba(140,110,80,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;';
+          'flex:1;resize:none;padding:0.45rem 0.6rem;border-radius:8px;border:1px solid rgba(112,86,60,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;';
     final sendBtn = _el('button', className: 'trellis-btn', text: 'Send')
       ..style.cssText = 'font-size:0.85rem;';
     void send() {
@@ -3262,7 +3262,7 @@ class OfficeApp {
       final id = (c['id'] as num?)?.toInt() ?? 0;
       final row = _el('div')
         ..style.cssText =
-            'padding:0.55rem 0.6rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${id == _chatConvId ? 'background:rgba(140,110,80,0.15);' : ''}';
+            'padding:0.55rem 0.6rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${id == _chatConvId ? 'background:rgba(112,86,60,0.15);' : ''}';
       final unread = (c['unread_count'] as num?)?.toInt() ?? 0;
       row.onClick.listen((_) {
         _chatConvId = id;
@@ -3349,7 +3349,7 @@ class OfficeApp {
       final mine = (m['sender_id'] as num?)?.toInt() == _chatUserId;
       final bubble = _el('div')
         ..style.cssText =
-            'max-width:82%;padding:0.45rem 0.65rem;border-radius:10px;font-size:0.85rem;line-height:1.4;${mine ? 'align-self:flex-end;background:rgba(70,110,200,0.35);' : 'align-self:flex-start;background:rgba(140,110,80,0.14);'}';
+            'max-width:82%;padding:0.45rem 0.65rem;border-radius:10px;font-size:0.85rem;line-height:1.4;${mine ? 'align-self:flex-end;background:rgba(70,110,200,0.35);' : 'align-self:flex-start;background:rgba(112,86,60,0.14);'}';
       bubble.append(_el('div', text: '${m['body'] ?? ''}'));
       final meta = _el('div',
               text:
@@ -3519,7 +3519,7 @@ class OfficeApp {
           for (final r in rooms) {
             final row = _el('div')
               ..style.cssText =
-                  'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.25rem;border-bottom:1px solid rgba(140,110,80,0.15);';
+                  'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.25rem;border-bottom:1px solid rgba(112,86,60,0.15);';
             row.append(_el('span',
                     text: '${r['name']} · ${r['member_count']} in call')
                 ..style.cssText = 'flex:1;font-size:0.9rem;');
