@@ -417,11 +417,15 @@ class OfficeApp {
           final d = await _api.getJson('/pencraft/docs');
           _linkCandidates[type] = ((d['docs'] as List?) ?? const [])
               .whereType<Map>()
-              .map((e) => {
-                    'slug': '${e['slug']}',
-                    'title': '${e['title'] ?? '(untitled)'}',
-                    'sub': '${e['kind'] ?? ''} · ${e['status'] ?? ''}',
-                  })
+              .map((e) {
+            final kind = '${e['kind'] ?? 'other'}';
+            final st = '${e['status'] ?? 'draft'}';
+            return {
+              'slug': '${e['slug']}',
+              'title': '${e['title'] ?? '(untitled)'}',
+              'sub': '${_kindLabel(kind)} · ${_statusName(st)}',
+            };
+          })
               .toList();
       }
     } catch (_) {
@@ -3193,13 +3197,21 @@ class OfficeApp {
             _lastUser!);
       });
     });
+    final docKind = '${d['kind'] ?? 'other'}';
+    final docStatus = '${d['status'] ?? 'draft'}';
     row
       ..append(_el('div', text: '${d['title'] ?? '(untitled)'}')
         ..style.cssText = 'font-size:0.88rem;font-weight:600;')
       ..append(_el('div',
-              text:
-                  '${d['kind'] ?? 'other'} · ${_statusName('${d['status']}')}')
+              text: '${_kindLabel(docKind)} · ${_statusName(docStatus)}')
           ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
+    final tags = (d['tags'] as List?)?.whereType<String>().toList() ??
+        const <String>[];
+    if (tags.isNotEmpty) {
+      row.append(_el('div', text: tags.take(3).join(' · '))
+        ..style.cssText =
+            'font-size:0.68rem;opacity:0.5;margin-top:2px;');
+    }
     return row;
   }
 
@@ -3208,6 +3220,18 @@ class OfficeApp {
         'approved' => 'approved',
         'published' => 'published',
         _ => 'draft',
+      };
+
+  String _kindLabel(String k) => switch (k) {
+        'article' => 'Article',
+        'artwork' => 'Artwork',
+        'letter' => 'Letter',
+        'photo' => 'Photo',
+        'column' => 'Column',
+        'want_ad' => 'Want ad',
+        'crossword' => 'Crossword',
+        'doodle' => 'Doodle',
+        _ => 'Other',
       };
 
   // ---------- right tabs ----------
@@ -3289,7 +3313,7 @@ class OfficeApp {
     for (final k in _kinds) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = k
-        ..text = k;
+        ..text = _kindLabel(k);
       if (k == '${d['kind'] ?? 'article'}') opt.selected = true;
       kindSel.append(opt);
     }
@@ -3297,10 +3321,22 @@ class OfficeApp {
       ..value = '${d['assigned_to'] ?? ''}'
       ..placeholder = 'Assign to (name/email)'
       ..style.cssText = _inputStyle() + 'flex:1;min-width:160px;';
+    final tagsInput = document.createElement('input') as HTMLInputElement
+      ..value = ((d['tags'] as List?) ?? const [])
+          .whereType<String>()
+          .join(', ')
+      ..placeholder = 'Tags (comma-separated — song, recipe, poem…)'
+      ..style.cssText = _inputStyle() + 'flex:1;min-width:160px;';
     final metaRow = _el('div')
       ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.75rem;';
-    metaRow..append(kindSel)..append(assignInput);
+    metaRow
+      ..append(kindSel)
+      ..append(assignInput);
     pane.append(metaRow);
+    final tagsRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.75rem;';
+    tagsRow.append(tagsInput);
+    pane.append(tagsRow);
 
     // Body — articles store HTML (they become the printed page).
     final bodyWrap = _richEditor('body', 'Body', '${d['body'] ?? ''}', 420);
@@ -3325,6 +3361,7 @@ class OfficeApp {
         'title': titleInput.value.trim(),
         'kind': kindSel.value,
         'assigned_to': assignInput.value.trim(),
+        'tags': tagsInput.value.trim(),
         'body': _richValue(bodyWrap, 'body'),
       });
       await _loadDoc(slug);
@@ -3540,9 +3577,11 @@ class OfficeApp {
           'display:flex;align-items:center;gap:0.5rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(112,86,60,0.12);font-size:0.85rem;cursor:grab;';
     row.append(_el('span', text: '${index + 1}.')
       ..style.cssText = 'opacity:0.5;min-width:1.4em;');
+    final asmKind = '${doc['kind'] ?? 'other'}';
+    final asmStatus = '${doc['status'] ?? 'draft'}';
     row.append(_el('span',
             text:
-                '${doc['title'] ?? '(untitled)'} · ${doc['kind'] ?? ''} · ${_statusName('${doc['status']}')}')
+                '${doc['title'] ?? '(untitled)'} · ${_kindLabel(asmKind)} · ${_statusName(asmStatus)}')
         ..style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
 
     void move(int dir) {
@@ -3855,7 +3894,7 @@ class OfficeApp {
             ..style.cssText = 'color:crimson;');
         } else {
           final docStatus = _statusName('${doc['status'] ?? 'draft'}');
-          final docKind = '${doc['kind'] ?? 'doc'}';
+          final docKind = _kindLabel('${doc['kind'] ?? 'other'}');
           final cols = (f['columns'] as num?)?.toInt() ?? 1;
           frame
             ..append(_el('div',
@@ -5507,6 +5546,8 @@ class OfficeApp {
     overlay = _modal(isSubmission ? 'New submission' : 'New document', [
       _field('Title', 'title', ''),
       _kindField(),
+      _field('Tags', 'tags', '',
+          hint: 'Comma-separated — song, recipe, poem, series…'),
       _field('Assign to', 'assigned_to', '',
           hint: 'Who should pick this up (optional)'),
       _field('Text', 'body', '', area: true),
@@ -5516,6 +5557,7 @@ class OfficeApp {
         await _api.postJson('/pencraft/docs', body: {
           'title': vals['title'],
           'kind': vals['kind'],
+          'tags': vals['tags'],
           'assigned_to': vals['assigned_to'],
           'body': vals['body'],
         });
@@ -5539,7 +5581,7 @@ class OfficeApp {
     for (final k in _kinds) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = k
-        ..text = k;
+        ..text = _kindLabel(k);
       sel.append(opt);
     }
     label.append(sel);
