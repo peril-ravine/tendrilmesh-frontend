@@ -5,6 +5,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../../widgets/widget_lifecycle.dart';
 
 /// Scroll-triggered paywall / conversion banner — Bloomberg metered wall.
 ///
@@ -107,8 +108,13 @@ Element renderPaywallSection(Section section, DesignTokens? designTokens) {
     }
   }
 
-  // `shown` short-circuits further scroll events — no need to detach.
-  window.addEventListener('scroll', ((Event _) => check()).toJS);
+  // `shown` short-circuits further scroll events; the listener still
+  // detaches when the section leaves the DOM.
+  void onScroll(Event _) => check();
+  window.addEventListener('scroll', onScroll.toJS);
+  onWidgetRemoved(container as HTMLElement, () {
+    window.removeEventListener('scroll', onScroll.toJS);
+  });
   check();
 
   return container;

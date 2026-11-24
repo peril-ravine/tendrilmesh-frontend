@@ -831,7 +831,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }
     }).toJS);
 
-    window.addEventListener('mouseup', ((Event event) {
+    void onPaintMouseUp(Event event) {
       if (paintGesture == null) {
         return;
       }
@@ -852,7 +852,12 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         'end_min': g['hi'] ?? ((g['start'] as int) + 30),
         'provider_id': vars['pid'] ?? '',
       }));
-    }).toJS);
+    }
+
+    window.addEventListener('mouseup', onPaintMouseUp.toJS);
+    onWidgetRemoved(card, () {
+      window.removeEventListener('mouseup', onPaintMouseUp.toJS);
+    });
 
     // Drag-from-palette drops (site_configurator): [data-drag-type]
     // items are draggable and carry their type on dataTransfer;

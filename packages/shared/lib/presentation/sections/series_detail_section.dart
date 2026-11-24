@@ -8,6 +8,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+import '../../widgets/widget_lifecycle.dart';
 import 'masonry_gallery_section.dart' show GalleryLightbox;
 
 /// Series detail — port of PerilRavine's PublicGalleryDetail.vue (the
@@ -482,6 +483,11 @@ Element _slideshow(
   hud.appendChild(playBtn);
   hud.appendChild(next);
   root.appendChild(hud);
+
+  onWidgetRemoved(root, () {
+    window.removeEventListener('keydown', onKey);
+    timer?.cancel();
+  });
 
   slides.first.classList.add('is-active');
   setPlaying(true);

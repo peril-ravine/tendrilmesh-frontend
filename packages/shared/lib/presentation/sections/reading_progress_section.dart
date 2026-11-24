@@ -5,6 +5,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../../widgets/widget_lifecycle.dart';
 
 /// Sticky reading-progress bar — Bloomberg-style article chrome.
 ///
@@ -43,8 +44,13 @@ Element renderReadingProgressSection(
     fill.style.width = '${scrollable <= 0 ? 100 : (scrolled / scrollable) * 100}%';
   }
 
-  window.addEventListener('scroll', ((Event _) => update()).toJS);
-  window.addEventListener('resize', ((Event _) => update()).toJS);
+  void onScroll(Event _) => update();
+  window.addEventListener('scroll', onScroll.toJS);
+  window.addEventListener('resize', onScroll.toJS);
+  onWidgetRemoved(container as HTMLElement, () {
+    window.removeEventListener('scroll', onScroll.toJS);
+    window.removeEventListener('resize', onScroll.toJS);
+  });
   update();
 
   return container;

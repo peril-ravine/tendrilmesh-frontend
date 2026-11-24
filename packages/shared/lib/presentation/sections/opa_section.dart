@@ -417,12 +417,17 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   }).toJS);
 
   // Hash changes (back/forward) switch tabs too.
-  window.addEventListener('hashchange', ((Event _) {
+  void onHashChange(Event _) {
     final tab = _tabFromHash(window.location.hash);
     if (tab != null && tab != activeTab) {
       activate(tab);
     }
-  }).toJS);
+  }
+
+  window.addEventListener('hashchange', onHashChange.toJS);
+  onWidgetRemoved(stage, () {
+    window.removeEventListener('hashchange', onHashChange.toJS);
+  });
 
   _markActiveNav(activeTab);
   activate(activeTab);

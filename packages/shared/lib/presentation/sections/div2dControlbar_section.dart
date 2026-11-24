@@ -4,6 +4,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../../widgets/widget_lifecycle.dart';
 import '../layout_switcher.dart';
 
 /// Render the 2D dashboard control bar.
@@ -49,18 +50,22 @@ Element renderDiv2DControlBarSection(
         dropdownDrawer.classList.toggle('hidden');
       }).toJS);
 
-  window.addEventListener(
-      'click',
-      ((Event e) {
-        if (e.target is Node && !notifications.contains(e.target as Node)) {
-          dropdownDrawer.classList.add('hidden');
-        }
-      }).toJS);
+  void onDocClick(Event e) {
+    if (e.target is Node && !notifications.contains(e.target as Node)) {
+      dropdownDrawer.classList.add('hidden');
+    }
+  }
+
+  window.addEventListener('click', onDocClick.toJS);
 
   controlBar.appendChild(notifications);
   // --------------------------------
 
   final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
+  onWidgetRemoved(controlBar, () {
+    window.removeEventListener('click', onDocClick.toJS);
+    orchestratorChannel.close();
+  });
 
   orchestratorChannel.onmessage = ((MessageEvent event) {
     final dynamic jsData = event.data;

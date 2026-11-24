@@ -7,6 +7,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
 import '../components/canvas_engines/canvas_engine.dart';
 import '../components/canvas_engines/canvas_engine_registry.dart';
+import '../../widgets/widget_lifecycle.dart';
 
 /// Shell structural renderer container hosting configurable animation systems
 Element renderAnimatedHeroSection(Section section, DesignTokens? designTokens) {
@@ -100,7 +101,11 @@ Element renderAnimatedHeroSection(Section section, DesignTokens? designTokens) {
     // Canvas size initialization execution sequence profiles
     handleResize();
     window.setTimeout((() => handleResize()).toJS, 40.toJS);
-    window.addEventListener('resize', (() => handleResize()).toJS);
+    void onResize(Event _) => handleResize();
+    window.addEventListener('resize', onResize.toJS);
+    onWidgetRemoved(containerElement, () {
+      window.removeEventListener('resize', onResize.toJS);
+    });
 
     // Initialize the decoupled engine strategy routine
     runningEngine.initialize(

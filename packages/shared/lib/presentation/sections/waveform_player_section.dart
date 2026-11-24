@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../../widgets/widget_lifecycle.dart';
 
 /// Waveform audio player — port of PerilRavine's WaveformPlayer.vue,
 /// adapted to the node: amplitude peaks come from `content.peaks`
@@ -158,7 +159,12 @@ Element renderWaveformPlayerSection(
   }).toJS);
 
   // Redraw when the container is resized.
-  window.addEventListener('resize', ((Event e) => drawWaveform()).toJS);
+  void onResize(Event _) => drawWaveform();
+  window.addEventListener('resize', onResize.toJS);
+  onWidgetRemoved(container as HTMLElement, () {
+    window.removeEventListener('resize', onResize.toJS);
+    audio.pause();
+  });
 
   return container;
 }

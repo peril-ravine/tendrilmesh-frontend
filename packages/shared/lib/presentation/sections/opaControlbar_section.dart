@@ -5,6 +5,7 @@ import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../../widgets/widget_lifecycle.dart';
 import '../layout_switcher.dart';
 import '../opa/opa_view.dart';
 
@@ -86,13 +87,13 @@ Element renderOpaControlBarSection(
         dropdownDrawer.classList.toggle('hidden');
       }).toJS);
 
-  window.addEventListener(
-      'click',
-      ((Event e) {
-        if (e.target is Node && !notifications.contains(e.target as Node)) {
-          dropdownDrawer.classList.add('hidden');
-        }
-      }).toJS);
+  void onDocClick(Event e) {
+    if (e.target is Node && !notifications.contains(e.target as Node)) {
+      dropdownDrawer.classList.add('hidden');
+    }
+  }
+
+  window.addEventListener('click', onDocClick.toJS);
 
   orchestratorChannel.onmessage = ((MessageEvent event) {
     final dynamic jsData = event.data;
@@ -121,6 +122,11 @@ Element renderOpaControlBarSection(
   }).toJS;
 
   controlBar.appendChild(notifications);
+
+  onWidgetRemoved(controlBar, () {
+    window.removeEventListener('click', onDocClick.toJS);
+    orchestratorChannel.close();
+  });
 
   return controlBar;
 }

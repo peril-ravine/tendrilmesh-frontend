@@ -5,6 +5,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
+import '../../widgets/widget_lifecycle.dart';
 
 /// Retro windowed desktop — Poolsuite FM style.
 ///
@@ -191,7 +192,7 @@ HTMLElement _retroWindow(
     win.style.zIndex = '${nextZ()}';
     e.preventDefault();
   }).toJS);
-  window.addEventListener('mousemove', ((MouseEvent e) {
+  void onWinMouseMove(MouseEvent e) {
     if (!dragging) return;
     final srect = surface.getBoundingClientRect();
     var nx = e.clientX - srect.left - offX;
@@ -200,8 +201,26 @@ HTMLElement _retroWindow(
     ny = ny.clamp(0.0, (srect.height - 30).clamp(0.0, 1e9));
     win.style.left = '${nx}px';
     win.style.top = '${ny}px';
-  }).toJS);
-  window.addEventListener('mouseup', ((Event _) => dragging = false).toJS);
+  }
+
+  void onWinMouseUp(Event _) => dragging = false;
+
+  void onWinTouchMove(TouchEvent e) {
+    if (!dragging || e.touches.length == 0) return;
+    final t = e.touches.item(0)!;
+    final srect = surface.getBoundingClientRect();
+    var nx = t.clientX - srect.left - offX;
+    var ny = t.clientY - srect.top - offY;
+    nx = nx.clamp(0.0, (srect.width - win.offsetWidth).clamp(0.0, 1e9));
+    ny = ny.clamp(0.0, (srect.height - 30).clamp(0.0, 1e9));
+    win.style.left = '${nx}px';
+    win.style.top = '${ny}px';
+  }
+
+  void onWinTouchEnd(Event _) => dragging = false;
+
+  window.addEventListener('mousemove', onWinMouseMove.toJS);
+  window.addEventListener('mouseup', onWinMouseUp.toJS);
 
   // Touch drag.
   bar.addEventListener('touchstart', ((TouchEvent e) {
@@ -213,18 +232,16 @@ HTMLElement _retroWindow(
     offY = t.clientY - rect.top;
     win.style.zIndex = '${nextZ()}';
   }).toJS);
-  window.addEventListener('touchmove', ((TouchEvent e) {
-    if (!dragging || e.touches.length == 0) return;
-    final t = e.touches.item(0)!;
-    final srect = surface.getBoundingClientRect();
-    var nx = t.clientX - srect.left - offX;
-    var ny = t.clientY - srect.top - offY;
-    nx = nx.clamp(0.0, (srect.width - win.offsetWidth).clamp(0.0, 1e9));
-    ny = ny.clamp(0.0, (srect.height - 30).clamp(0.0, 1e9));
-    win.style.left = '${nx}px';
-    win.style.top = '${ny}px';
-  }).toJS);
-  window.addEventListener('touchend', ((Event _) => dragging = false).toJS);
+  window.addEventListener('touchmove', onWinTouchMove.toJS);
+  window.addEventListener('touchend', onWinTouchEnd.toJS);
+
+  // Window-level drag listeners detach when the window leaves the DOM.
+  onWidgetRemoved(win, () {
+    window.removeEventListener('mousemove', onWinMouseMove.toJS);
+    window.removeEventListener('mouseup', onWinMouseUp.toJS);
+    window.removeEventListener('touchmove', onWinTouchMove.toJS);
+    window.removeEventListener('touchend', onWinTouchEnd.toJS);
+  });
 
   return win;
 }

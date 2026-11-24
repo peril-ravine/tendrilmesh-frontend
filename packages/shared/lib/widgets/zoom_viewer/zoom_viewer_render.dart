@@ -2,6 +2,8 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart';
 
+import '../widget_lifecycle.dart';
+
 /// `zoom_viewer` dashboard widget (H.3 primitive 11): high-res
 /// zoomable image for specimen plates, maps, artwork. Click toggles
 /// zoom; drag pans while zoomed; scroll wheel zooms.
@@ -96,7 +98,7 @@ HTMLDivElement initializeZoomViewerRenderer(Map<String, dynamic> config) {
     card.style.cursor = 'grabbing';
   }).toJS);
 
-  document.addEventListener('mousemove', ((MouseEvent e) {
+  void onDocMouseMove(MouseEvent e) {
     if (!dragging) return;
     panX += e.clientX.toDouble() - lastX;
     panY += e.clientY.toDouble() - lastY;
@@ -104,12 +106,19 @@ HTMLDivElement initializeZoomViewerRenderer(Map<String, dynamic> config) {
     lastY = e.clientY.toDouble();
     clampPan();
     apply();
-  }).toJS);
+  }
 
-  document.addEventListener('mouseup', ((MouseEvent _) {
+  void onDocMouseUp(MouseEvent _) {
     dragging = false;
     apply();
-  }).toJS);
+  }
+
+  document.addEventListener('mousemove', onDocMouseMove.toJS);
+  document.addEventListener('mouseup', onDocMouseUp.toJS);
+  onWidgetRemoved(card, () {
+    document.removeEventListener('mousemove', onDocMouseMove.toJS);
+    document.removeEventListener('mouseup', onDocMouseUp.toJS);
+  });
 
   return card;
 }

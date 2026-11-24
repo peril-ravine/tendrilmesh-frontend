@@ -173,3 +173,50 @@ Every `innerHTML` use in `lib/` is now classified:
   by item key so polls/live events insert/remove single rows; only a
   template version change triggers a full re-render. Uses locator
   `ApiClient`/`TemplateService` (standardized transports).
+
+## Lifecycle sweep (window/document listeners, timers, channels)
+
+Swept every `window`/`document.addEventListener`, `Timer.periodic`, and
+`BroadcastChannel` in `packages/shared/lib`. Cleanup rule: listeners on
+long-lived globals are named and removed via `onWidgetRemoved(el, …)`
+when the owning element detaches.
+
+Fixed (were leaking on every widget detach):
+
+- `div3dControlbar`, `div2dControlbar`, `cockpitControlbar`,
+  `opaControlbar` — window `click` (outside-click drawer close) now
+  named + removed; each `BroadcastChannel('trellis:canvas_orchestration')`
+  is `close()`d on detach.
+- `animated_hero` — global `resize` removed on detach.
+- `reading_progress` — global `scroll` + `resize` removed on detach.
+- `paywall` — global `scroll` removed on detach.
+- `series_detail` — global `keydown` + autoplay `Timer` cancelled on
+  detach.
+- `retro_desktop` — per-window `mousemove`/`mouseup`/`touchmove`/
+  `touchend` drag listeners removed when the window element detaches.
+- `zoom_viewer` — document `mousemove`/`mouseup` pan-drag listeners
+  removed on detach.
+- `waveform_player` — window `resize` removed **and `audio.pause()`**
+  on detach (audio previously kept playing after the widget was gone).
+- `opa_section` — window `hashchange` tab-switch listener removed on
+  detach (registered outside the realtime `try` so it cleans up even
+  when the socket service is absent).
+- `template_widget` — paint-gesture window `mouseup` removed on detach.
+
+Verified already-correct (no change):
+
+- All `Timer.periodic` pollers audited earlier already cancel via
+  `onWidgetRemoved`/`dispose` (network_stats, node_showcase,
+  village_stats, village_avatar_agent, village_map, village_scene,
+  template_widget, village_render, feed_list).
+- Village `village_tavern` / `village_interior` /
+  `village_first_person` document mouse listeners are paired with
+  removals.
+- `masonry_gallery` removes its lightbox `keydown` on close.
+- `div3d` window `load` listener uses `once: true` — self-removing.
+- `template_widget` `document` `click` delegate is intentionally
+  once-per-app (`_globalActionsWired` guard).
+- App-lifetime services: `NotificationService` (dashboard locator),
+  `LayoutModeService` (has `dispose()` closing its channel),
+  `UiLogViewerService` (exported but currently uninstantiated —
+  candidate for removal or a `dispose()` if it gets used).
