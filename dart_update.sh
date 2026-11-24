@@ -3,30 +3,24 @@
 # Exit immediately if any command fails
 set -e
 
-echo "Upgrading Packages Folder: $PWD"
-cd packages/shared/
-dart pub outdated
-dart pub upgrade --major-versions
-rm -rf .dart_tool/
-rm -f pubspec.lock
-dart pub get
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "Upgrading Frontend Folder: $PWD"
-# Adjusting path to go back to root, then into apps/frontend
-cd ../../apps/frontend/
-dart pub outdated
-dart pub upgrade --major-versions
-rm -rf .dart_tool/
-rm -f pubspec.lock
-dart pub get
+upgrade_pkg() {
+  local dir="$1"
+  local label="$2"
+  echo "Upgrading $label: $dir"
+  cd "$dir"
+  dart pub outdated
+  dart pub upgrade --major-versions
+  rm -rf .dart_tool/
+  rm -f pubspec.lock
+  dart pub get
+}
 
-echo "Upgrading Dashboard Folder: $PWD"
-# Moving from apps/frontend/ up to apps/, then into dashboard/
-cd ../dashboard/
-dart pub outdated
-dart pub upgrade --major-versions
-rm -rf .dart_tool/
-rm -f pubspec.lock
-dart pub get
+upgrade_pkg "$ROOT_DIR/packages/shared" "Shared Package"
+upgrade_pkg "$ROOT_DIR/apps/frontend" "Frontend App"
+upgrade_pkg "$ROOT_DIR/apps/dashboard" "Dashboard App"
+upgrade_pkg "$ROOT_DIR/apps/domicile" "Domicile App"
+upgrade_pkg "$ROOT_DIR/apps/office" "Office App"
 
 echo "✅ All packages upgraded and caches cleared cleanly!"

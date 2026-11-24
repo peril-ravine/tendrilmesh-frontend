@@ -10,9 +10,14 @@ trellis-frontend/
 │   └── shared/          # Shared DDD layers (domain, application, infrastructure, presentation)
 ├── apps/
 │   ├── frontend/        # Public page-generation renderer
-│   └── dashboard/       # Authenticated dashboard app
-├── build.sh             # Build script (dart compile wasm → trellis-control/public/wasm)
-├── dart_update.sh       # Upgrades + refreshes pub deps across shared/frontend/dashboard
+│   ├── dashboard/       # Authenticated dashboard app
+│   ├── domicile/        # Member self-service app
+│   └── office/          # Editorial workspace app
+├── build.sh             # Build script (dart compile wasm → node + control public/wasm)
+├── dart_update.sh       # Upgrades + refreshes pub deps across shared + all four apps
+├── docs/
+│   ├── frontend-audit.md  # Rendering/transport/lifecycle audit standards + findings
+│   └── milestones.md      # Shipped-milestone log
 └── build.yaml           # dart2js build_runner config (used for dev/serve only)
 ```
 
@@ -29,9 +34,10 @@ The project follows Domain-Driven Design (DDD) principles:
 
 ### Apps
 
-- **Frontend** (`apps/frontend`): Renders public pages from JSON site configuration served by the control server.
+- **Frontend** (`apps/frontend`): Renders public pages from JSON site configuration served by the node.
 - **Dashboard** (`apps/dashboard`): Authenticated management UI (user/admin/superAdmin — superAdmin is the network administrator, admin manages the Control website, user sees member surfaces only). Handles its own auth via the API (401 interceptor → refresh → login) and switches between a desktop 3D widget layout and a flat mobile layout at runtime.
 - **Domicile** (`apps/domicile`): Member self-service app — account profile, village standing, and the member's Trellis site/request status.
+- **Office** (`apps/office`): Editorial workspace — issue picker, document editing/workflow, issue assembly, submission intake, chat, and video rooms for board members.
 
 ## Building
 
@@ -43,9 +49,8 @@ Run the build script to compile Dart to JavaScript and copy assets to the Larave
 
 This will:
 1. Fetch deps for the shared package
-2. Compile the frontend app to WASM (`dart compile wasm`)
-3. Compile the dashboard app to WASM (`dart compile wasm`)
-4. Copy both bundles to `../trellis-control/public/wasm/{frontend,dashboard}/`
+2. Compile all four apps to WASM (`dart compile wasm`)
+3. Copy bundles to the canonical home `../trellis-node/public/wasm/{frontend,dashboard,domicile,office}/` and to `../trellis-control/public/wasm/{...}/`
 
 ## Development
 
@@ -63,15 +68,28 @@ dart pub get
 dart run build_runner serve
 ```
 
-To refresh/upgrade pub dependencies across all three packages at once, use
-`./dart_update.sh`.
+To refresh/upgrade pub dependencies across the shared package and all four
+apps at once, use `./dart_update.sh`.
 
 ## WASM Compilation
 
 Production builds compile to WebAssembly via `dart compile wasm` (driven by
 `build.sh`), emitting `main.wasm` + `main.mjs` + `main.support.js` into
-`trellis-control/public/wasm/{frontend,dashboard}/`. The `build.yaml` dart2js
-config is used only for `build_runner serve` during local development.
+`trellis-node/public/wasm/{frontend,dashboard,domicile,office}/` (canonical —
+every node serves identical bundles) and mirrored into
+`trellis-control/public/wasm/`. The `build.yaml` dart2js config is used only
+for `build_runner serve` during local development.
+
+## Rendering conventions
+
+`docs/frontend-audit.md` is the authoritative checklist for how widgets,
+sections, and OPA views are expected to render: markup lives in templates
+(server `/api/templates/{key}` with bundled fallbacks — including
+**mini-templates** for service-rendered fragments via
+`TemplateService.renderFragment`/`renderFragmentCached`), lists append/diff
+rather than rebuild, transports go through `nodeApiClient()`/locator
+services, and global listeners/timers/channels clean up via
+`onWidgetRemoved`.
 
 ## Standing documentation
 
