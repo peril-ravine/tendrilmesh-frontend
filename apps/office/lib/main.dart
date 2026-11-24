@@ -70,7 +70,7 @@ class OfficeApp {
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
-  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'publication'
+  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'publication'
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
   List<Map<String, dynamic>> _tasks = [];
@@ -85,6 +85,10 @@ class OfficeApp {
   Map<String, dynamic>? _shipment;
   String _shipScope = 'open'; // 'open' | 'done' | 'all'
   bool _shipFormOpen = false;
+  List<Map<String, dynamic>> _events = [];
+  Map<String, dynamic>? _event;
+  String _eventScope = 'upcoming'; // 'upcoming' | 'past' | 'all'
+  bool _eventFormOpen = false;
 
   static const _kinds = ['article', 'artwork', 'letter', 'photo', 'column', 'other'];
   static const _statusLabels = {
@@ -287,6 +291,19 @@ class OfficeApp {
     _shipment = (data['shipment'] as Map?)?.cast<String, dynamic>();
   }
 
+  Future<void> _loadEvents() async {
+    final data = await _api.getJson('/studio/events?scope=$_eventScope');
+    _events = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  Future<void> _loadEvent(String slug) async {
+    final data = await _api.getJson('/studio/events/$slug');
+    _event = (data['event'] as Map?)?.cast<String, dynamic>();
+  }
+
   // ---------- shell ----------
 
   void _renderGate(HTMLElement host) {
@@ -458,6 +475,15 @@ class OfficeApp {
       (document.documentElement as HTMLElement).style.height = '100%';
       return;
     }
+    if (_view == 'events') {
+      wrap.append(_eventsPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
 
     // Filter chips + new submission
     final bar = _el('div')
@@ -551,6 +577,7 @@ class OfficeApp {
       ('meetings', 'Meetings'),
       ('ledger', 'Ledger'),
       ('shipments', 'Shipments'),
+      ('events', 'Events'),
       ('publication', 'Publication'),
     ]) {
       final active = _view == t.$1;
@@ -589,6 +616,11 @@ class OfficeApp {
       await _loadShipments();
       if (_shipment == null && _shipments.isNotEmpty) {
         await _loadShipment('${_shipments.first['slug']}');
+      }
+    } else if (_view == 'events') {
+      await _loadEvents();
+      if (_event == null && _events.isNotEmpty) {
+        await _loadEvent('${_events.first['slug']}');
       }
     } else if (_view == 'publication') {
       await _loadAll();
@@ -2169,6 +2201,344 @@ class OfficeApp {
       row.append(del);
     }
     return row;
+  }
+
+  // ---------- events ----------
+
+  static const _eventScopes = [
+    ('upcoming', 'Upcoming'),
+    ('past', 'Past'),
+    ('all', 'All'),
+  ];
+
+  String _eventStatusName(String s) => switch (s) {
+        'confirmed' => 'confirmed',
+        'done' => 'done',
+        'cancelled' => 'cancelled',
+        _ => 'planning',
+      };
+
+  String _eventWhen(Map<String, dynamic> e) {
+    final date = _fmtDate('${e['event_date']}');
+    final st = '${e['start_time'] ?? ''}';
+    final et = '${e['end_time'] ?? ''}';
+    var t = '';
+    if (st.isNotEmpty) {
+      t = _fmtClock(st);
+      if (et.isNotEmpty) t += '–${_fmtClock(et)}';
+    }
+    final loc = '${e['location'] ?? ''}';
+    return [date, t, loc].where((p) => p.isNotEmpty).join(' · ');
+  }
+
+  static String _fmtClock(String hhmm) {
+    // "19:00" or "19:00:00" → "7:00 PM"
+    try {
+      final parts = hhmm.split(':');
+      var h = int.parse(parts[0]);
+      final m = parts[1].padLeft(2, '0');
+      final ap = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 == 0 ? 12 : h % 12;
+      return '$h:$m $ap';
+    } catch (_) {
+      return hhmm;
+    }
+  }
+
+  HTMLElement _eventsPane() {
+    final pane = _el('div')
+      ..style.cssText = 'flex:1;display:flex;min-height:0;';
+
+    final list = _el('div')
+      ..style.cssText =
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(128,128,128,0.2);overflow-y:auto;padding:0.5rem;';
+    final newBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Event')
+          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
+    newBtn.onClick.listen((_) => _guard(() async {
+          _eventFormOpen = true;
+          _event = null;
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    list.append(newBtn);
+    final chips = _el('div')
+      ..style.cssText = 'display:flex;gap:0.3rem;margin-bottom:0.5rem;';
+    for (final s in _eventScopes) {
+      final active = _eventScope == s.$1;
+      final chip = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+        ..style.cssText =
+            'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
+      chip.onClick.listen((_) => _guard(() async {
+            _eventScope = s.$1;
+            await _loadEvents();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      chips.append(chip);
+    }
+    list.append(chips);
+    for (final e in _events) {
+      list.append(_eventRow(e));
+    }
+    if (_events.isEmpty) {
+      list.append(_el('p',
+              text: _eventScope == 'past'
+                  ? 'No past events.'
+                  : 'No events — plan a concert, gig, or fair.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    }
+    pane.append(list);
+
+    final detail = _el('div')
+      ..style.cssText = 'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+    if (_eventFormOpen) {
+      detail.append(_eventForm());
+    } else {
+      detail.append(_eventDetail());
+    }
+    pane.append(detail);
+    return pane;
+  }
+
+  HTMLElement _eventRow(Map<String, dynamic> e) {
+    final slug = '${e['slug']}';
+    final selected = slug == '${_event?['slug']}' && !_eventFormOpen;
+    final expected = (e['expected_cents'] as num?)?.toInt();
+    final row = _el('div')
+      ..style.cssText =
+          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(128,128,128,0.14);' : ''}';
+    row.onClick.listen((_) {
+      _guard(() async {
+        _eventFormOpen = false;
+        await _loadEvent(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    row
+      ..append(_el('div',
+              text: '${e['title'] ?? '(untitled)'}',
+            )
+        ..style.cssText =
+            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+      ..append(_el('div',
+              text:
+                  '${_eventWhen(e)}${expected != null && expected > 0 ? ' · est. ${_fmtMoney(expected)}' : ''} · ${_eventStatusName('${e['status']}')}')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
+    return row;
+  }
+
+  // ---------- event create/edit form ----------
+
+  /// Shared form for create (blank) — detail edits fields inline.
+  HTMLElement _eventForm() {
+    final form = _el('div')
+      ..style.cssText = 'max-width:560px;';
+    form.append(_el('h3', text: 'New event')
+      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+
+    HTMLInputElement input(String placeholder, {String type = 'text', String value = ''}) =>
+        (document.createElement('input') as HTMLInputElement)
+          ..type = type
+          ..placeholder = placeholder
+          ..value = value
+          ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+
+    final titleInput = input('Title (e.g. Winter benefit concert)');
+    final dateInput = input('Date', type: 'date');
+    final timeRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.5rem;';
+    final startInput = input('Start', type: 'time')
+      ..style.cssText = '${_inputStyle()}flex:1;margin-bottom:0;';
+    final endInput = input('End', type: 'time')
+      ..style.cssText = '${_inputStyle()}flex:1;margin-bottom:0;';
+    timeRow
+      ..append(startInput)
+      ..append(endInput);
+    final locInput = input('Location (venue, address…)');
+    final expInput = input('Expected income (\$ — fundraising events)', type: 'number');
+    form
+      ..append(titleInput)
+      ..append(dateInput)
+      ..append(timeRow)
+      ..append(locInput)
+      ..append(expInput);
+
+    form.append(_el('div', text: 'Notes')
+      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin:0.4rem 0 0.35rem;');
+    final notesWrap = _richEditor('notes', 'Notes', '', 120);
+    form.append(notesWrap);
+
+    final createBtn =
+        _el('button', className: 'trellis-btn', text: 'Create event')
+          ..style.cssText = 'font-size:0.85rem;margin-top:0.8rem;';
+    createBtn.onClick.listen((_) => _guard(() async {
+          final title = titleInput.value.trim();
+          final date = dateInput.value;
+          if (title.isEmpty || date.isEmpty) {
+            _status('Title and date are required.', true);
+            return;
+          }
+          final dollars = double.tryParse(expInput.value);
+          final data = await _api.postJson('/studio/events', body: {
+            'title': title,
+            'event_date': date,
+            'start_time': startInput.value.isEmpty ? null : startInput.value,
+            'end_time': endInput.value.isEmpty ? null : endInput.value,
+            'location': locInput.value.trim(),
+            'expected_cents': dollars == null ? null : (dollars * 100).round(),
+            'notes': _richValue(notesWrap, 'notes'),
+          });
+          final slug = '${(data['event'] as Map?)?['slug'] ?? ''}';
+          _eventFormOpen = false;
+          await _loadEvents();
+          if (slug.isNotEmpty) await _loadEvent(slug);
+          _status('Event created.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    form.append(createBtn);
+    return form;
+  }
+
+  // ---------- event detail ----------
+
+  HTMLElement _eventDetail() {
+    final detail = _el('div');
+    final e = _event;
+    if (e == null) {
+      detail.append(_el('p',
+              text: _events.isEmpty
+                  ? 'No events in this view — plan one.'
+                  : 'Select an event, or create a new one.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      return detail;
+    }
+
+    final slug = '${e['slug']}';
+    final status = '${e['status'] ?? 'planning'}';
+
+    // Header
+    final head = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.25rem;';
+    head.append(_el('h2', text: '${e['title'] ?? '(untitled)'}')
+      ..style.cssText = 'margin:0;font-size:1.15rem;');
+    head.append(_el('span', text: _eventStatusName(status))
+      ..style.cssText =
+          'font-size:0.75rem;font-weight:600;opacity:0.75;border:1px solid rgba(128,128,128,0.4);border-radius:10px;padding:0.1rem 0.55rem;');
+    detail.append(head);
+    detail.append(_el('div', text: _eventWhen(e))
+      ..style.cssText = 'font-size:0.9rem;font-weight:600;margin-bottom:0.25rem;');
+    detail.append(_el('div',
+            text: 'by ${e['created_by_name'] ?? '—'} · updated ${_fmtStamp('${e['updated_at']}')}')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.6;margin-bottom:1rem;');
+
+    final expected = (e['expected_cents'] as num?)?.toInt();
+    if (expected != null && expected > 0) {
+      detail.append(_el('div', text: 'Expected to raise: ${_fmtMoney(expected)}')
+        ..style.cssText =
+            'font-size:0.85rem;font-weight:600;margin-bottom:0.9rem;');
+    }
+
+    // Editable fields row: date/time/location/expected
+    final fields = _el('div')
+      ..style.cssText =
+          'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.5rem;margin-bottom:0.9rem;';
+    HTMLInputElement mkInput(String type, String value) =>
+        (document.createElement('input') as HTMLInputElement)
+          ..type = type
+          ..value = value
+          ..style.cssText = _inputStyle();
+    final dateI = mkInput('date', '${e['event_date']}');
+    final startI = mkInput('time', '${e['start_time'] ?? ''}');
+    final endI = mkInput('time', '${e['end_time'] ?? ''}');
+    final locI = mkInput('text', '${e['location'] ?? ''}')
+      ..placeholder = 'Location';
+    final expI = mkInput('number', expected == null ? '' : '${expected ~/ 100}')
+      ..placeholder = 'Expected \$';
+    fields
+      ..append(dateI)
+      ..append(startI)
+      ..append(endI)
+      ..append(locI)
+      ..append(expI);
+    detail.append(fields);
+
+    // Notes rich editor
+    final notesWrap = _richEditor('notes', 'Notes', '${e['notes'] ?? ''}', 140);
+    detail.append(notesWrap);
+
+    // Save fields + notes
+    final saveBtn =
+        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save details')
+          ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
+    saveBtn.onClick.listen((_) => _guard(() async {
+          final dollars = double.tryParse(expI.value);
+          await _api.putJson('/studio/events/$slug', body: {
+            'event_date': dateI.value,
+            'start_time': startI.value.isEmpty ? null : startI.value,
+            'end_time': endI.value.isEmpty ? null : endI.value,
+            'location': locI.value.trim(),
+            'expected_cents': dollars == null ? null : (dollars * 100).round(),
+            'notes': _richValue(notesWrap, 'notes'),
+          });
+          await _loadEvent(slug);
+          await _loadEvents();
+          _status('Event saved.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    detail.append(saveBtn);
+
+    // Lifecycle actions
+    final actions = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.9rem;';
+    void act(String label, String to, {bool danger = false}) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText =
+            'font-size:0.8rem;${danger ? 'color:crimson;' : ''}';
+      b.onClick.listen((_) => _guard(() async {
+            await _api.putJson('/studio/events/$slug', body: {'status': to});
+            await _loadEvent(slug);
+            await _loadEvents();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      actions.append(b);
+    }
+
+    if (status == 'planning') {
+      act('Confirm', 'confirmed');
+    }
+    if (status == 'confirmed') {
+      act('Mark done', 'done');
+      act('Cancel event', 'cancelled', danger: true);
+    }
+    if (status == 'done' || status == 'cancelled') {
+      act('Reopen', 'planning');
+    }
+    if (['admin', 'superAdmin'].contains('${_lastUser?['role'] ?? ''}') ||
+        '${e['created_by']}' == '$_myUid') {
+      final del = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Delete')
+        ..style.cssText = 'font-size:0.8rem;color:crimson;';
+      del.onClick.listen((_) => _guard(() async {
+            await _api.delete('/studio/events/$slug');
+            _event = null;
+            await _loadEvents();
+            _status('Event deleted.');
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      actions.append(del);
+    }
+    detail.append(actions);
+    return detail;
   }
 
   // ---------- docs list ----------
