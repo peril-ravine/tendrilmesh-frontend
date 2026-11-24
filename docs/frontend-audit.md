@@ -155,10 +155,11 @@ Every `innerHTML` use in `lib/` is now classified:
   cart SVG stays, SVG needs markup).
 - **village_first_person satchel**: was a full `innerHTML` rebuild on
   every 2s HUD tick while open. Now signature-skips when displayed
-  data is unchanged (keeps DOM + pack note draft), and the previously
-  unescaped name/role/location interpolations go through `_escHtml`.
-  Row markup itself remains string-built — a mini-template migration
-  (`village_satchel`) is the follow-up if the panel grows.
+  data is unchanged (keeps DOM + pack note draft). The sheet body
+  renders via the `village_satchel` mini-template
+  (`TemplateService.renderFragmentCached`, warmed on open) — all
+  markup and escaping live in the template; only the interactive
+  Pack block (item rows, note input) remains DOM-built.
 
 ## Known removals
 

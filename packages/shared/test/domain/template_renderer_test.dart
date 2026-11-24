@@ -120,4 +120,51 @@ test('village_stat_card bundled mini-template renders a stat', () {
   expect(out, contains('>42<'));
   expect(out, contains('>Members<'));
 });
+
+test('village_satchel bundled mini-template renders the sheet', () {
+  final tpl = bundledTemplates['village_satchel'];
+  expect(tpl, isNotNull);
+  final out = TemplateRenderer.render(tpl!, {
+    'name': 'Wren <3',
+    'role': 'Wanderer',
+    'charted': 12,
+    'notes': 3,
+    'here': '2 villagers here now',
+    'who': [
+      {'heart': '♥ ', 'name': 'Ada', 'href': '/social/profile?id=7'},
+      {'heart': '', 'name': 'Guest', 'href': ''},
+    ],
+    'whoMore': null,
+    'location': 'Pine Hollow',
+    'vitals': {'food': 80, 'water': 60, 'morale': 40},
+  });
+  expect(out, contains('village-fp-satchel-name'));
+  expect(out, contains('Wren &lt;3')); // {{}} auto-escapes
+  expect(out, contains('Charted 12 cells'));
+  // Linked row for the member, plain row for the guest.
+  expect(out, contains('href="/social/profile?id=7"'));
+  expect(out, contains('♥ Ada'));
+  expect(out, contains('>Guest<'));
+  expect(out, isNot(contains('more')));
+  expect(out, contains('Location: Pine Hollow'));
+  expect(out, contains('food 80'));
+  expect(out, contains('morale 40'));
+});
+
+test('village_satchel omits vitals and who-more when absent', () {
+  final tpl = bundledTemplates['village_satchel']!;
+  final out = TemplateRenderer.render(tpl, {
+    'name': 'Wanderer',
+    'role': 'Wanderer',
+    'charted': 0,
+    'notes': 0,
+    'here': 'No one else about',
+    'who': <Map<String, String>>[],
+    'whoMore': null,
+    'location': 'the wilds',
+    'vitals': null,
+  });
+  expect(out, isNot(contains('village-fp-satchel-vitals')));
+  expect(out, isNot(contains('more')));
+});
 }

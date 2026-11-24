@@ -3174,4 +3174,20 @@ const Map<String, String> bundledTemplates = {
   <div class="network-stat-label">{{label}}</div>
 </div>
 ''',
+  // Mini-template: the village first-person satchel (character sheet).
+  // village_first_person renders it via renderFragmentCached on data
+  // change; the interactive Pack block stays DOM-built below it.
+  'village_satchel': '''
+<div class="village-fp-satchel-name">{{name}}</div>
+<div class="village-fp-satchel-role">{{role}}</div>
+<div class="village-fp-satchel-row">Charted {{charted}} cells</div>
+<div class="village-fp-satchel-row">Field notes {{notes}}</div>
+<div class="village-fp-satchel-row">{{here}}</div>
+{{#each who}}
+{{#if href}}<a class="village-fp-satchel-row village-fp-satchel-link" href="{{href}}">{{heart}}{{name}}</a>{{else}}<div class="village-fp-satchel-row">{{heart}}{{name}}</div>{{/if}}
+{{/each}}
+{{#if whoMore}}<div class="village-fp-satchel-row">…and {{whoMore}} more</div>{{/if}}
+<div class="village-fp-satchel-row">Location: {{location}}</div>
+{{#if vitals}}<div class="village-fp-satchel-vitals">Village — food {{vitals.food}} · water {{vitals.water}} · morale {{vitals.morale}}</div>{{/if}}
+''',
 };

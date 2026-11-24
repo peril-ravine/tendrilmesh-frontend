@@ -8,6 +8,7 @@ import 'package:web/web.dart';
 
 import '../../domain/village_scene/village_scene_generator.dart';
 import '../../domain/village_scene/village_scene_model.dart';
+import '../../widgets/templates/template_service.dart';
 import '../../widgets/village/village_prefs.dart';
 import '../sections/client_portal_common.dart';
 import '../../widgets/widget_lifecycle.dart';
@@ -412,6 +413,7 @@ class VillageFirstPerson {
   String _myRole = 'Stranger';
   List<Map<String, dynamic>> _satchelItems = [];
   String? _satchelSig;
+  static const _satchelTemplate = 'village_satchel';
 
   String get _qs => villageSlug == null || villageSlug!.isEmpty
       ? ''
@@ -1827,6 +1829,8 @@ class VillageFirstPerson {
     if (_satchelOpen) {
       _renderSatchel();
       unawaited(_loadSatchel());
+      // Warm the sheet template so the next tick can render sync.
+      unawaited(TemplateService().fetch(_satchelTemplate));
     }
   }
 
@@ -1873,26 +1877,23 @@ class VillageFirstPerson {
         .length;
     // Who's here — names with friend hearts, each linking to the
     // social profile (the social network is the same node account).
+    // The village_satchel mini-template owns the markup; values are
+    // auto-escaped by {{}} interpolation.
     final nearby = _avatarTracks.entries
         .where((e) => e.key != _myKey && nowS - e.value.lastSeen < 15)
         .toList()
       ..sort((a, b) => (a.value.meta['name']?.toString() ?? '')
           .compareTo(b.value.meta['name']?.toString() ?? ''));
-    final whoRows = nearby.take(6).map((e) {
+    final who = nearby.take(6).map((e) {
       final m = e.value.meta;
       final uid = (m['user_id'] as num?)?.toInt();
       final friend = uid != null && _friendIds.contains(uid);
-      final label =
-          '${friend ? '♥ ' : ''}${_escHtml(m['name']?.toString() ?? 'Visitor')}';
-      final href = uid == null ? '' : '/social/profile?id=$uid';
-      return href.isEmpty
-          ? '<div class="village-fp-satchel-row">$label</div>'
-          : '<a class="village-fp-satchel-row village-fp-satchel-link" '
-              'href="$href">$label</a>';
-    }).join();
-    final whoMore = nearby.length > 6
-        ? '<div class="village-fp-satchel-row">…and ${nearby.length - 6} more</div>'
-        : '';
+      return {
+        'heart': friend ? '♥ ' : '',
+        'name': m['name']?.toString() ?? 'Visitor',
+        'href': uid == null ? '' : '/social/profile?id=$uid',
+      };
+    }).toList();
     final loc = _tileAt(_x, _z);
     // Signature-skip: the 2s HUD tick calls this while the panel is
     // open — when nothing it displays changed, keep the DOM (and the
@@ -1913,29 +1914,29 @@ class VillageFirstPerson {
       for (final it in _satchelItems) '${it['id']}:${it['qty']}:${it['name']}',
     ].join('|');
     if (sig == _satchelSig) return;
+    final vitals = _vitals.isEmpty
+        ? null
+        : {
+            'food': (_vitals['food'] as num?)?.round() ?? '—',
+            'water': (_vitals['water'] as num?)?.round() ?? '—',
+            'morale': (_vitals['morale'] as num?)?.round() ?? '—',
+          };
+    final html = TemplateService.renderFragmentCached(_satchelTemplate, {
+      'name': name != null && name.isNotEmpty ? name : 'Wanderer',
+      'role': _myRole,
+      'charted': VillagePrefs.exploredCount(),
+      'notes': _finds.length,
+      'here': hereOthers > 0
+          ? '$hereOthers villager${hereOthers == 1 ? '' : 's'} here now'
+          : 'No one else about',
+      'who': who,
+      'whoMore': nearby.length > 6 ? nearby.length - 6 : null,
+      'location': loc?.name ?? 'the wilds',
+      'vitals': vitals,
+    });
+    if (html == null) return; // template not warm yet — retry next tick
     _satchelSig = sig;
-    final rows = <String>[
-      '<div class="village-fp-satchel-name">'
-          '${name != null && name.isNotEmpty ? _escHtml(name) : 'Wanderer'}</div>',
-      '<div class="village-fp-satchel-role">${_escHtml(_myRole)}</div>',
-      '<div class="village-fp-satchel-row">'
-          'Charted ${VillagePrefs.exploredCount()} cells</div>',
-      '<div class="village-fp-satchel-row">'
-          'Field notes ${_finds.length}</div>',
-      '<div class="village-fp-satchel-row">'
-          '${hereOthers > 0 ? '$hereOthers villager${hereOthers == 1 ? '' : 's'} here now' : 'No one else about'}</div>',
-      if (whoRows.isNotEmpty) whoRows,
-      if (whoMore.isNotEmpty) whoMore,
-      '<div class="village-fp-satchel-row">'
-          'Location: ${_escHtml(loc?.name ?? 'the wilds')}</div>',
-    ];
-    if (_vitals.isNotEmpty) {
-      rows.add('<div class="village-fp-satchel-vitals">'
-          'Village — food ${_vitals['food']?.round() ?? '—'} · '
-          'water ${_vitals['water']?.round() ?? '—'} · '
-          'morale ${_vitals['morale']?.round() ?? '—'}</div>');
-    }
-    _satchelPanel.innerHTML = rows.join().toJS;
+    _satchelPanel.innerHTML = html.toJS;
     _appendSatchelPack();
   }
 
@@ -2030,12 +2031,6 @@ class VillageFirstPerson {
       unawaited(_loadSatchel());
     } catch (_) {}
   }
-
-  static String _escHtml(String s) => s
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;');
 
   /// Vitals bars — village wellbeing as RPG status meters. Values are
   /// 0–100 from the throttled vitals poll; dashes until it lands.
