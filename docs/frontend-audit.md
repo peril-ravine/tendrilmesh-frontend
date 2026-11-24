@@ -129,7 +129,9 @@ Automated flags:
 - `feed_list` — already compliant (keyed tile diffing, self-cleaning
   timers); switched to `nodeApiClient()` like the other sections.
 - `village_render` (3.6k, FP widget) — reviewed: canvas renderer with
-  proper dispose/onWidgetRemoved paths; deep-dive deferred.
+  proper dispose/onWidgetRemoved paths. Style deep-dive done (see
+  stylistic-uniformity section): static chrome moved to trellis.css,
+  ~60 style sets → 11 legitimately dynamic ones.
 
 ### innerHTML sweep — resolved
 
@@ -216,8 +218,16 @@ Migrated this pass:
 Verified already-compliant: `div2d_section`/`cockpit_section` were
 already class-driven; `social_feed`/`login_modal`/`client_intake`/
 `retro_desktop` style sets are display toggles + dynamic px values;
-`village_render` has ~60 mixed static/dynamic sets — flagged for a
-dedicated deep-dive pass (3.6k-line canvas widget).
+`village_render` deep-dive completed: card/pane chrome was duplicating
+`.trellis-widget-card`/`.trellis-widget-content` (removed); canvas
+elements consolidated under `.village-walkthrough`/`.village-known-map`;
+section micro-layout moved to utility classes (`.village-form-stack`,
+`.village-actions`, `.village-inline-row`, `.village-petition-row`,
+`.village-input--qty`/`--label`, `.village-grow`, `.village-pre-wrap`,
+`.village-btn--compact`, `.village-mb-sm`, `.village-mt-lg`,
+`.village-warn`). Remaining inline styles are all legitimately dynamic:
+config width/height, data-driven colors/backgrounds, stat-bar width %,
+and show/hide display toggles.
 
 ## Lifecycle sweep (window/document listeners, timers, channels)
 

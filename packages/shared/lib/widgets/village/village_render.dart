@@ -122,11 +122,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   late void Function() _fpExitSpaceRef;
 
   final card = document.createElement('div') as HTMLDivElement;
-  card.className = 'trellis-widget-card village-overview $styleClassName';
+  card.className =
+      'trellis-widget-card village-overview${view == 'widget' ? ' village-overview--scene' : ''} $styleClassName';
   card.style.width = w;
   card.style.height = h;
-  card.style.display = 'flex';
-  card.style.flexDirection = 'column';
 
   final header = document.createElement('div') as HTMLDivElement
     ..className = 'trellis-widget-header';
@@ -141,15 +140,6 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
 
   final pane = document.createElement('div') as HTMLDivElement
     ..className = 'trellis-widget-content';
-  pane.style.flex = '1';
-  pane.style.overflowY = 'auto';
-  pane.style.padding = '16px';
-  if (view == 'widget') {
-    // The scene fills the card — no scrolling pane.
-    pane.style.display = 'flex';
-    pane.style.flexDirection = 'column';
-    pane.style.overflow = 'hidden';
-  }
   card.append(pane);
 
   /// Persistent per-section container — created on first use, kept
@@ -650,11 +640,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     walkCanvas = document.createElement('canvas') as HTMLCanvasElement
       ..className = 'village-walkthrough'
       ..width = 480
-      ..height = 480
-      ..style.width = '100%'
-      ..style.height = 'auto'
-      ..style.display = 'block'
-      ..style.borderRadius = '6px';
+      ..height = 480;
     walkLabel = document.createElement('div') as HTMLDivElement
       ..className = 'village-known';
     box.append(walkCanvas!);
@@ -758,11 +744,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
     _disposeScene();
     final el = document.createElement('div') as HTMLDivElement
-      ..className = 'village-fp-scene'
-      ..style.flex = '1'
-      ..style.minHeight = '0'
-      ..style.display = 'flex'
-      ..style.flexDirection = 'column';
+      ..className = 'village-fp-scene';
     pane.append(el);
     _sceneHost = el;
     _fpScene = VillageFirstPerson(
@@ -1161,13 +1143,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     final knownMap = document.createElement('canvas') as HTMLCanvasElement
       ..className = 'village-known-map'
       ..width = 320
-      ..height = 150
-      ..style.width = '100%'
-      ..style.height = '140px'
-      ..style.display = 'block'
-      ..style.marginTop = '6px'
-      ..style.borderRadius = '6px'
-      ..style.background = '#141d16';
+      ..height = 150;
     _knownLabel = document.createElement('div') as HTMLDivElement
       ..className = 'village-known'
       ..textContent =
@@ -1184,8 +1160,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     final accountEmail = meMember?['email']?.toString();
     if (accountEmail != null && accountEmail.isNotEmpty) {
       box.append(document.createElement('h4') as HTMLHeadingElement
-        ..className = 'village-subhead'
-        ..style.marginTop = '14px'
+        ..className = 'village-subhead village-mt-lg'
         ..textContent = 'Village account');
       box.append(document.createElement('p') as HTMLParagraphElement
         ..className = 'village-hint'
@@ -1536,8 +1511,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       ];
       if (lows.isNotEmpty) {
         body.append(document.createElement('p') as HTMLParagraphElement
-          ..className = 'village-hint'
-          ..style.color = '#e0a080'
+          ..className = 'village-hint village-warn'
           ..textContent =
               'The village is struggling — low ${lows.join(', ')}. Hold a feast or fill the granary.');
       }
@@ -1812,11 +1786,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     void paint() {
       body.textContent = '';
       // Share form — what is offered to the village (or the world).
-      final form = document.createElement('div') as HTMLDivElement;
-      form.style.display = 'flex';
-      form.style.flexDirection = 'column';
-      form.style.gap = '6px';
-      form.style.marginBottom = '10px';
+      final form = document.createElement('div') as HTMLDivElement
+        ..className = 'village-form-stack';
 
       final titleIn = document.createElement('input') as HTMLInputElement
         ..className = 'form-input'
@@ -1896,8 +1867,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
           final mine = claimedBy != null && claimedBy == _myUserId;
 
           final row = document.createElement('div') as HTMLDivElement
-            ..className = 'village-hint';
-          row.style.marginBottom = '6px';
+            ..className = 'village-hint village-mb-sm';
           final head = document.createElement('strong') as HTMLElement
             ..textContent = '${r['title'] ?? '(untitled)'}';
           row.append(head);
@@ -1919,10 +1889,8 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
               ..textContent = desc);
           }
 
-          final acts = document.createElement('div') as HTMLDivElement;
-          acts.style.display = 'flex';
-          acts.style.gap = '6px';
-          acts.style.marginTop = '4px';
+          final acts = document.createElement('div') as HTMLDivElement
+            ..className = 'village-actions';
           var hasAct = false;
           void act(String a, String label) {
             hasAct = true;
@@ -2042,8 +2010,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
               ..min = '0'
               ..max = '200'
               ..value = '$term'
-              ..className = 'village-input'
-              ..style.width = '3.2rem';
+              ..className = 'village-input village-input--qty';
             inputs[res] = input;
             goodsRow.append(document.createElement('span') as HTMLSpanElement
               ..textContent = ' $res ');
@@ -2130,12 +2097,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..className = 'village-vouch-row';
       final pick = resourcePick();
       final amount = document.createElement('input') as HTMLInputElement
-        ..className = 'village-input'
+        ..className = 'village-input village-input--qty'
         ..type = 'number'
         ..min = '1'
         ..max = '200'
-        ..value = '10'
-        ..style.width = '3.2rem';
+        ..value = '10';
       final btn = document.createElement('button') as HTMLButtonElement
         ..className = 'village-btn'
         ..type = 'button'
@@ -2161,17 +2127,15 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..className = 'village-vouch-row';
       final pick = resourcePick();
       final target = document.createElement('input') as HTMLInputElement
-        ..className = 'village-input'
+        ..className = 'village-input village-input--qty'
         ..type = 'number'
         ..min = '5'
         ..max = '500'
-        ..value = '20'
-        ..style.width = '3.2rem';
+        ..value = '20';
       final label = document.createElement('input') as HTMLInputElement
-        ..className = 'village-input'
+        ..className = 'village-input village-input--label'
         ..type = 'text'
-        ..placeholder = 'quest label'
-        ..style.width = '7rem';
+        ..placeholder = 'quest label';
       final btn = document.createElement('button') as HTMLButtonElement
         ..className = 'village-btn'
         ..type = 'button'
@@ -2208,8 +2172,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     final rules = (g['rules'] as String?)?.trim() ?? '';
     if (rules.isNotEmpty) {
       card.append(document.createElement('div') as HTMLDivElement
-        ..className = 'village-sub'
-        ..style.whiteSpace = 'pre-wrap'
+        ..className = 'village-sub village-pre-wrap'
         ..textContent = '📜 $rules');
     }
     if (isOfficer) {
@@ -2223,8 +2186,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final area = document.createElement('textarea') as HTMLTextAreaElement
         ..className = 'village-input'
         ..placeholder = 'Guild rules & regulations'
-        ..value = rules
-        ..style.width = '100%';
+        ..value = rules;
       final save = document.createElement('button') as HTMLButtonElement
         ..className = 'village-btn'
         ..type = 'button'
@@ -2269,11 +2231,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         final mine = (p['user_id'] as num?)?.toInt() == _myUserId;
         if (isOfficer || mine) {
           final del = document.createElement('button') as HTMLButtonElement
-            ..className = 'village-btn'
             ..type = 'button'
             ..textContent = '✕'
             ..setAttribute('aria-label', 'Delete post')
-            ..style.padding = '0 0.3rem';
+            ..className = 'village-btn village-btn--compact';
           del.onClick.listen((_) async {
             del.disabled = true;
             if (await service.guildDeletePost(gid, pid)) {
@@ -2291,10 +2252,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final composer = document.createElement('div') as HTMLDivElement
         ..className = 'village-vouch-row';
       final input = document.createElement('input') as HTMLInputElement
-        ..className = 'village-input'
+        ..className = 'village-input village-grow'
         ..type = 'text'
-        ..placeholder = 'Post to the guild…'
-        ..style.flex = '1';
+        ..placeholder = 'Post to the guild…';
       final btn = document.createElement('button') as HTMLButtonElement
         ..className = 'village-btn'
         ..type = 'button'
@@ -2338,15 +2298,13 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final row = document.createElement('div') as HTMLDivElement
         ..className = 'village-vouch-row';
       final title = document.createElement('input') as HTMLInputElement
-        ..className = 'village-input'
+        ..className = 'village-input village-grow'
         ..type = 'text'
-        ..placeholder = 'Ad title'
-        ..style.flex = '1';
+        ..placeholder = 'Ad title';
       final desc = document.createElement('input') as HTMLInputElement
-        ..className = 'village-input'
+        ..className = 'village-input village-grow'
         ..type = 'text'
-        ..placeholder = 'Details (optional)'
-        ..style.flex = '1';
+        ..placeholder = 'Details (optional)';
       final btn = document.createElement('button') as HTMLButtonElement
         ..className = 'village-btn'
         ..type = 'button'
@@ -2905,13 +2863,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         ..className = 'village-subhead'
         ..textContent = 'Invite a stranger');
       final inviteRow = document.createElement('div') as HTMLDivElement
-        ..style.display = 'flex'
-        ..style.gap = '6px';
+        ..className = 'village-inline-row';
       final inviteInput = document.createElement('input') as HTMLInputElement
         ..type = 'email'
         ..placeholder = 'user@example.com'
-        ..style.flex = '1'
-        ..style.minWidth = '0';
+        ..className = 'village-grow';
       final inviteBtn = document.createElement('button') as HTMLButtonElement
         ..type = 'button'
         ..className = 'village-btn'
@@ -2949,15 +2905,11 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
             final pid = int.tryParse('${p['id']}') ?? 0;
             if (pid == 0) continue;
             final row = document.createElement('div') as HTMLDivElement
-              ..className = 'village-petition-row'
-              ..style.display = 'flex'
-              ..style.alignItems = 'center'
-              ..style.gap = '6px'
-              ..style.marginBottom = '4px';
+              ..className = 'village-petition-row';
             row.append(document.createElement('span') as HTMLSpanElement
+              ..className = 'village-grow'
               ..textContent =
-                  '${p['user_name'] ?? p['name'] ?? 'Petitioner'}'
-              ..style.flex = '1');
+                  '${p['user_name'] ?? p['name'] ?? 'Petitioner'}');
             for (final (action, label) in [('approve', '✓'), ('deny', '✗')]) {
               final b = document.createElement('button') as HTMLButtonElement
                 ..type = 'button'
@@ -2982,12 +2934,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
       final mapCanvas = document.createElement('canvas') as HTMLCanvasElement
         ..className = 'village-known-map'
         ..width = 320
-        ..height = 150
-        ..style.width = '100%'
-        ..style.height = '140px'
-        ..style.display = 'block'
-        ..style.borderRadius = '6px'
-        ..style.background = '#141d16';
+        ..height = 150;
       box.append(mapCanvas);
       try {
         final exp = _snap.explored;
