@@ -561,7 +561,16 @@ class OfficeApp {
 
   void _rerender(HTMLElement host, Map<String, dynamic> user) {
     host.textContent = '';
-    _renderShell(host, user);
+    try {
+      _renderShell(host, user);
+    } catch (e, st) {
+      TrellisLogger.error('Office render failed', e, st);
+      host.append(_el('div',
+              text: 'Something went wrong rendering this view.\n\n$e',
+              className: 'office-shell')
+        ..style.cssText =
+            'padding:2rem;color:crimson;font-family:monospace;font-size:0.8rem;white-space:pre-wrap;');
+    }
   }
 
   static String _inputStyle() =>
