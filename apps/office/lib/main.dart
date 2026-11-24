@@ -43,6 +43,7 @@ class OfficeApp {
   HTMLElement? _chatPanel;
   HTMLElement? _chatListBox;
   HTMLElement? _chatThreadBox;
+  HTMLElement? _chatInputRow;
   List<Map<String, dynamic>> _chatConvos = [];
   Map<String, dynamic>? _chatDetail;
   int? _chatConvId;
@@ -70,7 +71,7 @@ class OfficeApp {
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
-  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'publication'
+  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'chat' | 'publication'
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
   List<Map<String, dynamic>> _tasks = [];
@@ -369,18 +370,6 @@ class OfficeApp {
       ..style.cssText = 'font-size:0.8rem;opacity:0.6;margin-left:auto;';
     head.append(who);
 
-    final chatBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Chat')
-      ..style.cssText = 'font-size:0.8rem;';
-    chatBtn.onClick.listen((_) => _toggleChat(user));
-    head.append(chatBtn);
-
-    final callBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Call')
-      ..style.cssText = 'font-size:0.8rem;';
-    callBtn.onClick.listen((_) => _showCallPanel(document.getElementById('app') as HTMLElement, user));
-    head.append(callBtn);
-
     final helpBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: '?')
       ..style.cssText = 'font-size:0.9rem;';
@@ -479,6 +468,15 @@ class OfficeApp {
     }
     if (_view == 'events') {
       wrap.append(_eventsPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
+    if (_view == 'chat') {
+      wrap.append(_chatTabPane(user));
       host.append(wrap);
       host.style.height = '100vh';
       (document.body as HTMLElement).style.height = '100vh';
@@ -589,6 +587,7 @@ class OfficeApp {
       ('ledger', 'Ledger'),
       ('shipments', 'Shipments'),
       ('events', 'Events'),
+      ('chat', 'Chat'),
       ('publication', 'Publication'),
     ]) {
       final active = _view == t.$1;
@@ -611,6 +610,9 @@ class OfficeApp {
 
   /// Lazy-load whichever studio dataset the active view needs.
   Future<void> _loadViewData() async {
+    // Chat polls only while its tab is mounted; leaving it stops the
+    // timer but keeps conversation state for a quick return.
+    if (_view != 'chat') _resetChatDom();
     if (_view == 'desk' && _notes.isEmpty) {
       await _loadNotes();
       if (_note == null && _notes.isNotEmpty) {
@@ -3008,50 +3010,52 @@ class OfficeApp {
 
   // ---------- chat (MessagingApi) ----------
 
-  void _toggleChat(Map<String, dynamic> user) {
-    if (_chatPanel != null) {
-      _closeChat();
-      return;
-    }
+  /// Chat tab: conversation list + thread + composer, same data flow the
+  /// old floating panel used. Rebuilt on each visit; conversation state
+  /// (_chatConvId/_chatDetail) survives tab switches via _resetChatDom.
+  HTMLElement _chatTabPane(Map<String, dynamic> user) {
+    _resetChatDom();
     _chatUserId = (user['id'] as num?)?.toInt() ?? 0;
     _chatUser = user;
 
-    final panel = _el('div')
+    final pane = _el('div')
       ..style.cssText =
-          'position:fixed;top:0;right:0;bottom:0;width:min(400px,94vw);background:var(--surface,#1a1a22);color:inherit;border-left:1px solid rgba(112,86,60,0.3);z-index:55;display:flex;flex-direction:column;font-size:0.9rem;';
+          'flex:1;display:flex;flex-direction:column;min-height:0;';
 
-    final head = _el('div')
+    final bar = _el('div')
       ..style.cssText =
-          'display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.9rem;border-bottom:1px solid rgba(112,86,60,0.2);';
-    head.append(_el('strong', text: 'Chat')..style.cssText = 'font-size:0.95rem;');
-    final spacer = _el('span')..style.cssText = 'flex:1;';
-    head.append(spacer);
+          'display:flex;align-items:center;gap:0.5rem;padding:0.55rem 1.25rem;border-bottom:1px solid rgba(112,86,60,0.2);';
+    bar.append(_el('strong', text: 'Chat')
+      ..style.cssText = 'font-size:0.95rem;');
+    bar.append(_el('span')..style.cssText = 'flex:1;');
     final newBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'New')
       ..style.cssText = 'font-size:0.78rem;';
     newBtn.onClick.listen((_) => _showMemberPicker());
-    head.append(newBtn);
-    final closeBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '✕')
-      ..style.cssText = 'font-size:0.8rem;';
-    closeBtn.onClick.listen((_) => _closeChat());
-    head.append(closeBtn);
-    panel.append(head);
+    bar.append(newBtn);
+    final callBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '📞 Call')
+      ..style.cssText = 'font-size:0.78rem;';
+    callBtn.onClick.listen((_) => _showCallPanel(
+        document.getElementById('app') as HTMLElement, user));
+    bar.append(callBtn);
+    pane.append(bar);
 
-    final body = _el('div')
-      ..style.cssText = 'flex:1;display:flex;flex-direction:column;min-height:0;';
+    final box = _el('div')
+      ..style.cssText =
+          'flex:1;display:flex;flex-direction:column;min-height:0;';
     final listBox = _el('div')
-      ..style.cssText = 'flex:1;overflow-y:auto;padding:0.4rem;';
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:0.75rem 1.25rem;';
     final threadBox = _el('div')
       ..style.cssText =
-          'flex:1;overflow-y:auto;padding:0.75rem;display:none;flex-direction:column;gap:6px;';
-    body.append(listBox);
-    body.append(threadBox);
-    panel.append(body);
+          'flex:1;overflow-y:auto;padding:0.75rem 1.25rem;display:none;flex-direction:column;gap:6px;';
+    box.append(listBox);
+    box.append(threadBox);
 
     final inputRow = _el('div')
       ..style.cssText =
-          'display:none;gap:0.5rem;padding:0.6rem;border-top:1px solid rgba(112,86,60,0.2);';
+          'display:none;gap:0.5rem;padding:0.6rem 1.25rem;border-top:1px solid rgba(112,86,60,0.2);';
     final input = document.createElement('textarea') as HTMLTextAreaElement
       ..placeholder = 'Message…'
       ..rows = 1
@@ -3078,17 +3082,34 @@ class OfficeApp {
         send();
       }
     });
-    inputRow..append(input)..append(sendBtn);
-    panel.append(inputRow);
+    inputRow
+      ..append(input)
+      ..append(sendBtn);
+    box.append(inputRow);
 
-    _chatPanel = panel;
+    _chatPanel = box;
     _chatListBox = listBox;
     _chatThreadBox = threadBox;
-    (document.body as HTMLElement).append(panel);
+    _chatInputRow = inputRow;
+    pane.append(box);
 
+    unawaited(_chatRefresh());
     _chatLiveOn();
-    _chatRefresh();
     _chatTimer = Timer.periodic(const Duration(seconds: 4), (_) => _chatRefresh());
+    return pane;
+  }
+
+  /// Stop chat polling/DOM refs without discarding conversation state —
+  /// used when leaving the Chat tab so a return visit resumes instantly.
+  void _resetChatDom() {
+    _chatTimer?.cancel();
+    _chatTimer = null;
+    _chatLiveSub?.cancel();
+    _chatLiveSub = null;
+    _chatPanel = null;
+    _chatListBox = null;
+    _chatThreadBox = null;
+    _chatInputRow = null;
   }
 
   void _chatLiveOn() {
@@ -3138,7 +3159,7 @@ class OfficeApp {
   void _onMessageNew() {
     // Panel open → _chatLiveSub already refreshes; closed → nudge.
     if (_chatPanel != null) return;
-    _status('New message — open Chat to read.', false);
+    _status('New message — open the Chat tab to read.', false);
   }
 
   void _onCallIncoming(Map<String, dynamic> data) {
@@ -3210,20 +3231,6 @@ class OfficeApp {
       _ringSlug = '';
       overlay.remove();
     }
-  }
-
-  void _closeChat() {
-    _chatTimer?.cancel();
-    _chatTimer = null;
-    _chatLiveSub?.cancel();
-    _chatLiveSub = null;
-    _chatPanel?.remove();
-    _chatPanel = null;
-    _chatListBox = null;
-    _chatThreadBox = null;
-    _chatDetail = null;
-    _chatConvId = null;
-    _chatConvos = [];
   }
 
   Future<void> _chatRefresh() async {
@@ -3307,19 +3314,11 @@ class OfficeApp {
     threadBox.style.display = inThread ? 'flex' : 'none';
     threadBox.textContent = '';
 
-    // Find the input row (last child of panel) and toggle it.
-    final panel = _chatPanel;
-    if (panel != null) {
-      final kids = panel.children;
-      for (var i = 0; i < kids.length; i++) {
-        final kid = kids.item(i) as HTMLElement;
-        if (kid != _chatListBox &&
-            kid != threadBox &&
-            kid.style.display == 'flex' &&
-            kid.querySelector('textarea') != null) {
-          kid.style.display = inThread ? 'flex' : 'none';
-        }
-      }
+    // Composer row — stored ref, toggled directly (the old panel-scan
+    // approach could never match since the row starts display:none).
+    final inputRow = _chatInputRow;
+    if (inputRow != null) {
+      inputRow.style.display = inThread ? 'flex' : 'none';
     }
 
     if (!inThread) return;
@@ -3405,7 +3404,6 @@ class OfficeApp {
       });
       final slug = '${(data['room'] as Map?)?['slug'] ?? ''}';
       if (slug.isNotEmpty) {
-        _closeChat();
         if (await _joinCall(slug, user)) {
           // Ring the conversation's other members.
           unawaited(_api.postJson('/video/rooms/$slug/ring',
