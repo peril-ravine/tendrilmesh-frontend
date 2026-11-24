@@ -63,6 +63,8 @@ class OfficeApp {
   List<Map<String, dynamic>> _issues = [];
   String? _issueSlug;
   Map<String, dynamic>? _issueDetail;
+  bool _flatplanEdit = false;
+  String? _flatplanDraft;
   List<Map<String, dynamic>> _docs = [];
   Map<String, dynamic>? _doc;
   Map<String, dynamic>? _lastUser;
@@ -641,6 +643,8 @@ class OfficeApp {
     right.append(_rightTabs());
     if (_rightTab == 'editor') {
       right.append(_editorPane());
+    } else if (_rightTab == 'flatplan') {
+      right.append(_flatplanPane());
     } else {
       right.append(_assemblyPane());
     }
@@ -3124,7 +3128,11 @@ class OfficeApp {
     final tabs = _el('div')
       ..style.cssText =
           'display:flex;gap:0.25rem;padding:0.5rem 1rem 0;border-bottom:1px solid rgba(112,86,60,0.2);';
-    for (final t in [('editor', 'Document'), ('assembly', 'Issue assembly')]) {
+    for (final t in [
+      ('editor', 'Document'),
+      ('assembly', 'Issue assembly'),
+      ('flatplan', 'Flatplan'),
+    ]) {
       final active = _rightTab == t.$1;
       final b = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: t.$2)
@@ -3527,6 +3535,218 @@ class OfficeApp {
     }).toJS);
 
     return row;
+  }
+
+  // ---------- flatplan (page layout) ----------
+
+  /// Width/height ratio for known page sizes — used to give each
+  /// rendered "sheet" the right proportions.
+  static double _pageRatio(String size) => switch (size) {
+        'tabloid' => 11 / 17,
+        'legal' => 8.5 / 14,
+        'square' => 1.0,
+        'custom' => 0.75,
+        _ => 8.5 / 11, // letter
+      };
+
+  /// Slug → doc lookup across the editor list and the issue's
+  /// resolved items, for flatplan frame previews.
+  Map<String, Map<String, dynamic>> _flatplanDocLookup(
+      Map<String, dynamic> issue) {
+    final out = <String, Map<String, dynamic>>{};
+    for (final d in _docs) {
+      out['${d['slug']}'] = d;
+    }
+    for (final r in ((issue['resolved'] as List?) ?? const [])) {
+      if (r is Map) out['${r['slug']}'] = r.cast<String, dynamic>();
+    }
+    return out;
+  }
+
+  HTMLElement _flatplanPane() {
+    final pane = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+    final issue = _issueDetail;
+    if (issue == null) {
+      pane.append(_el('p',
+              text: 'Select an issue in the assembly tab to work on its flatplan.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      return pane;
+    }
+    final slug = '${issue['slug']}';
+    final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
+        {'size': 'letter', 'pages': const <dynamic>[]};
+    final pages = (fp['pages'] as List?) ?? const [];
+    final size = '${fp['size'] ?? 'letter'}';
+
+    // Toolbar: size/pages summary + edit toggle
+    final bar = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.75rem;margin-bottom:0.9rem;font-size:0.85rem;';
+    bar.append(_el('strong', text: 'Flatplan')
+      ..style.cssText = 'font-size:0.95rem;');
+    bar.append(_el('span',
+            text: '$size · ${pages.length} page${pages.length == 1 ? '' : 's'}')
+        ..style.cssText = 'opacity:0.6;');
+    bar.append(_el('span')..style.cssText = 'flex:1;');
+    if (!_flatplanEdit) {
+      final editBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Edit layout (JSON)')
+        ..style.cssText = 'font-size:0.78rem;';
+      editBtn.onClick.listen((_) {
+        _flatplanEdit = true;
+        _flatplanDraft = JsonEncoder.withIndent('  ').convert(fp);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      bar.append(editBtn);
+    }
+    pane.append(bar);
+
+    if (_flatplanEdit) {
+      pane.append(_el('p',
+              text: 'Frames: {type: doc|asset|text, ref?, x,y,w,h (page %), caption?, text?}')
+        ..style.cssText =
+            'font-size:0.78rem;opacity:0.65;margin:-0.4rem 0 0.5rem;');
+      final ta = document.createElement('textarea') as HTMLTextAreaElement
+        ..value = _flatplanDraft ??
+            JsonEncoder.withIndent('  ').convert(fp)
+        ..style.cssText =
+            'width:100%;min-height:55vh;${_inputStyle()}font-family:monospace;font-size:0.78rem;line-height:1.5;resize:vertical;box-sizing:border-box;';
+      ta.onInput.listen((_) => _flatplanDraft = ta.value);
+      pane.append(ta);
+      final actions = _el('div')
+        ..style.cssText = 'display:flex;gap:0.5rem;margin-top:0.6rem;';
+      final save = _el('button', className: 'trellis-btn', text: 'Save flatplan')
+        ..style.cssText = 'font-size:0.85rem;';
+      save.onClick.listen((_) => _guard(() async {
+            final draft = _flatplanDraft ?? ta.value;
+            final decoded = jsonDecode(draft);
+            if (decoded is! Map) {
+              _status('Flatplan must be a JSON object.', true);
+              return;
+            }
+            await _api.putJson('/pencraft/issues/$slug/flatplan',
+                body: decoded.cast<String, dynamic>());
+            _flatplanEdit = false;
+            _flatplanDraft = null;
+            await _loadIssueDetail();
+            _status('Flatplan saved.');
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      final cancel =
+          _el('button', className: 'trellis-btn', text: 'Cancel')
+            ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
+      cancel.onClick.listen((_) {
+        _flatplanEdit = false;
+        _flatplanDraft = null;
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      actions..append(save)..append(cancel);
+      pane.append(actions);
+      return pane;
+    }
+
+    if (pages.isEmpty) {
+      pane.append(_el('p',
+              text: 'No pages yet — hit "Edit layout (JSON)" and add a page with frames.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      return pane;
+    }
+
+    final docs = _flatplanDocLookup(issue);
+    for (final p in pages.whereType<Map>()) {
+      pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, size));
+    }
+    return pane;
+  }
+
+  HTMLElement _flatplanSheet(Map<String, dynamic> page,
+      Map<String, Map<String, dynamic>> docs, String size) {
+    final frames = (page['frames'] as List?) ?? const [];
+    final sheet = _el('div')
+      ..style.cssText =
+          'position:relative;width:min(620px,92%);aspect-ratio:${_pageRatio(size)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
+    sheet.append(_el('div', text: '${page['id'] ?? ''}')
+      ..style.cssText =
+          'position:absolute;top:4px;right:8px;font-size:0.65rem;opacity:0.4;');
+
+    for (final f in frames.whereType<Map>()) {
+      sheet.append(_flatplanFrame(f.cast<String, dynamic>(), docs));
+    }
+    return sheet;
+  }
+
+  HTMLElement _flatplanFrame(Map<String, dynamic> f,
+      Map<String, Map<String, dynamic>> docs) {
+    double pct(String k) {
+      final v = f[k];
+      return v is num ? v.toDouble() : 0;
+    }
+
+    final frame = _el('div')
+      ..style.cssText =
+          'position:absolute;left:${pct('x')}%;top:${pct('y')}%;width:${pct('w')}%;height:${pct('h')}%;'
+          'border:1px dashed rgba(112,86,60,0.45);border-radius:3px;padding:4px;overflow:hidden;'
+          'font-size:0.72rem;line-height:1.35;background:rgba(255,255,255,0.6);box-sizing:border-box;';
+    final type = '${f['type'] ?? 'doc'}';
+    frame.append(_el('div', text: type)
+      ..style.cssText =
+          'font-size:0.58rem;font-weight:700;text-transform:uppercase;opacity:0.5;letter-spacing:0.04em;');
+
+    switch (type) {
+      case 'asset':
+        final ref = '${f['ref'] ?? ''}';
+        if (ref.isNotEmpty) {
+          final img = (document.createElement('img') as HTMLImageElement)
+            ..src = ref
+            ..style.cssText = 'width:100%;height:calc(100% - 12px);object-fit:cover;border-radius:2px;';
+          frame.append(img);
+        }
+      case 'text':
+        frame.append(_el('div',
+                text: '${f['text'] ?? ''}${(f['caption'] ?? '').toString().isNotEmpty ? '\n${f['caption']}' : ''}')
+            ..style.cssText = 'white-space:pre-wrap;');
+      default: // doc
+        final ref = '${f['ref'] ?? ''}';
+        final doc = docs[ref];
+        if (doc == null) {
+          frame.append(_el('div', text: '⚠ $ref (not found)')
+            ..style.cssText = 'color:crimson;');
+        } else {
+          final docStatus = _statusName('${doc['status'] ?? 'draft'}');
+          final docKind = '${doc['kind'] ?? 'doc'}';
+          frame
+            ..append(_el('div',
+                    text: '${doc['title'] ?? '(untitled)'}',
+                  )
+                ..style.cssText = 'font-weight:700;font-size:0.8rem;')
+            ..append(_el('div', text: '$docKind · $docStatus')
+              ..style.cssText =
+                  'font-size:0.62rem;opacity:0.55;margin:1px 0 3px;')
+            ..append(_el('div',
+                    text: _excerpt('${doc['body'] ?? ''}'))
+                ..style.cssText = 'opacity:0.8;');
+        }
+        final cap = '${f['caption'] ?? ''}';
+        if (cap.isNotEmpty) {
+          frame.append(_el('div', text: cap)
+            ..style.cssText =
+                'font-size:0.62rem;font-style:italic;opacity:0.6;margin-top:2px;');
+        }
+    }
+    return frame;
+  }
+
+  static String _excerpt(String html, [int max = 220]) {
+    final text = html
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return text.length <= max ? text : '${text.substring(0, max)}…';
   }
 
   // ---------- forms ----------
