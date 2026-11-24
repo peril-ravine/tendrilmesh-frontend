@@ -76,6 +76,9 @@ class OfficeApp {
   String _rightTab = 'editor'; // 'editor' | 'assembly'
   bool _busy = false;
   String? _dragDocSlug;
+  // Per-view load failures — rendered as a retry banner in the shell
+  // so a dead API never masquerades as an empty list.
+  final Map<String, String> _loadErrors = {};
 
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
@@ -145,6 +148,7 @@ class OfficeApp {
         '';
     _api = ApiClient(baseUrl: apiUrl);
     _api.initializeFromStorage();
+    _api.onUnauthorized = _handleUnauthorized;
     locator.register<ApiClient>(_api);
     _auth = AuthService(_api);
     _auth.initializeFromStorage();
@@ -171,8 +175,30 @@ class OfficeApp {
     if (user == null) {
       _renderGate(host);
     } else {
-      await _loadAll();
+      host.append(_el('div',
+              text: 'Loading Office…',
+              className: 'office-shell')
+        ..style.cssText =
+            'padding:3rem 1.5rem;text-align:center;opacity:0.7;');
+      try {
+        await _loadAllData();
+      } catch (e) {
+        _loadErrors['publication'] = '$e';
+      }
       _renderShell(host, user);
+    }
+  }
+
+  /// Definitive auth failure (refresh exhausted): drop tokens, stop
+  /// chat polling, and fall back to the sign-in gate.
+  void _handleUnauthorized() {
+    _api.clearTokens();
+    window.localStorage.removeItem('current_user');
+    _resetChatDom();
+    final host = document.getElementById('app') as HTMLElement?;
+    if (host != null) {
+      host.textContent = '';
+      _renderGate(host);
     }
   }
 
@@ -208,7 +234,9 @@ class OfficeApp {
 
   // ---------- data ----------
 
-  Future<void> _loadAll() => _guard(() async {
+  Future<void> _loadAll() => _guard(_loadAllData);
+
+  Future<void> _loadAllData() async {
         final data = await _api.getJson('/pencraft/issues');
         _issues = ((data['issues'] as List?) ?? const [])
             .whereType<Map>()
@@ -226,7 +254,7 @@ class OfficeApp {
         }
         await _loadIssueDetail();
         await _loadDocs();
-      });
+  }
 
   Future<void> _loadIssueDetail() async {
     if (_issueSlug == null) {
@@ -447,7 +475,12 @@ class OfficeApp {
     issueSel.onChange.listen((_) {
       _issueSlug = issueSel.value;
       _guard(() async {
-        await _loadIssueDetail();
+        try {
+          await _loadIssueDetail();
+          _loadErrors.remove('publication');
+        } catch (e) {
+          _loadErrors['publication'] = '$e';
+        }
         _rerender(host, user);
       });
     });
@@ -514,6 +547,12 @@ class OfficeApp {
 
     // View switcher — the studio's top-level modules.
     wrap.append(_viewTabs());
+
+    // Load-failure banner — sits above whichever pane is active.
+    final viewErr = _loadErrors[_view];
+    if (viewErr != null) {
+      wrap.append(_errorStrip(viewErr));
+    }
 
     if (_view == 'desk') {
       wrap.append(_deskPane());
@@ -662,6 +701,32 @@ class OfficeApp {
     (document.documentElement as HTMLElement).style.height = '100%';
   }
 
+  /// Banner shown when the active view's data failed to load — offers
+  /// a retry instead of letting stale/empty data pose as reality.
+  HTMLElement _errorStrip(String err) {
+    final strip = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;'
+          'padding:0.45rem 1.25rem;font-size:0.82rem;'
+          'background:rgba(178,34,34,0.08);border-bottom:1px solid rgba(178,34,34,0.25);color:#7a1f1f;';
+    strip.append(_el('span',
+        text: 'Couldn\'t load this view — $err'));
+    final retry = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Retry')
+      ..style.cssText = 'font-size:0.78rem;';
+    retry.onClick.listen((_) => _guard(() async {
+          _status('Loading…');
+          try {
+            await _loadViewData();
+          } finally {
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }
+        }));
+    strip.append(retry);
+    return strip;
+  }
+
   void _rerender(HTMLElement host, Map<String, dynamic> user) {
     host.textContent = '';
     try {
@@ -705,9 +770,13 @@ class OfficeApp {
             'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(112,86,60,0.15);' : 'opacity:0.6;'}';
       b.onClick.listen((_) => _guard(() async {
             _view = t.$1;
-            await _loadViewData();
-            _rerender(document.getElementById('app') as HTMLElement,
-                _lastUser!);
+            _status('Loading…');
+            try {
+              await _loadViewData();
+            } finally {
+              _rerender(document.getElementById('app') as HTMLElement,
+                  _lastUser!);
+            }
           }));
       tabs.append(b);
     }
@@ -715,41 +784,49 @@ class OfficeApp {
   }
 
   /// Lazy-load whichever studio dataset the active view needs.
+  /// Records failures in [_loadErrors] so the shell can show a retry
+  /// banner instead of letting an empty list impersonate "no data".
   Future<void> _loadViewData() async {
     // Chat polls only while its tab is mounted; leaving it stops the
     // timer but keeps conversation state for a quick return.
     if (_view != 'chat') _resetChatDom();
-    if (_view == 'desk' && _notes.isEmpty) {
-      await _loadNotes();
-      if (_note == null && _notes.isNotEmpty) {
-        await _loadNote('${_notes.first['slug']}');
+    _loadErrors.remove(_view);
+    try {
+      if (_view == 'desk' && _notes.isEmpty) {
+        await _loadNotes();
+        if (_note == null && _notes.isNotEmpty) {
+          await _loadNote('${_notes.first['slug']}');
+        }
+      } else if (_view == 'tasks') {
+        await _loadTasks();
+      } else if (_view == 'meetings') {
+        await _loadMeetings();
+        if (_meeting == null && _meetings.isNotEmpty) {
+          await _loadMeeting('${_meetings.first['slug']}');
+        }
+      } else if (_view == 'ledger') {
+        await _loadLedger();
+      } else if (_view == 'shipments') {
+        await _loadShipments();
+        if (_shipment == null && _shipments.isNotEmpty) {
+          await _loadShipment('${_shipments.first['slug']}');
+        }
+      } else if (_view == 'projects') {
+        await _loadProjects();
+        if (_project == null && _projects.isNotEmpty) {
+          await _loadProject('${_projects.first['slug']}');
+        }
+      } else if (_view == 'events') {
+        await _loadEvents();
+        if (_event == null && _events.isNotEmpty) {
+          await _loadEvent('${_events.first['slug']}');
+        }
+      } else if (_view == 'publication') {
+        await _loadAllData();
       }
-    } else if (_view == 'tasks') {
-      await _loadTasks();
-    } else if (_view == 'meetings') {
-      await _loadMeetings();
-      if (_meeting == null && _meetings.isNotEmpty) {
-        await _loadMeeting('${_meetings.first['slug']}');
-      }
-    } else if (_view == 'ledger') {
-      await _loadLedger();
-    } else if (_view == 'shipments') {
-      await _loadShipments();
-      if (_shipment == null && _shipments.isNotEmpty) {
-        await _loadShipment('${_shipments.first['slug']}');
-      }
-    } else if (_view == 'projects') {
-      await _loadProjects();
-      if (_project == null && _projects.isNotEmpty) {
-        await _loadProject('${_projects.first['slug']}');
-      }
-    } else if (_view == 'events') {
-      await _loadEvents();
-      if (_event == null && _events.isNotEmpty) {
-        await _loadEvent('${_events.first['slug']}');
-      }
-    } else if (_view == 'publication') {
-      await _loadAll();
+    } catch (e) {
+      _loadErrors[_view] = '$e';
+      rethrow;
     }
   }
 
@@ -854,6 +931,7 @@ class OfficeApp {
           _lastUser!);
     });
     act('Delete', () async {
+      if (!window.confirm('Delete this note? Its contents are gone for good.')) return;
       await _api.delete('/studio/notes/$slug');
       _note = null;
       await _loadNotes();
@@ -1027,6 +1105,7 @@ class OfficeApp {
         className: 'trellis-btn trellis-btn-sm', text: '✕')
       ..style.cssText = 'font-size:0.7rem;opacity:0.6;';
     del.onClick.listen((_) => _guard(() async {
+          if (!window.confirm('Delete this task?')) return;
           await _api.delete('/studio/tasks/$slug');
           await _loadTasks();
           _rerender(document.getElementById('app') as HTMLElement,
@@ -1437,6 +1516,7 @@ class OfficeApp {
     }
     if (_canDeleteMeeting(m)) {
       act('Delete', () async {
+        if (!window.confirm('Delete this meeting?')) return;
         await _api.delete('/studio/meetings/$slug');
         _meeting = null;
         await _loadMeetings();
@@ -1733,6 +1813,7 @@ class OfficeApp {
           className: 'trellis-btn trellis-btn-sm', text: '✕')
         ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
       del.onClick.listen((_) => _guard(() async {
+            if (!window.confirm('Delete this ledger entry?')) return;
             await _api.delete('/studio/ledger/entries/$slug');
             await _loadLedger();
             _status('Entry deleted.');
@@ -2346,6 +2427,7 @@ class OfficeApp {
           className: 'trellis-btn trellis-btn-sm', text: '✕')
         ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
       del.onClick.listen((_) => _guard(() async {
+            if (!window.confirm('Remove this order from the batch?')) return;
             await _api.delete('/studio/shipments/$slug/orders/$oid');
             await _loadShipment(slug);
             await _loadShipments();
@@ -2683,6 +2765,7 @@ class OfficeApp {
           className: 'trellis-btn trellis-btn-sm', text: 'Delete')
         ..style.cssText = 'font-size:0.8rem;color:crimson;';
       del.onClick.listen((_) => _guard(() async {
+            if (!window.confirm('Delete this event?')) return;
             await _api.delete('/studio/events/$slug');
             _event = null;
             await _loadEvents();
@@ -3081,6 +3164,7 @@ class OfficeApp {
         className: 'trellis-btn trellis-btn-sm', text: 'Delete project')
       ..style.cssText = 'font-size:0.8rem;color:crimson;';
     del.onClick.listen((_) => _guard(() async {
+          if (!window.confirm('Delete this project and its links?')) return;
           await _api.delete('/studio/projects/$slug');
           _project = null;
           await _loadProjects();
