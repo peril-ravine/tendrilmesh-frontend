@@ -65,6 +65,10 @@ class OfficeApp {
   Map<String, dynamic>? _issueDetail;
   bool _flatplanEdit = false;
   String? _flatplanDraft;
+  bool _flatplanFrames = false;
+  Map<String, dynamic>? _flatplanWork;
+  int _flatplanSelPage = -1;
+  int _flatplanSelFrame = -1;
   List<Map<String, dynamic>> _docs = [];
   Map<String, dynamic>? _doc;
   Map<String, dynamic>? _lastUser;
@@ -3591,6 +3595,19 @@ class OfficeApp {
         ..style.cssText = 'opacity:0.6;');
     bar.append(_el('span')..style.cssText = 'flex:1;');
     if (!_flatplanEdit) {
+      final framesBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Edit frames')
+        ..style.cssText = 'font-size:0.78rem;';
+      framesBtn.onClick.listen((_) {
+        _flatplanFrames = true;
+        _flatplanWork =
+            (jsonDecode(jsonEncode(fp)) as Map).cast<String, dynamic>();
+        _flatplanSelPage = -1;
+        _flatplanSelFrame = -1;
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      bar.append(framesBtn);
       final editBtn = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: 'Edit layout (JSON)')
         ..style.cssText = 'font-size:0.78rem;';
@@ -3648,6 +3665,10 @@ class OfficeApp {
       actions..append(save)..append(cancel);
       pane.append(actions);
       return pane;
+    }
+
+    if (_flatplanFrames) {
+      return _flatplanFrameEditor(pane, slug, fp, size);
     }
 
     if (pages.isEmpty) {
@@ -3739,6 +3760,399 @@ class OfficeApp {
         }
     }
     return frame;
+  }
+
+  // ---------- flatplan frame editing ----------
+
+  /// Interactive frame-editing mode: drag to move, corner handle to
+  /// resize, props panel for the selected frame, add/remove pages and
+  /// frames. Works on _flatplanWork; Save PUTs the whole document.
+  HTMLElement _flatplanFrameEditor(HTMLElement pane, String slug,
+      Map<String, dynamic> fp, String size) {
+    final work = _flatplanWork ??
+        (jsonDecode(jsonEncode(fp)) as Map).cast<String, dynamic>();
+    _flatplanWork = work;
+    final pages = (work['pages'] as List?) ?? <dynamic>[];
+    final docs = _flatplanDocLookup(_issueDetail ?? const {});
+
+    void rerender() => _rerender(
+        document.getElementById('app') as HTMLElement, _lastUser!);
+
+    List<Map<String, dynamic>> workPages() => pages
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+
+    Map<String, dynamic>? selFrame() {
+      final ps = workPages();
+      if (_flatplanSelPage < 0 ||
+          _flatplanSelPage >= ps.length ||
+          _flatplanSelFrame < 0) {
+        return null;
+      }
+      final fs = (ps[_flatplanSelPage]['frames'] as List?) ?? const [];
+      if (_flatplanSelFrame >= fs.length) return null;
+      final f = fs[_flatplanSelFrame];
+      return f is Map ? f.cast<String, dynamic>() : null;
+    }
+
+    // ---- toolbar ----
+    final bar = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;margin-bottom:0.6rem;';
+    bar.append(_el('span',
+            text: 'Drag frames to move · corner handle resizes · click to edit')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.65;margin-right:0.4rem;');
+    for (final t in ['doc', 'asset', 'text']) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '+ $t')
+        ..style.cssText = 'font-size:0.72rem;';
+      b.onClick.listen((_) {
+        var ps = workPages();
+        if (ps.isEmpty) {
+          ps = [
+            {'id': 'p1', 'frames': <dynamic>[]}
+          ];
+          work['pages'] = ps;
+        }
+        final page = ps.last;
+        final fs = ((page['frames'] as List?) ?? [])
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+        final id = 'f${DateTime.now().millisecondsSinceEpoch}';
+        final frame = <String, dynamic>{
+          'id': id,
+          'type': t,
+          'x': 10.0,
+          'y': 10.0,
+          'w': t == 'doc' ? 40.0 : 35.0,
+          'h': t == 'doc' ? 60.0 : 30.0,
+          if (t == 'text') 'text': 'Text',
+        };
+        fs.add(frame);
+        page['frames'] = fs;
+        _flatplanSelPage = ps.length - 1;
+        _flatplanSelFrame = fs.length - 1;
+        rerender();
+      });
+      bar.append(b);
+    }
+    final addPage = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '+ page')
+      ..style.cssText = 'font-size:0.72rem;';
+    addPage.onClick.listen((_) {
+      final ps = workPages();
+      ps.add({
+        'id': 'p${DateTime.now().millisecondsSinceEpoch}',
+        'frames': <dynamic>[],
+      });
+      work['pages'] = ps;
+      rerender();
+    });
+    bar.append(addPage);
+    bar.append(_el('span')..style.cssText = 'flex:1;');
+    final save = _el('button', className: 'trellis-btn', text: 'Save flatplan')
+      ..style.cssText = 'font-size:0.85rem;';
+    save.onClick.listen((_) => _guard(() async {
+          await _api.putJson('/pencraft/issues/$slug/flatplan',
+              body: work.cast<String, dynamic>());
+          _flatplanFrames = false;
+          _flatplanWork = null;
+          _flatplanSelPage = -1;
+          _flatplanSelFrame = -1;
+          await _loadIssueDetail();
+          _status('Flatplan saved.');
+          rerender();
+        }));
+    final cancel = _el('button', className: 'trellis-btn', text: 'Cancel')
+      ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
+    cancel.onClick.listen((_) {
+      _flatplanFrames = false;
+      _flatplanWork = null;
+      _flatplanSelPage = -1;
+      _flatplanSelFrame = -1;
+      rerender();
+    });
+    bar..append(save)..append(cancel);
+    pane.append(bar);
+
+    // ---- selected-frame properties ----
+    final sel = selFrame();
+    if (sel != null) {
+      pane.append(_flatplanProps(sel, docs, workPages(), rerender));
+    }
+
+    // ---- sheets ----
+    final ps = workPages();
+    if (ps.isEmpty) {
+      pane.append(_el('p', text: 'No pages — add one above.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      return pane;
+    }
+    for (var pi = 0; pi < ps.length; pi++) {
+      pane.append(_flatplanSheetEdit(
+          ps[pi], docs, '${work['size'] ?? size}', pi, workPages(), rerender));
+    }
+    return pane;
+  }
+
+  /// Property inputs for the selected frame; 'change' events commit
+  /// straight into _flatplanWork then rerender.
+  HTMLElement _flatplanProps(Map<String, dynamic> f,
+      Map<String, Map<String, dynamic>> docs,
+      List<Map<String, dynamic>> workPages,
+      void Function() rerender) {
+    final card = _el('div')
+      ..style.cssText =
+          'border:1px solid rgba(112,86,60,0.35);border-radius:8px;padding:0.6rem 0.8rem;margin-bottom:0.9rem;background:rgba(112,86,60,0.05);';
+    card.append(_el('div', text: 'Frame ${f['id'] ?? ''}')
+      ..style.cssText = 'font-size:0.8rem;font-weight:700;margin-bottom:0.45rem;');
+
+    void commit(void Function() fn) {
+      fn();
+      rerender();
+    }
+
+    double numOf(String k) {
+      final v = f[k];
+      return v is num ? v.toDouble() : 0;
+    }
+
+    // Type select
+    final typeRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;align-items:center;margin-bottom:0.45rem;';
+    typeRow.append(_el('span', text: 'type')
+      ..style.cssText = 'font-size:0.78rem;opacity:0.65;width:34px;');
+    final typeSel = (document.createElement('select') as HTMLSelectElement)
+      ..style.cssText = _inputStyle();
+    for (final t in ['doc', 'asset', 'text']) {
+      typeSel.append((document.createElement('option') as HTMLOptionElement)
+        ..value = t
+        ..text = t
+        ..selected = t == '${f['type'] ?? 'doc'}');
+    }
+    typeSel.onChange.listen((_) => commit(() {
+          f['type'] = typeSel.value;
+          if (typeSel.value != 'text' && f['ref'] == null) f['ref'] = '';
+        }));
+    typeRow.append(typeSel);
+    card.append(typeRow);
+
+    // Ref picker — doc: dropdown of known docs; asset: URL text input.
+    final type = '${f['type'] ?? 'doc'}';
+    if (type == 'doc') {
+      final refSel = (document.createElement('select') as HTMLSelectElement)
+        ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.45rem;';
+      final sorted = docs.values.toList()
+        ..sort((a, b) => '${a['title']}'.compareTo('${b['title']}'));
+      var hasCurrent = false;
+      for (final d in sorted) {
+        final s = '${d['slug']}';
+        if (s == '${f['ref'] ?? ''}') hasCurrent = true;
+        refSel.append((document.createElement('option') as HTMLOptionElement)
+          ..value = s
+          ..text = '${d['title'] ?? s}');
+      }
+      if (!hasCurrent && '${f['ref'] ?? ''}'.isNotEmpty) {
+        refSel.append((document.createElement('option') as HTMLOptionElement)
+          ..value = '${f['ref']}'
+          ..text = '⚠ ${f['ref']} (not in issue/docs)'
+          ..selected = true);
+      }
+      if (refSel.options.length == 0) {
+        refSel.append((document.createElement('option') as HTMLOptionElement)
+          ..value = ''
+          ..text = '(no documents available)');
+      }
+      refSel.onChange.listen((_) => commit(() => f['ref'] = refSel.value));
+      card.append(refSel);
+    } else if (type == 'asset') {
+      final refI = (document.createElement('input') as HTMLInputElement)
+        ..type = 'text'
+        ..value = '${f['ref'] ?? ''}'
+        ..placeholder = 'Asset URL (/media/… or https://…)'
+        ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.45rem;';
+      refI.onChange.listen((_) => commit(() => f['ref'] = refI.value.trim()));
+      card.append(refI);
+    }
+
+    // Geometry: x y w h
+    final geo = _el('div')
+      ..style.cssText =
+          'display:grid;grid-template-columns:repeat(4,1fr);gap:0.35rem;margin-bottom:0.45rem;';
+    for (final k in ['x', 'y', 'w', 'h']) {
+      final wrap = _el('label')
+        ..style.cssText = 'display:block;font-size:0.68rem;opacity:0.6;';
+      wrap.append(document.createTextNode(k));
+      final inp = (document.createElement('input') as HTMLInputElement)
+        ..type = 'number'
+        ..step = '0.5'
+        ..value = '${numOf(k)}'
+        ..style.cssText = '${_inputStyle()}width:100%;margin-top:0.1rem;';
+      inp.onChange.listen((_) => commit(() {
+            final v = double.tryParse(inp.value) ?? numOf(k);
+            f[k] = v.clamp(0.0, 100.0);
+            if (k == 'w' || k == 'h') {
+              f[k] = (f[k] as num).clamp(1.0, 100.0);
+            }
+          }));
+      wrap.append(inp);
+      geo.append(wrap);
+    }
+    card.append(geo);
+
+    // Caption (doc/asset) or text body
+    if (type == 'text') {
+      final ta = document.createElement('textarea') as HTMLTextAreaElement
+        ..value = '${f['text'] ?? ''}'
+        ..rows = 3
+        ..style.cssText =
+            'width:100%;${_inputStyle()}font-size:0.82rem;resize:vertical;box-sizing:border-box;';
+      ta.onChange.listen((_) => commit(() => f['text'] = ta.value));
+      card.append(ta);
+    }
+    final capI = (document.createElement('input') as HTMLInputElement)
+      ..type = 'text'
+      ..value = '${f['caption'] ?? ''}'
+      ..placeholder = 'caption (optional)'
+      ..style.cssText =
+          '${_inputStyle()}width:100%;margin-top:0.4rem;box-sizing:border-box;';
+    capI.onChange.listen((_) => commit(() => f['caption'] = capI.value));
+    card.append(capI);
+
+    // Delete frame
+    final del = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Delete frame')
+      ..style.cssText = 'font-size:0.75rem;color:crimson;margin-top:0.5rem;';
+    del.onClick.listen((_) => commit(() {
+          for (final p in workPages) {
+            final fs =
+                ((p['frames'] as List?) ?? const []).toList();
+            fs.removeWhere((e) =>
+                e is Map && '${e['id']}' == '${f['id']}');
+            p['frames'] = fs;
+          }
+          _flatplanSelPage = -1;
+          _flatplanSelFrame = -1;
+        }));
+    card.append(del);
+    return card;
+  }
+
+  /// Sheet in edit mode: frames are positioned from _flatplanWork and
+  /// get drag/resize/select handlers. [pi] is the page index.
+  HTMLElement _flatplanSheetEdit(Map<String, dynamic> page,
+      Map<String, Map<String, dynamic>> docs, String size, int pi,
+      List<Map<String, dynamic>> workPages, void Function() rerender) {
+    final frames = (page['frames'] as List?) ?? const [];
+    final sheet = _el('div')
+      ..style.cssText =
+          'position:relative;width:min(620px,92%);aspect-ratio:${_pageRatio(size)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
+
+    final head = _el('div')
+      ..style.cssText =
+          'position:absolute;top:2px;left:8px;right:60px;font-size:0.65rem;opacity:0.45;display:flex;align-items:center;gap:0.4rem;';
+    head.append(_el('span', text: '${page['id'] ?? 'page'}')
+      ..style.cssText = 'font-weight:700;');
+    final delPage = _el('button', text: '✕')
+      ..style.cssText =
+          'margin-left:auto;background:none;border:none;cursor:pointer;font-size:0.7rem;opacity:0.5;color:crimson;';
+    delPage.onClick.listen((_) => _guard(() async {
+          workPages.removeWhere((p) => p['id'] == page['id']);
+          _flatplanWork!['pages'] = workPages;
+          if (_flatplanSelPage >= workPages.length) {
+            _flatplanSelPage = workPages.length - 1;
+            _flatplanSelFrame = -1;
+          }
+          rerender();
+        }));
+    head.append(delPage);
+    sheet.append(head);
+
+    for (var fi = 0; fi < frames.length; fi++) {
+      final f = frames[fi];
+      if (f is! Map) continue;
+      final fm = f.cast<String, dynamic>();
+      final el = _flatplanFrame(fm, docs);
+      final selected = pi == _flatplanSelPage && fi == _flatplanSelFrame;
+      if (selected) {
+        el.style.outline = '2px solid #2b6cb0';
+        el.style.outlineOffset = '-1px';
+      }
+      _makeFrameInteractive(el, fm, sheet, pi, fi, rerender);
+      sheet.append(el);
+    }
+    return sheet;
+  }
+
+  /// Drag-to-move / corner-drag-to-resize / click-to-select on a
+  /// flatplan frame element. Mutates the frame map live; caller
+  /// rerenders on mouseup.
+  void _makeFrameInteractive(HTMLElement el, Map<String, dynamic> f,
+      HTMLElement sheet, int pi, int fi, void Function() rerender) {
+    el.style.cursor = 'move';
+    el.style.userSelect = 'none';
+
+    // Resize handle
+    final handle = _el('div')
+      ..style.cssText =
+          'position:absolute;right:0;bottom:0;width:12px;height:12px;cursor:nwse-resize;background:rgba(43,108,176,0.55);border-radius:2px 0 3px 0;';
+    el.append(handle);
+
+    void startDrag(MouseEvent e, bool resize) {
+      if (e.button != 0) return;
+      e.preventDefault();
+      final sx = e.clientX.toDouble();
+      final sy = e.clientY.toDouble();
+      final r = sheet.getBoundingClientRect();
+      final ox = (f['x'] as num?)?.toDouble() ?? 0;
+      final oy = (f['y'] as num?)?.toDouble() ?? 0;
+      final ow = (f['w'] as num?)?.toDouble() ?? 10;
+      final oh = (f['h'] as num?)?.toDouble() ?? 10;
+      var moved = false;
+
+      void onMove(MouseEvent ev) {
+        final dx = ((ev.clientX - sx) / r.width) * 100;
+        final dy = ((ev.clientY - sy) / r.height) * 100;
+        if (dx.abs() > 0.3 || dy.abs() > 0.3) moved = true;
+        if (resize) {
+          f['w'] = (ow + dx).clamp(2.0, 100.0);
+          f['h'] = (oh + dy).clamp(2.0, 100.0);
+          el.style.width = '${f['w']}%';
+          el.style.height = '${f['h']}%';
+        } else {
+          f['x'] = (ox + dx).clamp(0.0, 100.0 - (f['w'] as num).toDouble());
+          f['y'] = (oy + dy).clamp(0.0, 100.0 - (f['h'] as num).toDouble());
+          el.style.left = '${f['x']}%';
+          el.style.top = '${f['y']}%';
+        }
+      }
+
+      final moveJs = onMove.toJS;
+      late JSFunction upJs;
+      void onUp(MouseEvent ev) {
+        document.removeEventListener('mousemove', moveJs);
+        document.removeEventListener('mouseup', upJs);
+        if (moved) {
+          rerender();
+        } else if (pi != _flatplanSelPage || fi != _flatplanSelFrame) {
+          _flatplanSelPage = pi;
+          _flatplanSelFrame = fi;
+          rerender();
+        }
+      }
+
+      upJs = onUp.toJS;
+      document.addEventListener('mousemove', moveJs);
+      document.addEventListener('mouseup', upJs);
+    }
+
+    el.addEventListener('mousedown', ((MouseEvent e) => startDrag(e, false)).toJS);
+    handle.addEventListener('mousedown', ((MouseEvent e) {
+      e.stopPropagation();
+      startDrag(e, true);
+    }).toJS);
   }
 
   static String _excerpt(String html, [int max = 220]) {
