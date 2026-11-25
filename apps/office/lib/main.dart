@@ -65,6 +65,7 @@ class OfficeApp {
   String? _issueSlug;
   Map<String, dynamic>? _issueDetail;
   bool _flatplanFrames = false;
+  bool _flatplanFold = false;
   Map<String, dynamic>? _flatplanWork;
   int _flatplanSelPage = -1;
   int _flatplanSelFrame = -1;
@@ -3914,6 +3915,29 @@ class OfficeApp {
         ..style.cssText = 'opacity:0.6;');
     bar.append(_el('span')..style.cssText = 'flex:1;');
     if (!_flatplanFrames) {
+      // View switcher: individual pages vs folded physical sheets.
+      final viewSeg = _el('div')
+        ..style.cssText =
+            'display:flex;border:1px solid rgba(112,86,60,0.4);border-radius:6px;overflow:hidden;';
+      for (final (label, fold) in [
+        ('Pages', false),
+        ('Fold (sheets)', true),
+      ]) {
+        final active = _flatplanFold == fold;
+        final vb = _el('button', text: label)
+          ..style.cssText =
+              'font-size:0.75rem;padding:0.28rem 0.7rem;border:none;cursor:pointer;'
+              '${active ? 'background:#7a4a21;color:#f5efe4;' : 'background:transparent;color:inherit;opacity:0.65;'}';
+        vb.onClick.listen((_) {
+          _flatplanFold = fold;
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        });
+        viewSeg.append(vb);
+      }
+      viewSeg.title =
+          'Pages: each flatplan page as a sheet face · Fold: physical sheets with front/back pairing';
+      bar.append(viewSeg);
       final framesBtn = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: 'Edit layout')
         ..style.cssText = 'font-size:0.78rem;';
@@ -3934,6 +3958,15 @@ class OfficeApp {
             _flatplanPrint();
           }));
       bar.append(printBtn);
+      final duplexPrintBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Print fold order')
+        ..style.cssText = 'font-size:0.78rem;';
+      duplexPrintBtn.title =
+          'Print in press order: each sheet\'s front then back (1,12,2,11…)';
+      duplexPrintBtn.onClick.listen((_) => _guard(() async {
+            _flatplanPrint(duplex: true);
+          }));
+      bar.append(duplexPrintBtn);
     }
     pane.append(bar);
 
@@ -3949,8 +3982,12 @@ class OfficeApp {
     }
 
     final docs = _flatplanDocLookup(issue);
-    for (final p in pages.whereType<Map>()) {
-      pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, fp));
+    if (_flatplanFold) {
+      pane.append(_flatplanFoldView(pages, docs, fp));
+    } else {
+      for (final p in pages.whereType<Map>()) {
+        pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, fp));
+      }
     }
     // Auto-fit typeset fonts once the pane has been laid out.
     Future.delayed(const Duration(milliseconds: 150),
@@ -3993,6 +4030,56 @@ class OfficeApp {
       sheet.append(_flatplanFrame(f.cast<String, dynamic>(), docs));
     }
     return sheet;
+  }
+
+  /// Fold (duplex) view — groups flatplan pages into physical sheets.
+  /// BMH pairing: sheet i carries page i on the front and page
+  /// N-1-i on the back (12 pages → 1&12, 2&11, … 6&7). An odd page
+  /// count leaves the middle page unpaired.
+  HTMLElement _flatplanFoldView(List<dynamic> pages,
+      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp) {
+    final wrap = _el('div');
+    final pm = pages.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+    final n = pm.length;
+    void sheetPair(int i, {required bool withBack}) {
+      final card = _el('div')
+        ..style.cssText =
+            'margin:0 auto 1.5rem;max-width:1300px;';
+      final backIdx = n - 1 - i;
+      card.append(_el('div',
+              text: withBack
+                  ? 'Sheet ${i + 1} — front: ${pm[i]['id'] ?? '?'} · back: ${pm[backIdx]['id'] ?? '?'}'
+                  : 'Unpaired page — ${pm[i]['id'] ?? '?'} (add a page to pair it)')
+          ..style.cssText =
+              'font-size:0.78rem;font-weight:600;opacity:0.65;margin-bottom:0.4rem;text-align:center;');
+      final row = _el('div')
+        ..style.cssText =
+            'display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;';
+      for (final (label, pi) in [
+        ('front', i),
+        if (withBack) ('back', backIdx),
+      ]) {
+        final cell = _el('div')
+          ..style.cssText = 'flex:0 1 620px;min-width:280px;';
+        cell.append(_el('div', text: label.toUpperCase())
+          ..style.cssText =
+              'font-size:0.62rem;font-weight:700;letter-spacing:0.06em;opacity:0.45;text-align:center;margin-bottom:0.3rem;');
+        final sh = _flatplanSheet(pm[pi], docs, fp);
+        sh.style.margin = '0 auto 0.5rem';
+        cell.append(sh);
+        row.append(cell);
+      }
+      card.append(row);
+      wrap.append(card);
+    }
+
+    for (var i = 0; i < n; i++) {
+      final backIdx = n - 1 - i;
+      if (backIdx <= i) break;
+      sheetPair(i, withBack: true);
+    }
+    if (n.isOdd) sheetPair(n ~/ 2, withBack: false);
+    return wrap;
   }
 
   HTMLElement _flatplanFrame(Map<String, dynamic> f,
@@ -4703,15 +4790,33 @@ class OfficeApp {
   /// with each page as an inch-sized sheet, then window.print(). The
   /// print stylesheet hides everything else. "Save as PDF" in the
   /// print dialog produces the PDF — no server round-trip.
-  Future<void> _flatplanPrint() async {
+  Future<void> _flatplanPrint({bool duplex = false}) async {
     final issue = _issueDetail;
     if (issue == null) return;
     final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
         Map<String, dynamic>.from(_defaultFlatplan);
-    final pages = (fp['pages'] as List?) ?? const [];
-    if (pages.isEmpty) {
+    final allPages = ((fp['pages'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    if (allPages.isEmpty) {
       _status('Nothing to print — the flatplan has no pages.', true);
       return;
+    }
+    // Duplex/fold order: sheet i prints page i (front) then page
+    // N-1-i (back) consecutively — 1,12,2,11,… for a 12-page issue.
+    final pages = <Map<String, dynamic>>[];
+    if (duplex) {
+      final n = allPages.length;
+      for (var i = 0; i < n; i++) {
+        final b = n - 1 - i;
+        if (b <= i) break;
+        pages.add(allPages[i]);
+        pages.add(allPages[b]);
+      }
+      if (n.isOdd) pages.add(allPages[n ~/ 2]);
+    } else {
+      pages.addAll(allPages);
     }
     final docs = _flatplanDocLookup(issue);
     final info = _sheetInfo(fp);
@@ -5934,6 +6039,7 @@ class OfficeApp {
       'The flatplan is the sheet layout for an issue — a page of positioned frames on a real sheet size (BMH fold is 17″×23″).',
       'Frames reference content, never copy it: doc frames typeset an article into the cell, asset frames hold an image, text frames hold free text.',
       '"Edit layout" lets you drag frames, resize from the corner handle, reorder with Send back / Bring forward, and pick the sheet size. Click a frame for its properties.',
+      'The Pages / Fold (sheets) switcher shows individual pages or the physical folded sheets — each sheet pairs a front page with its back (1&12, 2&11…). "Print fold order" outputs pages in press order.',
       'Doc frames shrink their type to fit; attached article media appears first in the asset picker.',
       '"Print / PDF" produces a proof — each flatplan page prints on its own sheet at real size.',
     ]);
