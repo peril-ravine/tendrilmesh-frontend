@@ -87,6 +87,7 @@ class OfficeApp {
   String _taskScope = 'all'; // 'all' | 'today' | 'upcoming' | 'done'
   List<Map<String, dynamic>> _meetings = [];
   Map<String, dynamic>? _meeting;
+  List<Map<String, dynamic>> _meetingMembers = [];
   String _meetScope = 'active'; // 'active' | 'past' | 'all'
   Map<String, dynamic>? _ledgerSummary;
   List<Map<String, dynamic>> _ledgerEntries = [];
@@ -336,8 +337,16 @@ class OfficeApp {
   }
 
   Future<void> _loadMeeting(String slug) async {
-    final data = await _api.getJson('/studio/meetings/$slug');
-    _meeting = (data['meeting'] as Map?)?.cast<String, dynamic>();
+    final results = await Future.wait([
+      _api.getJson('/studio/meetings/$slug'),
+      _api.getJson('/members'),
+    ]);
+    _meeting =
+        ((results[0]['meeting'] as Map?)?.cast<String, dynamic>());
+    _meetingMembers = ((results[1]['data'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
   }
 
   Future<void> _loadLedger() async {
@@ -1496,7 +1505,51 @@ class OfficeApp {
         '${m['minutes'] ?? ''}', 130, format: 'md');
     detail.append(minutesWrap);
 
-    // Save agenda+minutes
+    // Absent members — checked = absent; saved with agenda/minutes.
+    final absentWrap = _el('div')
+      ..style.cssText =
+          'margin-top:0.4rem;border:1px solid rgba(112,86,60,0.2);border-radius:8px;padding:0.55rem 0.7rem;';
+    absentWrap.append(_el('div', text: 'Absent members')
+      ..style.cssText =
+          'font-size:0.8rem;font-weight:600;opacity:0.75;margin-bottom:0.35rem;');
+    final absentIds = <int>{
+      for (final a in ((m['absent'] as List?) ?? const []))
+        if (a is Map && (a['id'] as num?) != null)
+          (a['id'] as num).toInt(),
+    };
+    if (_meetingMembers.isEmpty) {
+      absentWrap.append(_el('p', text: 'No members loaded.')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.6;');
+    } else {
+      final grid = _el('div')
+        ..style.cssText =
+            'display:flex;flex-wrap:wrap;gap:0.2rem 1rem;font-size:0.82rem;';
+      for (final mem in _meetingMembers) {
+        final uid = (mem['id'] as num?)?.toInt();
+        if (uid == null) continue;
+        final lbl = _el('label')
+          ..style.cssText =
+              'display:flex;align-items:center;gap:0.35rem;cursor:pointer;';
+        final cb = document.createElement('input') as HTMLInputElement
+          ..type = 'checkbox'
+          ..checked = absentIds.contains(uid);
+        cb.onChange.listen((_) {
+          if (cb.checked) {
+            absentIds.add(uid);
+          } else {
+            absentIds.remove(uid);
+          }
+        });
+        lbl
+          ..append(cb)
+          ..append(_el('span', text: '${mem['name'] ?? 'member $uid'}'));
+        grid.append(lbl);
+      }
+      absentWrap.append(grid);
+    }
+    detail.append(absentWrap);
+
+    // Save agenda+minutes+absent
     final saveBtn =
         _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save agenda & minutes')
           ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
@@ -1504,6 +1557,18 @@ class OfficeApp {
           await _api.putJson('/studio/meetings/$slug', body: {
             'agenda': _richValue(agendaWrap, 'agenda'),
             'minutes': _richValue(minutesWrap, 'minutes'),
+            'absent': [
+              for (final uid in absentIds)
+                {
+                  'id': uid,
+                  'name': _meetingMembers
+                          .where((mm) =>
+                              (mm['id'] as num?)?.toInt() == uid)
+                          .map((mm) => '${mm['name'] ?? ''}')
+                          .firstOrNull ??
+                      'member $uid',
+                },
+            ],
           });
           await _loadMeeting(slug);
           _status('Saved.');
