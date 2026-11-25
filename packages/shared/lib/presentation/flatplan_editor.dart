@@ -31,6 +31,7 @@ class FlatplanEditor {
 
   bool editing = false;
   Map<String, dynamic>? work;
+  List<Map<String, dynamic>>? _templates;
   int selPageIndex = -1;
   int selFrameIndex = -1;
 
@@ -149,6 +150,20 @@ class FlatplanEditor {
       }
     }
     return urls;
+  }
+
+  /// Saved flatplan templates (name + validated flatplan JSON).
+  Future<void> _loadTemplates() async {
+    try {
+      final res = await api.getJson('/pencraft/flatplan-templates');
+      _templates = (res['templates'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    } catch (e) {
+      status('Could not load flatplan templates: $e', true);
+      _templates = const [];
+    }
   }
 
   // ---------- flatplan frame editing ----------
@@ -334,6 +349,87 @@ class FlatplanEditor {
       rerender();
     });
     bar.append(autoBtn);
+
+    // ---- templates: apply a saved layout or store the current one ----
+    if (_templates == null) {
+      unawaited(_loadTemplates().then((_) => rerender()));
+    }
+    final tplSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}font-size:0.78rem;max-width:11rem;';
+    tplSel.append((document.createElement('option') as HTMLOptionElement)
+      ..value = ''
+      ..text = 'Templates…');
+    for (final t in _templates ?? const <Map<String, dynamic>>[]) {
+      tplSel.append((document.createElement('option') as HTMLOptionElement)
+        ..value = '${t['slug']}'
+        ..text = '${t['name'] ?? t['slug']}');
+    }
+    tplSel.onChange.listen((_) {
+      final slug = tplSel.value;
+      if (slug.isEmpty) return;
+      final t = (_templates ?? const <Map<String, dynamic>>[])
+          .firstWhere((e) => '${e['slug']}' == slug,
+              orElse: () => const <String, dynamic>{});
+      final fp = t['flatplan'];
+      if (fp is Map) {
+        // Swap the working copy in place — `pages` is captured above and
+        // must stay the same list object workPages() reads.
+        final copy =
+            (jsonDecode(jsonEncode(fp)) as Map).cast<String, dynamic>();
+        work
+          ..clear()
+          ..addAll(copy);
+        final tp = (copy['pages'] as List?) ?? <dynamic>[];
+        pages
+          ..clear()
+          ..addAll(tp);
+        work['pages'] = pages;
+        selPageIndex = -1;
+        selFrameIndex = -1;
+        status('Template applied — Save flatplan to keep.');
+      }
+      rerender();
+    });
+    bar.append(tplSel);
+    final tplSave = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Save as template')
+      ..style.cssText = 'font-size:0.72rem;';
+    tplSave.title = 'Store the current layout as a reusable template';
+    tplSave.onClick.listen((_) {
+      final name = window.prompt('Template name', 'Untitled template');
+      if (name == null || name.trim().isEmpty) return;
+      _guard(() async {
+        await api.postJson('/pencraft/flatplan-templates',
+            body: {'name': name.trim(), 'flatplan': work});
+        _templates = null;
+        status('Template saved.');
+        rerender();
+      });
+    });
+    bar.append(tplSave);
+    final tplDel = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '✕ template')
+      ..style.cssText = 'font-size:0.72rem;';
+    tplDel.title = 'Delete the selected template (admin only)';
+    tplDel.onClick.listen((_) {
+      final slug = tplSel.value;
+      if (slug.isEmpty) {
+        status('Pick a template in the dropdown first.');
+        return;
+      }
+      final t = (_templates ?? const <Map<String, dynamic>>[])
+          .firstWhere((e) => '${e['slug']}' == slug,
+              orElse: () => const <String, dynamic>{});
+      final name = '${t['name'] ?? slug}';
+      if (!window.confirm('Delete template "$name"?')) return;
+      _guard(() async {
+        await api.delete('/pencraft/flatplan-templates/$slug');
+        _templates = null;
+        status('Template deleted.');
+        rerender();
+      });
+    });
+    bar.append(tplDel);
     final addPage = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: '+ page')
       ..style.cssText = 'font-size:0.72rem;';
