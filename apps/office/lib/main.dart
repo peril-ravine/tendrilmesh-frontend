@@ -668,11 +668,11 @@ class OfficeApp {
     wrap.append(bar);
 
     // Body: docs list | right pane
-    final body = _el('div')
+    final body = _el('div', className: 'office-split')
       ..style.cssText = 'display:flex;flex:1;min-height:0;';
 
     // Left: doc list
-    final list = _el('div')
+    final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:300px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     for (final d in _docs) {
@@ -751,7 +751,7 @@ class OfficeApp {
   // ---------- view switcher ----------
 
   HTMLElement _viewTabs() {
-    final tabs = _el('div')
+    final tabs = _el('div', className: 'office-tabs')
       ..style.cssText =
           'display:flex;gap:0.25rem;padding:0.5rem 1.25rem 0;border-bottom:1px solid rgba(112,86,60,0.2);';
     for (final t in [
@@ -837,11 +837,11 @@ class OfficeApp {
   // ---------- desk (scratch pad) ----------
 
   HTMLElement _deskPane() {
-    final pane = _el('div')
+    final pane = _el('div', className: 'office-split')
       ..style.cssText = 'flex:1;display:flex;min-height:0;';
 
     // Note list
-    final list = _el('div')
+    final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
@@ -1172,11 +1172,11 @@ class OfficeApp {
   }
 
   HTMLElement _meetingsPane() {
-    final pane = _el('div')
+    final pane = _el('div', className: 'office-split')
       ..style.cssText = 'flex:1;display:flex;min-height:0;';
 
     // Meeting list
-    final list = _el('div')
+    final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
@@ -1995,10 +1995,10 @@ class OfficeApp {
   ];
 
   HTMLElement _shipmentsPane() {
-    final pane = _el('div')
+    final pane = _el('div', className: 'office-split')
       ..style.cssText = 'flex:1;display:flex;min-height:0;';
 
-    final list = _el('div')
+    final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
@@ -2486,10 +2486,10 @@ class OfficeApp {
   }
 
   HTMLElement _eventsPane() {
-    final pane = _el('div')
+    final pane = _el('div', className: 'office-split')
       ..style.cssText = 'flex:1;display:flex;min-height:0;';
 
-    final list = _el('div')
+    final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
@@ -2795,10 +2795,10 @@ class OfficeApp {
   static const _linkTypes = ['task', 'note', 'meeting', 'event', 'doc'];
 
   HTMLElement _projectsPane() {
-    final pane = _el('div')
+    final pane = _el('div', className: 'office-split')
       ..style.cssText = 'flex:1;display:flex;min-height:0;';
 
-    final list = _el('div')
+    final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(112,86,60,0.2);overflow-y:auto;padding:0.5rem;';
     final newBtn =
@@ -3237,7 +3237,7 @@ class OfficeApp {
   // ---------- right tabs ----------
 
   HTMLElement _rightTabs() {
-    final tabs = _el('div')
+    final tabs = _el('div', className: 'office-tabs')
       ..style.cssText =
           'display:flex;gap:0.25rem;padding:0.5rem 1rem 0;border-bottom:1px solid rgba(112,86,60,0.2);';
     for (final t in [
