@@ -3344,6 +3344,63 @@ class OfficeApp {
         images: false);
     pane.append(bodyWrap);
 
+    // Attached media — surfaced at the top of the flatplan asset picker.
+    final mediaList = <String>[
+      for (final m in (d['media'] as List?) ?? const []) '${m}',
+    ];
+    final mediaGrid = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.4rem;flex-wrap:wrap;margin:0.25rem 0 0.75rem;';
+    void renderMedia() {
+      mediaGrid.textContent = '';
+      for (var i = 0; i < mediaList.length; i++) {
+        final thumb = _el('div')
+          ..style.cssText =
+              'position:relative;width:64px;height:64px;border:1px solid rgba(112,86,60,0.4);border-radius:4px;overflow:hidden;';
+        final img = _el('img')
+          ..setAttribute('src', mediaList[i])
+          ..style.cssText =
+              'width:100%;height:100%;object-fit:cover;display:block;';
+        final rm = _el('button', text: '✕')
+          ..style.cssText =
+              'position:absolute;top:1px;right:1px;width:16px;height:16px;padding:0;'
+              'font-size:0.65rem;line-height:16px;border:none;border-radius:50%;'
+              'background:rgba(60,40,20,0.75);color:#f5efe4;cursor:pointer;';
+        rm.onClick.listen((_) {
+          mediaList.removeAt(i);
+          renderMedia();
+        });
+        thumb..append(img)..append(rm);
+        mediaGrid.append(thumb);
+      }
+      if (mediaList.isEmpty) {
+        mediaGrid.append(_el('span',
+                text: 'No media attached — images are placed in the flatplan')
+            ..style.cssText = 'font-size:0.75rem;opacity:0.6;align-self:center;');
+      }
+    }
+
+    final mediaHead = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.6rem;margin:0.5rem 0 0.25rem;';
+    mediaHead.append(_el('span', text: 'Attached media')
+      ..style.cssText =
+          'font-size:0.75rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;opacity:0.7;');
+    final addMedia = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '🖼 Add media…')
+      ..style.cssText = 'font-size:0.72rem;';
+    addMedia.onClick.listen((_) {
+      OpaImagePicker.open(assetType: 'image', onSelect: (url) {
+        if (!mediaList.contains(url)) mediaList.add(url);
+        renderMedia();
+      });
+    });
+    mediaHead.append(addMedia);
+    renderMedia();
+    pane
+      ..append(mediaHead)
+      ..append(mediaGrid);
+
     // Action bar
     final actions = _el('div')
       ..style.cssText =
@@ -3364,6 +3421,7 @@ class OfficeApp {
         'kind': kindSel.value,
         'assigned_to': assignInput.value.trim(),
         'tags': tagsInput.value.trim(),
+        'media': mediaList,
         'body': _richValue(bodyWrap, 'body'),
       });
       await _loadDoc(slug);
@@ -3721,6 +3779,35 @@ class OfficeApp {
   double _sheetRatio(Map<String, dynamic> fp) {
     final s = _sheetInfo(fp);
     return s.w / s.h;
+  }
+
+  /// Media URLs attached to docs referenced by this flatplan (or in
+  /// the issue), pinned to the top of the asset picker.
+  List<String> _flatplanPinnedMedia(Map<String, dynamic> issue,
+      List<dynamic> pages, Map<String, Map<String, dynamic>> docs) {
+    final urls = <String>[];
+    final slugs = <String>{};
+    for (final p in pages) {
+      if (p is! Map) continue;
+      for (final f in ((p['frames'] as List?) ?? const [])) {
+        if (f is Map && '${f['type']}' == 'doc') {
+          final s = '${f['ref'] ?? ''}';
+          if (s.isNotEmpty) slugs.add(s);
+        }
+      }
+    }
+    for (final r in ((issue['resolved'] as List?) ?? const [])) {
+      if (r is Map) slugs.add('${r['slug']}');
+    }
+    for (final s in slugs) {
+      final d = docs[s];
+      if (d == null) continue;
+      for (final m in (d['media'] as List?) ?? const []) {
+        final u = '${m}';
+        if (u.isNotEmpty && u != 'null' && !urls.contains(u)) urls.add(u);
+      }
+    }
+    return urls;
   }
 
   /// Slug → doc lookup across the editor list and the issue's
@@ -4128,7 +4215,9 @@ class OfficeApp {
     // ---- selected-frame properties ----
     final sel = selFrame();
     if (sel != null) {
-      pane.append(_flatplanProps(sel, docs, workPages(), rerender));
+      pane.append(_flatplanProps(sel, docs, workPages(), rerender,
+          pinnedMedia: _flatplanPinnedMedia(
+              _issueDetail ?? const {}, workPages(), docs)));
     }
 
     // ---- sheets ----
@@ -4152,7 +4241,8 @@ class OfficeApp {
   HTMLElement _flatplanProps(Map<String, dynamic> f,
       Map<String, Map<String, dynamic>> docs,
       List<Map<String, dynamic>> workPages,
-      void Function() rerender) {
+      void Function() rerender,
+      {List<String> pinnedMedia = const []}) {
     final card = _el('div')
       ..style.cssText =
           'border:1px solid rgba(112,86,60,0.35);border-radius:8px;padding:0.6rem 0.8rem;margin-bottom:0.9rem;background:rgba(112,86,60,0.05);';
@@ -4227,6 +4317,7 @@ class OfficeApp {
       pickBtn.onClick.listen((_) {
         OpaImagePicker.open(
           assetType: 'image',
+          pinned: pinnedMedia,
           onSelect: (url) => commit(() => f['ref'] = url),
         );
       });

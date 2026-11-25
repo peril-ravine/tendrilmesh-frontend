@@ -30,6 +30,7 @@ class OpaImagePicker {
   static const String _hostId = 'opa-image-picker-host';
 
   static List<Map<String, dynamic>> _assets = [];
+  static List<String> _pinned = [];
   static bool _loading = false;
   static String _status = '';
   static String _assetType = 'image';
@@ -39,12 +40,16 @@ class OpaImagePicker {
   static ApiClient get _api => locator.get<ApiClient>();
 
   /// Open the picker. [onSelect] receives the chosen image URL/path.
+  /// [pinned] URLs are shown first in the grid — e.g. media attached
+  /// to the article currently being laid out.
   static Future<void> open({
     required void Function(String imageUrl) onSelect,
     String assetType = 'image',
+    List<String> pinned = const [],
   }) async {
     _onSelect = onSelect;
     _assetType = assetType;
+    _pinned = pinned;
     _status = '';
     _hostWired = false;
     _ensureHost();
@@ -156,10 +161,18 @@ class OpaImagePicker {
     try {
       final raw = await _api.getJsonList(
           _assetType.isEmpty ? '/assets/user' : '/assets/user?asset_type=$_assetType');
-      _assets = raw
+      final library = raw
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
           .toList();
+      // Pinned assets float to the top; library entries dedupe by URL.
+      final pinnedUrls = _pinned.toSet();
+      _assets = [
+        for (final u in _pinned)
+          {'url': u, 'name': u.split('/').last, 'asset_type': _assetType},
+        ...library.where(
+            (a) => !pinnedUrls.contains('${a['url'] ?? ''}')),
+      ];
     } catch (e) {
       TrellisLogger.warn('Image picker: failed to load media library: $e');
       _assets = [];
