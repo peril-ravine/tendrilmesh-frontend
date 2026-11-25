@@ -238,6 +238,91 @@ class TrellisApi {
     final data = _decode(res);
     return (data['meeting'] as Map?)?.cast<String, dynamic>() ?? const {};
   }
+
+  // ---------------- studio tasks ----------------
+
+  /// GET /api/studio/tasks?scope=all|today|upcoming|done
+  Future<List<Map<String, dynamic>>> studioTasks(
+      {String scope = 'all'}) async {
+    final res = await http.get(_u('/api/studio/tasks?scope=$scope'),
+        headers: _headers);
+    final data = _decode(res);
+    return ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  /// POST /api/studio/tasks {text, due?, list?}
+  Future<Map<String, dynamic>> studioTaskCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/studio/tasks'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['task'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// PUT /api/studio/tasks/{slug} {text?, done?, due?, list?}
+  Future<Map<String, dynamic>> studioTaskUpdate(
+      String slug, Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/studio/tasks/$slug'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['task'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// DELETE /api/studio/tasks/{slug}
+  Future<void> studioTaskDelete(String slug) async {
+    final res = await http.delete(_u('/api/studio/tasks/$slug'),
+        headers: _headers);
+    if (res.statusCode >= 400) _fail(res);
+  }
+
+  // ---------------- studio notes ----------------
+
+  /// GET /api/studio/notes
+  Future<List<Map<String, dynamic>>> studioNotes() async {
+    final res = await http.get(_u('/api/studio/notes'), headers: _headers);
+    final data = _decode(res);
+    return ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  /// GET /api/studio/notes/{slug}
+  Future<Map<String, dynamic>> studioNote(String slug) async {
+    final res = await http.get(_u('/api/studio/notes/$slug'),
+        headers: _headers);
+    final data = _decode(res);
+    return (data['note'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// POST /api/studio/notes {title?, body?, pinned?} — body must be
+  /// non-empty (the API rejects blank notes).
+  Future<Map<String, dynamic>> studioNoteCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/studio/notes'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['note'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// PUT /api/studio/notes/{slug} {title?, body?, pinned?}
+  Future<Map<String, dynamic>> studioNoteUpdate(
+      String slug, Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/studio/notes/$slug'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['note'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// DELETE /api/studio/notes/{slug}
+  Future<void> studioNoteDelete(String slug) async {
+    final res = await http.delete(_u('/api/studio/notes/$slug'),
+        headers: _headers);
+    if (res.statusCode >= 400) _fail(res);
+  }
 }
 
 class TrellisApiException implements Exception {
