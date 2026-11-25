@@ -3058,10 +3058,21 @@ class OfficeApp {
     }
     final impBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Import CSV…')
-      ..style.cssText = 'font-size:0.75rem;margin-left:auto;';
+      ..style.cssText = 'font-size:0.75rem;';
     impBtn.title = 'Import subscribers from a CSV';
     impBtn.onClick.listen((_) => _subPickCsv());
     chips.append(impBtn);
+    final role = '${_lastUser?['role'] ?? ''}';
+    if (role == 'admin' || role == 'superAdmin') {
+      final nlBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm',
+          text: 'Import newsletter…')
+        ..style.cssText = 'font-size:0.75rem;';
+      nlBtn.title =
+          'Pull the public newsletter signup list into subscribers (skips existing emails)';
+      nlBtn.onClick.listen((_) => _guard(_importNewsletter));
+      chips.append(nlBtn);
+    }
     col.append(chips);
 
     // List + side form
@@ -3438,6 +3449,63 @@ class OfficeApp {
       ..append(btnRow);
     overlay.append(card);
     document.body?.append(overlay);
+  }
+
+  /// Promote public newsletter signups into the subscriber mailing
+  /// list. Skips emails already on the list; name falls back to the
+  /// email since subscribers require one. Admin-only endpoint.
+  Future<void> _importNewsletter() async {
+    final nl = await _api.getJson('/admin/newsletter-subscribers');
+    final rows = ((nl['subscribers'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    if (rows.isEmpty) {
+      _status('Newsletter list is empty.', true);
+      return;
+    }
+    // Existing subscriber emails — don't double-import.
+    final existing = await _api.getJson('/studio/subscribers');
+    final have = ((existing['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => '${e['email'] ?? ''}'.toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+
+    final entries = <Map<String, dynamic>>[];
+    for (final r in rows) {
+      final email = '${r['email'] ?? ''}'.trim().toLowerCase();
+      if (email.isEmpty || have.contains(email)) continue;
+      final name = '${r['name'] ?? ''}'.trim();
+      final created = '${r['created_at'] ?? r['date_label'] ?? ''}';
+      entries.add({
+        'name': name.isNotEmpty ? name : email,
+        'email': email,
+        'sub_status': 'active',
+        'since': RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(created)
+            ? created.substring(0, 10)
+            : '',
+        'note': 'newsletter signup'
+            '${'${r['source'] ?? ''}'.isNotEmpty ? ' (${r['source']})' : ''}',
+      });
+    }
+    if (entries.isEmpty) {
+      _status('All ${rows.length} newsletter emails are already subscribers.');
+      return;
+    }
+    if (!window.confirm(
+        'Import ${entries.length} newsletter signup${entries.length == 1 ? '' : 's'} as subscribers?')) {
+      return;
+    }
+    final res = await _api.postJson('/studio/subscribers/import',
+        body: {'entries': entries});
+    final created = (res['created'] as num?)?.toInt() ?? 0;
+    final errs = (res['errors'] as List?) ?? const [];
+    await _loadSubscribers();
+    _status('Imported $created subscribers'
+        '${errs.isNotEmpty ? ' — ${errs.length} rejected' : ''}.'
+        '${rows.length - entries.length > 0 ? ' (${rows.length - entries.length} already listed)' : ''}');
+    _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
   }
 
   /// Map one CSV row to a subscriber payload, or null if no name.
