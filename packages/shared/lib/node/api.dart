@@ -354,6 +354,40 @@ class TrellisApi {
         .map((e) => e.cast<String, dynamic>())
         .toList();
   }
+
+  // ---------------- studio shipments ----------------
+
+  /// GET /api/studio/shipments?status=open|done|all
+  Future<List<Map<String, dynamic>>> studioShipments(
+      {String scope = 'open'}) async {
+    final res = await http.get(_u('/api/studio/shipments?status=$scope'),
+        headers: _headers);
+    final data = _decode(res);
+    return ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  /// GET /api/studio/shipments/{slug}
+  Future<Map<String, dynamic>> studioShipment(String slug) async {
+    final res = await http.get(_u('/api/studio/shipments/$slug'),
+        headers: _headers);
+    final data = _decode(res);
+    return (data['shipment'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// POST /api/studio/shipments/{slug}/orders/{oid}/transition {to}
+  /// to: pending | packed | shipped
+  Future<Map<String, dynamic>> studioShipmentTransition(
+      String slug, String orderId, String to) async {
+    final res = await http.post(
+        _u('/api/studio/shipments/$slug/orders/$orderId/transition'),
+        headers: _headers,
+        body: jsonEncode({'to': to}));
+    final data = _decode(res);
+    return (data['shipment'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
 }
 
 class TrellisApiException implements Exception {
