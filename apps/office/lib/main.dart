@@ -5711,7 +5711,69 @@ class OfficeApp {
     section('The big picture', [
       'Office is the editorial workspace: pick the issue you are working on at the top, move documents through the pipeline, and assemble the edition.',
       'Only signed-in editors can see this — nothing here is part of the public site.',
+      'The ? button always opens this guide — the first section matches whatever tab you are on.',
     ]);
+
+    // Context-sensitive: lead with guidance for the active view.
+    final viewHelp = switch (_view) {
+      'desk' => (
+          'Desk',
+          [
+            'Your scratch pad — notes, reminders, anything worth keeping but not yet a document.',
+            'Notes are rich text saved as markdown: bold, lists, links, and inline images (🖼 uploads to your media library).',
+            'Click a note to edit; changes save with Save.',
+          ]),
+      'tasks' => (
+          'Tasks',
+          [
+            'Personal and shared task lists — capture work, set due dates, and move items through statuses.',
+            'Tasks can be linked into Projects to gather everything a piece of work touches.',
+          ]),
+      'meetings' => (
+          'Meetings',
+          [
+            'Schedule meetings with a poll so everyone can vote on a time, then write the agenda and minutes.',
+            'Agenda and minutes are markdown rich text — they support inline images.',
+          ]),
+      'ledger' => (
+          'Ledger',
+          [
+            'Money in and out — record transactions, track balances, and manage inventory stock.',
+            'Shipments automatically decrement inventory when they are fulfilled.',
+          ]),
+      'shipments' => (
+          'Shipments',
+          [
+            'Outgoing orders/packages. Marking a shipment fulfilled draws down the matching inventory stock.',
+          ]),
+      'events' => (
+          'Events',
+          [
+            'Calendar events for the collective — dates, notes, and reminders.',
+            'Event notes are markdown rich text.',
+          ]),
+      'projects' => (
+          'Projects',
+          [
+            'Long-running containers — a recording project, a zine issue, a venue booking.',
+            'Link tasks, notes, meetings, events, and pencraft documents into a project so everything for the work lives in one place.',
+            'Use the stage chips to keep active / paused / done / archived tidy.',
+          ]),
+      'chat' => (
+          'Chat',
+          [
+            'Team chat with the rest of the collective — presence shows who is around.',
+            'Messages support replies, polls, and media attachments.',
+          ]),
+      _ => (
+          'Publication',
+          [
+            'The editorial pipeline: documents move draft → in review → approved → published, then get assembled into an issue.',
+            'See the sections below for issues, documents, assembly, submissions, and the flatplan.',
+          ]),
+    };
+    section('In this view: ${viewHelp.$1}', viewHelp.$2);
+
     section('Issues', [
       'An issue is one edition of the publication. It has a release date (which drives the public countdown), an edition label (e.g. b&w, colour, special), and an ordered list of documents.',
       'Create one with "+ Issue". The picker jumps to the first unfinished issue automatically.',
@@ -5721,6 +5783,8 @@ class OfficeApp {
       'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes.',
       '"Request changes" bounces a document back to draft and records a note the author can see.',
       'Use the filter chips to focus on one stage at a time.',
+      'Tags classify pieces (song, recipe, poem…) and kind labels cover issue-level pieces like want ads, crosswords, and doodles.',
+      'The body stays text — attach photos via "Attached media" and place them on the sheet in the flatplan.',
     ]);
     section('Issue assembly', [
       'Open the "Issue assembly" tab to build the edition: only approved or published documents can go in.',
@@ -5729,6 +5793,13 @@ class OfficeApp {
     ]);
     section('Submissions', [
       '"+ Submission" turns something that arrived by email or chat into a draft document so it enters the pipeline instead of getting lost.',
+    ]);
+    section('Flatplan', [
+      'The flatplan is the sheet layout for an issue — a page of positioned frames on a real sheet size (BMH fold is 17″×23″).',
+      'Frames reference content, never copy it: doc frames typeset an article into the cell, asset frames hold an image, text frames hold free text.',
+      '"Edit layout" lets you drag frames, resize from the corner handle, reorder with Send back / Bring forward, and pick the sheet size. Click a frame for its properties.',
+      'Doc frames shrink their type to fit; attached article media appears first in the asset picker.',
+      '"Print / PDF" produces a proof — each flatplan page prints on its own sheet at real size.',
     ]);
 
     late final HTMLElement overlay;
