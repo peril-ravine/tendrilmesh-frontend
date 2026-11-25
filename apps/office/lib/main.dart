@@ -224,7 +224,10 @@ class OfficeApp {
       } catch (e) {
         _loadErrors['publication'] = '$e';
       }
-      _renderShell(host, user);
+      // _rerender (not _renderShell) — it clears the "Loading Office…"
+      // placeholder and surfaces render exceptions instead of leaving
+      // them to die silently on top of the shell.
+      _rerender(host, user);
     }
   }
 

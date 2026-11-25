@@ -96,6 +96,9 @@ class DesignApp {
       } catch (e) {
         _loadError = '$e';
       }
+      // Clear the "Loading Design…" placeholder — _renderShell only
+      // appends, it doesn't reset host content.
+      host.textContent = '';
       _renderShell(host, user);
     }
   }
