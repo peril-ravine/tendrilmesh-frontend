@@ -160,6 +160,21 @@ class OfficeApp {
       reloadIssue: _loadIssueDetail,
     );
 
+    // Deep links — /office?view=publication&issue={slug}&tab=flatplan
+    // opens straight into a view (share links, help references).
+    try {
+      final q = Uri.base.queryParameters;
+      const views = {
+        'desk', 'tasks', 'meetings', 'ledger', 'shipments',
+        'events', 'projects', 'chat', 'publication',
+      };
+      if (views.contains(q['view'])) _view = q['view']!;
+      if (q['issue'] != null) _issueSlug = q['issue'];
+      if (['editor', 'assembly', 'flatplan'].contains(q['tab'])) {
+        _rightTab = q['tab']!;
+      }
+    } catch (_) {}
+
     final host =
         (document.getElementById('app') as HTMLElement?) ?? document.body!;
     host.textContent = '';
@@ -3792,6 +3807,25 @@ class OfficeApp {
             _flatplanPrint(duplex: true);
           }));
       bar.append(duplexPrintBtn);
+      final linkBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Copy link')
+        ..style.cssText = 'font-size:0.78rem;';
+      linkBtn.title =
+          'Copy a link that opens this flatplan view directly';
+      linkBtn.onClick.listen((_) async {
+        final url = Uri.base.replace(queryParameters: {
+          'view': 'publication',
+          'issue': slug,
+          'tab': 'flatplan',
+        }).toString();
+        try {
+          await window.navigator.clipboard.writeText(url).toDart;
+          _status('Flatplan link copied.');
+        } catch (_) {
+          _status('Could not copy — link: $url', true);
+        }
+      });
+      bar.append(linkBtn);
     }
     pane.append(bar);
 

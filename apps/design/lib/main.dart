@@ -59,6 +59,12 @@ class DesignApp {
       reloadIssue: _loadIssue,
     );
 
+    // Deep link — /design?issue={slug} opens that issue's flatplan.
+    try {
+      final q = Uri.base.queryParameters;
+      if (q['issue'] != null) _issueSlug = q['issue'];
+    } catch (_) {}
+
     final host =
         (document.getElementById('app') as HTMLElement?) ?? document.body!;
     host.textContent = '';
@@ -144,7 +150,10 @@ class DesignApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
-    _issueSlug ??= _issues.isEmpty ? null : '${_issues.first['slug']}';
+    if (_issueSlug == null ||
+        !_issues.any((i) => '${i['slug']}' == _issueSlug)) {
+      _issueSlug = _issues.isEmpty ? null : '${_issues.first['slug']}';
+    }
     await _loadIssue();
   }
 
@@ -263,6 +272,24 @@ class DesignApp {
       _rerender(host);
     });
     head.append(editBtn);
+    if (!_fpEditor.editing && _issueSlug != null) {
+      final linkBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Copy link')
+        ..style.cssText = 'font-size:0.78rem;';
+      linkBtn.title = 'Copy a link that opens this flatplan directly';
+      linkBtn.onClick.listen((_) async {
+        final url = Uri.base.replace(queryParameters: {
+          'issue': _issueSlug!,
+        }).toString();
+        try {
+          await window.navigator.clipboard.writeText(url).toDart;
+          _status('Flatplan link copied.');
+        } catch (_) {
+          _status('Could not copy — link: $url', true);
+        }
+      });
+      head.append(linkBtn);
+    }
 
     wrap.append(head);
 
