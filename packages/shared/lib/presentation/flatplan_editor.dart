@@ -1408,7 +1408,11 @@ class FlatplanEditor {
         el.style.outline = '1px dashed #2b6cb0';
         el.style.outlineOffset = '-1px';
       }
-      _makeFrameInteractive(el, fm, sheet, pi, fi, rerender);
+      _makeFrameInteractive(el, fm, sheet, pi, fi, rerender,
+          siblings: frames
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList());
       sheet.append(el);
     }
     return sheet;
@@ -1418,7 +1422,8 @@ class FlatplanEditor {
   /// flatplan frame element. Mutates the frame map live; caller
   /// rerenders on mouseup.
   void _makeFrameInteractive(HTMLElement el, Map<String, dynamic> f,
-      HTMLElement sheet, int pi, int fi, void Function() rerender) {
+      HTMLElement sheet, int pi, int fi, void Function() rerender,
+      {List<Map<String, dynamic>> siblings = const []}) {
     el.style.cursor = 'move';
     el.style.userSelect = 'none';
 
@@ -1441,8 +1446,69 @@ class FlatplanEditor {
       var moved = false;
 
       // Snap to a 1% grid while dragging/resizing — keeps flatplan
-      // geometry tidy and the JSON readable.
+      // geometry tidy and the JSON readable. Moving also snaps to
+      // smart guides: page edges/center and sibling frame
+      // edges/centers, within a 1% threshold, with a guide line shown.
       double snap(double v) => v.roundToDouble();
+
+      List<double> guides(bool horiz) {
+        final g = <double>[0, 50, 100];
+        final pos = horiz ? 'x' : 'y';
+        final size = horiz ? 'w' : 'h';
+        for (final sib in siblings) {
+          if ('${sib['id']}' == '${f['id']}') continue;
+          final sv = (sib[pos] as num?)?.toDouble() ?? 0;
+          final sw = (sib[size] as num?)?.toDouble() ?? 0;
+          g.add(sv);
+          g.add(sv + sw / 2);
+          g.add(sv + sw);
+        }
+        return g;
+      }
+
+      final gx = guides(true);
+      final gy = guides(false);
+      HTMLElement? guideV;
+      HTMLElement? guideH;
+
+      // Returns (value, guide position or null). Aligns the frame's
+      // leading edge or its center to each guide, whichever is closer.
+      (double, double?) guideSnap(double raw, double size, List<double> gs) {
+        var bestV = raw.roundToDouble();
+        double? bestG;
+        var bestD = 1.0;
+        for (final g in gs) {
+          for (final cand in [g, g - size / 2]) {
+            final d = (cand - raw).abs();
+            if (d < bestD) {
+              bestD = d;
+              bestV = cand;
+              bestG = g;
+            }
+          }
+        }
+        return (bestV, bestG);
+      }
+
+      void showGuide(bool vertical, double? g) {
+        (vertical ? guideV : guideH)?.remove();
+        if (vertical) {
+          guideV = null;
+        } else {
+          guideH = null;
+        }
+        if (g == null) return;
+        final guide = _el('div')
+          ..style.cssText = vertical
+              ? 'position:absolute;top:0;bottom:0;left:${g}%;width:1px;background:#e53e3e;pointer-events:none;z-index:60;'
+              : 'position:absolute;left:0;right:0;top:${g}%;height:1px;background:#e53e3e;pointer-events:none;z-index:60;';
+        sheet.append(guide);
+        if (vertical) {
+          guideV = guide;
+        } else {
+          guideH = guide;
+        }
+      }
 
       void onMove(MouseEvent ev) {
         final dx = ((ev.clientX - sx) / r.width) * 100;
@@ -1454,8 +1520,14 @@ class FlatplanEditor {
           el.style.width = '${f['w']}%';
           el.style.height = '${f['h']}%';
         } else {
-          f['x'] = snap((ox + dx).clamp(0.0, 100.0 - (f['w'] as num).toDouble()));
-          f['y'] = snap((oy + dy).clamp(0.0, 100.0 - (f['h'] as num).toDouble()));
+          final w = (f['w'] as num).toDouble();
+          final h = (f['h'] as num).toDouble();
+          final sxr = guideSnap(ox + dx, w, gx);
+          final syr = guideSnap(oy + dy, h, gy);
+          f['x'] = sxr.$1.clamp(0.0, 100.0 - w);
+          f['y'] = syr.$1.clamp(0.0, 100.0 - h);
+          showGuide(true, sxr.$2);
+          showGuide(false, syr.$2);
           el.style.left = '${f['x']}%';
           el.style.top = '${f['y']}%';
         }
@@ -1466,6 +1538,8 @@ class FlatplanEditor {
       void onUp(MouseEvent ev) {
         document.removeEventListener('mousemove', moveJs);
         document.removeEventListener('mouseup', upJs);
+        guideV?.remove();
+        guideH?.remove();
         if (moved) {
           rerender();
         } else {
