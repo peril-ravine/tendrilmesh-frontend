@@ -7,6 +7,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:trellis_shared/presentation/opa/ui_kit.dart';
+import 'package:trellis_shared/presentation/opa/image_picker.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 
 void main() {
@@ -1535,12 +1536,13 @@ class OfficeApp {
   /// The synced hidden input carries the HTML on save.
   HTMLElement _richEditor(String name, String label, String content,
       int minHeightPx,
-      {String format = 'html'}) {
+      {String format = 'html', bool images = true}) {
     final wrap = _el('div');
     wrap.innerHTML = OpaRichEditor.field(label, name,
             html: content, minHeightPx: minHeightPx, format: format)
         .toJS;
-    OpaRichEditor.mount(wrap, onPickImage: _pickRichImage);
+    OpaRichEditor.mount(
+        wrap, onPickImage: images ? _pickRichImage : null);
     return wrap;
   }
 
@@ -1551,23 +1553,24 @@ class OfficeApp {
       ..type = 'file'
       ..accept = 'image/*';
     final completer = Completer<String?>();
-    input.onChange.listen((_) {
+    input.onChange.listen((_) async {
       final file = input.files?.item(0);
       input.remove();
       if (file == null) {
         completer.complete(null);
         return;
       }
-      _guard(() async {
-        try {
-          final raw = await _api.uploadFile('/assets/user', file, 'file');
-          final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
-          final url = '${data['url'] ?? ''}';
-          completer.complete(url.isEmpty ? null : url);
-        } catch (_) {
-          completer.complete(null);
-        }
-      });
+      // Not _guard — a busy app must not leave the completer pending
+      // forever; always resolve and surface failures in the status bar.
+      try {
+        final raw = await _api.uploadFile('/assets/user', file, 'file');
+        final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+        final url = '${data['url'] ?? ''}';
+        completer.complete(url.isEmpty ? null : url);
+      } catch (e) {
+        _status('Image upload failed: $e', true);
+        completer.complete(null);
+      }
     });
     document.body?.append(input);
     input.click();
@@ -3336,8 +3339,9 @@ class OfficeApp {
     tagsRow.append(tagsInput);
     pane.append(tagsRow);
 
-    // Body — articles store HTML (they become the printed page).
-    final bodyWrap = _richEditor('body', 'Body', '${d['body'] ?? ''}', 420);
+    // Body — articles are text; images are placed as flatplan frames.
+    final bodyWrap = _richEditor('body', 'Body', '${d['body'] ?? ''}', 420,
+        images: false);
     pane.append(bodyWrap);
 
     // Action bar
@@ -4214,13 +4218,27 @@ class OfficeApp {
       refSel.onChange.listen((_) => commit(() => f['ref'] = refSel.value));
       card.append(refSel);
     } else if (type == 'asset') {
+      final refRow = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.4rem;margin-bottom:0.45rem;';
+      final pickBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '🖼 Library…')
+        ..style.cssText = 'font-size:0.75rem;flex-shrink:0;';
+      pickBtn.onClick.listen((_) {
+        OpaImagePicker.open(
+          assetType: 'image',
+          onSelect: (url) => commit(() => f['ref'] = url),
+        );
+      });
+      refRow.append(pickBtn);
       final refI = (document.createElement('input') as HTMLInputElement)
         ..type = 'text'
         ..value = '${f['ref'] ?? ''}'
-        ..placeholder = 'Asset URL (/media/… or https://…)'
-        ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.45rem;';
+        ..placeholder = '…or paste an asset URL'
+        ..style.cssText = '${_inputStyle()}flex:1;min-width:0;';
       refI.onChange.listen((_) => commit(() => f['ref'] = refI.value.trim()));
-      card.append(refI);
+      refRow.append(refI);
+      card.append(refRow);
     }
 
     // Geometry: x y w h
