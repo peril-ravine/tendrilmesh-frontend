@@ -273,8 +273,8 @@ class OfficeApp {
 
   // ---------- data ----------
 
-  Future<void> _loadAll() => _guard(_loadAllData);
-
+  // NOTE: call _loadAllData directly inside _guard'd callbacks —
+  // _guard holds _busy, so a nested _guard(_loadAllData) would no-op.
   Future<void> _loadAllData() async {
         final data = await _api.getJson('/pencraft/issues');
         _issues = ((data['issues'] as List?) ?? const [])
@@ -732,7 +732,7 @@ class OfficeApp {
         _el('button', className: 'trellis-btn trellis-btn-sm', text: '↻')
           ..style.cssText = 'font-size:0.8rem;';
     refreshBtn.onClick.listen((_) => _guard(() async {
-          await _loadAll();
+          await _loadAllData();
           _rerender(host, user);
         }));
     bar.append(refreshBtn);
@@ -6606,7 +6606,7 @@ class OfficeApp {
           'edition': vals['edition'],
           'notes': vals['notes'],
         });
-        await _loadAll();
+        await _loadAllData();
         _rerender(host, _lastUser!);
       }),
     ]);
