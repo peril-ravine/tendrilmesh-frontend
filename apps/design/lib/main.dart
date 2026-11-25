@@ -36,20 +36,6 @@ class DesignApp {
   bool _fold = false;
   String? _loadError;
 
-  static const _sheetPresets = <String, Map<String, dynamic>>{
-    'bmh_fold': {'label': 'BMH fold — 17″×23″', 'w': 17.0, 'h': 23.0, 'unit': 'in'},
-    'letter': {'label': 'Letter — 8.5″×11″', 'w': 8.5, 'h': 11.0, 'unit': 'in'},
-    'tabloid': {'label': 'Tabloid — 11″×17″', 'w': 11.0, 'h': 17.0, 'unit': 'in'},
-    'legal': {'label': 'Legal — 8.5″×14″', 'w': 8.5, 'h': 14.0, 'unit': 'in'},
-    'square': {'label': 'Square — 7.6″', 'w': 7.6, 'h': 7.6, 'unit': 'in'},
-  };
-
-  static const _defaultFlatplan = <String, dynamic>{
-    'size': 'bmh_fold',
-    'sheet': {'w': 17.0, 'h': 23.0, 'unit': 'in', 'label': 'BMH fold'},
-    'pages': <dynamic>[],
-  };
-
   Future<void> init() async {
     final apiUrl = document
             .querySelector('meta[name="api-url"]')
@@ -134,25 +120,6 @@ class DesignApp {
     });
   }
 
-  String _kindLabel(String k) => switch (k) {
-        'article' => 'Article',
-        'artwork' => 'Artwork',
-        'letter' => 'Letter',
-        'photo' => 'Photo',
-        'column' => 'Column',
-        'want_ad' => 'Want ad',
-        'crossword' => 'Crossword',
-        'doodle' => 'Doodle',
-        _ => 'Other',
-      };
-
-  String _statusName(String s) => switch (s) {
-        'in_review' => 'in review',
-        'approved' => 'approved',
-        'published' => 'published',
-        _ => 'draft',
-      };
-
   // ---------- data ----------
 
   Future<void> _loadAll() async {
@@ -176,38 +143,6 @@ class DesignApp {
       return;
     }
     _issue = await _api.getJson('/pencraft/issues/$_issueSlug');
-  }
-
-  // ---------- sheet geometry ----------
-
-  ({double w, double h, String label}) _sheetInfo(Map<String, dynamic> fp) {
-    final sh = fp['sheet'];
-    if (sh is Map) {
-      final w = (sh['w'] as num?)?.toDouble();
-      final h = (sh['h'] as num?)?.toDouble();
-      if (w != null && h != null && w > 0 && h > 0) {
-        final f = switch ('${sh['unit'] ?? 'in'}') {
-          'mm' => 1 / 25.4,
-          'cm' => 1 / 2.54,
-          'pt' => 1 / 72,
-          'px' => 1 / 96,
-          _ => 1.0,
-        };
-        return (w: w * f, h: h * f, label: '${sh['label'] ?? 'Custom sheet'}');
-      }
-    }
-    final p = _sheetPresets['${fp['size'] ?? 'bmh_fold'}'] ??
-        _sheetPresets['letter']!;
-    return (
-      w: (p['w'] as num).toDouble(),
-      h: (p['h'] as num).toDouble(),
-      label: '${p['label']}',
-    );
-  }
-
-  double _sheetRatio(Map<String, dynamic> fp) {
-    final s = _sheetInfo(fp);
-    return s.w / s.h;
   }
 
   /// Slug → doc lookup across the doc list and the issue's resolved
@@ -351,7 +286,7 @@ class DesignApp {
     }
 
     final fp = ((_issue!['flatplan'] as Map?)?.cast<String, dynamic>()) ??
-        Map<String, dynamic>.from(_defaultFlatplan);
+        Map<String, dynamic>.from(Flatplan.defaultFlatplan);
     final pages = (fp['pages'] as List?) ?? const [];
     if (pages.isEmpty) {
       body.append(_el('p',
@@ -359,22 +294,22 @@ class DesignApp {
           ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
       return;
     }
-    final sheetLabel = _sheetInfo(fp).label;
+    final sheetLabel = Flatplan.sheetInfo(fp).label;
     body.append(_el('p',
             text: '${_issue!['title'] ?? ''} · $sheetLabel · ${pages.length} page${pages.length == 1 ? '' : 's'}')
         ..style.cssText = 'font-size:0.8rem;opacity:0.6;margin-bottom:0.75rem;');
 
     final docs = _docLookup();
     if (_fold) {
-      body.append(_foldView(pages, docs, fp));
+      body.append(Flatplan.foldView(pages, docs, fp));
     } else {
       var pi = 0;
       for (final p in pages.whereType<Map>()) {
-        body.append(_sheet(p.cast<String, dynamic>(), docs, fp, index: pi++));
+        body.append(Flatplan.sheet(p.cast<String, dynamic>(), docs, fp, index: pi++));
       }
     }
     Future.delayed(const Duration(milliseconds: 150),
-        () => _autoFitAll(body));
+        () => Flatplan.autoFitAll(body));
   }
 
   Future<void> _guard(Future<void> Function() fn) async {
@@ -385,193 +320,13 @@ class DesignApp {
     }
   }
 
-  // ---------- flatplan rendering ----------
-
-  HTMLElement _sheet(Map<String, dynamic> page,
-      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp,
-      {int? index}) {
-    final sheet = _el('div')
-      ..style.cssText =
-          'position:relative;width:min(620px,92%);aspect-ratio:${_sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
-    sheet.append(_el('div',
-            text: index == null ? '${page['id'] ?? ''}' : 'Page ${index + 1}')
-        ..style.cssText =
-            'position:absolute;top:4px;right:8px;font-size:0.65rem;opacity:0.4;');
-    for (final f in ((page['frames'] as List?) ?? const [])
-        .whereType<Map>()) {
-      sheet.append(_frame(f.cast<String, dynamic>(), docs));
-    }
-    return sheet;
-  }
-
-  /// Fold view — BMH pairing: sheet i carries page i on the front and
-  /// page N-1-i on the back.
-  HTMLElement _foldView(List<dynamic> pages,
-      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp) {
-    final wrap = _el('div');
-    final pm = pages
-        .whereType<Map>()
-        .map((e) => e.cast<String, dynamic>())
-        .toList();
-    final n = pm.length;
-    void pair(int i, {required bool withBack}) {
-      final card = _el('div')..style.cssText = 'margin:0 auto 1.5rem;max-width:1300px;';
-      final backIdx = n - 1 - i;
-      card.append(_el('div',
-              text: withBack
-                  ? 'Sheet ${i + 1} — front: page ${i + 1} · back: page ${n - i}'
-                  : 'Unpaired page ${i + 1} — add a page to pair it')
-          ..style.cssText =
-              'font-size:0.78rem;font-weight:600;opacity:0.65;margin-bottom:0.4rem;text-align:center;');
-      final row = _el('div')
-        ..style.cssText =
-            'display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;';
-      for (final (label, pi) in [
-        ('front', i),
-        if (withBack) ('back', backIdx),
-      ]) {
-        final cell = _el('div')
-          ..style.cssText = 'flex:0 1 620px;min-width:280px;';
-        cell.append(_el('div', text: label.toUpperCase())
-          ..style.cssText =
-              'font-size:0.62rem;font-weight:700;letter-spacing:0.06em;opacity:0.45;text-align:center;margin-bottom:0.3rem;');
-        final sh = _sheet(pm[pi], docs, fp, index: pi);
-        sh.style.margin = '0 auto 0.5rem';
-        cell.append(sh);
-        row.append(cell);
-      }
-      card.append(row);
-      wrap.append(card);
-    }
-
-    for (var i = 0; i < n; i++) {
-      final backIdx = n - 1 - i;
-      if (backIdx <= i) break;
-      pair(i, withBack: true);
-    }
-    if (n.isOdd) pair(n ~/ 2, withBack: false);
-    return wrap;
-  }
-
-  HTMLElement _frame(Map<String, dynamic> f,
-      Map<String, Map<String, dynamic>> docs) {
-    double pct(String k) {
-      final v = f[k];
-      return v is num ? v.toDouble() : 0;
-    }
-
-    final frame = _el('div')
-      ..style.cssText =
-          'position:absolute;left:${pct('x')}%;top:${pct('y')}%;width:${pct('w')}%;height:${pct('h')}%;'
-          'border:1px dashed rgba(112,86,60,0.45);border-radius:3px;padding:4px;overflow:hidden;'
-          'font-size:0.72rem;line-height:1.35;background:rgba(255,255,255,0.6);box-sizing:border-box;'
-          'display:flex;flex-direction:column;';
-    final type = '${f['type'] ?? 'doc'}';
-    frame.append(_el('div', text: type)
-      ..style.cssText =
-          'font-size:0.58rem;font-weight:700;text-transform:uppercase;opacity:0.5;letter-spacing:0.04em;');
-
-    switch (type) {
-      case 'asset':
-        final ref = '${f['ref'] ?? ''}';
-        if (ref.isNotEmpty) {
-          final img = (document.createElement('img') as HTMLImageElement)
-            ..src = ref
-            ..style.cssText =
-                'width:100%;height:calc(100% - 12px);object-fit:cover;border-radius:2px;';
-          frame.append(img);
-        }
-      case 'text':
-        frame.append(_el('div',
-                text:
-                    '${f['text'] ?? ''}${(f['caption'] ?? '').toString().isNotEmpty ? '\n${f['caption']}' : ''}')
-            ..style.cssText = 'white-space:pre-wrap;');
-      default: // doc
-        final ref = '${f['ref'] ?? ''}';
-        final doc = docs[ref];
-        if (doc == null) {
-          frame.append(_el('div', text: '⚠ $ref (not found)')
-            ..style.cssText = 'color:crimson;');
-        } else {
-          final docStatus = _statusName('${doc['status'] ?? 'draft'}');
-          final docKind = _kindLabel('${doc['kind'] ?? 'other'}');
-          final cols = (f['columns'] as num?)?.toInt() ?? 1;
-          frame
-            ..append(_el('div', text: '${doc['title'] ?? '(untitled)'}')
-              ..style.cssText =
-                  'font-weight:700;font-size:0.74rem;margin-bottom:1px;')
-            ..append(_el('div', text: '$docKind · $docStatus')
-              ..style.cssText =
-                  'font-size:0.6rem;opacity:0.55;margin-bottom:2px;');
-          var bodyHtml = '${doc['body'] ?? ''}';
-          final bf = f['from'], bt = f['to'];
-          if (bf != null || bt != null) {
-            bodyHtml = _sliceBlocks(bodyHtml,
-                (bf as num?)?.toInt(), (bt as num?)?.toInt());
-          }
-          final bodyDiv = _el('div')..className = 'fp-doc-body';
-          bodyDiv.innerHTML = bodyHtml.toJS;
-          bodyDiv.style.cssText =
-              'flex:1;min-height:0;overflow:hidden;font-size:0.64rem;line-height:1.4;'
-              '${cols > 1 ? 'column-count:$cols;column-gap:10px;' : ''}';
-          frame.append(bodyDiv);
-        }
-        final cap = '${f['caption'] ?? ''}';
-        if (cap.isNotEmpty) {
-          frame.append(_el('div', text: cap)
-            ..style.cssText =
-                'font-size:0.62rem;font-style:italic;opacity:0.6;margin-top:2px;');
-        }
-    }
-    return frame;
-  }
-
-  /// Slice an HTML fragment to a range of top-level block elements.
-  String _sliceBlocks(String html, int? from, int? to) {
-    final tmp = _el('div');
-    tmp.innerHTML = html.toJS;
-    final els = <Element>[];
-    for (var i = 0; i < tmp.children.length; i++) {
-      final e = tmp.children.item(i);
-      if (e != null) els.add(e);
-    }
-    if (els.isEmpty) return html;
-    final start = (from ?? 0).clamp(0, els.length);
-    final end = (to == null ? els.length : to).clamp(0, els.length);
-    if (end <= start) return '';
-    final out = _el('div');
-    for (var i = start; i < end; i++) {
-      out.append(els[i]);
-    }
-    return '${out.innerHTML}';
-  }
-
-  /// Shrink each .fp-doc-body font until its content fits the cell.
-  Future<void> _autoFitAll(Element root) async {
-    final bodies = root.querySelectorAll('.fp-doc-body');
-    for (var i = 0; i < bodies.length; i++) {
-      final el = bodies.item(i);
-      if (el is! HTMLElement || el.clientHeight <= 0) continue;
-      var px = 10.5;
-      while (px > 6.0) {
-        el.style.fontSize = '${px}px';
-        if (el.scrollHeight <= el.clientHeight + 1 &&
-            el.scrollWidth <= el.clientWidth + 1) {
-          break;
-        }
-        px -= 0.6;
-      }
-      el.style.fontSize = '${px}px';
-    }
-  }
-
   // ---------- print ----------
 
   Future<void> _print({bool duplex = false}) async {
     final issue = _issue;
     if (issue == null) return;
     final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
-        Map<String, dynamic>.from(_defaultFlatplan);
+        Map<String, dynamic>.from(Flatplan.defaultFlatplan);
     final allPages = ((fp['pages'] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
@@ -594,7 +349,7 @@ class DesignApp {
       pages.addAll(allPages);
     }
     final docs = _docLookup();
-    final info = _sheetInfo(fp);
+    final info = Flatplan.sheetInfo(fp);
 
     final pageStyle = _el('style')
       ..textContent = '@page{size:${info.w}in ${info.h}in;margin:0;}';
@@ -609,7 +364,7 @@ class DesignApp {
             'background:#fff;color:#222;border:1px solid #ccc;overflow:hidden;';
       for (final f in ((pm['frames'] as List?) ?? const [])
           .whereType<Map>()) {
-        sheet.append(_frame(f.cast<String, dynamic>(), docs));
+        sheet.append(Flatplan.frame(f.cast<String, dynamic>(), docs));
       }
       root.append(sheet);
     }
@@ -620,7 +375,7 @@ class DesignApp {
     root.style.left = '-10000px';
     root.style.top = '0';
     root.style.visibility = 'hidden';
-    await _autoFitAll(root);
+    await Flatplan.autoFitAll(root);
     root.style.display = '';
     root.style.position = '';
     root.style.left = '';

@@ -423,7 +423,7 @@ class OfficeApp {
             return {
               'slug': '${e['slug']}',
               'title': '${e['title'] ?? '(untitled)'}',
-              'sub': '${_kindLabel(kind)} · ${_statusName(st)}',
+              'sub': '${Flatplan.kindLabel(kind)} · ${Flatplan.statusName(st)}',
             };
           })
               .toList();
@@ -3206,7 +3206,7 @@ class OfficeApp {
       ..append(_el('div', text: '${d['title'] ?? '(untitled)'}')
         ..style.cssText = 'font-size:0.88rem;font-weight:600;')
       ..append(_el('div',
-              text: '${_kindLabel(docKind)} · ${_statusName(docStatus)}')
+              text: '${Flatplan.kindLabel(docKind)} · ${Flatplan.statusName(docStatus)}')
           ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
     final tags = (d['tags'] as List?)?.whereType<String>().toList() ??
         const <String>[];
@@ -3217,25 +3217,6 @@ class OfficeApp {
     }
     return row;
   }
-
-  String _statusName(String s) => switch (s) {
-        'in_review' => 'in review',
-        'approved' => 'approved',
-        'published' => 'published',
-        _ => 'draft',
-      };
-
-  String _kindLabel(String k) => switch (k) {
-        'article' => 'Article',
-        'artwork' => 'Artwork',
-        'letter' => 'Letter',
-        'photo' => 'Photo',
-        'column' => 'Column',
-        'want_ad' => 'Want ad',
-        'crossword' => 'Crossword',
-        'doodle' => 'Doodle',
-        _ => 'Other',
-      };
 
   // ---------- right tabs ----------
 
@@ -3299,7 +3280,7 @@ class OfficeApp {
       ..style.cssText =
           'display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center;margin-bottom:0.75rem;font-size:0.8rem;';
     meta.append(_el('span',
-        text: 'Status: ${_statusName(status)}')
+        text: 'Status: ${Flatplan.statusName(status)}')
       ..style.cssText = 'font-weight:600;');
     meta.append(_el('span',
         text: '${d['word_count'] ?? 0} words · by ${d['by_name'] ?? '—'}')
@@ -3316,7 +3297,7 @@ class OfficeApp {
     for (final k in _kinds) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = k
-        ..text = _kindLabel(k);
+        ..text = Flatplan.kindLabel(k);
       if (k == '${d['kind'] ?? 'article'}') opt.selected = true;
       kindSel.append(opt);
     }
@@ -3495,7 +3476,7 @@ class OfficeApp {
     await _loadDoc(slug);
     await _loadDocs();
     await _loadIssueDetail();
-    _status('Updated — ${_statusName('${_doc?['status']}')}.');
+    _status('Updated — ${Flatplan.statusName('${_doc?['status']}')}.');
     _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
   }
 
@@ -3643,7 +3624,7 @@ class OfficeApp {
     final asmStatus = '${doc['status'] ?? 'draft'}';
     row.append(_el('span',
             text:
-                '${doc['title'] ?? '(untitled)'} · ${_kindLabel(asmKind)} · ${_statusName(asmStatus)}')
+                '${doc['title'] ?? '(untitled)'} · ${Flatplan.kindLabel(asmKind)} · ${Flatplan.statusName(asmStatus)}')
         ..style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
 
     void move(int dir) {
@@ -3727,61 +3708,6 @@ class OfficeApp {
   }
 
   // ---------- flatplan (page layout) ----------
-
-  /// Sheet presets — the flatplan's physical page. 'bmh_fold' is the
-  /// house default: a 17″×23″ sheet folded into two 8.5×11 pages.
-  static const _sheetPresets = <String, Map<String, dynamic>>{
-    'bmh_fold': {'label': 'BMH fold — 17″×23″', 'w': 17.0, 'h': 23.0, 'unit': 'in'},
-    'letter': {'label': 'Letter — 8.5″×11″', 'w': 8.5, 'h': 11.0, 'unit': 'in'},
-    'tabloid': {'label': 'Tabloid — 11″×17″', 'w': 11.0, 'h': 17.0, 'unit': 'in'},
-    'legal': {'label': 'Legal — 8.5″×14″', 'w': 8.5, 'h': 14.0, 'unit': 'in'},
-    'square': {'label': 'Square — 7.6″', 'w': 7.6, 'h': 7.6, 'unit': 'in'},
-  };
-
-  static const _defaultFlatplan = <String, dynamic>{
-    'size': 'bmh_fold',
-    'sheet': {'w': 17.0, 'h': 23.0, 'unit': 'in', 'label': 'BMH fold'},
-    'pages': <dynamic>[],
-  };
-
-  /// Physical sheet size in inches — from fp['sheet'] when present,
-  /// else the named preset, else letter.
-  ({double w, double h, String label}) _sheetInfo(
-      Map<String, dynamic> fp) {
-    final sh = fp['sheet'];
-    if (sh is Map) {
-      final w = (sh['w'] as num?)?.toDouble();
-      final h = (sh['h'] as num?)?.toDouble();
-      if (w != null && h != null && w > 0 && h > 0) {
-        final f = switch ('${sh['unit'] ?? 'in'}') {
-          'mm' => 1 / 25.4,
-          'cm' => 1 / 2.54,
-          'pt' => 1 / 72,
-          'px' => 1 / 96,
-          _ => 1.0,
-        };
-        return (
-          w: w * f,
-          h: h * f,
-          label: '${sh['label'] ?? 'Custom sheet'}',
-        );
-      }
-    }
-    final p = _sheetPresets['${fp['size'] ?? 'bmh_fold'}'] ??
-        _sheetPresets['letter']!;
-    return (
-      w: (p['w'] as num).toDouble(),
-      h: (p['h'] as num).toDouble(),
-      label: '${p['label']}',
-    );
-  }
-
-  /// Width/height ratio for the sheet — gives each rendered "page"
-  /// the right proportions at any display size.
-  double _sheetRatio(Map<String, dynamic> fp) {
-    final s = _sheetInfo(fp);
-    return s.w / s.h;
-  }
 
   /// Auto-place issue documents that aren't framed yet, in assembly
   /// order, into a 2×3 grid per sheet. Returns the count placed.
@@ -3901,9 +3827,9 @@ class OfficeApp {
     }
     final slug = '${issue['slug']}';
     final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
-        Map<String, dynamic>.from(_defaultFlatplan);
+        Map<String, dynamic>.from(Flatplan.defaultFlatplan);
     final pages = (fp['pages'] as List?) ?? const [];
-    final sheetLabel = _sheetInfo(fp).label;
+    final sheetLabel = Flatplan.sheetInfo(fp).label;
 
     // Toolbar: sheet/pages summary + edit toggle
     final bar = _el('div')
@@ -3984,207 +3910,18 @@ class OfficeApp {
 
     final docs = _flatplanDocLookup(issue);
     if (_flatplanFold) {
-      pane.append(_flatplanFoldView(pages, docs, fp));
+      pane.append(Flatplan.foldView(pages, docs, fp));
     } else {
       var pi = 0;
       for (final p in pages.whereType<Map>()) {
-        pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, fp,
+        pane.append(Flatplan.sheet(p.cast<String, dynamic>(), docs, fp,
             index: pi++));
       }
     }
     // Auto-fit typeset fonts once the pane has been laid out.
     Future.delayed(const Duration(milliseconds: 150),
-        () => _fpAutoFitAll(pane));
+        () => Flatplan.autoFitAll(pane));
     return pane;
-  }
-
-  /// Shrinks each .fp-doc-body font until its content fits the cell —
-  /// both axes checked because multi-column frames can overflow
-  /// horizontally. No-op for frames that aren't laid out.
-  Future<void> _fpAutoFitAll(Element root) async {
-    final bodies = root.querySelectorAll('.fp-doc-body');
-    for (var i = 0; i < bodies.length; i++) {
-      final el = bodies.item(i);
-      if (el is! HTMLElement || el.clientHeight <= 0) continue;
-      var px = 10.5;
-      while (px > 6.0) {
-        el.style.fontSize = '${px}px';
-        if (el.scrollHeight <= el.clientHeight + 1 &&
-            el.scrollWidth <= el.clientWidth + 1) {
-          break;
-        }
-        px -= 0.6;
-      }
-      el.style.fontSize = '${px}px';
-    }
-  }
-
-  HTMLElement _flatplanSheet(Map<String, dynamic> page,
-      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp,
-      {int? index}) {
-    final frames = (page['frames'] as List?) ?? const [];
-    final sheet = _el('div')
-      ..style.cssText =
-          'position:relative;width:min(620px,92%);aspect-ratio:${_sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
-    sheet.append(_el('div',
-            text: index == null
-                ? '${page['id'] ?? ''}'
-                : 'Page ${index + 1}')
-        ..style.cssText =
-            'position:absolute;top:4px;right:8px;font-size:0.65rem;opacity:0.4;');
-
-    for (final f in frames.whereType<Map>()) {
-      sheet.append(_flatplanFrame(f.cast<String, dynamic>(), docs));
-    }
-    return sheet;
-  }
-
-  /// Fold (duplex) view — groups flatplan pages into physical sheets.
-  /// BMH pairing: sheet i carries page i on the front and page
-  /// N-1-i on the back (12 pages → 1&12, 2&11, … 6&7). An odd page
-  /// count leaves the middle page unpaired.
-  HTMLElement _flatplanFoldView(List<dynamic> pages,
-      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp) {
-    final wrap = _el('div');
-    final pm = pages.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
-    final n = pm.length;
-    void sheetPair(int i, {required bool withBack}) {
-      final card = _el('div')
-        ..style.cssText =
-            'margin:0 auto 1.5rem;max-width:1300px;';
-      final backIdx = n - 1 - i;
-      card.append(_el('div',
-              text: withBack
-                  ? 'Sheet ${i + 1} — front: page ${i + 1} · back: page ${n - i}'
-                  : 'Unpaired page ${i + 1} — add a page to pair it')
-          ..style.cssText =
-              'font-size:0.78rem;font-weight:600;opacity:0.65;margin-bottom:0.4rem;text-align:center;');
-      final row = _el('div')
-        ..style.cssText =
-            'display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;';
-      for (final (label, pi) in [
-        ('front', i),
-        if (withBack) ('back', backIdx),
-      ]) {
-        final cell = _el('div')
-          ..style.cssText = 'flex:0 1 620px;min-width:280px;';
-        cell.append(_el('div', text: label.toUpperCase())
-          ..style.cssText =
-              'font-size:0.62rem;font-weight:700;letter-spacing:0.06em;opacity:0.45;text-align:center;margin-bottom:0.3rem;');
-        final sh = _flatplanSheet(pm[pi], docs, fp, index: pi);
-        sh.style.margin = '0 auto 0.5rem';
-        cell.append(sh);
-        row.append(cell);
-      }
-      card.append(row);
-      wrap.append(card);
-    }
-
-    for (var i = 0; i < n; i++) {
-      final backIdx = n - 1 - i;
-      if (backIdx <= i) break;
-      sheetPair(i, withBack: true);
-    }
-    if (n.isOdd) sheetPair(n ~/ 2, withBack: false);
-    return wrap;
-  }
-
-  HTMLElement _flatplanFrame(Map<String, dynamic> f,
-      Map<String, Map<String, dynamic>> docs) {
-    double pct(String k) {
-      final v = f[k];
-      return v is num ? v.toDouble() : 0;
-    }
-
-    final frame = _el('div')
-      ..style.cssText =
-          'position:absolute;left:${pct('x')}%;top:${pct('y')}%;width:${pct('w')}%;height:${pct('h')}%;'
-          'border:1px dashed rgba(112,86,60,0.45);border-radius:3px;padding:4px;overflow:hidden;'
-          'font-size:0.72rem;line-height:1.35;background:rgba(255,255,255,0.6);box-sizing:border-box;'
-          'display:flex;flex-direction:column;';
-    final type = '${f['type'] ?? 'doc'}';
-    frame.append(_el('div', text: type)
-      ..style.cssText =
-          'font-size:0.58rem;font-weight:700;text-transform:uppercase;opacity:0.5;letter-spacing:0.04em;');
-
-    switch (type) {
-      case 'asset':
-        final ref = '${f['ref'] ?? ''}';
-        if (ref.isNotEmpty) {
-          final img = (document.createElement('img') as HTMLImageElement)
-            ..src = ref
-            ..style.cssText = 'width:100%;height:calc(100% - 12px);object-fit:cover;border-radius:2px;';
-          frame.append(img);
-        }
-      case 'text':
-        frame.append(_el('div',
-                text: '${f['text'] ?? ''}${(f['caption'] ?? '').toString().isNotEmpty ? '\n${f['caption']}' : ''}')
-            ..style.cssText = 'white-space:pre-wrap;');
-      default: // doc
-        final ref = '${f['ref'] ?? ''}';
-        final doc = docs[ref];
-        if (doc == null) {
-          frame.append(_el('div', text: '⚠ $ref (not found)')
-            ..style.cssText = 'color:crimson;');
-        } else {
-          final docStatus = _statusName('${doc['status'] ?? 'draft'}');
-          final docKind = _kindLabel('${doc['kind'] ?? 'other'}');
-          final cols = (f['columns'] as num?)?.toInt() ?? 1;
-          frame
-            ..append(_el('div',
-                    text: '${doc['title'] ?? '(untitled)'}',
-                  )
-                ..style.cssText =
-                    'font-weight:700;font-size:0.74rem;margin-bottom:1px;')
-            ..append(_el('div', text: '$docKind · $docStatus')
-              ..style.cssText =
-                  'font-size:0.6rem;opacity:0.55;margin-bottom:2px;');
-          // Typeset preview: the article body flows inside the frame
-          // (columns when set); overflow is clipped like a real
-          // flatplan cell. from/to slice top-level blocks for manual
-          // continuation across frames.
-          var bodyHtml = '${doc['body'] ?? ''}';
-          final bf = f['from'], bt = f['to'];
-          if (bf != null || bt != null) {
-            bodyHtml = _sliceHtmlBlocks(bodyHtml,
-                (bf as num?)?.toInt(), (bt as num?)?.toInt());
-          }
-          final bodyDiv = _el('div')..className = 'fp-doc-body';
-          bodyDiv.innerHTML = bodyHtml.toJS;
-          bodyDiv.style.cssText =
-              'flex:1;min-height:0;overflow:hidden;font-size:0.64rem;line-height:1.4;'
-              '${cols > 1 ? 'column-count:$cols;column-gap:10px;' : ''}';
-          frame.append(bodyDiv);
-        }
-        final cap = '${f['caption'] ?? ''}';
-        if (cap.isNotEmpty) {
-          frame.append(_el('div', text: cap)
-            ..style.cssText =
-                'font-size:0.62rem;font-style:italic;opacity:0.6;margin-top:2px;');
-        }
-    }
-    return frame;
-  }
-
-  /// Slice an HTML fragment to a range of top-level block elements —
-  /// doc frames use from/to for manual text continuation.
-  String _sliceHtmlBlocks(String html, int? from, int? to) {
-    final tmp = _el('div');
-    tmp.innerHTML = html.toJS;
-    final els = <Element>[];
-    for (var i = 0; i < tmp.children.length; i++) {
-      final e = tmp.children.item(i);
-      if (e != null) els.add(e);
-    }
-    if (els.isEmpty) return html;
-    final start = (from ?? 0).clamp(0, els.length);
-    final end = (to == null ? els.length : to).clamp(0, els.length);
-    if (end <= start) return '';
-    final out = _el('div');
-    for (var i = start; i < end; i++) {
-      out.append(els[i]);
-    }
-    return '${out.innerHTML}';
   }
 
   // ---------- flatplan frame editing ----------
@@ -4233,10 +3970,10 @@ class OfficeApp {
     bar.append(_el('span', text: 'Sheet')
       ..style.cssText = 'font-size:0.78rem;opacity:0.65;');
     final curSize = '${work['size'] ?? 'bmh_fold'}';
-    final isPreset = _sheetPresets.containsKey(curSize);
+    final isPreset = Flatplan.sheetPresets.containsKey(curSize);
     final sheetSel = document.createElement('select') as HTMLSelectElement
       ..style.cssText = '${_inputStyle()}font-size:0.78rem;padding:0.2rem 0.4rem;';
-    for (final e in _sheetPresets.entries) {
+    for (final e in Flatplan.sheetPresets.entries) {
       final o = document.createElement('option') as HTMLOptionElement
         ..value = e.key
         ..text = '${e.value['label']}'
@@ -4261,7 +3998,7 @@ class OfficeApp {
         };
       } else {
         work['size'] = v;
-        final p = _sheetPresets[v]!;
+        final p = Flatplan.sheetPresets[v]!;
         work['sheet'] = {
           'w': p['w'],
           'h': p['h'],
@@ -4431,7 +4168,7 @@ class OfficeApp {
           ps[pi], docs, work, pi, workPages(), rerender));
     }
     Future.delayed(const Duration(milliseconds: 150),
-        () => _fpAutoFitAll(pane));
+        () => Flatplan.autoFitAll(pane));
     return pane;
   }
 
@@ -4682,7 +4419,7 @@ class OfficeApp {
     final frames = (page['frames'] as List?) ?? const [];
     final sheet = _el('div')
       ..style.cssText =
-          'position:relative;width:min(620px,92%);aspect-ratio:${_sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
+          'position:relative;width:min(620px,92%);aspect-ratio:${Flatplan.sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
 
     final head = _el('div')
       ..style.cssText =
@@ -4725,7 +4462,7 @@ class OfficeApp {
       final f = frames[fi];
       if (f is! Map) continue;
       final fm = f.cast<String, dynamic>();
-      final el = _flatplanFrame(fm, docs);
+      final el = Flatplan.frame(fm, docs);
       final selected = pi == _flatplanSelPage && fi == _flatplanSelFrame;
       if (selected) {
         el.style.outline = '2px solid #2b6cb0';
@@ -4818,7 +4555,7 @@ class OfficeApp {
     final issue = _issueDetail;
     if (issue == null) return;
     final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
-        Map<String, dynamic>.from(_defaultFlatplan);
+        Map<String, dynamic>.from(Flatplan.defaultFlatplan);
     final allPages = ((fp['pages'] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
@@ -4843,7 +4580,7 @@ class OfficeApp {
       pages.addAll(allPages);
     }
     final docs = _flatplanDocLookup(issue);
-    final info = _sheetInfo(fp);
+    final info = Flatplan.sheetInfo(fp);
 
     // Size the sheet to the physical page and hint @page so the
     // browser's print dialog defaults to matching paper.
@@ -4862,7 +4599,7 @@ class OfficeApp {
             'background:#fff;color:#222;border:1px solid #ccc;overflow:hidden;';
       for (final f in ((pm['frames'] as List?) ?? const [])
           .whereType<Map>()) {
-        sheet.append(_flatplanFrame(f.cast<String, dynamic>(), docs));
+        sheet.append(Flatplan.frame(f.cast<String, dynamic>(), docs));
       }
       root.append(sheet);
     }
@@ -4876,7 +4613,7 @@ class OfficeApp {
     root.style.left = '-10000px';
     root.style.top = '0';
     root.style.visibility = 'hidden';
-    await _fpAutoFitAll(root);
+    await Flatplan.autoFitAll(root);
     // Restore stylesheet control so @media print rules apply.
     root.style.display = '';
     root.style.position = '';
@@ -6138,7 +5875,7 @@ class OfficeApp {
     for (final k in _kinds) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = k
-        ..text = _kindLabel(k);
+        ..text = Flatplan.kindLabel(k);
       sel.append(opt);
     }
     label.append(sel);

@@ -44,6 +44,7 @@ export 'video/video_room.dart';
 export 'video/mesh_video_room.dart';
 
 // Presentation
+export 'presentation/flatplan.dart';
 export 'presentation/section_registry.dart';
 export 'presentation/sections/hero_section.dart';
 export 'presentation/sections/body_section.dart';
