@@ -205,6 +205,39 @@ class TrellisApi {
         headers: _headers);
     if (res.statusCode >= 400) _fail(res);
   }
+
+  // ---------------- studio meetings ----------------
+
+  /// GET /api/studio/meetings?scope=active|past|all
+  Future<List<Map<String, dynamic>>> studioMeetings(
+      {String scope = 'active'}) async {
+    final res = await http.get(_u('/api/studio/meetings?scope=$scope'),
+        headers: _headers);
+    final data = _decode(res);
+    return ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  /// GET /api/studio/meetings/{slug}
+  Future<Map<String, dynamic>> studioMeeting(String slug) async {
+    final res = await http.get(_u('/api/studio/meetings/$slug'),
+        headers: _headers);
+    final data = _decode(res);
+    return (data['meeting'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// POST /api/studio/meetings/{slug}/respond {slot, response}
+  /// response: yes|no|maybe — answering the same value again clears it.
+  Future<Map<String, dynamic>> meetingRespond(
+      String slug, int slot, String response) async {
+    final res = await http.post(_u('/api/studio/meetings/$slug/respond'),
+        headers: _headers,
+        body: jsonEncode({'slot': slot, 'response': response}));
+    final data = _decode(res);
+    return (data['meeting'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
 }
 
 class TrellisApiException implements Exception {
