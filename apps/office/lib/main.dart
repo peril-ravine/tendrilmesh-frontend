@@ -91,6 +91,9 @@ class OfficeApp {
   Map<String, dynamic>? _ledgerSummary;
   List<Map<String, dynamic>> _ledgerEntries = [];
   String _ledgerKindFilter = '';
+  String _ledgerFrom = '';
+  String _ledgerTo = '';
+  String? _ledgerEditing;
   List<Map<String, dynamic>> _shipments = [];
   Map<String, dynamic>? _shipment;
   String _shipScope = 'open'; // 'open' | 'done' | 'all'
@@ -338,7 +341,12 @@ class OfficeApp {
   }
 
   Future<void> _loadLedger() async {
-    final q = _ledgerKindFilter.isEmpty ? '' : '?kind=$_ledgerKindFilter';
+    final params = <String>[
+      if (_ledgerKindFilter.isNotEmpty) 'kind=$_ledgerKindFilter',
+      if (_ledgerFrom.isNotEmpty) 'from=$_ledgerFrom',
+      if (_ledgerTo.isNotEmpty) 'to=$_ledgerTo',
+    ];
+    final q = params.isEmpty ? '' : '?${params.join('&')}';
     final results = await Future.wait([
       _api.getJson('/studio/ledger/summary'),
       _api.getJson('/studio/ledger/entries$q'),
@@ -1780,6 +1788,44 @@ class OfficeApp {
     }
     col.append(chips);
 
+    // Date range + CSV export
+    final range = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.45rem;align-items:center;margin-bottom:0.75rem;flex-wrap:wrap;';
+    range.append(_el('span', text: 'from')
+      ..style.cssText = 'font-size:0.75rem;opacity:0.6;');
+    final fromInput = document.createElement('input') as HTMLInputElement
+      ..type = 'date'
+      ..value = _ledgerFrom
+      ..style.cssText = '${_inputStyle()}width:140px;font-size:0.78rem;';
+    fromInput.onChange.listen((_) => _guard(() async {
+          _ledgerFrom = fromInput.value;
+          await _loadLedger();
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    range.append(fromInput);
+    range.append(_el('span', text: 'to')
+      ..style.cssText = 'font-size:0.75rem;opacity:0.6;');
+    final toInput = document.createElement('input') as HTMLInputElement
+      ..type = 'date'
+      ..value = _ledgerTo
+      ..style.cssText = '${_inputStyle()}width:140px;font-size:0.78rem;';
+    toInput.onChange.listen((_) => _guard(() async {
+          _ledgerTo = toInput.value;
+          await _loadLedger();
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    range.append(toInput);
+    final csvBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Export CSV')
+      ..style.cssText = 'font-size:0.75rem;margin-left:auto;';
+    csvBtn.title = 'Download the listed entries as CSV';
+    csvBtn.onClick.listen((_) => _ledgerExportCsv());
+    range.append(csvBtn);
+    col.append(range);
+
     // Entries + side column
     final split = _el('div')
       ..style.cssText = 'display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;';
@@ -1791,8 +1837,20 @@ class OfficeApp {
       list.append(_el('p', text: 'No entries yet — record the first one.')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
     }
+    // Running net balance over the displayed entries, oldest → newest.
+    final balances = <String, int>{};
+    var run = 0;
+    for (final e in _ledgerEntries.reversed) {
+      final amt = (e['amount_cents'] as num?)?.toInt() ?? 0;
+      run += switch ('${e['kind']}') {
+        'income' || 'contribution' => amt,
+        'expense' || 'inventory_in' => -amt,
+        _ => 0,
+      };
+      balances['${e['slug']}'] = run;
+    }
     for (final e in _ledgerEntries) {
-      list.append(_ledgerRow(e));
+      list.append(_ledgerRow(e, balances['${e['slug']}'] ?? 0));
     }
     split.append(list);
 
@@ -1809,7 +1867,7 @@ class OfficeApp {
     return pane;
   }
 
-  HTMLElement _ledgerRow(Map<String, dynamic> e) {
+  HTMLElement _ledgerRow(Map<String, dynamic> e, int balanceCents) {
     final slug = '${e['slug']}';
     final kind = '${e['kind']}';
     final isMoney = _moneyKinds.contains(kind);
@@ -1841,9 +1899,22 @@ class OfficeApp {
               text: amountLabel.isEmpty ? '' : amountLabel)
         ..style.cssText =
             'font-size:0.85rem;font-weight:600;min-width:70px;text-align:right;${kind == 'expense' || kind == 'inventory_in' ? 'color:crimson;' : ''}')
+      ..append(_el('span', text: 'bal ${_fmtMoney(balanceCents)}')
+        ..style.cssText =
+            'font-size:0.68rem;opacity:0.5;min-width:76px;text-align:right;')
       ..append(_el('span', text: '${e['created_by_name'] ?? ''}')
         ..style.cssText = 'font-size:0.7rem;opacity:0.5;min-width:56px;');
     if (_canModerateEntry(e)) {
+      final edit = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '✎')
+        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
+      edit.title = 'Edit entry';
+      edit.onClick.listen((_) {
+        _ledgerEditing = slug;
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      row.append(edit);
       final del = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: '✕')
         ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
@@ -1860,6 +1931,42 @@ class OfficeApp {
     return row;
   }
 
+  /// CSV export of the currently listed entries (oldest → newest).
+  void _ledgerExportCsv() {
+    String cell(dynamic v) {
+      final t = '$v';
+      return t.contains(',') || t.contains('"') || t.contains('\n')
+          ? '"${t.replaceAll('"', '""')}"'
+          : t;
+    }
+
+    final buf = StringBuffer(
+        'date,kind,category,item,qty,unit,amount_cents,note,recorded_by\n');
+    for (final e in _ledgerEntries.reversed) {
+      buf.writeAll([
+        cell(e['entry_date']),
+        cell(e['kind']),
+        cell(e['category']),
+        cell(e['item']),
+        cell(e['qty'] ?? ''),
+        cell(e['unit']),
+        cell(e['amount_cents'] ?? 0),
+        cell(e['note']),
+        cell(e['created_by_name']),
+      ], ',');
+      buf.write('\n');
+    }
+    final a = document.createElement('a') as HTMLAnchorElement
+      ..href =
+          'data:text/csv;charset=utf-8,' + Uri.encodeComponent(buf.toString())
+      ..download =
+          'ledger-${_ledgerFrom.isEmpty ? 'all' : _ledgerFrom}-to-${_ledgerTo.isEmpty ? 'date' : _ledgerTo}.csv';
+    document.body?.append(a);
+    a.click();
+    a.remove();
+    _status('CSV exported (${_ledgerEntries.length} entries).');
+  }
+
   static String _fmtQty(dynamic qty) {
     final f = (qty as num?)?.toDouble() ?? 0;
     return f == f.roundToDouble() ? f.toInt().toString() : f.toString();
@@ -1869,7 +1976,17 @@ class OfficeApp {
 
   HTMLElement _ledgerForm() {
     final form = _el('div');
-    form.append(_el('div', text: 'Record entry')
+    Map<String, dynamic>? editingEntry;
+    if (_ledgerEditing != null) {
+      for (final e in _ledgerEntries) {
+        if ('${e['slug']}' == _ledgerEditing) {
+          editingEntry = e;
+          break;
+        }
+      }
+    }
+    form.append(_el('div',
+            text: editingEntry == null ? 'Record entry' : 'Edit entry')
       ..style.cssText = 'font-size:0.9rem;font-weight:700;margin-bottom:0.6rem;');
 
     final kindSel = document.createElement('select') as HTMLSelectElement
@@ -1947,9 +2064,26 @@ class OfficeApp {
       ..append(noteInput)
       ..append(dateInput);
 
+    if (editingEntry != null) {
+      kindSel.value = '${editingEntry['kind']}';
+      syncKind();
+      amountInput.value =
+          '${((editingEntry['amount_cents'] as num?)?.toInt() ?? 0) / 100}';
+      catInput.value = '${editingEntry['category'] ?? ''}';
+      itemInput.value = '${editingEntry['item'] ?? ''}';
+      qtyInput.value = '${editingEntry['qty'] ?? ''}';
+      unitInput.value = '${editingEntry['unit'] ?? ''}';
+      noteInput.value = '${editingEntry['note'] ?? ''}';
+      dateInput.value = '${editingEntry['entry_date'] ?? ''}';
+    }
+
+    final btnRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.4rem;';
     final submit =
-        _el('button', className: 'trellis-btn', text: 'Record')
-          ..style.cssText = 'font-size:0.85rem;width:100%;';
+        _el('button',
+            className: 'trellis-btn',
+            text: editingEntry == null ? 'Record' : 'Save')
+          ..style.cssText = 'font-size:0.85rem;flex:1;';
     submit.onClick.listen((_) => _guard(() async {
           final kind = kindSel.value;
           final body = <String, dynamic>{
@@ -1972,13 +2106,32 @@ class OfficeApp {
             body['qty'] = double.tryParse(qtyInput.value);
             body['unit'] = unitInput.value.trim();
           }
-          await _api.postJson('/studio/ledger/entries', body: body);
+          if (editingEntry == null) {
+            await _api.postJson('/studio/ledger/entries', body: body);
+            _status('Entry recorded.');
+          } else {
+            await _api.putJson('/studio/ledger/entries/$_ledgerEditing',
+                body: body);
+            _ledgerEditing = null;
+            _status('Entry updated.');
+          }
           await _loadLedger();
-          _status('Entry recorded.');
           _rerender(document.getElementById('app') as HTMLElement,
               _lastUser!);
         }));
-    form.append(submit);
+    btnRow.append(submit);
+    if (editingEntry != null) {
+      final cancel =
+          _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
+            ..style.cssText = 'font-size:0.8rem;';
+      cancel.onClick.listen((_) {
+        _ledgerEditing = null;
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      btnRow.append(cancel);
+    }
+    form.append(btnRow);
     return form;
   }
 
