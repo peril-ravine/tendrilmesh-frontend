@@ -323,6 +323,37 @@ class TrellisApi {
         headers: _headers);
     if (res.statusCode >= 400) _fail(res);
   }
+
+  // ---------------- studio ledger ----------------
+
+  /// GET /api/studio/ledger/summary — totals + by_category + inventory.
+  Future<Map<String, dynamic>> studioLedgerSummary() async {
+    final res = await http.get(_u('/api/studio/ledger/summary'),
+        headers: _headers);
+    final data = _decode(res);
+    return data;
+  }
+
+  /// GET /api/studio/ledger/entries?kind=&from=&to=
+  Future<List<Map<String, dynamic>>> studioLedgerEntries({
+    String kind = '',
+    String from = '',
+    String to = '',
+  }) async {
+    final params = <String>[
+      if (kind.isNotEmpty) 'kind=$kind',
+      if (from.isNotEmpty) 'from=$from',
+      if (to.isNotEmpty) 'to=$to',
+    ];
+    final q = params.isEmpty ? '' : '?${params.join('&')}';
+    final res = await http.get(_u('/api/studio/ledger/entries$q'),
+        headers: _headers);
+    final data = _decode(res);
+    return ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
 }
 
 class TrellisApiException implements Exception {
