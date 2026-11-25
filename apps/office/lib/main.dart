@@ -3985,8 +3985,10 @@ class OfficeApp {
     if (_flatplanFold) {
       pane.append(_flatplanFoldView(pages, docs, fp));
     } else {
+      var pi = 0;
       for (final p in pages.whereType<Map>()) {
-        pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, fp));
+        pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, fp,
+            index: pi++));
       }
     }
     // Auto-fit typeset fonts once the pane has been laid out.
@@ -4017,14 +4019,18 @@ class OfficeApp {
   }
 
   HTMLElement _flatplanSheet(Map<String, dynamic> page,
-      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp) {
+      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp,
+      {int? index}) {
     final frames = (page['frames'] as List?) ?? const [];
     final sheet = _el('div')
       ..style.cssText =
           'position:relative;width:min(620px,92%);aspect-ratio:${_sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
-    sheet.append(_el('div', text: '${page['id'] ?? ''}')
-      ..style.cssText =
-          'position:absolute;top:4px;right:8px;font-size:0.65rem;opacity:0.4;');
+    sheet.append(_el('div',
+            text: index == null
+                ? '${page['id'] ?? ''}'
+                : 'Page ${index + 1}')
+        ..style.cssText =
+            'position:absolute;top:4px;right:8px;font-size:0.65rem;opacity:0.4;');
 
     for (final f in frames.whereType<Map>()) {
       sheet.append(_flatplanFrame(f.cast<String, dynamic>(), docs));
@@ -4048,8 +4054,8 @@ class OfficeApp {
       final backIdx = n - 1 - i;
       card.append(_el('div',
               text: withBack
-                  ? 'Sheet ${i + 1} — front: ${pm[i]['id'] ?? '?'} · back: ${pm[backIdx]['id'] ?? '?'}'
-                  : 'Unpaired page — ${pm[i]['id'] ?? '?'} (add a page to pair it)')
+                  ? 'Sheet ${i + 1} — front: page ${i + 1} · back: page ${n - i}'
+                  : 'Unpaired page ${i + 1} — add a page to pair it')
           ..style.cssText =
               'font-size:0.78rem;font-weight:600;opacity:0.65;margin-bottom:0.4rem;text-align:center;');
       final row = _el('div')
@@ -4064,7 +4070,7 @@ class OfficeApp {
         cell.append(_el('div', text: label.toUpperCase())
           ..style.cssText =
               'font-size:0.62rem;font-weight:700;letter-spacing:0.06em;opacity:0.45;text-align:center;margin-bottom:0.3rem;');
-        final sh = _flatplanSheet(pm[pi], docs, fp);
+        final sh = _flatplanSheet(pm[pi], docs, fp, index: pi);
         sh.style.margin = '0 auto 0.5rem';
         cell.append(sh);
         row.append(cell);
@@ -4680,8 +4686,25 @@ class OfficeApp {
     final head = _el('div')
       ..style.cssText =
           'position:absolute;top:2px;left:8px;right:60px;font-size:0.65rem;opacity:0.45;display:flex;align-items:center;gap:0.4rem;';
-    head.append(_el('span', text: '${page['id'] ?? 'page'}')
+    head.append(_el('span', text: 'page ${pi + 1}')
       ..style.cssText = 'font-weight:700;');
+    // Reorder — fold pairing depends on page order.
+    for (final (label, dir) in [('◀', -1), ('▶', 1)]) {
+      final mv = _el('button', text: label)
+        ..style.cssText =
+            'background:none;border:none;cursor:pointer;font-size:0.7rem;opacity:0.6;padding:0 2px;';
+      mv.onClick.listen((_) {
+        final j = pi + dir;
+        if (j < 0 || j >= workPages.length) return;
+        final tmp = workPages[pi];
+        workPages[pi] = workPages[j];
+        workPages[j] = tmp;
+        _flatplanWork!['pages'] = workPages;
+        _flatplanSelPage = j;
+        rerender();
+      });
+      head.append(mv);
+    }
     final delPage = _el('button', text: '✕')
       ..style.cssText =
           'margin-left:auto;background:none;border:none;cursor:pointer;font-size:0.7rem;opacity:0.5;color:crimson;';
