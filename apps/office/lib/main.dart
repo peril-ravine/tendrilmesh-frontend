@@ -63,8 +63,6 @@ class OfficeApp {
   List<Map<String, dynamic>> _issues = [];
   String? _issueSlug;
   Map<String, dynamic>? _issueDetail;
-  bool _flatplanEdit = false;
-  String? _flatplanDraft;
   bool _flatplanFrames = false;
   Map<String, dynamic>? _flatplanWork;
   int _flatplanSelPage = -1;
@@ -3666,15 +3664,60 @@ class OfficeApp {
 
   // ---------- flatplan (page layout) ----------
 
-  /// Width/height ratio for known page sizes — used to give each
-  /// rendered "sheet" the right proportions.
-  static double _pageRatio(String size) => switch (size) {
-        'tabloid' => 11 / 17,
-        'legal' => 8.5 / 14,
-        'square' => 1.0,
-        'custom' => 0.75,
-        _ => 8.5 / 11, // letter
-      };
+  /// Sheet presets — the flatplan's physical page. 'bmh_fold' is the
+  /// house default: a 17″×23″ sheet folded into two 8.5×11 pages.
+  static const _sheetPresets = <String, Map<String, dynamic>>{
+    'bmh_fold': {'label': 'BMH fold — 17″×23″', 'w': 17.0, 'h': 23.0, 'unit': 'in'},
+    'letter': {'label': 'Letter — 8.5″×11″', 'w': 8.5, 'h': 11.0, 'unit': 'in'},
+    'tabloid': {'label': 'Tabloid — 11″×17″', 'w': 11.0, 'h': 17.0, 'unit': 'in'},
+    'legal': {'label': 'Legal — 8.5″×14″', 'w': 8.5, 'h': 14.0, 'unit': 'in'},
+    'square': {'label': 'Square — 7.6″', 'w': 7.6, 'h': 7.6, 'unit': 'in'},
+  };
+
+  static const _defaultFlatplan = <String, dynamic>{
+    'size': 'bmh_fold',
+    'sheet': {'w': 17.0, 'h': 23.0, 'unit': 'in', 'label': 'BMH fold'},
+    'pages': <dynamic>[],
+  };
+
+  /// Physical sheet size in inches — from fp['sheet'] when present,
+  /// else the named preset, else letter.
+  ({double w, double h, String label}) _sheetInfo(
+      Map<String, dynamic> fp) {
+    final sh = fp['sheet'];
+    if (sh is Map) {
+      final w = (sh['w'] as num?)?.toDouble();
+      final h = (sh['h'] as num?)?.toDouble();
+      if (w != null && h != null && w > 0 && h > 0) {
+        final f = switch ('${sh['unit'] ?? 'in'}') {
+          'mm' => 1 / 25.4,
+          'cm' => 1 / 2.54,
+          'pt' => 1 / 72,
+          'px' => 1 / 96,
+          _ => 1.0,
+        };
+        return (
+          w: w * f,
+          h: h * f,
+          label: '${sh['label'] ?? 'Custom sheet'}',
+        );
+      }
+    }
+    final p = _sheetPresets['${fp['size'] ?? 'bmh_fold'}'] ??
+        _sheetPresets['letter']!;
+    return (
+      w: (p['w'] as num).toDouble(),
+      h: (p['h'] as num).toDouble(),
+      label: '${p['label']}',
+    );
+  }
+
+  /// Width/height ratio for the sheet — gives each rendered "page"
+  /// the right proportions at any display size.
+  double _sheetRatio(Map<String, dynamic> fp) {
+    final s = _sheetInfo(fp);
+    return s.w / s.h;
+  }
 
   /// Slug → doc lookup across the editor list and the issue's
   /// resolved items, for flatplan frame previews.
@@ -3703,23 +3746,23 @@ class OfficeApp {
     }
     final slug = '${issue['slug']}';
     final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
-        {'size': 'letter', 'pages': const <dynamic>[]};
+        Map<String, dynamic>.from(_defaultFlatplan);
     final pages = (fp['pages'] as List?) ?? const [];
-    final size = '${fp['size'] ?? 'letter'}';
+    final sheetLabel = _sheetInfo(fp).label;
 
-    // Toolbar: size/pages summary + edit toggle
+    // Toolbar: sheet/pages summary + edit toggle
     final bar = _el('div')
       ..style.cssText =
           'display:flex;align-items:center;gap:0.75rem;margin-bottom:0.9rem;font-size:0.85rem;';
     bar.append(_el('strong', text: 'Flatplan')
       ..style.cssText = 'font-size:0.95rem;');
     bar.append(_el('span',
-            text: '$size · ${pages.length} page${pages.length == 1 ? '' : 's'}')
+            text: '$sheetLabel · ${pages.length} page${pages.length == 1 ? '' : 's'}')
         ..style.cssText = 'opacity:0.6;');
     bar.append(_el('span')..style.cssText = 'flex:1;');
-    if (!_flatplanEdit && !_flatplanFrames) {
+    if (!_flatplanFrames) {
       final framesBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Edit frames')
+          className: 'trellis-btn trellis-btn-sm', text: 'Edit layout')
         ..style.cssText = 'font-size:0.78rem;';
       framesBtn.onClick.listen((_) {
         _flatplanFrames = true;
@@ -3731,16 +3774,6 @@ class OfficeApp {
             _lastUser!);
       });
       bar.append(framesBtn);
-      final editBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Edit layout (JSON)')
-        ..style.cssText = 'font-size:0.78rem;';
-      editBtn.onClick.listen((_) {
-        _flatplanEdit = true;
-        _flatplanDraft = JsonEncoder.withIndent('  ').convert(fp);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-      bar.append(editBtn);
       final printBtn = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: 'Print / PDF')
         ..style.cssText = 'font-size:0.78rem;';
@@ -3751,66 +3784,20 @@ class OfficeApp {
     }
     pane.append(bar);
 
-    if (_flatplanEdit) {
-      pane.append(_el('p',
-              text: 'Frames: {type: doc|asset|text, ref?, x,y,w,h (page %), caption?, text?}')
-        ..style.cssText =
-            'font-size:0.78rem;opacity:0.65;margin:-0.4rem 0 0.5rem;');
-      final ta = document.createElement('textarea') as HTMLTextAreaElement
-        ..value = _flatplanDraft ??
-            JsonEncoder.withIndent('  ').convert(fp)
-        ..style.cssText =
-            'width:100%;min-height:55vh;${_inputStyle()}font-family:monospace;font-size:0.78rem;line-height:1.5;resize:vertical;box-sizing:border-box;';
-      ta.onInput.listen((_) => _flatplanDraft = ta.value);
-      pane.append(ta);
-      final actions = _el('div')
-        ..style.cssText = 'display:flex;gap:0.5rem;margin-top:0.6rem;';
-      final save = _el('button', className: 'trellis-btn', text: 'Save flatplan')
-        ..style.cssText = 'font-size:0.85rem;';
-      save.onClick.listen((_) => _guard(() async {
-            final draft = _flatplanDraft ?? ta.value;
-            final decoded = jsonDecode(draft);
-            if (decoded is! Map) {
-              _status('Flatplan must be a JSON object.', true);
-              return;
-            }
-            await _api.putJson('/pencraft/issues/$slug/flatplan',
-                body: decoded.cast<String, dynamic>());
-            _flatplanEdit = false;
-            _flatplanDraft = null;
-            await _loadIssueDetail();
-            _status('Flatplan saved.');
-            _rerender(document.getElementById('app') as HTMLElement,
-                _lastUser!);
-          }));
-      final cancel =
-          _el('button', className: 'trellis-btn', text: 'Cancel')
-            ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
-      cancel.onClick.listen((_) {
-        _flatplanEdit = false;
-        _flatplanDraft = null;
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-      actions..append(save)..append(cancel);
-      pane.append(actions);
-      return pane;
-    }
-
     if (_flatplanFrames) {
-      return _flatplanFrameEditor(pane, slug, fp, size);
+      return _flatplanFrameEditor(pane, slug, fp);
     }
 
     if (pages.isEmpty) {
       pane.append(_el('p',
-              text: 'No pages yet — hit "Edit layout (JSON)" and add a page with frames.')
+              text: 'No pages yet — hit "Edit layout" and add a page with frames.')
         ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
       return pane;
     }
 
     final docs = _flatplanDocLookup(issue);
     for (final p in pages.whereType<Map>()) {
-      pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, size));
+      pane.append(_flatplanSheet(p.cast<String, dynamic>(), docs, fp));
     }
     // Auto-fit typeset fonts once the pane has been laid out.
     Future.delayed(const Duration(milliseconds: 150),
@@ -3840,11 +3827,11 @@ class OfficeApp {
   }
 
   HTMLElement _flatplanSheet(Map<String, dynamic> page,
-      Map<String, Map<String, dynamic>> docs, String size) {
+      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp) {
     final frames = (page['frames'] as List?) ?? const [];
     final sheet = _el('div')
       ..style.cssText =
-          'position:relative;width:min(620px,92%);aspect-ratio:${_pageRatio(size)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
+          'position:relative;width:min(620px,92%);aspect-ratio:${_sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
     sheet.append(_el('div', text: '${page['id'] ?? ''}')
       ..style.cssText =
           'position:absolute;top:4px;right:8px;font-size:0.65rem;opacity:0.4;');
@@ -3931,7 +3918,7 @@ class OfficeApp {
   /// resize, props panel for the selected frame, add/remove pages and
   /// frames. Works on _flatplanWork; Save PUTs the whole document.
   HTMLElement _flatplanFrameEditor(HTMLElement pane, String slug,
-      Map<String, dynamic> fp, String size) {
+      Map<String, dynamic> fp) {
     final work = _flatplanWork ??
         (jsonDecode(jsonEncode(fp)) as Map).cast<String, dynamic>();
     _flatplanWork = work;
@@ -3966,6 +3953,100 @@ class OfficeApp {
     bar.append(_el('span',
             text: 'Drag frames to move · corner handle resizes · click to edit')
         ..style.cssText = 'font-size:0.78rem;opacity:0.65;margin-right:0.4rem;');
+
+    // ---- sheet (layout) controls ----
+    bar.append(_el('span', text: 'Sheet')
+      ..style.cssText = 'font-size:0.78rem;opacity:0.65;');
+    final curSize = '${work['size'] ?? 'bmh_fold'}';
+    final isPreset = _sheetPresets.containsKey(curSize);
+    final sheetSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}font-size:0.78rem;padding:0.2rem 0.4rem;';
+    for (final e in _sheetPresets.entries) {
+      final o = document.createElement('option') as HTMLOptionElement
+        ..value = e.key
+        ..text = '${e.value['label']}'
+        ..selected = isPreset && curSize == e.key;
+      sheetSel.append(o);
+    }
+    final customOpt = document.createElement('option') as HTMLOptionElement
+      ..value = 'custom'
+      ..text = 'Custom size…'
+      ..selected = !isPreset;
+    sheetSel.append(customOpt);
+    sheetSel.onChange.listen((_) {
+      final v = sheetSel.value;
+      if (v == 'custom') {
+        work['size'] = 'custom';
+        final sh = (work['sheet'] as Map?)?.cast<String, dynamic>();
+        work['sheet'] = {
+          'w': (sh?['w'] as num?)?.toDouble() ?? 8.5,
+          'h': (sh?['h'] as num?)?.toDouble() ?? 11.0,
+          'unit': '${sh?['unit'] ?? 'in'}',
+          'label': 'Custom',
+        };
+      } else {
+        work['size'] = v;
+        final p = _sheetPresets[v]!;
+        work['sheet'] = {
+          'w': p['w'],
+          'h': p['h'],
+          'unit': p['unit'],
+          'label': p['label'],
+        };
+      }
+      rerender();
+    });
+    bar.append(sheetSel);
+
+    // Custom w/h/unit inputs — only for non-preset sheets.
+    if (!isPreset) {
+      final sh = (work['sheet'] as Map?)?.cast<String, dynamic>() ??
+          const <String, dynamic>{};
+      for (final (key, label, def) in [
+        ('w', 'w', 8.5),
+        ('h', 'h', 11.0),
+      ]) {
+        final inp = (document.createElement('input') as HTMLInputElement)
+          ..type = 'number'
+          ..step = '0.1'
+          ..min = '0.1'
+          ..value = '${(sh[key] as num?)?.toDouble() ?? def}'
+          ..style.cssText =
+              '${_inputStyle()}font-size:0.78rem;width:64px;padding:0.2rem 0.35rem;';
+        inp.title = 'sheet $label';
+        inp.onChange.listen((_) {
+          final sheet = ((work['sheet'] as Map?) ?? {})
+              .cast<String, dynamic>();
+          sheet[key] =
+              double.tryParse(inp.value) ?? (sh[key] as num?)?.toDouble() ?? def;
+          sheet['unit'] = '${sheet['unit'] ?? 'in'}';
+          sheet['label'] = 'Custom';
+          work['sheet'] = sheet;
+          work['size'] = 'custom';
+          rerender();
+        });
+        bar.append(inp);
+      }
+      final unitSel = document.createElement('select') as HTMLSelectElement
+        ..style.cssText = '${_inputStyle()}font-size:0.78rem;padding:0.2rem 0.4rem;';
+      for (final u in ['in', 'mm', 'cm', 'pt', 'px']) {
+        final o = document.createElement('option') as HTMLOptionElement
+          ..value = u
+          ..text = u
+          ..selected = '${sh['unit'] ?? 'in'}' == u;
+        unitSel.append(o);
+      }
+      unitSel.onChange.listen((_) {
+        final sheet = ((work['sheet'] as Map?) ?? {}).cast<String, dynamic>();
+        sheet['unit'] = unitSel.value;
+        sheet['label'] = 'Custom';
+        work['sheet'] = sheet;
+        work['size'] = 'custom';
+        rerender();
+      });
+      bar.append(unitSel);
+    }
+
     for (final t in ['doc', 'asset', 'text']) {
       final b = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: '+ $t')
@@ -4055,7 +4136,7 @@ class OfficeApp {
     }
     for (var pi = 0; pi < ps.length; pi++) {
       pane.append(_flatplanSheetEdit(
-          ps[pi], docs, '${work['size'] ?? size}', pi, workPages(), rerender));
+          ps[pi], docs, work, pi, workPages(), rerender));
     }
     Future.delayed(const Duration(milliseconds: 150),
         () => _fpAutoFitAll(pane));
@@ -4256,12 +4337,13 @@ class OfficeApp {
   /// Sheet in edit mode: frames are positioned from _flatplanWork and
   /// get drag/resize/select handlers. [pi] is the page index.
   HTMLElement _flatplanSheetEdit(Map<String, dynamic> page,
-      Map<String, Map<String, dynamic>> docs, String size, int pi,
-      List<Map<String, dynamic>> workPages, void Function() rerender) {
+      Map<String, Map<String, dynamic>> docs, Map<String, dynamic> fp,
+      int pi, List<Map<String, dynamic>> workPages,
+      void Function() rerender) {
     final frames = (page['frames'] as List?) ?? const [];
     final sheet = _el('div')
       ..style.cssText =
-          'position:relative;width:min(620px,92%);aspect-ratio:${_pageRatio(size)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
+          'position:relative;width:min(620px,92%);aspect-ratio:${_sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
 
     final head = _el('div')
       ..style.cssText =
@@ -4380,23 +4462,21 @@ class OfficeApp {
     final issue = _issueDetail;
     if (issue == null) return;
     final fp = ((issue['flatplan'] as Map?)?.cast<String, dynamic>()) ??
-        {'size': 'letter', 'pages': const <dynamic>[]};
+        Map<String, dynamic>.from(_defaultFlatplan);
     final pages = (fp['pages'] as List?) ?? const [];
     if (pages.isEmpty) {
       _status('Nothing to print — the flatplan has no pages.', true);
       return;
     }
     final docs = _flatplanDocLookup(issue);
-    final size = '${fp['size'] ?? 'letter'}';
+    final info = _sheetInfo(fp);
 
-    // Printable width per page size (inches) — fits inside @page
-    // margins on letter/tabloid paper.
-    final widthIn = switch (size) {
-      'tabloid' => '10.4in',
-      'legal' => '7.6in',
-      'square' => '7.6in',
-      _ => '7.6in', // letter + custom
-    };
+    // Size the sheet to the physical page and hint @page so the
+    // browser's print dialog defaults to matching paper.
+    final pageStyle = _el('style')
+      ..textContent =
+          '@page{size:${info.w}in ${info.h}in;margin:0;}';
+    document.head?.append(pageStyle);
 
     final root = _el('div')..className = 'flatplan-print';
     for (final p in pages.whereType<Map>()) {
@@ -4404,7 +4484,7 @@ class OfficeApp {
       final sheet = _el('div')
         ..className = 'fp-sheet'
         ..style.cssText =
-            'position:relative;width:$widthIn;aspect-ratio:${_pageRatio(size)};'
+            'position:relative;width:${info.w}in;aspect-ratio:${info.w / info.h};'
             'background:#fff;color:#222;border:1px solid #ccc;overflow:hidden;';
       for (final f in ((pm['frames'] as List?) ?? const [])
           .whereType<Map>()) {
@@ -4435,6 +4515,7 @@ class OfficeApp {
       if (cleaned) return;
       cleaned = true;
       root.remove();
+      pageStyle.remove();
     }
 
     window.addEventListener('afterprint', ((Event _) => cleanup()).toJS);
