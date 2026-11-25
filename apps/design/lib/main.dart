@@ -349,7 +349,10 @@ class DesignApp {
     } else {
       var pi = 0;
       for (final p in pages.whereType<Map>()) {
-        body.append(Flatplan.sheet(p.cast<String, dynamic>(), docs, fp, index: pi++));
+        final sh = Flatplan.sheet(
+            p.cast<String, dynamic>(), docs, fp, index: pi++);
+        FlatplanExport.attachButtons(sh, fp, status: _status);
+        body.append(sh);
       }
     }
     Future.delayed(const Duration(milliseconds: 150),

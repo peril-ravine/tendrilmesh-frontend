@@ -3853,8 +3853,10 @@ class OfficeApp {
     } else {
       var pi = 0;
       for (final p in pages.whereType<Map>()) {
-        pane.append(Flatplan.sheet(p.cast<String, dynamic>(), docs, fp,
-            index: pi++));
+        final sh =
+            Flatplan.sheet(p.cast<String, dynamic>(), docs, fp, index: pi++);
+        FlatplanExport.attachButtons(sh, fp, status: _status);
+        pane.append(sh);
       }
     }
     // Auto-fit typeset fonts once the pane has been laid out.
