@@ -108,6 +108,9 @@ class OfficeApp {
   Map<String, dynamic>? _shipment;
   String _shipScope = 'open'; // 'open' | 'done' | 'all'
   bool _shipFormOpen = false;
+  List<Map<String, dynamic>> _subscribers = [];
+  String _subStatusFilter = ''; // '' | 'active' | 'lapsed'
+  String? _subEditing;
   List<Map<String, dynamic>> _events = [];
   Map<String, dynamic>? _event;
   String _eventScope = 'upcoming'; // 'upcoming' | 'past' | 'all'
@@ -179,7 +182,7 @@ class OfficeApp {
       final q = Uri.base.queryParameters;
       const views = {
         'desk', 'tasks', 'meetings', 'ledger', 'shipments',
-        'events', 'projects', 'chat', 'publication',
+        'subscribers', 'events', 'projects', 'chat', 'publication',
       };
       if (views.contains(q['view'])) _view = q['view']!;
       if (q['issue'] != null) _issueSlug = q['issue'];
@@ -387,6 +390,15 @@ class OfficeApp {
   Future<void> _loadShipment(String slug) async {
     final data = await _api.getJson('/studio/shipments/$slug');
     _shipment = (data['shipment'] as Map?)?.cast<String, dynamic>();
+  }
+
+  Future<void> _loadSubscribers() async {
+    final q = _subStatusFilter.isEmpty ? '' : '?status=$_subStatusFilter';
+    final data = await _api.getJson('/studio/subscribers$q');
+    _subscribers = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
   }
 
   Future<void> _loadEvents() async {
@@ -652,6 +664,15 @@ class OfficeApp {
       (document.documentElement as HTMLElement).style.height = '100%';
       return;
     }
+    if (_view == 'subscribers') {
+      wrap.append(_subscribersPane());
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
     if (_view == 'events') {
       wrap.append(_eventsPane());
       host.append(wrap);
@@ -809,6 +830,7 @@ class OfficeApp {
       ('meetings', 'Meetings'),
       ('ledger', 'Ledger'),
       ('shipments', 'Shipments'),
+      ('subscribers', 'Subscribers'),
       ('events', 'Events'),
       ('projects', 'Projects'),
       ('chat', 'Chat'),
@@ -864,6 +886,8 @@ class OfficeApp {
         if (_shipment == null && _shipments.isNotEmpty) {
           await _loadShipment('${_shipments.first['slug']}');
         }
+      } else if (_view == 'subscribers') {
+        await _loadSubscribers();
       } else if (_view == 'projects') {
         await _loadProjects();
         if (_project == null && _projects.isNotEmpty) {
@@ -2897,6 +2921,527 @@ class OfficeApp {
     return panel;
   }
 
+  // ---------- subscribers (mailing list) ----------
+
+  static String _subAddressLine(Map<String, dynamic> s) {
+    final parts = <String>[
+      '${s['addr1'] ?? ''}',
+      '${s['addr2'] ?? ''}',
+      [
+        '${s['city'] ?? ''}',
+        ['${s['state'] ?? ''}', '${s['zip'] ?? ''}']
+            .where((e) => e.isNotEmpty)
+            .join(' '),
+      ].where((e) => e.isNotEmpty).join(', '),
+    ].where((e) => e.trim().isNotEmpty).toList();
+    return parts.join(', ');
+  }
+
+  /// Multi-line shipping label for a subscriber (shipment order fill).
+  static String _subShippingLabel(Map<String, dynamic> s) {
+    final lines = <String>['${s['name']}'];
+    for (final k in ['addr1', 'addr2']) {
+      final v = '${s[k] ?? ''}'.trim();
+      if (v.isNotEmpty) lines.add(v);
+    }
+    final cityLine = [
+      '${s['city'] ?? ''}',
+      ['${s['state'] ?? ''}', '${s['zip'] ?? ''}']
+          .where((e) => e.isNotEmpty)
+          .join(' '),
+    ].where((e) => e.trim().isNotEmpty).join(', ');
+    if (cityLine.isNotEmpty) lines.add(cityLine);
+    if (lines.length == 1 &&
+        '${s['email'] ?? ''}'.isNotEmpty) {
+      lines.add('${s['email']}');
+    }
+    if (lines.length == 1) lines.add('(no address on file)');
+    return lines.join('\n');
+  }
+
+  Future<void> _fillShipmentFromSubscribers() async {
+    final slug = '${_shipment?['slug'] ?? ''}';
+    if (slug.isEmpty) return;
+    final data = await _api.getJson('/studio/subscribers?status=active');
+    final subs = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    if (subs.isEmpty) {
+      _status('No active subscribers — add some in the Subscribers tab first.',
+          true);
+      return;
+    }
+    if (!window.confirm(
+        'Add ${subs.length} active subscriber${subs.length == 1 ? '' : 's'} as orders to this shipment?')) {
+      return;
+    }
+    final labels = subs.map(_subShippingLabel).toList();
+    await _api.postJson('/studio/shipments/$slug/orders',
+        body: {'labels': labels});
+    await _loadShipment(slug);
+    await _loadShipments();
+    _status('Added ${subs.length} subscriber order${subs.length == 1 ? '' : 's'}.');
+    _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
+  }
+
+  HTMLElement _subscribersPane() {
+    final pane = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1.25rem;display:flex;flex-direction:column;align-items:center;';
+    final col = _el('div')
+      ..style.cssText = 'width:100%;max-width:980px;';
+
+    final active = _subscribers
+        .where((s) => '${s['sub_status']}' != 'lapsed')
+        .length;
+    final lapsed = _subscribers.length - active;
+    final counts = _el('div')
+      ..style.cssText =
+          'display:flex;gap:1.25rem;font-size:0.85rem;margin-bottom:0.75rem;';
+    counts
+      ..append(_el('span',
+          text: '${_subscribers.length} shown · $active active · $lapsed lapsed')
+        ..style.cssText = 'opacity:0.7;')
+      ..append(_el('span', text: '· list is shared — anyone can edit')
+        ..style.cssText = 'opacity:0.45;font-size:0.78rem;');
+    col.append(counts);
+
+    // Status filter chips + import
+    final chips = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.4rem;margin-bottom:0.75rem;flex-wrap:wrap;';
+    for (final f in [
+      ('', 'All'),
+      ('active', 'Active'),
+      ('lapsed', 'Lapsed'),
+    ]) {
+      final isActive = _subStatusFilter == f.$1;
+      final chip = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: f.$2)
+        ..style.cssText =
+            'font-size:0.75rem;${isActive ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
+      chip.onClick.listen((_) => _guard(() async {
+            _subStatusFilter = f.$1;
+            await _loadSubscribers();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      chips.append(chip);
+    }
+    final impBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Import CSV…')
+      ..style.cssText = 'font-size:0.75rem;margin-left:auto;';
+    impBtn.title = 'Import subscribers from a CSV';
+    impBtn.onClick.listen((_) => _subPickCsv());
+    chips.append(impBtn);
+    col.append(chips);
+
+    // List + side form
+    final split = _el('div')
+      ..style.cssText = 'display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;';
+    final list = _el('div')
+      ..style.cssText = 'flex:1;min-width:340px;';
+    if (_subscribers.isEmpty) {
+      list.append(_el('p',
+              text: _subStatusFilter.isEmpty
+                  ? 'No subscribers yet — add the first one.'
+                  : 'No $_subStatusFilter subscribers.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+    }
+    for (final s in _subscribers) {
+      list.append(_subscriberRow(s));
+    }
+    split.append(list);
+
+    final side = _el('div')
+      ..style.cssText =
+          'width:330px;flex-shrink:0;border:1px solid rgba(112,86,60,0.2);border-radius:10px;padding:0.9rem;';
+    side.append(_subscriberForm());
+    split.append(side);
+    col.append(split);
+    pane.append(col);
+    return pane;
+  }
+
+  HTMLElement _subscriberRow(Map<String, dynamic> s) {
+    final slug = '${s['slug']}';
+    final lapsed = '${s['sub_status']}' == 'lapsed';
+    final addr = _subAddressLine(s);
+    final row = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.6rem;padding:0.55rem 0.65rem;border-bottom:1px solid rgba(112,86,60,0.12);font-size:0.85rem;';
+    row.append(_el('div')
+      ..style.cssText = 'flex:1;min-width:0;'
+      ..append(_el('div',
+              text: '${s['name']}${lapsed ? '  (lapsed)' : ''}')
+            ..style.cssText =
+                'font-weight:600;${lapsed ? 'opacity:0.55;' : ''}')
+      ..append(_el('div',
+              text: [
+                addr,
+                '${s['email'] ?? ''}',
+                '${s['since'] ?? ''}'.isNotEmpty ? 'since ${s['since']}' : '',
+              ].where((e) => e.isNotEmpty).join(' · '))
+            ..style.cssText =
+                'font-size:0.75rem;opacity:0.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'));
+    if (_canModerateEntry(s)) {
+      final edit = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '✎')
+        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
+      edit.title = 'Edit subscriber';
+      edit.onClick.listen((_) {
+        _subEditing = slug;
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      row.append(edit);
+      final del = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '✕')
+        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
+      del.onClick.listen((_) => _guard(() async {
+            if (!window.confirm(
+                'Remove ${s['name']} from the subscriber list?')) return;
+            await _api.delete('/studio/subscribers/$slug');
+            if (_subEditing == slug) _subEditing = null;
+            await _loadSubscribers();
+            _status('Subscriber removed.');
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      row.append(del);
+    }
+    return row;
+  }
+
+  HTMLElement _subscriberForm() {
+    final form = _el('div');
+    Map<String, dynamic>? editing;
+    if (_subEditing != null) {
+      for (final s in _subscribers) {
+        if ('${s['slug']}' == _subEditing) {
+          editing = s;
+          break;
+        }
+      }
+    }
+    form.append(_el('div',
+            text: editing == null ? 'Add subscriber' : 'Edit subscriber')
+      ..style.cssText = 'font-size:0.9rem;font-weight:700;margin-bottom:0.6rem;');
+
+    HTMLElement field(String label, HTMLInputElement input,
+        {bool last = false}) {
+      final wrap = _el('div')
+        ..style.cssText = 'margin-bottom:${last ? '0' : '0.5rem'};';
+      wrap
+        ..append(_el('div', text: label)
+          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
+        ..append(input);
+      return wrap;
+    }
+
+    final nameI = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Full name *'
+      ..style.cssText = '${_inputStyle()}width:100%;';
+    final emailI = document.createElement('input') as HTMLInputElement
+      ..type = 'email'
+      ..placeholder = 'Email (optional)'
+      ..style.cssText = '${_inputStyle()}width:100%;';
+    final addr1I = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Street address'
+      ..style.cssText = '${_inputStyle()}width:100%;';
+    final addr2I = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Apt / line 2'
+      ..style.cssText = '${_inputStyle()}width:100%;';
+    final cityRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.5rem;';
+    final cityI = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'City'
+      ..style.cssText = '${_inputStyle()}flex:2;';
+    final stateI = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'ST'
+      ..style.cssText = '${_inputStyle()}width:52px;';
+    final zipI = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Zip'
+      ..style.cssText = '${_inputStyle()}width:80px;';
+    cityRow
+      ..append(cityI)
+      ..append(stateI)
+      ..append(zipI);
+    final statusSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    for (final o in [('active', 'Status: active'), ('lapsed', 'Status: lapsed')]) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = o.$1
+        ..text = o.$2;
+      statusSel.append(opt);
+    }
+    final sinceI = document.createElement('input') as HTMLInputElement
+      ..type = 'date'
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    final noteI = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Note (optional)'
+      ..style.cssText = '${_inputStyle()}width:100%;';
+
+    form
+      ..append(field('Name', nameI))
+      ..append(field('Email', emailI))
+      ..append(field('Address', addr1I))
+      ..append(field('', addr2I))
+      ..append(_el('div', text: 'City / State / Zip')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
+      ..append(cityRow)
+      ..append(_el('div', text: 'Subscription')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
+      ..append(statusSel)
+      ..append(field('Member since', sinceI))
+      ..append(field('Note', noteI, last: true));
+
+    if (editing != null) {
+      nameI.value = '${editing['name'] ?? ''}';
+      emailI.value = '${editing['email'] ?? ''}';
+      addr1I.value = '${editing['addr1'] ?? ''}';
+      addr2I.value = '${editing['addr2'] ?? ''}';
+      cityI.value = '${editing['city'] ?? ''}';
+      stateI.value = '${editing['state'] ?? ''}';
+      zipI.value = '${editing['zip'] ?? ''}';
+      statusSel.value = '${editing['sub_status'] ?? 'active'}';
+      sinceI.value = '${editing['since'] ?? ''}';
+      noteI.value = '${editing['note'] ?? ''}';
+    }
+
+    final btnRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;margin-top:0.7rem;';
+    final save = _el('button', className: 'trellis-btn', text: 'Save')
+      ..style.cssText = 'font-size:0.85rem;';
+    save.onClick.listen((_) => _guard(() async {
+          final name = nameI.value.trim();
+          if (name.isEmpty) {
+            _status('Name is required.', true);
+            return;
+          }
+          final body = <String, dynamic>{
+            'name': name,
+            'email': emailI.value.trim(),
+            'addr1': addr1I.value.trim(),
+            'addr2': addr2I.value.trim(),
+            'city': cityI.value.trim(),
+            'state': stateI.value.trim(),
+            'zip': zipI.value.trim(),
+            'sub_status': statusSel.value,
+            'since': sinceI.value,
+            'note': noteI.value.trim(),
+          };
+          if (_subEditing == null) {
+            await _api.postJson('/studio/subscribers', body: body);
+            _status('Subscriber added.');
+          } else {
+            await _api.putJson('/studio/subscribers/$_subEditing',
+                body: body);
+            _subEditing = null;
+            _status('Subscriber updated.');
+          }
+          await _loadSubscribers();
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    btnRow.append(save);
+    if (_subEditing != null) {
+      final cancel = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
+        ..style.cssText = 'font-size:0.8rem;';
+      cancel.onClick.listen((_) {
+        _subEditing = null;
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      btnRow.append(cancel);
+    }
+    form.append(btnRow);
+    return form;
+  }
+
+  // ---------- subscriber CSV import ----------
+
+  void _subPickCsv() {
+    final input = document.createElement('input') as HTMLInputElement
+      ..type = 'file'
+      ..accept = '.csv,text/csv';
+    input.onChange.listen((_) async {
+      final file = input.files?.item(0);
+      if (file == null) return;
+      final reader = FileReader();
+      reader.onLoadEnd.listen((_) {
+        final rows = _parseCsv('${reader.result ?? ''}');
+        if (rows.length < 2) {
+          _status('CSV has no data rows.', true);
+          return;
+        }
+        _subImportModal(rows[0], rows.sublist(1));
+      });
+      reader.readAsText(file);
+    });
+    input.click();
+  }
+
+  /// Map CSV columns onto subscriber fields, preview, batch-import.
+  void _subImportModal(List<String> header, List<List<String>> rows) {
+    final fields = <String, String>{
+      'name': 'Name *',
+      'email': 'Email',
+      'addr1': 'Street',
+      'addr2': 'Street 2',
+      'city': 'City',
+      'state': 'State',
+      'zip': 'Zip',
+      'sub_status': 'Status (active/lapsed)',
+      'since': 'Since (YYYY-MM-DD)',
+      'note': 'Note',
+    };
+    int guess(String key) {
+      final needles = switch (key) {
+        'name' => ['name', 'subscriber', 'member', 'customer'],
+        'email' => ['email', 'mail'],
+        'addr1' => ['addr', 'address', 'street'],
+        'addr2' => ['addr2', 'apt', 'unit', 'line2'],
+        'city' => ['city', 'town'],
+        'state' => ['state', 'province', 'region'],
+        'zip' => ['zip', 'postal'],
+        'sub_status' => ['status', 'sub'],
+        'since' => ['since', 'joined', 'start', 'date'],
+        _ => ['note', 'comment', 'memo'],
+      };
+      for (var i = 0; i < header.length; i++) {
+        final h = header[i].toLowerCase();
+        if (needles.any(h.contains)) return i;
+      }
+      // name falls back to first column
+      return key == 'name' ? 0 : -1;
+    }
+
+    final overlay = _el('div')
+      ..style.cssText =
+          'position:fixed;inset:0;background:rgba(30,20,12,0.45);display:flex;align-items:center;justify-content:center;z-index:60;';
+    final card = _el('div')
+      ..style.cssText =
+          'background:#f7f1e6;color:#2b2118;border-radius:12px;padding:1.1rem 1.25rem;width:min(560px,92vw);max-height:84vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.3);';
+    card.append(_el('div', text: 'Import subscribers — ${rows.length} rows')
+      ..style.cssText = 'font-size:1rem;font-weight:700;margin-bottom:0.7rem;');
+
+    final sels = <String, HTMLSelectElement>{};
+    for (final e in fields.entries) {
+      final sel = _mapSelect(header, guess(e.key));
+      // allow "(skip)" via an extra option at index -1 → use value '-1'
+      final skip = document.createElement('option') as HTMLOptionElement
+        ..value = '-1'
+        ..text = '— skip —'
+        ..selected = guess(e.key) < 0;
+      sel.insertBefore(skip, sel.firstChild);
+      sels[e.key] = sel;
+      card
+        ..append(_el('div', text: e.value)
+          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin:0.4rem 0 0.1rem;')
+        ..append(sel);
+    }
+
+    final preview = _el('div')
+      ..style.cssText =
+          'font-size:0.75rem;opacity:0.7;margin:0.7rem 0;max-height:100px;overflow-y:auto;border:1px solid rgba(112,86,60,0.2);border-radius:8px;padding:0.5rem;';
+    void showPreview() {
+      preview.innerHTML = ''.toJS;
+      var shown = 0;
+      for (final r in rows) {
+        if (shown >= 4) break;
+        final entry = _csvRowToSubscriber(r, sels);
+        if (entry == null) continue;
+        shown++;
+        preview.append(_el('div',
+                text:
+                    '${entry['name']} — ${_subAddressLine(entry).isEmpty ? '(no address)' : _subAddressLine(entry)}')
+          ..style.cssText = 'padding:0.1rem 0;');
+      }
+    }
+
+    for (final sel in sels.values) {
+      sel.onChange.listen((_) => showPreview());
+    }
+    showPreview();
+
+    final btnRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;';
+    final cancel = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
+      ..style.cssText = 'font-size:0.8rem;';
+    cancel.onClick.listen((_) => overlay.remove());
+    final go = _el('button', className: 'trellis-btn', text: 'Import')
+      ..style.cssText = 'font-size:0.85rem;';
+    go.onClick.listen((_) => _guard(() async {
+          go.setAttribute('disabled', '');
+          final entries = <Map<String, dynamic>>[];
+          for (final r in rows) {
+            final e = _csvRowToSubscriber(r, sels);
+            if (e != null) entries.add(e);
+          }
+          if (entries.isEmpty) {
+            _status('No mappable rows — check the column mapping.', true);
+            go.removeAttribute('disabled');
+            return;
+          }
+          try {
+            final res = await _api.postJson('/studio/subscribers/import',
+                body: {'entries': entries});
+            final created = (res['created'] as num?)?.toInt() ?? 0;
+            final errs = (res['errors'] as List?) ?? const [];
+            await _loadSubscribers();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+            _status('Imported $created subscribers'
+                '${errs.isNotEmpty ? ' — ${errs.length} rejected' : ''}.');
+            overlay.remove();
+          } catch (e) {
+            _status('Import failed: $e', true);
+            go.removeAttribute('disabled');
+          }
+        }));
+    btnRow
+      ..append(cancel)
+      ..append(go);
+    card
+      ..append(preview)
+      ..append(btnRow);
+    overlay.append(card);
+    document.body?.append(overlay);
+  }
+
+  /// Map one CSV row to a subscriber payload, or null if no name.
+  Map<String, dynamic>? _csvRowToSubscriber(
+      List<String> r, Map<String, HTMLSelectElement> sels) {
+    String cell(String key) {
+      final v = int.tryParse(sels[key]?.value ?? '-1') ?? -1;
+      return v >= 0 && v < r.length ? r[v].trim() : '';
+    }
+
+    final name = cell('name');
+    if (name.isEmpty) return null;
+    var status = cell('sub_status').toLowerCase();
+    if (status != 'lapsed') status = 'active';
+    final since = cell('since');
+    return {
+      'name': name,
+      'email': cell('email'),
+      'addr1': cell('addr1'),
+      'addr2': cell('addr2'),
+      'city': cell('city'),
+      'state': cell('state'),
+      'zip': cell('zip'),
+      'sub_status': status,
+      'since': RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(since)
+          ? since.substring(0, 10)
+          : '',
+      'note': cell('note'),
+    };
+  }
+
   // ---------- shipments (fulfillment) ----------
 
   static const _shipScopes = [
@@ -3216,6 +3761,17 @@ class OfficeApp {
         ..append(labelInput)
         ..append(addBtn);
       detail.append(addRow);
+
+      // Bulk-fill orders from the subscriber list (active only).
+      final subBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm',
+          text: ' subscribers…')
+        ..style.cssText = 'font-size:0.78rem;margin:0 0 1rem;opacity:0.85;';
+      subBtn.title =
+          'Add every active subscriber as an order (name + mailing address)';
+      subBtn.onClick.listen((_) =>
+          _guard(_fillShipmentFromSubscribers));
+      detail.append(subBtn);
     }
 
     // Batch actions
