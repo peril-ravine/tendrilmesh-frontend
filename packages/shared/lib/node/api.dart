@@ -414,6 +414,30 @@ class TrellisApi {
         .map((e) => e.cast<String, dynamic>())
         .toList();
   }
+
+  // ---------------- studio subscribers ----------------
+
+  /// GET /api/studio/subscribers?status=active|lapsed
+  Future<List<Map<String, dynamic>>> studioSubscribers(
+      {String status = ''}) async {
+    final q = status.isEmpty ? '' : '?status=$status';
+    final res = await http.get(_u('/api/studio/subscribers$q'),
+        headers: _headers);
+    final data = _decode(res);
+    return ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  /// POST /api/studio/subscribers {name, email?, addr1?, …}
+  Future<Map<String, dynamic>> studioSubscriberCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/studio/subscribers'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['subscriber'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
 }
 
 class TrellisApiException implements Exception {
