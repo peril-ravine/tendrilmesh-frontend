@@ -32,6 +32,7 @@ class FlatplanEditor {
   bool editing = false;
   Map<String, dynamic>? work;
   List<Map<String, dynamic>>? _templates;
+  List<Map<String, dynamic>>? _kits;
   int selPageIndex = -1;
   int selFrameIndex = -1;
 
@@ -163,6 +164,20 @@ class FlatplanEditor {
     } catch (e) {
       status('Could not load flatplan templates: $e', true);
       _templates = const [];
+    }
+  }
+
+  /// Saved brand kits (name + style preset).
+  Future<void> _loadKits() async {
+    try {
+      final res = await api.getJson('/pencraft/brand-kits');
+      _kits = (res['brand_kits'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    } catch (e) {
+      status('Could not load brand kits: $e', true);
+      _kits = const [];
     }
   }
 
@@ -804,6 +819,74 @@ class FlatplanEditor {
         card.append(styleRow('align', alignSel));
       }
     }
+
+    // ---- brand kit: apply a saved style preset to this frame ----
+    if (_kits == null) {
+      unawaited(_loadKits().then((_) => rerender()));
+    }
+    final kitRow = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.35rem;align-items:center;margin:0.45rem 0 0.6rem;';
+    final kitSel = (document.createElement('select') as HTMLSelectElement)
+      ..style.cssText = '${_inputStyle()}flex:1;min-width:0;font-size:0.78rem;';
+    kitSel.append((document.createElement('option') as HTMLOptionElement)
+      ..value = ''
+      ..text = 'Brand kit…');
+    for (final k in _kits ?? const <Map<String, dynamic>>[]) {
+      kitSel.append((document.createElement('option') as HTMLOptionElement)
+        ..value = '${k['slug']}'
+        ..text = '${k['name'] ?? k['slug']}');
+    }
+    kitRow.append(kitSel);
+    final kitApply = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Apply')
+      ..style.cssText = 'font-size:0.72rem;flex-shrink:0;';
+    kitApply.onClick.listen((_) {
+      final slug = kitSel.value;
+      if (slug.isEmpty) {
+        status('Pick a brand kit first.');
+        return;
+      }
+      final kit = (_kits ?? const <Map<String, dynamic>>[])
+          .firstWhere((e) => '${e['slug']}' == slug,
+              orElse: () => const <String, dynamic>{});
+      final st = kit['style'];
+      if (st is Map) {
+        commit(() {
+          for (final e in st.entries) {
+            final v = '${e.value ?? ''}'.trim();
+            if (v.isEmpty) {
+              f.remove(e.key);
+            } else {
+              f[e.key] = e.value;
+            }
+          }
+        });
+        status('Brand kit applied.');
+      }
+    });
+    kitRow.append(kitApply);
+    final kitSave = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Save as kit')
+      ..style.cssText = 'font-size:0.72rem;flex-shrink:0;';
+    kitSave.title = 'Store this frame\'s style as a reusable brand kit';
+    kitSave.onClick.listen((_) {
+      final name = window.prompt('Brand kit name', 'Untitled kit');
+      if (name == null || name.trim().isEmpty) return;
+      final style = <String, dynamic>{};
+      for (final k in ['color', 'bg', 'font', 'size', 'align']) {
+        if (f[k] != null) style[k] = f[k];
+      }
+      _guard(() async {
+        await api.postJson('/pencraft/brand-kits',
+            body: {'name': name.trim(), 'style': style});
+        _kits = null;
+        status('Brand kit saved.');
+        rerender();
+      });
+    });
+    kitRow.append(kitSave);
+    card.append(kitRow);
 
     // Z-order — frames render in array order, later = on top.
     final zRow = _el('div')
