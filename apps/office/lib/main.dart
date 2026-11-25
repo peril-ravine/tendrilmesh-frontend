@@ -110,6 +110,7 @@ class OfficeApp {
   String _shipScope = 'open'; // 'open' | 'done' | 'all'
   bool _shipFormOpen = false;
   List<Map<String, dynamic>> _subscribers = [];
+  List<Map<String, dynamic>> _ledgerSubs = [];
   String _subStatusFilter = ''; // '' | 'active' | 'lapsed'
   String? _subEditing;
   List<Map<String, dynamic>> _events = [];
@@ -375,9 +376,14 @@ class OfficeApp {
     final results = await Future.wait([
       _api.getJson('/studio/ledger/summary'),
       _api.getJson('/studio/ledger/entries$q'),
+      _api.getJson('/studio/subscribers'),
     ]);
     _ledgerSummary = results[0];
     _ledgerEntries = ((results[1]['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    _ledgerSubs = ((results[2]['items'] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
@@ -2752,6 +2758,23 @@ class OfficeApp {
     }
     form.append(flagSel);
 
+    // Subscriber link (money kinds) — marks them paid/lapsed.
+    final subSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;display:none;';
+    final subNone = document.createElement('option') as HTMLOptionElement
+      ..value = ''
+      ..text = 'Subscriber: none'
+      ..selected = true;
+    subSel.append(subNone);
+    for (final s in _ledgerSubs) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = '${s['slug']}'
+        ..text = '${s['name']}${'${s['sub_status']}' == 'lapsed' ? ' (lapsed)' : ''}';
+      subSel.append(opt);
+    }
+    subSel.title = 'Link this payment to a subscriber — updates their status';
+    form.append(subSel);
+
     // Inventory fields (hidden for money kinds)
     final invWrap = _el('div')..style.display = 'none';
     final itemInput = document.createElement('input') as HTMLInputElement
@@ -2782,6 +2805,7 @@ class OfficeApp {
       // category only for money kinds; amount also on restock
       catInput.style.display = isMoney ? 'block' : 'none';
       flagSel.style.display = isMoney ? 'block' : 'none';
+      subSel.style.display = isMoney ? 'block' : 'none';
       amountInput.placeholder = k == 'inventory_in' ? 'Cost (\$, optional)' : 'Amount (\$)';
       invWrap.style.display = isMoney ? 'none' : 'block';
       // adjustment qty may be negative
@@ -2814,6 +2838,8 @@ class OfficeApp {
       noteInput.value = '${editingEntry['note'] ?? ''}';
       dateInput.value = '${editingEntry['entry_date'] ?? ''}';
       flagSel.value = '${editingEntry['flag'] ?? ''}';
+      final sub = '${editingEntry['subscriber'] ?? ''}';
+      if (sub.isNotEmpty) subSel.value = sub;
     }
 
     final btnRow = _el('div')
@@ -2841,6 +2867,7 @@ class OfficeApp {
           if (_moneyKinds.contains(kind)) {
             body['category'] = catInput.value.trim();
             if (flagSel.value.isNotEmpty) body['flag'] = flagSel.value;
+            body['subscriber'] = subSel.value;
           } else {
             body['item'] = itemInput.value.trim();
             body['qty'] = double.tryParse(qtyInput.value);
@@ -3120,6 +3147,9 @@ class OfficeApp {
                 addr,
                 '${s['email'] ?? ''}',
                 '${s['since'] ?? ''}'.isNotEmpty ? 'since ${s['since']}' : '',
+                '${s['last_payment'] ?? ''}'.isNotEmpty
+                    ? 'last paid ${s['last_payment']}'
+                    : '',
               ].where((e) => e.isNotEmpty).join(' · '))
             ..style.cssText =
                 'font-size:0.75rem;opacity:0.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'));
@@ -3659,6 +3689,18 @@ class OfficeApp {
           '${_inputStyle()}width:100%;min-height:110px;font-family:inherit;font-size:0.85rem;';
     form.append(ordersArea);
 
+    final subBox = document.createElement('input') as HTMLInputElement
+      ..type = 'checkbox'
+      ..id = 'ship-include-subs';
+    final subLabel = document.createElement('label') as HTMLLabelElement
+      ..htmlFor = 'ship-include-subs'
+      ..style.cssText =
+          'font-size:0.82rem;display:flex;gap:0.4rem;align-items:center;margin:0.4rem 0;cursor:pointer;';
+    subLabel.append(subBox);
+    subLabel.append(_el('span',
+        text: 'Also enroll all active subscribers as orders'));
+    form.append(subLabel);
+
     form.append(_el('div',
             text: 'Consumables used per package (packing auto-logs these to the ledger):')
         ..style.cssText =
@@ -3736,11 +3778,13 @@ class OfficeApp {
               consumables.add({'item': item, 'qty': qty, 'unit': unit});
             }
           }
-          final data = await _api.postJson('/studio/shipments', body: {
+          final body = <String, dynamic>{
             'title': title,
             'orders': orderLines,
             'consumables': consumables,
-          });
+            'include_subscribers': subBox.checked,
+          };
+          final data = await _api.postJson('/studio/shipments', body: body);
           final slug = '${(data['shipment'] as Map?)?['slug'] ?? ''}';
           _shipFormOpen = false;
           await _loadShipments();
