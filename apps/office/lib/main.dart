@@ -104,6 +104,7 @@ class OfficeApp {
   DateTime _calSelected = DateTime.now();
   bool _calLoading = false;
   bool _calLoaded = false;
+  String? _calError;
   List<Map<String, dynamic>> _shipments = [];
   Map<String, dynamic>? _shipment;
   String _shipScope = 'open'; // 'open' | 'done' | 'all'
@@ -1089,6 +1090,7 @@ class OfficeApp {
 
   Future<void> _loadCalendar() async {
     _calLoading = true;
+    _calError = null;
     try {
       final data = await _api.getJson('/studio/calendar');
       _calEvents = ((data['events'] as List?) ?? const [])
@@ -1100,9 +1102,16 @@ class OfficeApp {
           .toList();
       _calLoaded = true;
     } catch (e) {
+      _calError = '$e';
       _status('Calendar load failed: $e', true);
     }
     _calLoading = false;
+    // Re-render so the pane leaves the "Loading…" state — success shows
+    // the grid, failure shows the error + retry instead of spinning.
+    final host = document.getElementById('app') as HTMLElement?;
+    if (host != null && _view == 'desk') {
+      _rerender(host, _lastUser!);
+    }
   }
 
   /// Day key 'YYYY-M-D' in local time for grouping events.
@@ -1158,7 +1167,7 @@ class OfficeApp {
     final col = _el('div')
       ..style.cssText = 'width:100%;max-width:880px;';
 
-    if (!_calLoaded && !_calLoading) {
+    if (!_calLoaded && !_calLoading && _calError == null) {
       _guard(_loadCalendar);
     }
 
@@ -1259,6 +1268,21 @@ class OfficeApp {
     if (_calLoading) {
       col.append(_el('p', text: 'Loading calendar…')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+      pane.append(col);
+      return pane;
+    }
+    if (!_calLoaded && _calError != null) {
+      final err = _el('div')
+        ..style.cssText =
+            'display:flex;align-items:center;gap:0.6rem;margin-top:1rem;';
+      err.append(_el('span', text: 'Calendar failed to load: $_calError')
+        ..style.cssText = 'font-size:0.82rem;color:crimson;');
+      final retry = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Retry')
+        ..style.cssText = 'font-size:0.78rem;';
+      retry.onClick.listen((_) => _guard(_loadCalendar));
+      err.append(retry);
+      col.append(err);
       pane.append(col);
       return pane;
     }
