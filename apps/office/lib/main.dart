@@ -1895,6 +1895,12 @@ class OfficeApp {
     row.append(_el('span', text: _ledgerKindLabel(kind))
       ..style.cssText =
           'font-size:0.7rem;font-weight:600;border:1px solid rgba(112,86,60,0.35);border-radius:9px;padding:0.05rem 0.45rem;min-width:58px;text-align:center;');
+    final flag = '${e['flag'] ?? ''}';
+    if (flag.isNotEmpty) {
+      row.append(_el('span', text: flag)
+        ..style.cssText =
+            'font-size:0.65rem;font-weight:700;color:crimson;border:1px solid crimson;border-radius:9px;padding:0.05rem 0.4rem;');
+    }
     row
       ..append(_el('span', text: desc)
         ..style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
@@ -1947,11 +1953,12 @@ class OfficeApp {
     }
 
     final buf = StringBuffer(
-        'date,kind,category,item,qty,unit,amount_cents,note,recorded_by\n');
+        'date,kind,flag,category,item,qty,unit,amount_cents,note,recorded_by\n');
     for (final e in _ledgerEntries.reversed) {
       buf.writeAll([
         cell(e['entry_date']),
         cell(e['kind']),
+        cell(e['flag']),
         cell(e['category']),
         cell(e['item']),
         cell(e['qty'] ?? ''),
@@ -2296,6 +2303,22 @@ class OfficeApp {
       ..append(catInput);
     form.append(moneyWrap);
 
+    // Reconciliation flag (money kinds only)
+    final flagSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;display:none;';
+    for (final o in [
+      ('', 'Flag: none'),
+      ('failed', 'Flag: failed'),
+      ('refunded', 'Flag: refunded'),
+      ('disputed', 'Flag: disputed'),
+    ]) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = o.$1
+        ..text = o.$2;
+      flagSel.append(opt);
+    }
+    form.append(flagSel);
+
     // Inventory fields (hidden for money kinds)
     final invWrap = _el('div')..style.display = 'none';
     final itemInput = document.createElement('input') as HTMLInputElement
@@ -2325,6 +2348,7 @@ class OfficeApp {
       moneyWrap.style.display = isMoney || k == 'inventory_in' ? 'block' : 'none';
       // category only for money kinds; amount also on restock
       catInput.style.display = isMoney ? 'block' : 'none';
+      flagSel.style.display = isMoney ? 'block' : 'none';
       amountInput.placeholder = k == 'inventory_in' ? 'Cost (\$, optional)' : 'Amount (\$)';
       invWrap.style.display = isMoney ? 'none' : 'block';
       // adjustment qty may be negative
@@ -2356,6 +2380,7 @@ class OfficeApp {
       unitInput.value = '${editingEntry['unit'] ?? ''}';
       noteInput.value = '${editingEntry['note'] ?? ''}';
       dateInput.value = '${editingEntry['entry_date'] ?? ''}';
+      flagSel.value = '${editingEntry['flag'] ?? ''}';
     }
 
     final btnRow = _el('div')
@@ -2382,6 +2407,7 @@ class OfficeApp {
           }
           if (_moneyKinds.contains(kind)) {
             body['category'] = catInput.value.trim();
+            if (flagSel.value.isNotEmpty) body['flag'] = flagSel.value;
           } else {
             body['item'] = itemInput.value.trim();
             body['qty'] = double.tryParse(qtyInput.value);
