@@ -1866,6 +1866,8 @@ class OfficeApp {
           'width:320px;flex-shrink:0;border:1px solid rgba(112,86,60,0.2);border-radius:10px;padding:0.9rem;';
     side.append(_ledgerForm());
     side.append(_el('div')..style.cssText = 'height:1rem;');
+    side.append(_ledgerStreams(s));
+    side.append(_el('div')..style.cssText = 'height:1rem;');
     side.append(_inventoryPanel(s));
     split.append(side);
     col.append(split);
@@ -2440,6 +2442,44 @@ class OfficeApp {
     }
     form.append(btnRow);
     return form;
+  }
+
+  /// Income streams — funds-in rollup by category (subscriptions,
+  /// merch, events, fundraising…). Reads summary.by_category.
+  HTMLElement _ledgerStreams(Map<String, dynamic> s) {
+    final panel = _el('div');
+    panel.append(_el('div', text: 'Income by source')
+      ..style.cssText =
+          'font-size:0.9rem;font-weight:700;margin-bottom:0.5rem;');
+    final byCat = (s['by_category'] as Map?) ?? const {};
+    final streams = <MapEntry<String, int>>[];
+    for (final e in byCat.entries) {
+      final inc = ((e.value as Map?)?['income'] as num?)?.toInt() ?? 0;
+      if (inc > 0) streams.add(MapEntry('${e.key}', inc));
+    }
+    if (streams.isEmpty) {
+      panel.append(_el('p',
+              text: 'No income recorded yet — categories appear here.')
+        ..style.cssText = 'font-size:0.8rem;opacity:0.6;');
+      return panel;
+    }
+    streams.sort((a, b) => b.value.compareTo(a.value));
+    final total = streams.fold<int>(0, (t, e) => t + e.value);
+    for (final e in streams) {
+      final pct = total > 0 ? (e.value / total * 100).round() : 0;
+      final row = _el('div')
+        ..style.cssText =
+            'display:flex;justify-content:space-between;align-items:baseline;font-size:0.85rem;padding:0.28rem 0;border-bottom:1px solid rgba(112,86,60,0.12);';
+      row
+        ..append(_el('span',
+                text: '${e.key == 'uncategorized' ? 'Uncategorized' : e.key} · $pct%')
+          ..style.cssText =
+              'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+        ..append(_el('span', text: _fmtMoney(e.value))
+          ..style.cssText = 'font-weight:600;margin-left:0.5rem;');
+      panel.append(row);
+    }
+    return panel;
   }
 
   // ---------- inventory panel ----------
