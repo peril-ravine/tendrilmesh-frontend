@@ -428,8 +428,9 @@ class OfficeApp {
           })
               .toList();
       }
-    } catch (_) {
+    } catch (e) {
       _linkCandidates[type] = const [];
+      _status('Could not load link candidates: $e', true);
     }
   }
 
