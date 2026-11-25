@@ -1235,6 +1235,49 @@ class FlatplanEditor {
       card.append(distRow);
     }
 
+    // ---- group: selected frames on this page move together ----
+    final grpRow = _el('div')
+      ..style.cssText =
+          'display:flex;flex-wrap:wrap;gap:0.3rem;margin-bottom:0.4rem;'
+          'align-items:center;';
+    grpRow.append(_el('span', text: 'group')
+      ..style.cssText = 'font-size:0.72rem;opacity:0.6;width:52px;');
+    final grpBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm',
+        text: selCount > 1 ? 'Group $selCount selected' : 'Group')
+      ..style.cssText =
+          'font-size:0.68rem;padding:0.2rem 0.45rem;${selCount < 2 ? 'opacity:0.4;' : ''}';
+    (grpBtn as HTMLButtonElement).disabled = selCount < 2;
+    grpBtn.title =
+        'Frames in a group drag together (same page only)';
+    grpBtn.onClick.listen((_) => commit(() {
+          final gid = 'g${DateTime.now().millisecondsSinceEpoch}';
+          for (final fr in _selectedFrames(workPages)) {
+            fr['group'] = gid;
+          }
+        }));
+    grpRow.append(grpBtn);
+    final curGrp = '${f['group'] ?? ''}';
+    if (curGrp.isNotEmpty) {
+      final unBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Ungroup')
+        ..style.cssText = 'font-size:0.68rem;padding:0.2rem 0.45rem;';
+      unBtn.onClick.listen((_) => commit(() {
+            for (final p in workPages) {
+              final fs = ((p['frames'] as List?) ?? const [])
+                  .whereType<Map>()
+                  .map((e) => e.cast<String, dynamic>());
+              for (final fr in fs) {
+                if ('${fr['group']}' == curGrp) fr.remove('group');
+              }
+            }
+          }));
+      grpRow.append(unBtn);
+      grpRow.append(_el('span', text: 'moves together')
+        ..style.cssText = 'font-size:0.68rem;opacity:0.5;');
+    }
+    card.append(grpRow);
+
     // Delete frame
     final del = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Delete frame')
@@ -1400,6 +1443,7 @@ class FlatplanEditor {
       if (f is! Map) continue;
       final fm = f.cast<String, dynamic>();
       final el = Flatplan.frame(fm, docs);
+      el.setAttribute('data-frame-id', '${fm['id']}');
       final selected = pi == selPageIndex && fi == selFrameIndex;
       if (selected) {
         el.style.outline = '2px solid #2b6cb0';
@@ -1444,6 +1488,21 @@ class FlatplanEditor {
       final ow = (f['w'] as num?)?.toDouble() ?? 10;
       final oh = (f['h'] as num?)?.toDouble() ?? 10;
       var moved = false;
+
+      // Group drag: frames sharing f['group'] on this page move by
+      // the same delta. Capture their start geometry once.
+      final grpId = '${f['group'] ?? ''}';
+      final groupStart = <String, (double, double)>{};
+      if (!resize && grpId.isNotEmpty) {
+        for (final sib in siblings) {
+          if ('${sib['group']}' == grpId) {
+            groupStart['${sib['id']}'] = (
+              (sib['x'] as num?)?.toDouble() ?? 0,
+              (sib['y'] as num?)?.toDouble() ?? 0,
+            );
+          }
+        }
+      }
 
       // Snap to a 1% grid while dragging/resizing — keeps flatplan
       // geometry tidy and the JSON readable. Moving also snaps to
@@ -1530,6 +1589,25 @@ class FlatplanEditor {
           showGuide(false, syr.$2);
           el.style.left = '${f['x']}%';
           el.style.top = '${f['y']}%';
+          if (groupStart.isNotEmpty) {
+            final dX = (f['x'] as num).toDouble() - ox;
+            final dY = (f['y'] as num).toDouble() - oy;
+            for (final sib in siblings) {
+              final sid = '${sib['id']}';
+              final st = groupStart[sid];
+              if (st == null || sid == '${f['id']}') continue;
+              final sw = (sib['w'] as num?)?.toDouble() ?? 10;
+              final sh = (sib['h'] as num?)?.toDouble() ?? 10;
+              sib['x'] = (st.$1 + dX).clamp(0.0, 100.0 - sw);
+              sib['y'] = (st.$2 + dY).clamp(0.0, 100.0 - sh);
+              final sel = sheet.querySelector(
+                  '[data-frame-id="${sib['id']}"]');
+              if (sel is HTMLElement) {
+                sel.style.left = '${sib['x']}%';
+                sel.style.top = '${sib['y']}%';
+              }
+            }
+          }
         }
       }
 
