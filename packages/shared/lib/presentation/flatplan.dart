@@ -184,6 +184,10 @@ abstract final class Flatplan {
           'border:1px dashed rgba(112,86,60,0.45);border-radius:3px;padding:4px;overflow:hidden;'
           'font-size:0.72rem;line-height:1.35;background:rgba(255,255,255,0.6);box-sizing:border-box;'
           'display:flex;flex-direction:column;';
+    // Optional frame styling — bg tints any frame; color/font/size/
+    // align style text-frame content (and doc titles).
+    String styleOf(String k) => '${f[k] ?? ''}';
+    if (styleOf('bg').isNotEmpty) frame.style.background = styleOf('bg');
     final type = '${f['type'] ?? 'doc'}';
     frame.append(_el('div', text: type)
       ..style.cssText =
@@ -200,10 +204,20 @@ abstract final class Flatplan {
           frame.append(img);
         }
       case 'text':
+        final st = StringBuffer('white-space:pre-wrap;');
+        if (styleOf('color').isNotEmpty) st.write('color:${styleOf('color')};');
+        if (styleOf('font').isNotEmpty) {
+          st.write('font-family:${styleOf('font')};');
+        }
+        final tsize = (f['size'] as num?)?.toDouble();
+        if (tsize != null) st.write('font-size:${tsize}px;line-height:1.3;');
+        if (styleOf('align').isNotEmpty) {
+          st.write('text-align:${styleOf('align')};');
+        }
         frame.append(_el('div',
                 text:
                     '${f['text'] ?? ''}${(f['caption'] ?? '').toString().isNotEmpty ? '\n${f['caption']}' : ''}')
-            ..style.cssText = 'white-space:pre-wrap;');
+            ..style.cssText = st.toString());
       default: // doc
         final ref = '${f['ref'] ?? ''}';
         final doc = docs[ref];
@@ -214,10 +228,17 @@ abstract final class Flatplan {
           final docStatus = statusName('${doc['status'] ?? 'draft'}');
           final docKind = kindLabel('${doc['kind'] ?? 'other'}');
           final cols = (f['columns'] as num?)?.toInt() ?? 1;
+          final titleCss = StringBuffer(
+              'font-weight:700;font-size:0.74rem;margin-bottom:1px;');
+          if (styleOf('color').isNotEmpty) {
+            titleCss.write('color:${styleOf('color')};');
+          }
+          if (styleOf('font').isNotEmpty) {
+            titleCss.write('font-family:${styleOf('font')};');
+          }
           frame
             ..append(_el('div', text: '${doc['title'] ?? '(untitled)'}')
-              ..style.cssText =
-                  'font-weight:700;font-size:0.74rem;margin-bottom:1px;')
+              ..style.cssText = titleCss.toString())
             ..append(_el('div', text: '$docKind · $docStatus')
               ..style.cssText =
                   'font-size:0.6rem;opacity:0.55;margin-bottom:2px;');
@@ -229,9 +250,19 @@ abstract final class Flatplan {
           }
           final bodyDiv = _el('div')..className = 'fp-doc-body';
           bodyDiv.innerHTML = bodyHtml.toJS;
-          bodyDiv.style.cssText =
+          final dsize = (f['size'] as num?)?.toDouble();
+          final bodyCss = StringBuffer(
               'flex:1;min-height:0;overflow:hidden;font-size:0.64rem;line-height:1.4;'
-              '${cols > 1 ? 'column-count:$cols;column-gap:10px;' : ''}';
+              '${cols > 1 ? 'column-count:$cols;column-gap:10px;' : ''}');
+          if (styleOf('font').isNotEmpty) {
+            bodyCss.write('font-family:${styleOf('font')};');
+          }
+          if (dsize != null) {
+            // Explicit size wins — autoFitAll skips marked bodies.
+            bodyCss.write('font-size:${dsize}px;');
+            bodyDiv.setAttribute('data-fp-fixed', '1');
+          }
+          bodyDiv.style.cssText = bodyCss.toString();
           frame.append(bodyDiv);
         }
         final cap = '${f['caption'] ?? ''}';
@@ -287,7 +318,11 @@ abstract final class Flatplan {
     final bodies = root.querySelectorAll('.fp-doc-body');
     for (var i = 0; i < bodies.length; i++) {
       final el = bodies.item(i);
-      if (el is! HTMLElement || el.clientHeight <= 0) continue;
+      if (el is! HTMLElement ||
+          el.clientHeight <= 0 ||
+          el.hasAttribute('data-fp-fixed')) {
+        continue;
+      }
       var px = 10.5;
       while (px > 6.0) {
         el.style.fontSize = '${px}px';

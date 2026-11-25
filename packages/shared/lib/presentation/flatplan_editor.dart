@@ -686,6 +686,125 @@ class FlatplanEditor {
     capI.onChange.listen((_) => commit(() => f['caption'] = capI.value));
     card.append(capI);
 
+    // ---- style ----
+    HTMLElement styleRow(String label, HTMLElement input) {
+      final row = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.5rem;align-items:center;margin-bottom:0.4rem;';
+      row.append(_el('span', text: label)
+        ..style.cssText =
+            'font-size:0.78rem;opacity:0.65;width:44px;flex-shrink:0;');
+      input.style.flex = '1';
+      input.style.minWidth = '0';
+      row.append(input);
+      return row;
+    }
+
+    void bindText(HTMLInputElement inp, String key, String placeholder) {
+      inp
+        ..type = 'text'
+        ..value = '${f[key] ?? ''}'
+        ..placeholder = placeholder
+        ..style.cssText = _inputStyle();
+      inp.onChange.listen((_) => commit(() {
+            final v = inp.value.trim();
+            if (v.isEmpty) {
+              f.remove(key);
+            } else {
+              f[key] = v;
+            }
+          }));
+    }
+
+    void bindSelect(HTMLSelectElement sel, String key,
+        List<(String, String)> options, String blankLabel) {
+      sel.style.cssText = _inputStyle();
+      sel.append((document.createElement('option') as HTMLOptionElement)
+        ..value = ''
+        ..text = blankLabel
+        ..selected = '${f[key] ?? ''}'.isEmpty);
+      final cur = '${f[key] ?? ''}';
+      var hasCur = cur.isEmpty;
+      for (final (v, label) in options) {
+        if (v == cur) hasCur = true;
+        sel.append((document.createElement('option') as HTMLOptionElement)
+          ..value = v
+          ..text = label
+          ..selected = v == cur);
+      }
+      if (!hasCur) {
+        sel.append((document.createElement('option') as HTMLOptionElement)
+          ..value = cur
+          ..text = cur
+          ..selected = true);
+      }
+      sel.onChange.listen((_) => commit(() {
+            if (sel.value.isEmpty) {
+              f.remove(key);
+            } else {
+              f[key] = sel.value;
+            }
+          }));
+    }
+
+    card.append(_el('div', text: 'style')
+      ..style.cssText =
+          'font-size:0.72rem;font-weight:700;opacity:0.6;margin:0.3rem 0 0.35rem;');
+
+    // bg applies to every frame type.
+    final bgI = (document.createElement('input') as HTMLInputElement);
+    bindText(bgI, 'bg', '#hex / color / blank = default');
+    card.append(styleRow('bg', bgI));
+
+    if (type == 'text' || type == 'doc') {
+      final colorI = (document.createElement('input') as HTMLInputElement);
+      bindText(colorI, 'color', '#hex / color / blank = ink');
+      card.append(styleRow('color', colorI));
+
+      final fontSel = (document.createElement('select') as HTMLSelectElement);
+      bindSelect(fontSel, 'font', const [
+        ('Georgia, serif', 'Georgia (serif)'),
+        ('Times New Roman, serif', 'Times New Roman'),
+        ('Arial, sans-serif', 'Arial (sans)'),
+        ('Helvetica, sans-serif', 'Helvetica'),
+        ('Verdana, sans-serif', 'Verdana'),
+        ('Trebuchet MS, sans-serif', 'Trebuchet'),
+        ('Courier New, monospace', 'Courier (mono)'),
+        ('Comic Sans MS, cursive', 'Comic Sans'),
+      ], 'default font');
+      card.append(styleRow('font', fontSel));
+
+      final sizeI = (document.createElement('input') as HTMLInputElement)
+        ..type = 'number'
+        ..min = '4'
+        ..max = '200'
+        ..step = '1'
+        ..placeholder = type == 'doc' ? 'auto-fit' : 'px'
+        ..value = f['size'] == null ? '' : '${f['size']}'
+        ..style.cssText = _inputStyle();
+      sizeI.onChange.listen((_) => commit(() {
+            final v = double.tryParse(sizeI.value);
+            if (v == null || sizeI.value.trim().isEmpty) {
+              f.remove('size');
+            } else {
+              f['size'] = v.clamp(4.0, 200.0);
+            }
+          }));
+      card.append(styleRow('size', sizeI));
+
+      if (type == 'text') {
+        final alignSel =
+            (document.createElement('select') as HTMLSelectElement);
+        bindSelect(alignSel, 'align', const [
+          ('left', 'left'),
+          ('center', 'center'),
+          ('right', 'right'),
+          ('justify', 'justify'),
+        ], 'default align');
+        card.append(styleRow('align', alignSel));
+      }
+    }
+
     // Z-order — frames render in array order, later = on top.
     final zRow = _el('div')
       ..style.cssText =
