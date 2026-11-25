@@ -3985,9 +3985,16 @@ class OfficeApp {
                   'font-size:0.6rem;opacity:0.55;margin-bottom:2px;');
           // Typeset preview: the article body flows inside the frame
           // (columns when set); overflow is clipped like a real
-          // flatplan cell.
+          // flatplan cell. from/to slice top-level blocks for manual
+          // continuation across frames.
+          var bodyHtml = '${doc['body'] ?? ''}';
+          final bf = f['from'], bt = f['to'];
+          if (bf != null || bt != null) {
+            bodyHtml = _sliceHtmlBlocks(bodyHtml,
+                (bf as num?)?.toInt(), (bt as num?)?.toInt());
+          }
           final bodyDiv = _el('div')..className = 'fp-doc-body';
-          bodyDiv.innerHTML = '${doc['body'] ?? ''}'.toJS;
+          bodyDiv.innerHTML = bodyHtml.toJS;
           bodyDiv.style.cssText =
               'flex:1;min-height:0;overflow:hidden;font-size:0.64rem;line-height:1.4;'
               '${cols > 1 ? 'column-count:$cols;column-gap:10px;' : ''}';
@@ -4001,6 +4008,27 @@ class OfficeApp {
         }
     }
     return frame;
+  }
+
+  /// Slice an HTML fragment to a range of top-level block elements —
+  /// doc frames use from/to for manual text continuation.
+  String _sliceHtmlBlocks(String html, int? from, int? to) {
+    final tmp = _el('div');
+    tmp.innerHTML = html.toJS;
+    final els = <Element>[];
+    for (var i = 0; i < tmp.children.length; i++) {
+      final e = tmp.children.item(i);
+      if (e != null) els.add(e);
+    }
+    if (els.isEmpty) return html;
+    final start = (from ?? 0).clamp(0, els.length);
+    final end = (to == null ? els.length : to).clamp(0, els.length);
+    if (end <= start) return '';
+    final out = _el('div');
+    for (var i = start; i < end; i++) {
+      out.append(els[i]);
+    }
+    return '${out.innerHTML}';
   }
 
   // ---------- flatplan frame editing ----------
@@ -4377,6 +4405,37 @@ class OfficeApp {
           }));
       colsRow.append(colsI);
       card.append(colsRow);
+
+      // Block range — continue a long article in another frame.
+      final blkRow = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.5rem;align-items:center;margin-bottom:0.45rem;';
+      blkRow.append(_el('span', text: 'blocks')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.65;width:52px;');
+      for (final k in ['from', 'to']) {
+        final inp = (document.createElement('input') as HTMLInputElement)
+          ..type = 'number'
+          ..min = '0'
+          ..step = '1'
+          ..placeholder = k
+          ..value = f[k] == null ? '' : '${f[k]}'
+          ..style.cssText = '${_inputStyle()}width:56px;';
+        inp.onChange.listen((_) {
+          commit(() {
+            final v = int.tryParse(inp.value);
+            if (v == null || inp.value.trim().isEmpty) {
+              f.remove(k);
+            } else {
+              f[k] = v.clamp(0, 9999);
+            }
+          });
+        });
+        blkRow.append(inp);
+      }
+      blkRow.append(_el('span',
+              text: 'top-level blocks (blank = all) — split long articles across frames')
+          ..style.cssText = 'font-size:0.68rem;opacity:0.55;flex:1;');
+      card.append(blkRow);
     }
 
     // Caption (doc/asset) or text body
