@@ -95,6 +95,15 @@ class OfficeApp {
   String _ledgerFrom = '';
   String _ledgerTo = '';
   String? _ledgerEditing;
+
+  // Desk calendar
+  String _deskTab = 'notes'; // 'notes' | 'calendar'
+  List<Map<String, dynamic>> _calEvents = [];
+  List<String> _calFeeds = [];
+  DateTime _calMonth = DateTime.now();
+  DateTime _calSelected = DateTime.now();
+  bool _calLoading = false;
+  bool _calLoaded = false;
   List<Map<String, dynamic>> _shipments = [];
   Map<String, dynamic>? _shipment;
   String _shipScope = 'open'; // 'open' | 'done' | 'all'
@@ -877,6 +886,34 @@ class OfficeApp {
   // ---------- desk (scratch pad) ----------
 
   HTMLElement _deskPane() {
+    final wrap = _el('div')
+      ..style.cssText =
+          'flex:1;display:flex;flex-direction:column;min-height:0;';
+    final tabs = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.4rem;padding:0.55rem 1rem 0;';
+    for (final t in [('notes', 'Notes'), ('calendar', 'Calendar')]) {
+      final active = _deskTab == t.$1;
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: t.$2)
+        ..style.cssText =
+            'font-size:0.78rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
+      b.onClick.listen((_) {
+        _deskTab = t.$1;
+        if (t.$1 == 'calendar' && !_calLoaded && !_calLoading) {
+          _guard(_loadCalendar);
+        }
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+      tabs.append(b);
+    }
+    wrap.append(tabs);
+    wrap.append(_deskTab == 'calendar' ? _deskCalendar() : _deskNotesPane());
+    return wrap;
+  }
+
+  HTMLElement _deskNotesPane() {
     final pane = _el('div', className: 'office-split')
       ..style.cssText = 'flex:1;display:flex;min-height:0;';
 
@@ -1022,6 +1059,284 @@ class OfficeApp {
       ..append(_el('div', text: _fmtStamp('${n['updated_at']}'))
         ..style.cssText = 'font-size:0.7rem;opacity:0.55;margin-top:2px;');
     return row;
+  }
+
+  // ---------- desk calendar ----------
+
+  Future<void> _loadCalendar() async {
+    _calLoading = true;
+    try {
+      final data = await _api.getJson('/studio/calendar');
+      _calEvents = ((data['events'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      _calFeeds = ((data['feeds'] as List?) ?? const [])
+          .map((e) => '$e')
+          .toList();
+      _calLoaded = true;
+    } catch (e) {
+      _status('Calendar load failed: $e', true);
+    }
+    _calLoading = false;
+  }
+
+  /// Day key 'YYYY-M-D' in local time for grouping events.
+  static String _calDayKey(DateTime d) =>
+      '${d.year}-${d.month}-${d.day}';
+
+  static String _calDayKeyOf(dynamic start) {
+    final s = '$start';
+    // All-day dates arrive as YYYY-MM-DD; timed events as ISO.
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(s);
+    if (m != null && !s.contains('T')) {
+      return '${int.parse(m[1]!)}-${int.parse(m[2]!)}-${int.parse(m[3]!)}';
+    }
+    final dt = DateTime.tryParse(s)?.toLocal();
+    if (dt == null) return '';
+    return _calDayKey(dt);
+  }
+
+  Map<String, List<Map<String, dynamic>>> _calByDay() {
+    final map = <String, List<Map<String, dynamic>>>{};
+    for (final e in _calEvents) {
+      final k = _calDayKeyOf(e['start']);
+      if (k.isEmpty) continue;
+      map.putIfAbsent(k, () => []).add(e);
+    }
+    for (final l in map.values) {
+      l.sort((a, b) {
+        final ad = '${a['start']}'.contains('T') ? 0 : 1;
+        final bd = '${b['start']}'.contains('T') ? 0 : 1;
+        if (ad != bd) return ad - bd;
+        return '${a['start']}'.compareTo('${b['start']}');
+      });
+    }
+    return map;
+  }
+
+  static const _calKindColor = {
+    'task': '#2e7d32',
+    'meeting': '#1565c0',
+    'feed': '#6a1b9a',
+  };
+
+  static const _calKindIcon = {
+    'task': '✓',
+    'meeting': '◷',
+    'feed': '✦',
+  };
+
+  HTMLElement _deskCalendar() {
+    final pane = _el('div')
+      ..style.cssText =
+          'flex:1;overflow-y:auto;padding:1.25rem;display:flex;flex-direction:column;align-items:center;';
+    final col = _el('div')
+      ..style.cssText = 'width:100%;max-width:880px;';
+
+    if (!_calLoaded && !_calLoading) {
+      _guard(_loadCalendar);
+    }
+
+    // Toolbar: month nav + today + feed subscribe
+    final bar = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap;';
+    void navMonth(int delta) {
+      _calMonth = DateTime(_calMonth.year, _calMonth.month + delta);
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    }
+
+    final prev = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '‹')
+      ..style.cssText = 'font-size:0.9rem;padding:0.15rem 0.6rem;';
+    prev.onClick.listen((_) => navMonth(-1));
+    final next = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '›')
+      ..style.cssText = 'font-size:0.9rem;padding:0.15rem 0.6rem;';
+    next.onClick.listen((_) => navMonth(1));
+    const months = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    bar
+      ..append(prev)
+      ..append(_el('span',
+              text: '${months[_calMonth.month - 1]} ${_calMonth.year}')
+        ..style.cssText = 'font-weight:700;min-width:150px;text-align:center;')
+      ..append(next);
+    final todayBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Today')
+      ..style.cssText = 'font-size:0.75rem;';
+    todayBtn.onClick.listen((_) {
+      final n = DateTime.now();
+      _calMonth = DateTime(n.year, n.month);
+      _calSelected = DateTime(n.year, n.month, n.day);
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
+    bar.append(todayBtn);
+    bar.append(_el('span')..style.cssText = 'flex:1;');
+    final addFeed = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Add calendar…')
+      ..style.cssText = 'font-size:0.75rem;';
+    addFeed.title =
+        'Subscribe to an online calendar (Google, Apple, or any published .ics/iCal feed)';
+    addFeed.onClick.listen((_) => _guard(() async {
+          var url = (window.prompt(
+                  'Calendar feed URL (iCal/.ics — e.g. a Google "secret address in iCal format")',
+                  '') ?? '')
+              .trim();
+          if (url.isEmpty) return;
+          // webcal:// is the calendar-app scheme — fetch as https.
+          if (url.startsWith('webcal://')) {
+            url = 'https://${url.substring(9)}';
+          }
+          await _api.putJson('/studio/calendar/feeds',
+              body: {'add': url});
+          _status('Calendar added.');
+          await _loadCalendar();
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    bar.append(addFeed);
+    col.append(bar);
+
+    // Subscribed feeds
+    if (_calFeeds.isNotEmpty) {
+      final feeds = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.75rem;';
+      for (final f in _calFeeds) {
+        final chip = _el('span')
+          ..style.cssText =
+              'display:inline-flex;align-items:center;gap:0.3rem;font-size:0.72rem;border:1px solid rgba(112,86,60,0.35);border-radius:10px;padding:0.1rem 0.35rem 0.1rem 0.55rem;';
+        chip.append(_el('span',
+            text: Uri.tryParse(f)?.host.isNotEmpty == true
+                ? Uri.parse(f).host
+                : f));
+        final rm = _el('button', text: '✕')
+          ..style.cssText =
+              'border:none;background:none;cursor:pointer;font-size:0.65rem;opacity:0.6;padding:0;';
+        rm.onClick.listen((_) => _guard(() async {
+              await _api.putJson('/studio/calendar/feeds',
+                  body: {'remove': f});
+              await _loadCalendar();
+              _rerender(document.getElementById('app') as HTMLElement,
+                  _lastUser!);
+            }));
+        chip.append(rm);
+        feeds.append(chip);
+      }
+      col.append(feeds);
+    }
+
+    if (_calLoading) {
+      col.append(_el('p', text: 'Loading calendar…')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+      pane.append(col);
+      return pane;
+    }
+
+    // Month grid
+    final byDay = _calByDay();
+    final year = _calMonth.year;
+    final month = _calMonth.month;
+    final first = DateTime(year, month, 1);
+    final daysInMonth = DateTime(year, month + 1, 0).day;
+    // Monday-first offset: DateTime.weekday 1=Mon..7=Sun
+    final lead = first.weekday - 1;
+    final total = lead + daysInMonth;
+    final cells = (total / 7).ceil() * 7;
+    final todayKey = _calDayKey(DateTime.now());
+
+    final grid = _el('div')
+      ..style.cssText =
+          'display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:0.9rem;';
+    for (final d in ['M', 'T', 'W', 'T', 'F', 'S', 'S']) {
+      grid.append(_el('div', text: d)
+        ..style.cssText =
+            'font-size:0.68rem;font-weight:700;text-align:center;opacity:0.5;padding:0.15rem 0;');
+    }
+    for (var i = 0; i < cells; i++) {
+      final dayNum = i - lead + 1;
+      final inMonth = dayNum >= 1 && dayNum <= daysInMonth;
+      final date = inMonth ? DateTime(year, month, dayNum) : null;
+      final key = date == null ? '' : _calDayKey(date);
+      final evs = key.isEmpty ? const <Map<String, dynamic>>[] : (byDay[key] ?? const []);
+      final isToday = key == todayKey;
+      final isSel = date != null && key == _calDayKey(_calSelected);
+      final cell = _el('div')
+        ..style.cssText =
+            'min-height:64px;border:1px solid ${isSel ? '#7a4a21' : 'rgba(112,86,60,0.18)'};border-radius:6px;padding:2px 4px;font-size:0.72rem;${inMonth ? '' : 'opacity:0.35;'}${isToday ? 'background:rgba(122,74,33,0.10);' : ''}cursor:pointer;';
+      if (date != null) {
+        cell.onClick.listen((_) {
+          _calSelected = DateTime(year, month, dayNum);
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        });
+      }
+      cell.append(_el('div', text: inMonth ? '$dayNum' : '')
+        ..style.cssText =
+            'font-weight:${isToday ? '700' : '400'};${isToday ? 'color:#7a4a21;' : ''}');
+      for (final ev in evs.take(2)) {
+        final kind = '${ev['kind']}';
+        final chip = _el('div',
+            text:
+                '${_calKindIcon[kind] ?? '•'} ${ev['title'] ?? ''}')
+          ..style.cssText =
+              'font-size:0.62rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${_calKindColor[kind] ?? '#555'};';
+        cell.append(chip);
+      }
+      if (evs.length > 2) {
+        cell.append(_el('div', text: '+${evs.length - 2} more')
+          ..style.cssText = 'font-size:0.6rem;opacity:0.55;');
+      }
+      grid.append(cell);
+    }
+    col.append(grid);
+
+    // Selected day events
+    final selKey = _calDayKey(_calSelected);
+    final selEvs = byDay[selKey] ?? const <Map<String, dynamic>>[];
+    col.append(_el('div',
+            text: '${_calSelected.month}/${_calSelected.day}/${_calSelected.year} — ${selEvs.length} event${selEvs.length == 1 ? '' : 's'}')
+        ..style.cssText = 'font-size:0.85rem;font-weight:700;margin-bottom:0.4rem;');
+    if (selEvs.isEmpty) {
+      col.append(_el('p', text: 'Nothing scheduled this day.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+    }
+    for (final ev in selEvs) {
+      final kind = '${ev['kind']}';
+      final start = '${ev['start']}';
+      final time = !('${ev['all_day']}' == true || !start.contains('T'))
+          ? _calTimeLabel(start)
+          : '';
+      final row = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.55rem;align-items:baseline;padding:0.4rem 0.6rem;border-bottom:1px solid rgba(112,86,60,0.12);font-size:0.85rem;';
+      row.append(_el('span', text: _calKindIcon[kind] ?? '•')
+        ..style.cssText = 'color:${_calKindColor[kind] ?? '#555'};');
+      row
+        ..append(_el('span',
+                text: '${ev['title'] ?? 'Event'}${time.isEmpty ? '' : ' · $time'}')
+          ..style.cssText = 'flex:1;')
+        ..append(_el('span', text: kind)
+          ..style.cssText =
+              'font-size:0.68rem;opacity:0.55;border:1px solid rgba(112,86,60,0.3);border-radius:8px;padding:0.05rem 0.4rem;');
+      col.append(row);
+    }
+    pane.append(col);
+    return pane;
+  }
+
+  static String _calTimeLabel(String iso) {
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return '';
+    final hh = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$hh:$mm${dt.hour < 12 ? 'a' : 'p'}';
   }
 
   // ---------- tasks ----------
