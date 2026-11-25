@@ -265,6 +265,20 @@ abstract final class Flatplan {
     return '${out.innerHTML}';
   }
 
+  /// Slug → doc lookup across an app's doc list and the issue's
+  /// resolved items, for flatplan frame previews.
+  static Map<String, Map<String, dynamic>> docLookup(
+      List<Map<String, dynamic>> allDocs, Map<String, dynamic> issue) {
+    final out = <String, Map<String, dynamic>>{};
+    for (final d in allDocs) {
+      out['${d['slug']}'] = d;
+    }
+    for (final r in ((issue['resolved'] as List?) ?? const [])) {
+      if (r is Map) out['${r['slug']}'] = r.cast<String, dynamic>();
+    }
+    return out;
+  }
+
   /// Shrink each .fp-doc-body font until its content fits the cell —
   /// both axes checked because multi-column frames can overflow
   /// horizontally. No-op for frames that aren't laid out. Call after
