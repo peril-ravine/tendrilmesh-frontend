@@ -1824,6 +1824,12 @@ class OfficeApp {
     csvBtn.title = 'Download the listed entries as CSV';
     csvBtn.onClick.listen((_) => _ledgerExportCsv());
     range.append(csvBtn);
+    final impBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Import CSV…')
+      ..style.cssText = 'font-size:0.75rem;';
+    impBtn.title = 'Import entries from a CSV (e.g. Stripe or Sheets export)';
+    impBtn.onClick.listen((_) => _ledgerPickCsv());
+    range.append(impBtn);
     col.append(range);
 
     // Entries + side column
@@ -1965,6 +1971,281 @@ class OfficeApp {
     a.click();
     a.remove();
     _status('CSV exported (${_ledgerEntries.length} entries).');
+  }
+
+  // ---------- ledger CSV import ----------
+
+  /// Minimal RFC-4180-ish CSV parser (quoted fields, escaped quotes).
+  static List<List<String>> _parseCsv(String text) {
+    final rows = <List<String>>[];
+    var row = <String>[];
+    final field = StringBuffer();
+    var inQ = false;
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (inQ) {
+        if (c == '"') {
+          if (i + 1 < text.length && text[i + 1] == '"') {
+            field.write('"');
+            i++;
+          } else {
+            inQ = false;
+          }
+        } else {
+          field.write(c);
+        }
+      } else if (c == '"') {
+        inQ = true;
+      } else if (c == ',') {
+        row.add(field.toString());
+        field.clear();
+      } else if (c == '\n' || c == '\r') {
+        if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++;
+        row.add(field.toString());
+        field.clear();
+        if (row.length > 1 || row[0].trim().isNotEmpty) rows.add(row);
+        row = [];
+      } else {
+        field.write(c);
+      }
+    }
+    row.add(field.toString());
+    if (row.length > 1 || row[0].trim().isNotEmpty) rows.add(row);
+    return rows;
+  }
+
+  void _ledgerPickCsv() {
+    final input = document.createElement('input') as HTMLInputElement
+      ..type = 'file'
+      ..accept = '.csv,text/csv';
+    input.onChange.listen((_) async {
+      final file = input.files?.item(0);
+      if (file == null) return;
+      final reader = FileReader();
+      reader.onLoadEnd.listen((_) {
+        final text = '${reader.result ?? ''}';
+        final rows = _parseCsv(text);
+        if (rows.length < 2) {
+          _status('CSV has no data rows.', true);
+          return;
+        }
+        _ledgerImportModal(rows[0], rows.sublist(1));
+      });
+      reader.readAsText(file);
+    });
+    input.click();
+  }
+
+  /// Column-mapping import dialog: pick date/amount/note columns and
+  /// the kind rule, preview, then POST the batch to /ledger/import.
+  void _ledgerImportModal(List<String> header, List<List<String>> rows) {
+    final overlay = _el('div')
+      ..style.cssText =
+          'position:fixed;inset:0;background:rgba(30,20,12,0.45);display:flex;align-items:center;justify-content:center;z-index:60;';
+    final card = _el('div')
+      ..style.cssText =
+          'background:#f7f1e6;color:#2b2118;border-radius:12px;padding:1.1rem 1.25rem;width:min(560px,92vw);max-height:84vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.3);';
+    card.append(_el('div', text: 'Import CSV — ${rows.length} rows')
+      ..style.cssText = 'font-size:1rem;font-weight:700;margin-bottom:0.7rem;');
+
+    int guess(List<String> cols, List<String> needles, {int fallback = 0}) {
+      for (var i = 0; i < cols.length; i++) {
+        final h = cols[i].toLowerCase();
+        if (needles.any(h.contains)) return i;
+      }
+      return fallback.clamp(0, cols.length - 1);
+    }
+
+    final dateSel = _mapSelect(header, guess(header,
+        ['date', 'created', 'time', 'posted']));
+    final amtSel = _mapSelect(header, guess(header,
+        ['amount', 'total', 'sum', 'value', 'price']));
+    final noteSel = _mapSelect(header, guess(header,
+        ['description', 'note', 'memo', 'name', 'statement', 'detail']));
+    final kindSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    for (final o in [
+      ('auto', 'Kind: auto by sign (+income / −expense)'),
+      ('income', 'Kind: all income'),
+      ('expense', 'Kind: all expense'),
+    ]) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = o.$1
+        ..text = o.$2
+        ..selected = o.$1 == 'auto';
+      kindSel.append(opt);
+    }
+    final centsLbl = _el('label')
+      ..style.cssText = 'display:flex;gap:0.45rem;align-items:center;font-size:0.8rem;margin-bottom:0.6rem;';
+    final centsChk = document.createElement('input') as HTMLInputElement
+      ..type = 'checkbox';
+    centsLbl
+      ..append(centsChk)
+      ..append(_el('span',
+          text: 'Amounts are in cents (e.g. Stripe) — otherwise dollars'));
+
+    final preview = _el('div')
+      ..style.cssText =
+          'font-size:0.75rem;opacity:0.7;margin-bottom:0.7rem;max-height:110px;overflow-y:auto;border:1px solid rgba(112,86,60,0.2);border-radius:8px;padding:0.5rem;';
+    final statusEl = _el('div')
+      ..style.cssText = 'font-size:0.8rem;min-height:1.1em;margin-bottom:0.5rem;';
+
+    void showPreview() {
+      preview.innerHTML = ''.toJS;
+      var shown = 0;
+      var skipped = 0;
+      for (final r in rows) {
+        if (shown >= 3) break;
+        final e = _csvRowToEntry(r, header.length, dateSel.value,
+            amtSel.value, noteSel.value, kindSel.value, centsChk.checked);
+        if (e == null) {
+          skipped++;
+          continue;
+        }
+        shown++;
+        preview.append(_el('div',
+                text:
+                    '${e['entry_date']} · ${e['kind']} · \$${((e['amount_cents'] as int) / 100).toStringAsFixed(2)} · ${e['note']}')
+          ..style.cssText = 'padding:0.1rem 0;');
+      }
+      statusEl.textContent =
+          'Preview: $shown of first rows mappable${skipped > 0 ? ' ($skipped skipped)' : ''} — ${rows.length} total rows.';
+    }
+
+    for (final sel in [dateSel, amtSel, noteSel, kindSel]) {
+      sel.onChange.listen((_) => showPreview());
+    }
+    centsChk.onChange.listen((_) => showPreview());
+    showPreview();
+
+    final btnRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;';
+    final cancel = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
+      ..style.cssText = 'font-size:0.8rem;';
+    cancel.onClick.listen((_) => overlay.remove());
+    final go = _el('button', className: 'trellis-btn', text: 'Import')
+      ..style.cssText = 'font-size:0.85rem;';
+    go.onClick.listen((_) => _guard(() async {
+          go.setAttribute('disabled', '');
+          final entries = <Map<String, dynamic>>[];
+          var skipped = 0;
+          for (final r in rows) {
+            final e = _csvRowToEntry(r, header.length, dateSel.value,
+                amtSel.value, noteSel.value, kindSel.value, centsChk.checked);
+            if (e == null) {
+              skipped++;
+            } else {
+              entries.add(e);
+            }
+          }
+          if (entries.isEmpty) {
+            _status('No mappable rows — check the column mapping.', true);
+            go.removeAttribute('disabled');
+            return;
+          }
+          try {
+            final res = await _api.postJson('/studio/ledger/import',
+                body: {'entries': entries});
+            final created = (res['created'] as num?)?.toInt() ?? 0;
+            final errs = (res['errors'] as List?) ?? const [];
+            await _loadLedger();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+            _status('Imported $created entries'
+                '${errs.isNotEmpty ? ' — ${errs.length} rejected' : ''}'
+                '${skipped > 0 ? ' ($skipped unparseable skipped)' : ''}.');
+            overlay.remove();
+          } catch (e) {
+            statusEl.textContent = 'Import failed: $e';
+            statusEl.style.color = 'crimson';
+            go.removeAttribute('disabled');
+          }
+        }));
+    btnRow
+      ..append(cancel)
+      ..append(go);
+
+    card
+      ..append(_el('div', text: 'Date column')
+        ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin:0.4rem 0 0.15rem;')
+      ..append(dateSel)
+      ..append(_el('div', text: 'Amount column')
+        ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin:0.4rem 0 0.15rem;')
+      ..append(amtSel)
+      ..append(_el('div', text: 'Note / description column')
+        ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin:0.4rem 0 0.15rem;')
+      ..append(noteSel)
+      ..append(kindSel)
+      ..append(centsLbl)
+      ..append(preview)
+      ..append(statusEl)
+      ..append(btnRow);
+    overlay.append(card);
+    document.body?.append(overlay);
+  }
+
+  HTMLSelectElement _mapSelect(List<String> header, int selected) {
+    final sel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.15rem;';
+    for (var i = 0; i < header.length; i++) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = '$i'
+        ..text = header[i]
+        ..selected = i == selected;
+      sel.append(opt);
+    }
+    return sel;
+  }
+
+  /// Map one CSV row to a ledger entry payload, or null if unparseable.
+  Map<String, dynamic>? _csvRowToEntry(List<String> r, int colCount,
+      String dateCol, String amtCol, String noteCol, String kindRule,
+      bool amountsAreCents) {
+    String cell(int i) =>
+        i >= 0 && i < r.length && i < colCount ? r[i].trim() : '';
+    final dateRaw = cell(int.tryParse(dateCol) ?? -1);
+    final amtRaw = cell(int.tryParse(amtCol) ?? -1);
+    if (dateRaw.isEmpty || amtRaw.isEmpty) return null;
+
+    // Date: ISO prefix, else DateTime.parse, else skip.
+    String date = '';
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(dateRaw)) {
+      date = dateRaw.substring(0, 10);
+    } else {
+      final dt = DateTime.tryParse(dateRaw);
+      if (dt != null) {
+        date =
+            '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+      }
+    }
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) return null;
+
+    final cleaned = amtRaw.replaceAll(RegExp(r'[$,\s]'), '');
+    final sign = cleaned.startsWith('-') ? -1 : 1;
+    final digits = cleaned.replaceAll(RegExp(r'[^0-9.]'), '');
+    final num = double.tryParse(digits);
+    if (num == null) return null;
+    var cents = amountsAreCents ? (num * sign).round() : (num * sign * 100).round();
+    if (cents == 0) return null;
+
+    var kind = kindRule;
+    if (kind == 'auto') {
+      kind = cents >= 0 ? 'income' : 'expense';
+    }
+    cents = cents.abs();
+    if (kind == 'expense' || kind == 'income') {
+      // category left blank — note carries the description
+    } else {
+      return null; // only money kinds supported by CSV import
+    }
+
+    return {
+      'kind': kind,
+      'amount_cents': cents,
+      'note': cell(int.tryParse(noteCol) ?? -1),
+      'entry_date': date,
+    };
   }
 
   static String _fmtQty(dynamic qty) {
