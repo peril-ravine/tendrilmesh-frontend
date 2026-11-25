@@ -948,9 +948,13 @@ class OfficeApp {
     }
 
     act('Save', () async {
+      // Notes can't be emptied server-side — keep the blank-paragraph
+      // floor so clearing the editor doesn't 422.
+      var noteBody = _richValue(bodyWrap, 'body');
+      if (noteBody.trim().isEmpty) noteBody = '<p><br></p>';
       await _api.putJson('/studio/notes/$slug', body: {
         'title': titleInput.value.trim(),
-        'body': _richValue(bodyWrap, 'body'),
+        'body': noteBody,
         'pinned': pinBox.checked,
       });
       await _loadNotes();
