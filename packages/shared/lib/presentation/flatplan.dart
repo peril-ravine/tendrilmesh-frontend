@@ -218,6 +218,32 @@ abstract final class Flatplan {
                 text:
                     '${f['text'] ?? ''}${(f['caption'] ?? '').toString().isNotEmpty ? '\n${f['caption']}' : ''}')
             ..style.cssText = st.toString());
+      case 'shape':
+        final kind = '${f['shape'] ?? 'rect'}';
+        final fill = styleOf('bg').isNotEmpty
+            ? styleOf('bg')
+            : 'rgba(112,86,60,0.22)';
+        final stroke = styleOf('color').isNotEmpty
+            ? styleOf('color')
+            : 'rgba(112,86,60,0.5)';
+        final shapeDiv = _el('div')
+          ..style.cssText =
+              'flex:1;min-height:0;border:2px solid $stroke;background:$fill;'
+              'border-radius:${kind == 'ellipse' ? '50%' : '4px'};'
+              'display:flex;align-items:center;justify-content:center;';
+        final label = '${f['text'] ?? ''}';
+        if (label.isNotEmpty) {
+          final lcss = StringBuffer('font-size:0.7rem;');
+          if (styleOf('font').isNotEmpty) {
+            lcss.write('font-family:${styleOf('font')};');
+          }
+          if ((f['size'] as num?) != null) {
+            lcss.write('font-size:${(f['size'] as num).toDouble()}px;');
+          }
+          shapeDiv.append(_el('div', text: label)
+            ..style.cssText = lcss.toString());
+        }
+        frame.append(shapeDiv);
       default: // doc
         final ref = '${f['ref'] ?? ''}';
         final doc = docs[ref];

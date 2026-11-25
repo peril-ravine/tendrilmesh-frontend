@@ -36,12 +36,102 @@ class FlatplanEditor {
   int selPageIndex = -1;
   int selFrameIndex = -1;
 
+  // ---- canvas state: undo/redo, zoom ----
+  final List<String> _undo = [];
+  final List<String> _redo = [];
+  String? _prevSig;
+  bool _restoring = false;
+  bool _keysBound = false;
+  double _zoom = 1.0;
+
   /// Leave edit mode and discard any unsaved working copy.
   void close() {
     editing = false;
     work = null;
     selPageIndex = -1;
     selFrameIndex = -1;
+    _undo.clear();
+    _redo.clear();
+    _prevSig = null;
+    _restoring = false;
+    _zoom = 1.0;
+  }
+
+  /// Snapshot tracking for undo/redo. Called at the top of pane(): the
+  /// previous signature is the pre-mutation state, so each entry into
+  /// pane() with changed work pushes one undo step. Restores set
+  /// [_restoring] so they don't push themselves.
+  void _trackWork(Map<String, dynamic> work) {
+    final sig = jsonEncode(work);
+    if (_restoring) {
+      _restoring = false;
+    } else if (_prevSig != null && _prevSig != sig) {
+      _undo.add(_prevSig!);
+      if (_undo.length > 50) _undo.removeAt(0);
+      _redo.clear();
+    }
+    _prevSig = sig;
+  }
+
+  void _restoreWork(String sig) {
+    _restoring = true;
+    work = (jsonDecode(sig) as Map).cast<String, dynamic>();
+    selPageIndex = -1;
+    selFrameIndex = -1;
+    rerender();
+  }
+
+  void _undoStep() {
+    if (_undo.isEmpty) return;
+    _redo.add(jsonEncode(work));
+    if (_redo.length > 50) _redo.removeAt(0);
+    _restoreWork(_undo.removeLast());
+  }
+
+  void _redoStep() {
+    if (_redo.isEmpty) return;
+    _undo.add(jsonEncode(work!));
+    if (_undo.length > 50) _undo.removeAt(0);
+    _restoreWork(_redo.removeLast());
+  }
+
+  /// Ctrl/Cmd+Z, Ctrl+Shift+Z, Ctrl+Y while editing; Ctrl+wheel zoom.
+  void _bindCanvasKeys() {
+    if (_keysBound) return;
+    _keysBound = true;
+    document.addEventListener('keydown', ((KeyboardEvent e) {
+      if (!editing || work == null) return;
+      final mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      final k = e.key.toLowerCase();
+      if (k == 'z' && e.shiftKey) {
+        e.preventDefault();
+        _redoStep();
+      } else if (k == 'z') {
+        e.preventDefault();
+        _undoStep();
+      } else if (k == 'y') {
+        e.preventDefault();
+        _redoStep();
+      } else if (k == '=' || k == '+') {
+        e.preventDefault();
+        _setZoom(_zoom + 0.1);
+      } else if (k == '-' || k == '_') {
+        e.preventDefault();
+        _setZoom(_zoom - 0.1);
+      }
+    }).toJS);
+    document.addEventListener('wheel', ((WheelEvent e) {
+      if (!editing || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      _setZoom(_zoom + (e.deltaY < 0 ? 0.1 : -0.1));
+    }).toJS, AddEventListenerOptions(passive: false));
+  }
+
+  void _setZoom(double z) {
+    _zoom = z.clamp(0.25, 2.5);
+    _zoom = (_zoom * 10).round() / 10;
+    rerender();
   }
 
   static String _inputStyle() =>
@@ -188,9 +278,17 @@ class FlatplanEditor {
   /// frames. Works on this.work; Save PUTs the whole document.
   HTMLElement pane(HTMLElement pane, String slug,
       Map<String, dynamic> issue, Map<String, dynamic> fp) {
-    final work = this.work ??
-        (jsonDecode(jsonEncode(fp)) as Map).cast<String, dynamic>();
-    this.work = work;
+    if (this.work == null) {
+      this.work =
+          (jsonDecode(jsonEncode(fp)) as Map).cast<String, dynamic>();
+      _undo.clear();
+      _redo.clear();
+      _prevSig = null;
+      _restoring = false;
+    }
+    final work = this.work!;
+    _trackWork(work);
+    _bindCanvasKeys();
     final pages = (work['pages'] as List?) ?? <dynamic>[];
     final docs = Flatplan.docLookup(allDocs(), issue);
 
@@ -314,7 +412,7 @@ class FlatplanEditor {
       bar.append(unitSel);
     }
 
-    for (final t in ['doc', 'asset', 'text']) {
+    for (final t in ['doc', 'asset', 'text', 'shape']) {
       final b = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: '+ $t')
         ..style.cssText = 'font-size:0.72rem;';
@@ -337,9 +435,10 @@ class FlatplanEditor {
           'type': t,
           'x': 10.0,
           'y': 10.0,
-          'w': t == 'doc' ? 40.0 : 35.0,
-          'h': t == 'doc' ? 60.0 : 30.0,
+          'w': t == 'doc' ? 40.0 : (t == 'shape' ? 22.0 : 35.0),
+          'h': t == 'doc' ? 60.0 : (t == 'shape' ? 22.0 : 30.0),
           if (t == 'text') 'text': 'Text',
+          if (t == 'shape') 'shape': 'rect',
         };
         fs.add(frame);
         page['frames'] = fs;
@@ -458,16 +557,48 @@ class FlatplanEditor {
       rerender();
     });
     bar.append(addPage);
+
+    // ---- canvas controls: undo/redo + zoom ----
+    for (final (label, fn, tip) in [
+      ('↶ undo', _undoStep, 'Undo (Ctrl+Z)'),
+      ('↷ redo', _redoStep, 'Redo (Ctrl+Shift+Z)'),
+    ]) {
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: label)
+        ..style.cssText = 'font-size:0.72rem;'
+        ..title = tip;
+      (b as HTMLButtonElement).disabled =
+          (_undo.isEmpty && label.contains('undo')) ||
+              (_redo.isEmpty && label.contains('redo'));
+      b.onClick.listen((_) => fn());
+      bar.append(b);
+    }
+    final zoomOut = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '−')
+      ..style.cssText = 'font-size:0.72rem;';
+    zoomOut.onClick.listen((_) => _setZoom(_zoom - 0.1));
+    bar.append(zoomOut);
+    bar.append(_el('span', text: '${(_zoom * 100).round()}%')
+      ..style.cssText = 'font-size:0.75rem;opacity:0.7;min-width:2.6rem;text-align:center;');
+    final zoomIn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '+')
+      ..style.cssText = 'font-size:0.72rem;';
+    zoomIn.onClick.listen((_) => _setZoom(_zoom + 0.1));
+    bar.append(zoomIn);
+    final zoomFit = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'fit')
+      ..style.cssText = 'font-size:0.72rem;';
+    zoomFit.title = 'Reset zoom to 100%';
+    zoomFit.onClick.listen((_) => _setZoom(1.0));
+    bar.append(zoomFit);
+
     bar.append(_el('span')..style.cssText = 'flex:1;');
     final save = _el('button', className: 'trellis-btn', text: 'Save flatplan')
       ..style.cssText = 'font-size:0.85rem;';
     save.onClick.listen((_) => _guard(() async {
           await api.putJson('/pencraft/issues/$slug/flatplan',
               body: work.cast<String, dynamic>());
-          editing = false;
-          this.work = null;
-          selPageIndex = -1;
-          selFrameIndex = -1;
+          close();
           await reloadIssue();
           status('Flatplan saved.');
           rerender();
@@ -475,10 +606,7 @@ class FlatplanEditor {
     final cancel = _el('button', className: 'trellis-btn', text: 'Cancel')
       ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
     cancel.onClick.listen((_) {
-      editing = false;
-      this.work = null;
-      selPageIndex = -1;
-      selFrameIndex = -1;
+      close();
       rerender();
     });
     bar..append(save)..append(cancel);
@@ -492,20 +620,141 @@ class FlatplanEditor {
               issue, workPages(), docs)));
     }
 
-    // ---- sheets ----
+    // ---- canvas: zoomed sheet column + layers panel ----
     final ps = workPages();
     if (ps.isEmpty) {
       pane.append(_el('p', text: 'No pages — add one above.')
         ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
       return pane;
     }
+    final body = _el('div')
+      ..style.cssText = 'display:flex;gap:0.9rem;align-items:flex-start;';
+    final canvas = _el('div')
+      ..style.cssText =
+          'flex:1;min-width:0;overflow:auto;max-height:75vh;border:1px solid rgba(112,86,60,0.2);border-radius:8px;padding:0.6rem;';
+    final scaled = _el('div')
+      ..style.cssText =
+          'transform:scale($_zoom);transform-origin:top left;'
+          'width:${(100 / _zoom).toStringAsFixed(1)}%;';
     for (var pi = 0; pi < ps.length; pi++) {
-      pane.append(_flatplanSheetEdit(
+      scaled.append(_flatplanSheetEdit(
           ps[pi], docs, work, pi, workPages(), rerender));
     }
+    canvas.append(scaled);
+    body.append(canvas);
+    body.append(_layersPanel(ps, work, rerender));
+    pane.append(body);
     Future.delayed(const Duration(milliseconds: 150),
         () => Flatplan.autoFitAll(pane));
     return pane;
+  }
+
+  /// Right-hand layers panel: frames listed top-most first per page.
+  /// Click selects, ▲▼ reorder within the page (z-order), ✕ deletes.
+  HTMLElement _layersPanel(List<Map<String, dynamic>> ps,
+      Map<String, dynamic> work, void Function() rerender) {
+    String glyph(String t) => switch (t) {
+          'doc' => '¶',
+          'asset' => '▣',
+          'text' => 'T',
+          'shape' => '◆',
+          _ => '·',
+        };
+    final panel = _el('div')
+      ..style.cssText =
+          'width:195px;flex-shrink:0;position:sticky;top:0;max-height:70vh;overflow-y:auto;'
+          'border:1px solid rgba(112,86,60,0.25);border-radius:8px;padding:0.5rem 0.6rem;'
+          'font-size:0.78rem;background:rgba(112,86,60,0.04);';
+    panel.append(_el('div', text: 'Layers')
+      ..style.cssText =
+          'font-weight:700;font-size:0.8rem;margin-bottom:0.35rem;');
+    for (var pi = 0; pi < ps.length; pi++) {
+      final fs = ((ps[pi]['frames'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      if (fs.isEmpty) continue;
+      panel.append(_el('div', text: 'Page ${pi + 1}')
+        ..style.cssText =
+            'font-size:0.66rem;font-weight:700;opacity:0.55;'
+            'text-transform:uppercase;letter-spacing:0.05em;'
+            'margin:0.55rem 0 0.15rem;');
+      for (var fi = fs.length - 1; fi >= 0; fi--) {
+        final f = fs[fi];
+        final sel = selPageIndex == pi && selFrameIndex == fi;
+        final row = _el('div')
+          ..style.cssText =
+              'display:flex;align-items:center;gap:0.2rem;padding:0.18rem 0.3rem;'
+              'border-radius:4px;cursor:pointer;'
+              '${sel ? 'background:rgba(43,108,176,0.16);' : ''}';
+        row.append(_el('span', text: glyph('${f['type']}'))
+          ..style.cssText = 'width:0.95rem;text-align:center;opacity:0.65;');
+        final raw = '${f['caption'] ?? f['text'] ?? f['ref'] ?? ''}';
+        final label = raw.isEmpty
+            ? '${f['type'] ?? '?'}'
+            : '${f['type']}: ${raw.length > 20 ? '${raw.substring(0, 20)}…' : raw}';
+        row.append(_el('span', text: label)
+          ..style.cssText =
+              'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+        void mini(String t, void Function() fn) {
+          final b = _el('button', text: t)
+            ..style.cssText =
+                'border:none;background:transparent;cursor:pointer;'
+                'font-size:0.62rem;padding:0 0.12rem;opacity:0.55;line-height:1;';
+          b.onClick.listen((MouseEvent e) {
+            e.stopPropagation();
+            fn();
+          });
+          row.append(b);
+        }
+
+        // fi indexes the frames list in page order; later = on top.
+        mini('▲', () {
+          if (fi >= fs.length - 1) return;
+          final arr = (ps[pi]['frames'] as List).toList();
+          final i = arr.indexWhere((e) =>
+              e is Map && '${e['id']}' == '${f['id']}');
+          if (i < 0 || i >= arr.length - 1) return;
+          arr.insert(i + 1, arr.removeAt(i));
+          ps[pi]['frames'] = arr;
+          rerender();
+        });
+        mini('▼', () {
+          if (fi <= 0) return;
+          final arr = (ps[pi]['frames'] as List).toList();
+          final i = arr.indexWhere((e) =>
+              e is Map && '${e['id']}' == '${f['id']}');
+          if (i <= 0) return;
+          arr.insert(i - 1, arr.removeAt(i));
+          ps[pi]['frames'] = arr;
+          rerender();
+        });
+        mini('✕', () {
+          if (!window.confirm('Delete this frame?')) return;
+          final arr = (ps[pi]['frames'] as List)
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .where((e) => '${e['id']}' != '${f['id']}')
+              .toList();
+          ps[pi]['frames'] = arr;
+          if (selPageIndex == pi) {
+            if (selFrameIndex == fi) {
+              selFrameIndex = -1;
+            } else if (selFrameIndex > fi) {
+              selFrameIndex--;
+            }
+          }
+          rerender();
+        });
+        row.onClick.listen((_) {
+          selPageIndex = pi;
+          selFrameIndex = fi;
+          rerender();
+        });
+        panel.append(row);
+      }
+    }
+    return panel;
   }
 
   /// Property inputs for the selected frame; 'change' events commit
@@ -538,7 +787,7 @@ class FlatplanEditor {
       ..style.cssText = 'font-size:0.78rem;opacity:0.65;width:34px;');
     final typeSel = (document.createElement('select') as HTMLSelectElement)
       ..style.cssText = _inputStyle();
-    for (final t in ['doc', 'asset', 'text']) {
+    for (final t in ['doc', 'asset', 'text', 'shape']) {
       typeSel.append((document.createElement('option') as HTMLOptionElement)
         ..value = t
         ..text = t
@@ -546,10 +795,36 @@ class FlatplanEditor {
     }
     typeSel.onChange.listen((_) => commit(() {
           f['type'] = typeSel.value;
-          if (typeSel.value != 'text' && f['ref'] == null) f['ref'] = '';
+          if (!['text', 'shape'].contains(typeSel.value) &&
+              f['ref'] == null) {
+            f['ref'] = '';
+          }
         }));
     typeRow.append(typeSel);
     card.append(typeRow);
+
+    // Shape kind (shape frames only)
+    if ('${f['type'] ?? 'doc'}' == 'shape') {
+      final kindRow = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.5rem;align-items:center;margin-bottom:0.45rem;';
+      kindRow.append(_el('span', text: 'shape')
+        ..style.cssText = 'font-size:0.78rem;opacity:0.65;width:44px;');
+      final kindSel =
+          (document.createElement('select') as HTMLSelectElement)
+            ..style.cssText = _inputStyle();
+      for (final k in ['rect', 'ellipse']) {
+        kindSel.append(
+            (document.createElement('option') as HTMLOptionElement)
+              ..value = k
+              ..text = k
+              ..selected = k == '${f['shape'] ?? 'rect'}');
+      }
+      kindSel.onChange.listen(
+          (_) => commit(() => f['shape'] = kindSel.value));
+      kindRow.append(kindSel);
+      card.append(kindRow);
+    }
 
     // Ref picker — doc: dropdown of known docs; asset: URL text input.
     final type = '${f['type'] ?? 'doc'}';
@@ -682,8 +957,8 @@ class FlatplanEditor {
       card.append(blkRow);
     }
 
-    // Caption (doc/asset) or text body
-    if (type == 'text') {
+    // Caption (doc/asset) or text body / shape label
+    if (type == 'text' || type == 'shape') {
       final ta = document.createElement('textarea') as HTMLTextAreaElement
         ..value = '${f['text'] ?? ''}'
         ..rows = 3
@@ -771,7 +1046,7 @@ class FlatplanEditor {
     bindText(bgI, 'bg', '#hex / color / blank = default');
     card.append(styleRow('bg', bgI));
 
-    if (type == 'text' || type == 'doc') {
+    if (type != 'asset') {
       final colorI = (document.createElement('input') as HTMLInputElement);
       bindText(colorI, 'color', '#hex / color / blank = ink');
       card.append(styleRow('color', colorI));
