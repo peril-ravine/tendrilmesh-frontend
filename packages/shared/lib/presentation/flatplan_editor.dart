@@ -35,6 +35,7 @@ class FlatplanEditor {
   List<Map<String, dynamic>>? _kits;
   int selPageIndex = -1;
   int selFrameIndex = -1;
+  final Set<String> _selIds = {};
 
   // ---- canvas state: undo/redo, zoom ----
   final List<String> _undo = [];
@@ -50,6 +51,7 @@ class FlatplanEditor {
     work = null;
     selPageIndex = -1;
     selFrameIndex = -1;
+    _selIds.clear();
     _undo.clear();
     _redo.clear();
     _prevSig = null;
@@ -78,6 +80,7 @@ class FlatplanEditor {
     work = (jsonDecode(sig) as Map).cast<String, dynamic>();
     selPageIndex = -1;
     selFrameIndex = -1;
+    _selIds.clear();
     rerender();
   }
 
@@ -285,6 +288,7 @@ class FlatplanEditor {
       _redo.clear();
       _prevSig = null;
       _restoring = false;
+      _selIds.clear();
     }
     final work = this.work!;
     _trackWork(work);
@@ -736,6 +740,7 @@ class FlatplanEditor {
               .map((e) => e.cast<String, dynamic>())
               .where((e) => '${e['id']}' != '${f['id']}')
               .toList();
+          _selIds.remove('${f['id']}');
           ps[pi]['frames'] = arr;
           if (selPageIndex == pi) {
             if (selFrameIndex == fi) {
@@ -1189,6 +1194,47 @@ class FlatplanEditor {
     }
     card.append(zRow);
 
+    // ---- align / distribute (shift+click selects multiple) ----
+    final selCount = _selectedFrames(workPages).length;
+    if (selCount > 0) {
+      final alignRow = _el('div')
+        ..style.cssText =
+            'display:flex;flex-wrap:wrap;gap:0.3rem;margin:0.5rem 0 0.4rem;'
+            'align-items:center;';
+      alignRow.append(_el('span',
+              text: selCount > 1 ? 'align $selCount' : 'align')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;width:52px;');
+      for (final (label, mode) in [
+        ('left', 'left'), ('h-center', 'centerX'), ('right', 'right'),
+        ('top', 'top'), ('v-center', 'middleY'), ('bottom', 'bottom'),
+      ]) {
+        final b = _el('button',
+            className: 'trellis-btn trellis-btn-sm', text: label)
+          ..style.cssText = 'font-size:0.68rem;padding:0.2rem 0.45rem;';
+        b.onClick.listen((_) => commit(() => _alignFrames(mode, workPages)));
+        alignRow.append(b);
+      }
+      card.append(alignRow);
+      final distRow = _el('div')
+        ..style.cssText =
+            'display:flex;flex-wrap:wrap;gap:0.3rem;margin-bottom:0.4rem;'
+            'align-items:center;';
+      distRow.append(_el('span', text: 'distribute')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;width:52px;');
+      for (final (label, mode) in [
+        ('⇹ horizontal', 'distX'), ('⇵ vertical', 'distY'),
+      ]) {
+        final b = _el('button',
+            className: 'trellis-btn trellis-btn-sm', text: label)
+          ..style.cssText = 'font-size:0.68rem;padding:0.2rem 0.45rem;'
+          '${selCount < 3 ? 'opacity:0.4;' : ''}';
+        (b as HTMLButtonElement).disabled = selCount < 3;
+        b.onClick.listen((_) => commit(() => _alignFrames(mode, workPages)));
+        distRow.append(b);
+      }
+      card.append(distRow);
+    }
+
     // Delete frame
     final del = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Delete frame')
@@ -1201,11 +1247,104 @@ class FlatplanEditor {
                 e is Map && '${e['id']}' == '${f['id']}');
             p['frames'] = fs;
           }
+          _selIds.remove('${f['id']}');
           selPageIndex = -1;
           selFrameIndex = -1;
         }));
     card.append(del);
     return card;
+  }
+
+  /// Frames participating in align/distribute: everything in
+  /// [_selIds] on the primary page, plus the primary frame itself.
+  List<Map<String, dynamic>> _selectedFrames(
+      List<Map<String, dynamic>> workPages) {
+    if (selPageIndex < 0 || selPageIndex >= workPages.length) {
+      return const [];
+    }
+    final fs = ((workPages[selPageIndex]['frames'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    return fs
+        .where((fr) =>
+            _selIds.contains('${fr['id']}') || fs.indexOf(fr) == selFrameIndex)
+        .toList();
+  }
+
+  /// Align/distribute selected frames on the primary page. One frame
+  /// aligns to the page box (0–100%); several align to their own
+  /// bounding box. distX/distY need at least 3 frames.
+  void _alignFrames(String mode,
+      List<Map<String, dynamic>> workPages) {
+    final targets = _selectedFrames(workPages);
+    if (targets.isEmpty) return;
+    if (mode.startsWith('dist') && targets.length < 3) {
+      status('Distribute needs 3+ selected frames on one page.');
+      return;
+    }
+    double v(Map<String, dynamic> f, String k) {
+      final x = f[k];
+      return x is num ? x.toDouble() : 0;
+    }
+
+    if (mode == 'distX' || mode == 'distY') {
+      final horizontal = mode == 'distX';
+      final sorted = targets.toList()
+        ..sort((a, b) => v(a, horizontal ? 'x' : 'y')
+            .compareTo(v(b, horizontal ? 'x' : 'y')));
+      final pos = horizontal ? 'x' : 'y';
+      final size = horizontal ? 'w' : 'h';
+      final first = v(sorted.first, pos);
+      final last = v(sorted.last, pos) + v(sorted.last, size);
+      final totalSize =
+          sorted.fold<double>(0, (a, f) => a + v(f, size));
+      final gap = (last - first - totalSize) / (sorted.length - 1);
+      var cursor = first;
+      for (final f in sorted) {
+        f[pos] = cursor;
+        cursor += v(f, size) + gap;
+      }
+    } else {
+      double bx, by, bw, bh;
+      if (targets.length == 1) {
+        bx = 0;
+        by = 0;
+        bw = 100;
+        bh = 100;
+      } else {
+        bx = targets.map((f) => v(f, 'x')).reduce((a, b) => a < b ? a : b);
+        by = targets.map((f) => v(f, 'y')).reduce((a, b) => a < b ? a : b);
+        final ex = targets
+            .map((f) => v(f, 'x') + v(f, 'w'))
+            .reduce((a, b) => a > b ? a : b);
+        final ey = targets
+            .map((f) => v(f, 'y') + v(f, 'h'))
+            .reduce((a, b) => a > b ? a : b);
+        bw = ex - bx;
+        bh = ey - by;
+      }
+      for (final f in targets) {
+        final w = v(f, 'w'), h = v(f, 'h');
+        switch (mode) {
+          case 'left':
+            f['x'] = bx;
+          case 'centerX':
+            f['x'] = bx + (bw - w) / 2;
+          case 'right':
+            f['x'] = bx + bw - w;
+          case 'top':
+            f['y'] = by;
+          case 'middleY':
+            f['y'] = by + (bh - h) / 2;
+          case 'bottom':
+            f['y'] = by + bh - h;
+        }
+        f['x'] = (f['x'] as num).clamp(0.0, 100.0 - w);
+        f['y'] = (f['y'] as num).clamp(0.0, 100.0 - h);
+      }
+    }
+    rerender();
   }
 
   /// Sheet in edit mode: frames are positioned from this.work and
@@ -1264,6 +1403,9 @@ class FlatplanEditor {
       final selected = pi == selPageIndex && fi == selFrameIndex;
       if (selected) {
         el.style.outline = '2px solid #2b6cb0';
+        el.style.outlineOffset = '-1px';
+      } else if (_selIds.contains('${fm['id']}')) {
+        el.style.outline = '1px dashed #2b6cb0';
         el.style.outlineOffset = '-1px';
       }
       _makeFrameInteractive(el, fm, sheet, pi, fi, rerender);
@@ -1326,7 +1468,21 @@ class FlatplanEditor {
         document.removeEventListener('mouseup', upJs);
         if (moved) {
           rerender();
-        } else if (pi != selPageIndex || fi != selFrameIndex) {
+        } else {
+          // Plain click selects one; shift+click toggles in the
+          // multi-selection used by align/distribute.
+          final id = '${f['id']}';
+          if (ev.shiftKey) {
+            if (_selIds.contains(id)) {
+              _selIds.remove(id);
+            } else {
+              _selIds.add(id);
+            }
+          } else {
+            _selIds
+              ..clear()
+              ..add(id);
+          }
           selPageIndex = pi;
           selFrameIndex = fi;
           rerender();
