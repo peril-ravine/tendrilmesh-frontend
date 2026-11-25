@@ -871,9 +871,11 @@ class OfficeApp {
         _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Note')
           ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
     newBtn.onClick.listen((_) => _guard(() async {
+          // Notes require a non-empty body (PUT can't empty one
+          // either) — seed the blank rich-text paragraph.
           final data = await _api.postJson('/studio/notes', body: {
             'title': '',
-            'body': ' ',
+            'body': '<p><br></p>',
           });
           final slug = '${(data['note'] as Map?)?['slug'] ?? ''}';
           await _loadNotes();
