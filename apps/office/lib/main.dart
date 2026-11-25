@@ -3781,6 +3781,68 @@ class OfficeApp {
     return s.w / s.h;
   }
 
+  /// Auto-place issue documents that aren't framed yet, in assembly
+  /// order, into a 2×3 grid per sheet. Returns the count placed.
+  /// [pages] is the editor's working page list; [work] receives the
+  /// updated pages list (new sheets appended as needed).
+  int _autoPlaceDocs(List<Map<String, dynamic>> pages,
+      Map<String, dynamic> work, Map<String, dynamic> issue) {
+    const slotsPerPage = 6;
+    final used = <String>{};
+    for (final p in pages) {
+      for (final f in ((p['frames'] as List?) ?? const [])) {
+        if (f is Map && '${f['type']}' == 'doc') {
+          final r = '${f['ref'] ?? ''}';
+          if (r.isNotEmpty) used.add(r);
+        }
+      }
+    }
+    var placed = 0;
+    for (final r in ((issue['resolved'] as List?) ?? const [])) {
+      if (r is! Map) continue;
+      final slug = '${r['slug'] ?? ''}';
+      if (slug.isEmpty || slug == 'null' || used.contains(slug)) continue;
+      // First page with a free grid slot, else a new sheet.
+      Map<String, dynamic>? page;
+      var slot = -1;
+      for (final p in pages) {
+        final n = ((p['frames'] as List?) ?? const []).length;
+        if (n < slotsPerPage) {
+          page = p;
+          slot = n;
+          break;
+        }
+      }
+      if (page == null) {
+        page = {
+          'id': 'p${DateTime.now().millisecondsSinceEpoch}',
+          'frames': <dynamic>[],
+        };
+        pages.add(page);
+        slot = 0;
+      }
+      final col = slot % 2, row = slot ~/ 2;
+      final fs = ((page['frames'] as List?) ?? <dynamic>[])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      fs.add({
+        'id': 'f${DateTime.now().millisecondsSinceEpoch}$placed',
+        'type': 'doc',
+        'ref': slug,
+        'x': col == 0 ? 4.0 : 52.0,
+        'y': 4.0 + row * 31.0,
+        'w': 44.0,
+        'h': 28.0,
+      });
+      page['frames'] = fs;
+      used.add(slug);
+      placed++;
+    }
+    if (placed > 0) work['pages'] = pages;
+    return placed;
+  }
+
   /// Media URLs attached to docs referenced by this flatplan (or in
   /// the issue), pinned to the top of the asset picker.
   List<String> _flatplanPinnedMedia(Map<String, dynamic> issue,
@@ -4201,6 +4263,21 @@ class OfficeApp {
       });
       bar.append(b);
     }
+    final autoBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Auto-place docs')
+      ..style.cssText = 'font-size:0.72rem;';
+    autoBtn.title =
+        'Place issue documents not yet on the flatplan, in assembly order';
+    autoBtn.onClick.listen((_) {
+      final placed = _autoPlaceDocs(workPages(), work, _issueDetail ?? {});
+      if (placed == 0) {
+        _status('Nothing to place — all issue documents are already framed.');
+      } else {
+        _status('Placed $placed document(s) — Save flatplan to keep.');
+      }
+      rerender();
+    });
+    bar.append(autoBtn);
     final addPage = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: '+ page')
       ..style.cssText = 'font-size:0.72rem;';
