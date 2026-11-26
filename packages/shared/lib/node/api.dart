@@ -139,6 +139,38 @@ class TrellisApi {
     _decode(res);
   }
 
+  /// PUT /api/auth/profile — name/email/password/bio/preferences.
+  /// preferences merge server-side; chat_name is the chat nickname.
+  /// Returns the updated user record.
+  Future<Map<String, dynamic>> updateProfile(
+      Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/auth/profile'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    user = data;
+    return data;
+  }
+
+  /// POST /api/profile/avatar — multipart image; sets avatar_path.
+  /// Returns the new avatar URL path (/wasm/user-assets/…).
+  Future<String> uploadAvatar(
+      Uint8List bytes, String filename, String mime) async {
+    final req = http.MultipartRequest('POST', _u('/api/profile/avatar'));
+    req.headers.addAll(_headers..remove('Content-Type'));
+    req.files.add(http.MultipartFile.fromBytes('avatar', bytes,
+        filename: filename, contentType: MediaType.parse(mime)));
+    final res = await http.Response.fromStream(await req.send());
+    final data = _decode(res);
+    return '${data['avatar_url'] ?? ''}';
+  }
+
+  /// DELETE /api/profile/avatar — clears avatar_path.
+  Future<void> deleteAvatar() async {
+    final res = await http.delete(_u('/api/profile/avatar'),
+        headers: _headers);
+    _decode(res);
+  }
+
   /// POST /api/presence/ping — bumps last_activity so other clients
   /// show us online. Call every ~45s while the app is in use.
   Future<void> presencePing() async {
