@@ -220,6 +220,15 @@ class TrellisApi {
         .toList();
   }
 
+  /// POST /api/studio/meetings {title, slots?, scheduled_start?}
+  Future<Map<String, dynamic>> studioMeetingCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/studio/meetings'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['meeting'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
   /// GET /api/studio/meetings/{slug}
   Future<Map<String, dynamic>> studioMeeting(String slug) async {
     final res = await http.get(_u('/api/studio/meetings/$slug'),
