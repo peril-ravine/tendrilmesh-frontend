@@ -58,6 +58,30 @@ class Conversation {
       );
 }
 
+/// Quick-react emoji set — mirrors the node's REACTION_EMOJIS whitelist.
+const kQuickReactions = ['👍', '❤️', '😂', '🎉', '😮', '🙏'];
+
+/// Aggregated emoji reactions on a chat message — one entry per emoji
+/// present, with the total count and whether the viewer reacted.
+class MessageReaction {
+  final String emoji;
+  final int count;
+  final bool reactedByMe;
+
+  const MessageReaction({
+    required this.emoji,
+    required this.count,
+    required this.reactedByMe,
+  });
+
+  factory MessageReaction.fromJson(Map<String, dynamic> json) =>
+      MessageReaction(
+        emoji: '${json['emoji'] ?? ''}',
+        count: (json['count'] as num?)?.toInt() ?? 0,
+        reactedByMe: json['reacted_by_me'] == true,
+      );
+}
+
 class ChatMessage {
   final int id;
   final int senderId;
@@ -66,6 +90,7 @@ class ChatMessage {
   final String messageType;
   final String? attachmentUrl;
   final String? attachmentType;
+  final List<MessageReaction> reactions;
   final String createdAt;
 
   const ChatMessage({
@@ -76,6 +101,7 @@ class ChatMessage {
     required this.messageType,
     this.attachmentUrl,
     this.attachmentType,
+    this.reactions = const [],
     required this.createdAt,
   });
 
@@ -87,6 +113,10 @@ class ChatMessage {
         messageType: '${json['message_type'] ?? 'text'}',
         attachmentUrl: json['attachment_url'] as String?,
         attachmentType: json['attachment_type'] as String?,
+        reactions: ((json['reactions'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => MessageReaction.fromJson(e.cast<String, dynamic>()))
+            .toList(),
         createdAt: '${json['created_at'] ?? ''}',
       );
 }

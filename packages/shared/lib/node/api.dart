@@ -111,6 +111,18 @@ class TrellisApi {
     return ChatMessage.fromJson(msg);
   }
 
+  /// POST /api/conversations/{cid}/messages/{mid}/react — toggles [emoji];
+  /// returns true when the reaction was added, false when removed.
+  Future<bool> reactToMessage(
+      int conversationId, int messageId, String emoji) async {
+    final res = await http.post(
+        _u('/api/conversations/$conversationId/messages/$messageId/react'),
+        headers: _headers,
+        body: jsonEncode({'emoji': emoji}));
+    final data = _decode(res);
+    return data['reacted'] == true;
+  }
+
   /// POST /api/assets/user — multipart upload; returns {id, name, url}
   /// where url is a /wasm/user-assets/… path usable as attachment_url.
   Future<Map<String, dynamic>> uploadUserAsset(Uint8List bytes,

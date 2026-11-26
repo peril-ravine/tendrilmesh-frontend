@@ -1,6 +1,7 @@
 library trellis_shared.presentation.sections.social_chat;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
@@ -11,6 +12,7 @@ import '../../application/services/service_locator.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
+import '../../node/models.dart' show kQuickReactions;
 import '../../widgets/social/social_service.dart';
 import '../../widgets/social/social_widgets.dart';
 import 'client_portal_common.dart';
@@ -490,6 +492,7 @@ class _SocialChat {
   int? _threadConvId;
   HTMLDivElement? _scroller;
   final Map<String, Element> _msgRows = {};
+  final Map<String, String> _msgSig = {};
 
   Future<void> _openThread(int id, {bool silent = false}) async {
     final conv = await _service.conversation(id);
@@ -497,6 +500,7 @@ class _SocialChat {
     if (conv == null) {
       _thread.textContent = '';
       _msgRows.clear();
+      _msgSig.clear();
       _scroller = null;
       _threadConvId = null;
       _thread.append(document.createElement('p') as HTMLParagraphElement
@@ -517,6 +521,7 @@ class _SocialChat {
   void _rebuildThreadShell(Map<String, dynamic> conv, int id) {
     _thread.textContent = '';
     _msgRows.clear();
+    _msgSig.clear();
     _threadConvId = id;
 
     // Direct threads title by the other participant.
@@ -562,8 +567,12 @@ class _SocialChat {
       final key = m['id']?.toString() ??
           '${m['created_at']}|${m['body']}';
       seen.add(key);
+      // Reactions change without the message changing — fold them into
+      // the row signature so a reaction rebuilds just that bubble.
+      final sig =
+          '${m['created_at']}|${jsonEncode(m['reactions'] ?? const [])}';
       final existing = _msgRows[key];
-      if (existing != null) {
+      if (existing != null && _msgSig[key] == sig) {
         final when = existing.querySelector('.social-msg-when');
         if (when != null) {
           when.textContent = socialWhen(
@@ -571,8 +580,10 @@ class _SocialChat {
         }
         continue;
       }
+      existing?.remove();
       final bubble = _msgBubble(m, now);
       _msgRows[key] = bubble;
+      _msgSig[key] = sig;
       scroller.appendChild(bubble);
       appended = true;
     }
@@ -581,6 +592,7 @@ class _SocialChat {
         .toList();
     for (final k in stale) {
       _msgRows.remove(k)?.remove();
+      _msgSig.remove(k);
     }
     if (appended && (wasNearBottom || _msgRows.length == msgs.length)) {
       scroller.scrollTop = scroller.scrollHeight.toDouble();
@@ -599,10 +611,96 @@ class _SocialChat {
     row.append(document.createElement('p') as HTMLParagraphElement
       ..className = 'social-msg-body'
       ..textContent = '${m['body'] ?? ''}');
-    row.append(document.createElement('span') as HTMLSpanElement
+
+    // Reaction chips — one pill per emoji with count; highlighted
+    // when the viewer is among the reactors.
+    final reactions = (m['reactions'] as List? ?? const [])
+        .whereType<Map>()
+        .map((r) => r.cast<String, dynamic>())
+        .toList();
+    if (reactions.isNotEmpty) {
+      final chips = document.createElement('div') as HTMLDivElement
+        ..className = 'social-msg-reactions';
+      for (final r in reactions) {
+        final chip = document.createElement('button') as HTMLButtonElement
+          ..className = 'social-reaction'
+          ..type = 'button';
+        if (r['reacted_by_me'] == true) {
+          chip.classList.add('social-reaction-mine');
+        }
+        final count = (r['count'] as num?)?.toInt() ?? 0;
+        chip.textContent =
+            '${r['emoji']}${count > 1 ? ' $count' : ''}';
+        final mid = (m['id'] as num?)?.toInt();
+        final cid = _threadConvId;
+        final emoji = '${r['emoji'] ?? ''}';
+        chip.title = 'Toggle reaction';
+        chip.addEventListener('click', (web.MouseEvent e) {
+          e.stopPropagation();
+          if (mid == null || cid == null || emoji.isEmpty) return;
+          unawaited(() async {
+            await _service.reactMessage(cid, mid, emoji);
+            unawaited(_openThread(cid, silent: true));
+          }());
+        }.toJS);
+        chips.appendChild(chip);
+      }
+      row.appendChild(chips);
+    }
+
+    final foot = document.createElement('div') as HTMLDivElement
+      ..className = 'social-msg-foot';
+    foot.append(document.createElement('span') as HTMLSpanElement
       ..className = 'social-msg-when'
-      ..textContent = socialWhen(socialParseTs('${m['created_at'] ?? ''}'), now));
+      ..textContent =
+          socialWhen(socialParseTs('${m['created_at'] ?? ''}'), now));
+    final mid = (m['id'] as num?)?.toInt();
+    if (mid != null) {
+      foot.appendChild(_reactButton(m, mid));
+    }
+    row.appendChild(foot);
     return row;
+  }
+
+  /// Small ☺ toggle that opens the quick-react emoji bar under the
+  /// message. Clicking an emoji posts the toggle and refreshes.
+  HTMLButtonElement _reactButton(Map<String, dynamic> m, int messageId) {
+    final btn = document.createElement('button') as HTMLButtonElement
+      ..className = 'social-msg-react'
+      ..type = 'button'
+      ..textContent = '☺'
+      ..title = 'React';
+    btn.addEventListener('click', (web.MouseEvent e) {
+      e.stopPropagation();
+      final cid = _threadConvId;
+      if (cid == null) return;
+      final row = btn.closest('.social-msg') as HTMLDivElement?;
+      if (row == null) return;
+      final existing = row.querySelector('.social-react-bar');
+      if (existing != null) {
+        existing.remove();
+        return;
+      }
+      final bar = document.createElement('div') as HTMLDivElement
+        ..className = 'social-react-bar';
+      for (final emoji in kQuickReactions) {
+        final opt = document.createElement('button') as HTMLButtonElement
+          ..className = 'social-react-option'
+          ..type = 'button'
+          ..textContent = emoji;
+        opt.addEventListener('click', (web.MouseEvent ev) {
+          ev.stopPropagation();
+          bar.remove();
+          unawaited(() async {
+            await _service.reactMessage(cid, messageId, emoji);
+            unawaited(_openThread(cid, silent: true));
+          }());
+        }.toJS);
+        bar.appendChild(opt);
+      }
+      row.appendChild(bar);
+    }.toJS);
+    return btn;
   }
 
   HTMLDivElement _msgComposer(int conversationId) {

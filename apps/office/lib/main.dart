@@ -9,6 +9,7 @@ import 'package:trellis_shared/trellis_shared.dart';
 import 'package:trellis_shared/presentation/opa/ui_kit.dart';
 import 'package:trellis_shared/presentation/opa/image_picker.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
+import 'package:trellis_shared/node/models.dart' show kQuickReactions;
 
 void main() {
   final appLogger = AppLogger()
@@ -6067,6 +6068,12 @@ class OfficeApp {
       _paintChat();
     });
     meta.append(replyBtn);
+    final reactBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '☺')
+      ..style.cssText = 'font-size:0.65rem;padding:0 0.35rem;opacity:0.55;';
+    reactBtn.title = 'React';
+    reactBtn.onClick.listen((_) => _toggleChatReactBar(col, m));
+    meta.append(reactBtn);
     col.append(meta);
 
     // Reply quote
@@ -6107,8 +6114,70 @@ class OfficeApp {
               'max-width:82%;padding:0.45rem 0.65rem;border-radius:10px;font-size:0.85rem;line-height:1.4;${mine ? 'background:rgba(70,110,200,0.35);' : 'background:rgba(112,86,60,0.14);'}');
       }
     }
+    // Reaction chips — one pill per emoji, highlighted when mine.
+    final reactions = ((m['reactions'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    if (reactions.isNotEmpty) {
+      final chips = _el('div')
+        ..style.cssText =
+            'display:flex;flex-wrap:wrap;gap:0.25rem;margin-top:0.25rem;';
+      for (final r in reactions) {
+        final count = (r['count'] as num?)?.toInt() ?? 0;
+        final mineRx = r['reacted_by_me'] == true;
+        final chip = _el('button',
+            text: '${r['emoji']}${count > 1 ? ' $count' : ''}')
+          ..style.cssText =
+              'font-size:0.78rem;padding:0.05rem 0.45rem;border-radius:999px;cursor:pointer;border:1px solid ${mineRx ? 'rgba(70,110,200,0.8)' : 'rgba(112,86,60,0.35)'};background:${mineRx ? 'rgba(70,110,200,0.18)' : 'rgba(112,86,60,0.08)'};';
+        chip.title = 'Toggle reaction';
+        chip.onClick.listen((_) => _guard(() async {
+              final cid = _chatConvId;
+              final mid = (m['id'] as num?)?.toInt();
+              final emoji = '${r['emoji'] ?? ''}';
+              if (cid == null || mid == null || emoji.isEmpty) return;
+              await _api.postJson(
+                  '/conversations/$cid/messages/$mid/react',
+                  body: {'emoji': emoji});
+              await _chatRefresh();
+            }));
+        chips.append(chip);
+      }
+      col.append(chips);
+    }
     row.append(col);
     return row;
+  }
+
+  /// ☺ button on a message — toggles a quick-react emoji bar under the
+  /// message content; picking one posts the toggle and refreshes.
+  void _toggleChatReactBar(HTMLElement col, Map<String, dynamic> m) {
+    final existing = col.querySelector('.chat-react-bar');
+    if (existing != null) {
+      existing.remove();
+      return;
+    }
+    final convId = _chatConvId;
+    final mid = (m['id'] as num?)?.toInt();
+    if (convId == null || mid == null) return;
+    final bar = _el('div')
+      ..className = 'chat-react-bar'
+      ..style.cssText =
+          'display:flex;gap:0.15rem;margin-top:0.25rem;padding:0.2rem;border-radius:10px;background:rgba(112,86,60,0.1);';
+    for (final emoji in kQuickReactions) {
+      final opt = _el('button', text: emoji)
+        ..style.cssText =
+            'border:none;background:transparent;font-size:1.05rem;cursor:pointer;padding:0.1rem 0.3rem;border-radius:6px;';
+      opt.onClick.listen((_) => _guard(() async {
+            bar.remove();
+            await _api.postJson(
+                '/conversations/$convId/messages/$mid/react',
+                body: {'emoji': emoji});
+            await _chatRefresh();
+          }));
+      bar.append(opt);
+    }
+    col.append(bar);
   }
 
   /// Poll card: question (message body) + option rows with tallies.

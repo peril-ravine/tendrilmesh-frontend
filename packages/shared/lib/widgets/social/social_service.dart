@@ -353,6 +353,19 @@ class SocialService {
     }
   }
 
+  /// Toggle an emoji reaction on a message. Returns true when added.
+  Future<bool> reactMessage(
+      int conversationId, int messageId, String emoji) async {
+    try {
+      final res = await _api.postJson(
+          '/conversations/$conversationId/messages/$messageId/react',
+          body: {'emoji': emoji});
+      return res['reacted'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Mark a conversation read for me.
   Future<bool> markConversationRead(int id) async {
     try {
