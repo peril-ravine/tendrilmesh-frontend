@@ -5039,11 +5039,15 @@ class OfficeApp {
 
     final slug = '${d['slug']}';
     final status = '${d['status'] ?? 'draft'}';
+    // Published = printed. The whole editor goes read-only; corrections
+    // are new retraction documents, never edits.
+    final published = status == 'published';
 
     // Title + meta row
     final titleInput = document.createElement('input') as HTMLInputElement
       ..value = '${d['title'] ?? ''}'
       ..placeholder = 'Title'
+      ..disabled = published
       ..style.cssText =
           '${_inputStyle()}font-size:1.05rem;font-weight:600;width:100%;margin-bottom:0.5rem;';
     pane.append(titleInput);
@@ -5073,15 +5077,18 @@ class OfficeApp {
       if (k == '${d['kind'] ?? 'article'}') opt.selected = true;
       kindSel.append(opt);
     }
+    kindSel.disabled = published;
     final assignInput = document.createElement('input') as HTMLInputElement
       ..value = '${d['assigned_to'] ?? ''}'
       ..placeholder = 'Assign to (name/email)'
+      ..disabled = published
       ..style.cssText = _inputStyle() + 'flex:1;min-width:160px;';
     final tagsInput = document.createElement('input') as HTMLInputElement
       ..value = ((d['tags'] as List?) ?? const [])
           .whereType<String>()
           .join(', ')
       ..placeholder = 'Tags (comma-separated — song, recipe, poem…)'
+      ..disabled = published
       ..style.cssText = _inputStyle() + 'flex:1;min-width:160px;';
     final metaRow = _el('div')
       ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.75rem;';
@@ -5097,6 +5104,14 @@ class OfficeApp {
     // Body — articles are text; images are placed as flatplan frames.
     final bodyWrap = _richEditor('body', 'Body', '${d['body'] ?? ''}', 420,
         images: false);
+    if (published) {
+      // Lock the contenteditable body + hide the formatting toolbar;
+      // text stays selectable for copying.
+      bodyWrap.querySelector('.opa-rich-body')
+          ?.setAttribute('contenteditable', 'false');
+      bodyWrap.querySelector('.opa-rich-toolbar')
+          ?.setAttribute('style', 'display:none;');
+    }
     pane.append(bodyWrap);
 
     // Attached media — surfaced at the top of the flatplan asset picker.
@@ -5116,16 +5131,19 @@ class OfficeApp {
           ..setAttribute('src', mediaList[i])
           ..style.cssText =
               'width:100%;height:100%;object-fit:cover;display:block;';
-        final rm = _el('button', text: '✕')
-          ..style.cssText =
-              'position:absolute;top:1px;right:1px;width:16px;height:16px;padding:0;'
-              'font-size:0.65rem;line-height:16px;border:none;border-radius:50%;'
-              'background:rgba(0,0,0,0.7);color:#f4f4f4;cursor:pointer;';
-        rm.onClick.listen((_) {
-          mediaList.removeAt(i);
-          renderMedia();
-        });
-        thumb..append(img)..append(rm);
+        thumb.append(img);
+        if (!published) {
+          final rm = _el('button', text: '✕')
+            ..style.cssText =
+                'position:absolute;top:1px;right:1px;width:16px;height:16px;padding:0;'
+                'font-size:0.65rem;line-height:16px;border:none;border-radius:50%;'
+                'background:rgba(0,0,0,0.7);color:#f4f4f4;cursor:pointer;';
+          rm.onClick.listen((_) {
+            mediaList.removeAt(i);
+            renderMedia();
+          });
+          thumb.append(rm);
+        }
         mediaGrid.append(thumb);
       }
       if (mediaList.isEmpty) {
@@ -5150,6 +5168,7 @@ class OfficeApp {
         renderMedia();
       });
     });
+    if (published) addMedia.style.display = 'none';
     mediaHead.append(addMedia);
     renderMedia();
     pane
@@ -5185,7 +5204,14 @@ class OfficeApp {
       _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
     }
 
-    act('Save', save);
+    if (published) {
+      actions.append(_el('div',
+              text: 'Published — locked for print. File a retraction to correct it.')
+          ..style.cssText =
+              'font-size:0.82rem;opacity:0.65;align-self:center;');
+    } else {
+      act('Save', save);
+    }
     switch (status) {
       case 'draft':
         act('Submit for review', () async {
