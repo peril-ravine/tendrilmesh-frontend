@@ -5203,22 +5203,62 @@ class OfficeApp {
     }
     pane.append(actions);
 
-    // Revision notes
+    // Review notes — standalone comments accumulate here without moving
+    // the doc through the pipeline; request-changes notes are tagged too.
     final notes = (d['revision_notes'] as List?) ?? const [];
-    if (notes.isNotEmpty) {
-      final card = _el('div')
-        ..style.cssText =
-            'margin-top:1.25rem;border:1px solid rgba(200,160,40,0.4);border-radius:8px;padding:0.75rem 1rem;';
-      card.append(_el('div', text: 'Revision notes')
-        ..style.cssText =
-            'font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;opacity:0.7;margin-bottom:0.4rem;');
-      for (final n in notes.whereType<Map>()) {
-        card.append(_el('div',
-                text: '• ${n['note']} — ${n['by'] ?? ''} · ${_fmtDate('${n['at']}')}')
-            ..style.cssText = 'font-size:0.82rem;padding:0.15rem 0;');
-      }
-      pane.append(card);
+    final card = _el('div')
+      ..style.cssText =
+          'margin-top:1.25rem;border:1px solid rgba(200,160,40,0.4);border-radius:8px;padding:0.75rem 1rem;';
+    card.append(_el('div', text: 'Review notes')
+      ..style.cssText =
+          'font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;opacity:0.7;margin-bottom:0.4rem;');
+    if (notes.isEmpty) {
+      card.append(_el('p', text: 'No notes yet — start the discussion below.')
+        ..style.cssText = 'font-size:0.82rem;opacity:0.55;margin:0 0 0.5rem;');
     }
+    for (final n in notes.whereType<Map>()) {
+      final isChanges = '${n['kind'] ?? ''}' == 'changes';
+      final row = _el('div')
+        ..style.cssText = 'font-size:0.82rem;padding:0.15rem 0;';
+      row.append(_el('span',
+              text: isChanges ? '⚑ ' : '• ',
+            )
+          ..style.cssText = isChanges ? 'color:#8a6d1a;' : '');
+      row.append(_el('span', text: '${n['note']}')
+        ..style.cssText = 'white-space:pre-wrap;');
+      row.append(_el('span',
+              text: ' — ${n['by'] ?? ''} · ${_fmtDate('${n['at']}')}')
+          ..style.cssText = 'opacity:0.55;font-size:0.78rem;');
+      card.append(row);
+    }
+    // Add-note composer — visible to author and admins (server enforces).
+    final noteRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.4rem;margin-top:0.5rem;';
+    final noteI = document.createElement('input') as HTMLInputElement
+      ..placeholder = 'Add a review note…'
+      ..style.cssText = '${_inputStyle()}flex:1;';
+    final noteBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Add note')
+      ..style.cssText = 'font-size:0.78rem;';
+    Future<void> postNote() async {
+      final note = noteI.value.trim();
+      if (note.isEmpty) return;
+      await _api.postJson('/pencraft/docs/$slug/notes', body: {'note': note});
+      await _afterAction(slug);
+    }
+
+    noteBtn.onClick.listen((_) => _guard(postNote));
+    noteI.onKeyDown.listen((KeyboardEvent e) {
+      if (e.key == 'Enter') {
+        e.preventDefault();
+        _guard(postNote);
+      }
+    });
+    noteRow
+      ..append(noteI)
+      ..append(noteBtn);
+    card.append(noteRow);
+    pane.append(card);
 
     return pane;
   }
