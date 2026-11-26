@@ -6918,7 +6918,7 @@ class OfficeApp {
     }
 
     late final HTMLElement overlay;
-    overlay = _modal('How Office works', [body], [
+    overlay = _modal('Help', [body], [
       ('Close', () async => overlay.remove()),
     ], showCancel: false);
     host.append(overlay);
