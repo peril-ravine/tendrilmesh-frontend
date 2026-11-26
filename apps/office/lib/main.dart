@@ -5188,11 +5188,25 @@ class OfficeApp {
           await _afterAction(slug);
         });
         act('Request changes', () async {
-          final note = window.prompt('What needs to change?') ?? '';
-          await save();
-          await _api.postJson('/pencraft/docs/$slug/request-changes',
-              body: {'note': note});
-          await _afterAction(slug);
+          late final HTMLElement overlay;
+          overlay = _modal('Request changes', [
+            _field('What needs to change?', 'note', '',
+                area: true,
+                hint: 'Shown to the author as a revision note — optional.'),
+            _el('p', text: 'The document goes back to draft.')
+              ..style.cssText =
+                  'font-size:0.78rem;opacity:0.6;margin:0 0 0.4rem;',
+          ], [
+            ('Send back to draft', () async {
+              final note = _modalValues(overlay)['note'] ?? '';
+              overlay.remove();
+              await save();
+              await _api.postJson('/pencraft/docs/$slug/request-changes',
+                  body: {'note': note});
+              await _afterAction(slug);
+            }),
+          ]);
+          (document.getElementById('app') as HTMLElement).append(overlay);
         });
       case 'approved':
         act('Publish', () async {
