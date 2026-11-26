@@ -1770,10 +1770,8 @@ class OfficeApp {
             body['scheduled_start'] = exactInput.value;
           }
           if (slots.isNotEmpty) body['slots'] = slots;
-          if (slots.isEmpty && exactInput.value.isEmpty) {
-            _status('Add at least one proposed time or an exact time.', true);
-            return;
-          }
+          // Title-only is fine — opens as a planning meeting; times
+          // can be proposed or scheduled later from the detail view.
           final data = await _api.postJson('/studio/meetings', body: body);
           final slug = '${(data['meeting'] as Map?)?['slug'] ?? ''}';
           _meetingFormOpen = false;
