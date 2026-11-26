@@ -36,6 +36,10 @@ class MeshVideoRoom implements VideoRoom {
   VideoRoomInfo? _room;
   web.MediaStream? _local;
   bool _joined = false;
+  Timer? _pollTimer;
+  Timer? _rosterTimer;
+  int _lastSeq = 0;
+  final Set<int> _seenSignalSeqs = {};
 
   MeshVideoRoom({
     required ApiClient api,
@@ -74,9 +78,14 @@ class MeshVideoRoom implements VideoRoom {
     }
 
     final data = await _api.postJson('/video/rooms/$roomSlug/join');
-    final room = VideoRoomInfo.fromJson(
-        (data['room'] as Map?)?.cast<String, dynamic>() ?? const {});
+    final roomMap =
+        (data['room'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final room = VideoRoomInfo.fromJson(roomMap);
     _room = room;
+    // Inbox cursor starts at join-time seq — older entries are stale
+    // signals from previous sessions, not for this call.
+    _lastSeq = (roomMap['signal_seq'] as num?)?.toInt() ?? 0;
+    _seenSignalSeqs.clear();
 
     // Local media with graceful degradation: camera busy (NotReadable)
     // or denied shouldn't kill the join — drop to audio-only, then to
@@ -88,6 +97,13 @@ class MeshVideoRoom implements VideoRoom {
     _ws.subscribe(room.channel);
     _wsSub = _ws.configUpdates.listen(_onWsEvent);
     _joined = true;
+    // Poll fallbacks mirror the Flutter room: a silently dead socket
+    // can't starve roster or signal delivery, and seq dedupe absorbs
+    // double-delivery when both transports are live.
+    _pollTimer = Timer.periodic(
+        const Duration(seconds: 1), (_) => _pollSignals());
+    _rosterTimer = Timer.periodic(
+        const Duration(seconds: 3), (_) => _refreshRoster());
 
     // Deterministic offerer: lower user id initiates to higher.
     for (final peer in room.members) {
@@ -116,6 +132,12 @@ class MeshVideoRoom implements VideoRoom {
       track.stop();
     }
     _local = null;
+
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _rosterTimer?.cancel();
+    _rosterTimer = null;
+    _seenSignalSeqs.clear();
 
     await _wsSub?.cancel();
     _wsSub = null;
@@ -290,6 +312,11 @@ class MeshVideoRoom implements VideoRoom {
         _ensurePeer(peer);
         if (isNew) {
           _events.add(VideoRoomEvent(VideoRoomEventType.peerJoined, peer: peer));
+          // Lower id offers — without this a late joiner waits forever
+          // for an offer that never comes (polite peers never offer).
+          if (_selfUserId < peer.userId) {
+            unawaited(_createOffer(peer.userId));
+          }
         }
       }
       // Drop peers that left.
@@ -302,6 +329,31 @@ class MeshVideoRoom implements VideoRoom {
       }
     } catch (e) {
       _log.debug('MeshVideoRoom: roster refresh failed: $e');
+    }
+  }
+
+  /// Inbox poll — the socket may be silently dead (isOpen stays true
+  /// until TCP notices), so polling always runs; seq dedupe makes
+  /// double-delivery harmless.
+  Future<void> _pollSignals() async {
+    final slug = _room?.slug;
+    if (!_joined || slug == null) return;
+    try {
+      final data = await _api.getJson(
+          '/video/rooms/$slug/signals?after=$_lastSeq');
+      final signals = ((data['signals'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      for (final s in signals) {
+        final seq = (s['seq'] as num?)?.toInt() ?? 0;
+        if (seq > _lastSeq) _lastSeq = seq;
+        await _handlePayload(s);
+      }
+      final latest = (data['latest'] as num?)?.toInt() ?? 0;
+      if (latest > _lastSeq) _lastSeq = latest;
+    } catch (e) {
+      _log.debug('MeshVideoRoom: signal poll failed: $e');
     }
   }
 
@@ -318,6 +370,17 @@ class MeshVideoRoom implements VideoRoom {
       payload = raw.cast<String, dynamic>();
     } else {
       return;
+    }
+    await _handlePayload(payload);
+  }
+
+  Future<void> _handlePayload(Map<String, dynamic> payload) async {
+    // Dedupe across transports: the same signal arrives via the socket
+    // and the inbox poll; seq identifies it.
+    final seq = (payload['seq'] as num?)?.toInt() ?? 0;
+    if (seq > 0) {
+      if (!_seenSignalSeqs.add(seq)) return;
+      if (_seenSignalSeqs.length > 4000) _seenSignalSeqs.clear();
     }
 
     final from = (payload['from'] as Map?)?.cast<String, dynamic>() ?? {};
