@@ -282,6 +282,17 @@ class TrellisApi {
     return (data['meeting'] as Map?)?.cast<String, dynamic>() ?? const {};
   }
 
+  /// PUT /api/studio/meetings/{slug} — {title?, status?,
+  /// scheduled_start?, agenda?, minutes?, absent?}. Status:
+  /// planning|scheduled|held|cancelled.
+  Future<Map<String, dynamic>> studioMeetingUpdate(
+      String slug, Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/studio/meetings/$slug'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['meeting'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
   // ---------------- studio tasks ----------------
 
   /// GET /api/studio/tasks?scope=all|today|upcoming|done
@@ -426,6 +437,16 @@ class TrellisApi {
 
   // ---------------- studio shipments ----------------
 
+  /// POST /api/studio/shipments {title, orders?: [label…],
+  /// consumables?: [{item, qty, unit}], include_subscribers?: bool}
+  Future<Map<String, dynamic>> studioShipmentCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/studio/shipments'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['shipment'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
   /// GET /api/studio/shipments?status=open|done|all
   Future<List<Map<String, dynamic>>> studioShipments(
       {String scope = 'open'}) async {
@@ -482,6 +503,56 @@ class TrellisApi {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+  }
+
+  /// POST /api/studio/events {title, event_date, start_time?, …}
+  Future<Map<String, dynamic>> studioEventCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/studio/events'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['event'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// PUT /api/studio/events/{slug} — any member may edit.
+  Future<Map<String, dynamic>> studioEventUpdate(
+      String slug, Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/studio/events/$slug'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['event'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// DELETE /api/studio/events/{slug} — creator or admin.
+  Future<void> studioEventDelete(String slug) async {
+    final res = await http.delete(_u('/api/studio/events/$slug'),
+        headers: _headers);
+    _decode(res);
+  }
+
+  /// POST /api/studio/projects {title, body?, stage?, series?, due_date?, links?}
+  Future<Map<String, dynamic>> studioProjectCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/studio/projects'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['project'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// PUT /api/studio/projects/{slug} — owner or admin.
+  Future<Map<String, dynamic>> studioProjectUpdate(
+      String slug, Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/studio/projects/$slug'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['project'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// DELETE /api/studio/projects/{slug} — owner or admin.
+  Future<void> studioProjectDelete(String slug) async {
+    final res = await http.delete(_u('/api/studio/projects/$slug'),
+        headers: _headers);
+    _decode(res);
   }
 
   // ---------------- studio subscribers ----------------
