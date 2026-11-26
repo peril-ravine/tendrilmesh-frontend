@@ -2772,7 +2772,7 @@ class OfficeApp {
     for (final s in _ledgerSubs) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = '${s['slug']}'
-        ..text = '${s['name']}${'${s['sub_status']}' == 'lapsed' ? ' (lapsed)' : ''}';
+        ..text = '${s['name']}${'${s['sub_status']}' == 'lapsed' || s['expired'] == true ? ' (lapsed)' : ''}';
       subSel.append(opt);
     }
     subSel.title = 'Link this payment to a subscriber — updates their status';
@@ -3050,7 +3050,8 @@ class OfficeApp {
       ..style.cssText = 'width:100%;max-width:980px;';
 
     final active = _subscribers
-        .where((s) => '${s['sub_status']}' != 'lapsed')
+        .where((s) =>
+            '${s['sub_status']}' != 'lapsed' && s['expired'] != true)
         .length;
     final lapsed = _subscribers.length - active;
     final counts = _el('div')
@@ -3134,7 +3135,8 @@ class OfficeApp {
 
   HTMLElement _subscriberRow(Map<String, dynamic> s) {
     final slug = '${s['slug']}';
-    final lapsed = '${s['sub_status']}' == 'lapsed';
+    final expired = s['expired'] == true;
+    final lapsed = '${s['sub_status']}' == 'lapsed' || expired;
     final addr = _subAddressLine(s);
     final row = _el('div')
       ..style.cssText =
@@ -3150,6 +3152,9 @@ class OfficeApp {
                 addr,
                 '${s['email'] ?? ''}',
                 '${s['since'] ?? ''}'.isNotEmpty ? 'since ${s['since']}' : '',
+                '${s['expires'] ?? ''}'.isNotEmpty
+                    ? (expired ? 'ended ${s['expires']}' : 'ends ${s['expires']}')
+                    : '',
                 '${s['last_payment'] ?? ''}'.isNotEmpty
                     ? 'last paid ${s['last_payment']}'
                     : '',
@@ -3250,6 +3255,35 @@ class OfficeApp {
     final sinceI = document.createElement('input') as HTMLInputElement
       ..type = 'date'
       ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    // Term presets compute the end date from "member since" (or today);
+    // the date field stays editable for odd terms like 18 months.
+    final termSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    for (final o in [
+      ('', 'Term: ongoing'),
+      ('3', 'Term: 3 months'),
+      ('6', 'Term: 6 months'),
+      ('12', 'Term: 1 year'),
+      ('24', 'Term: 2 years'),
+      ('60', 'Term: 5 years'),
+      ('custom', 'Term: custom end date'),
+    ]) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = o.$1
+        ..text = o.$2;
+      termSel.append(opt);
+    }
+    final expiresI = document.createElement('input') as HTMLInputElement
+      ..type = 'date'
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    termSel.onChange.listen((_) {
+      final m = int.tryParse(termSel.value);
+      if (m == null) return; // ongoing/custom — leave the date alone
+      final base = DateTime.tryParse(sinceI.value) ?? DateTime.now();
+      final end = DateTime(base.year, base.month + m, base.day);
+      expiresI.value =
+          '${end.year.toString().padLeft(4, '0')}-${end.month.toString().padLeft(2, '0')}-${end.day.toString().padLeft(2, '0')}';
+    });
     final noteI = document.createElement('input') as HTMLInputElement
       ..placeholder = 'Note (optional)'
       ..style.cssText = '${_inputStyle()}width:100%;';
@@ -3266,6 +3300,10 @@ class OfficeApp {
         ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
       ..append(statusSel)
       ..append(field('Member since', sinceI))
+      ..append(_el('div', text: 'Subscription term')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
+      ..append(termSel)
+      ..append(field('Sub ends (blank = ongoing)', expiresI))
       ..append(field('Note', noteI, last: true));
 
     if (editing != null) {
@@ -3278,6 +3316,23 @@ class OfficeApp {
       zipI.value = '${editing['zip'] ?? ''}';
       statusSel.value = '${editing['sub_status'] ?? 'active'}';
       sinceI.value = '${editing['since'] ?? ''}';
+      expiresI.value = '${editing['expires'] ?? ''}';
+      // Preselect the matching term preset when since→expires lines up;
+      // a non-empty expires that matches nothing is a custom term.
+      final ex = DateTime.tryParse('${editing['expires'] ?? ''}');
+      final si = DateTime.tryParse('${editing['since'] ?? ''}');
+      var termMatched = false;
+      if (ex != null && si != null) {
+        final months = (ex.year - si.year) * 12 + ex.month - si.month +
+            (ex.day == si.day ? 0 : 1);
+        for (final m in ['3', '6', '12', '24', '60']) {
+          if (months == int.parse(m)) {
+            termSel.value = m;
+            termMatched = true;
+          }
+        }
+      }
+      if (expiresI.value.isNotEmpty && !termMatched) termSel.value = 'custom';
       noteI.value = '${editing['note'] ?? ''}';
     }
 
@@ -3301,6 +3356,7 @@ class OfficeApp {
             'zip': zipI.value.trim(),
             'sub_status': statusSel.value,
             'since': sinceI.value,
+            'expires': expiresI.value,
             'note': noteI.value.trim(),
           };
           if (_subEditing == null) {
