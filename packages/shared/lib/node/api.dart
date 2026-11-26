@@ -595,6 +595,76 @@ class TrellisApi {
     _decode(res);
   }
 
+  // ---------------- pencraft docs (articles/writing) ----------------
+
+  /// GET /api/pencraft/docs?status=&kind=&q=
+  Future<List<Map<String, dynamic>>> pencraftDocs({
+    String status = '',
+    String kind = '',
+    String q = '',
+  }) async {
+    final params = <String>[
+      if (status.isNotEmpty) 'status=$status',
+      if (kind.isNotEmpty) 'kind=$kind',
+      if (q.isNotEmpty) 'q=${Uri.encodeQueryComponent(q)}',
+    ];
+    final qs = params.isEmpty ? '' : '?${params.join('&')}';
+    final res = await http.get(_u('/api/pencraft/docs$qs'),
+        headers: _headers);
+    final data = _decode(res);
+    return ((data['docs'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  /// GET /api/pencraft/docs/{slug}
+  Future<Map<String, dynamic>> pencraftDoc(String slug) async {
+    final res = await http.get(_u('/api/pencraft/docs/$slug'),
+        headers: _headers);
+    final data = _decode(res);
+    return (data['doc'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// POST /api/pencraft/docs {title, kind?, body?, assigned_to?}
+  Future<Map<String, dynamic>> pencraftDocCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/pencraft/docs'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['doc'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// PUT /api/pencraft/docs/{slug} — edit fields (not status).
+  Future<Map<String, dynamic>> pencraftDocUpdate(
+      String slug, Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/pencraft/docs/$slug'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['doc'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// DELETE /api/pencraft/docs/{slug} — author while draft, admin any.
+  Future<void> pencraftDocDelete(String slug) async {
+    final res = await http.delete(_u('/api/pencraft/docs/$slug'),
+        headers: _headers);
+    _decode(res);
+  }
+
+  /// POST /api/pencraft/docs/{slug}/{action}
+  /// action: submit | approve | publish | request-changes
+  /// (request-changes takes {note}).
+  Future<Map<String, dynamic>> pencraftDocTransition(
+      String slug, String action,
+      [Map<String, dynamic>? body]) async {
+    final res = await http.post(
+        _u('/api/pencraft/docs/$slug/$action'),
+        headers: _headers,
+        body: jsonEncode(body ?? const {}));
+    final data = _decode(res);
+    return (data['doc'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
   // ---------------- studio calendar ----------------
 
   /// GET /api/studio/calendar — merged agenda: task dues, scheduled
