@@ -100,10 +100,15 @@ class TrellisApi {
   /// [messageType] defaults to text; image/video require [attachmentUrl]
   /// (an uploaded user-asset path like /wasm/user-assets/x.jpg).
   Future<ChatMessage> sendMessage(int conversationId, String body,
-      {String? messageType, String? attachmentUrl}) async {
+      {String? messageType,
+      String? attachmentUrl,
+      int? replyToId,
+      List<String>? pollOptions}) async {
     final payload = <String, dynamic>{'body': body};
     if (messageType != null) payload['message_type'] = messageType;
     if (attachmentUrl != null) payload['attachment_url'] = attachmentUrl;
+    if (replyToId != null) payload['reply_to_id'] = replyToId;
+    if (pollOptions != null) payload['poll_options'] = pollOptions;
     final res = await http.post(_u('/api/conversations/$conversationId/messages'),
         headers: _headers, body: jsonEncode(payload));
     final data = _decode(res);
@@ -121,6 +126,17 @@ class TrellisApi {
         body: jsonEncode({'emoji': emoji}));
     final data = _decode(res);
     return data['reacted'] == true;
+  }
+
+  /// POST /api/conversations/{cid}/messages/{mid}/vote — {option_id}
+  /// to vote/change, {option_id: null} to retract.
+  Future<void> votePoll(
+      int conversationId, int messageId, int? optionId) async {
+    final res = await http.post(
+        _u('/api/conversations/$conversationId/messages/$messageId/vote'),
+        headers: _headers,
+        body: jsonEncode({'option_id': optionId}));
+    _decode(res);
   }
 
   /// POST /api/assets/user — multipart upload; returns {id, name, url}

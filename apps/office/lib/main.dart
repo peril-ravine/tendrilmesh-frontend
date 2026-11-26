@@ -6980,13 +6980,7 @@ class OfficeApp {
       if (!overlay.isConnected) cleanup();
     }).toJS);
     mo.observe(document.body as Node, MutationObserverInit(
-        childList: true,
-        attributes: false,
-        characterData: false,
-        subtree: true,
-        attributeOldValue: false,
-        characterDataOldValue: false,
-        attributeFilter: JSArray<JSString>()));
+        childList: true, subtree: true));
     return overlay;
   }
 

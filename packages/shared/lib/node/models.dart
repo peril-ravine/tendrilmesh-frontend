@@ -91,6 +91,13 @@ class ChatMessage {
   final String? attachmentUrl;
   final String? attachmentType;
   final List<MessageReaction> reactions;
+
+  /// Quoted reply target: {id, sender_name, body}.
+  final Map<String, dynamic>? replyTo;
+
+  /// Poll payload for message_type 'poll':
+  /// {options: [{id, label, votes, voted_by_me}]}.
+  final Map<String, dynamic>? poll;
   final String createdAt;
 
   const ChatMessage({
@@ -102,6 +109,8 @@ class ChatMessage {
     this.attachmentUrl,
     this.attachmentType,
     this.reactions = const [],
+    this.replyTo,
+    this.poll,
     required this.createdAt,
   });
 
@@ -117,6 +126,8 @@ class ChatMessage {
             .whereType<Map>()
             .map((e) => MessageReaction.fromJson(e.cast<String, dynamic>()))
             .toList(),
+        replyTo: (json['reply_to'] as Map?)?.cast<String, dynamic>(),
+        poll: (json['poll'] as Map?)?.cast<String, dynamic>(),
         createdAt: '${json['created_at'] ?? ''}',
       );
 }
