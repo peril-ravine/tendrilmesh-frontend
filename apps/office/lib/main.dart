@@ -6736,7 +6736,7 @@ class OfficeApp {
       _ => (
           'Publication',
           [
-            'The editorial pipeline: documents move draft → in review → approved → published, then get assembled into an issue.',
+            'The editorial pipeline: documents move draft → in review → approved, then publish automatically when their issue is locked for print.',
             'See the sections below for issues, documents, assembly, submissions, and the flatplan.',
           ]),
     };
@@ -6748,7 +6748,7 @@ class OfficeApp {
     ]);
     section('Documents', [
       'Everything a publication might run lives here as a document: articles, artwork, letters, photos, columns.',
-      'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes.',
+      'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes. Publishing is print-gated — approved pieces go live when their issue is locked, and published pieces can\'t be edited (file a retraction to correct them).',
       '"Request changes" bounces a document back to draft and records a note the author can see.',
       'Use the filter chips to focus on one stage at a time.',
       'Tags classify pieces (song, recipe, poem…) and kind labels cover issue-level pieces like want ads, crosswords, and doodles.',
