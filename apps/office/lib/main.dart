@@ -5879,9 +5879,11 @@ class OfficeApp {
     listBox.textContent = '';
     for (final c in _chatConvos) {
       final id = (c['id'] as num?)?.toInt() ?? 0;
-      final row = _el('div')
+      final row = _el('button',
+          className: 'office-conv-row'
+              '${id == _chatConvId ? ' office-conv-row-active' : ''}')
         ..style.cssText =
-            'padding:0.55rem 0.6rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${id == _chatConvId ? 'background:rgba(112,86,60,0.15);' : ''}';
+            'display:block;width:100%;text-align:left;font:inherit;padding:0.55rem 0.6rem;border:none;border-radius:8px;cursor:pointer;margin-bottom:2px;background:transparent;color:inherit;${id == _chatConvId ? 'background:rgba(112,86,60,0.15);' : ''}';
       final unread = (c['unread_count'] as num?)?.toInt() ?? 0;
       row.onClick.listen((_) {
         _chatConvId = id;

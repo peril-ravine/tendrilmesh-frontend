@@ -104,6 +104,35 @@ class FlatplanEditor {
     _keysBound = true;
     document.addEventListener('keydown', ((KeyboardEvent e) {
       if (!editing || work == null) return;
+      // Arrow keys nudge the frame selection — skipped while typing
+      // in a field so text editing keeps its caret movement.
+      final tgt = e.target;
+      final inField = tgt is HTMLElement &&
+          (tgt is HTMLInputElement ||
+              tgt is HTMLTextAreaElement ||
+              tgt is HTMLSelectElement ||
+              tgt.closest('[contenteditable="true"]') != null);
+      if (!inField) {
+        final step = e.shiftKey ? 0.1 : 0.5;
+        switch (e.key) {
+          case 'ArrowLeft':
+            e.preventDefault();
+            _nudgeSelected(-step, 0);
+            return;
+          case 'ArrowRight':
+            e.preventDefault();
+            _nudgeSelected(step, 0);
+            return;
+          case 'ArrowUp':
+            e.preventDefault();
+            _nudgeSelected(0, -step);
+            return;
+          case 'ArrowDown':
+            e.preventDefault();
+            _nudgeSelected(0, step);
+            return;
+        }
+      }
       final mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       final k = e.key.toLowerCase();
@@ -135,6 +164,43 @@ class FlatplanEditor {
     _zoom = z.clamp(0.25, 2.5);
     _zoom = (_zoom * 10).round() / 10;
     rerender();
+  }
+
+  /// Keyboard accessibility: arrow keys move the selected frame(s) on
+  /// the primary page by [dx]/[dy] percent, clamped to the sheet.
+  /// Shift gives 0.1% fine steps; plain arrows step 0.5%.
+  void _nudgeSelected(double dx, double dy) {
+    final w = work;
+    if (w == null || selPageIndex < 0) return;
+    final pages = ((w['pages'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    if (selPageIndex >= pages.length) return;
+    final frames = ((pages[selPageIndex]['frames'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    final primary = selFrameIndex >= 0 && selFrameIndex < frames.length
+        ? frames[selFrameIndex]
+        : null;
+    var moved = false;
+    for (final fr in frames) {
+      if (fr != primary && !_selIds.contains('${fr['id']}')) continue;
+      final fw = (fr['w'] as num?)?.toDouble() ?? 10;
+      final fh = (fr['h'] as num?)?.toDouble() ?? 10;
+      final nx = (((fr['x'] as num?)?.toDouble() ?? 0) + dx)
+          .clamp(0.0, 100.0 - fw);
+      final ny = (((fr['y'] as num?)?.toDouble() ?? 0) + dy)
+          .clamp(0.0, 100.0 - fh);
+      if (nx != (fr['x'] as num?)?.toDouble() ||
+          ny != (fr['y'] as num?)?.toDouble()) {
+        fr['x'] = nx;
+        fr['y'] = ny;
+        moved = true;
+      }
+    }
+    if (moved) rerender();
   }
 
   static String _inputStyle() =>
@@ -320,7 +386,7 @@ class FlatplanEditor {
       ..style.cssText =
           'display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;margin-bottom:0.6rem;';
     bar.append(_el('span',
-            text: 'Drag frames to move · corner handle resizes · click to edit')
+            text: 'Drag frames to move · corner handle resizes · click to edit · arrows nudge')
         ..style.cssText = 'font-size:0.78rem;opacity:0.65;margin-right:0.4rem;');
 
     // ---- sheet (layout) controls ----
