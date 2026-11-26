@@ -71,7 +71,12 @@ class OfficeApp {
   Map<String, dynamic>? _doc;
   Map<String, dynamic>? _lastUser;
   String _statusFilter = '';
-  String _rightTab = 'editor'; // 'editor' | 'assembly'
+  String _rightTab = 'editor'; // 'editor' | 'assembly' | 'flatplan'
+  // Distraction-free flatplan: hides office chrome + doc list, moves the
+  // editor's layers panel to the left. Toggled from the flatplan bar.
+  bool _fpFocus = false;
+  // Publication doc list collapse — the column can shrink to a strip.
+  bool _pubListCollapsed = false;
   bool _busy = false;
   String? _dragDocSlug;
   // Per-view load failures — rendered as a retry banner in the shell
@@ -527,6 +532,9 @@ class OfficeApp {
   void _renderShell(HTMLElement host, Map<String, dynamic> user) {
     _lastUser = user;
     _liveOn();
+    // Flatplan focus mode strips the office chrome for max canvas room.
+    final fpFocus =
+        _view == 'publication' && _rightTab == 'flatplan' && _fpFocus;
     final wrap = _el('div', className: 'office-shell')
       ..style.cssText =
           'display:flex;flex-direction:column;min-height:100vh;';
@@ -623,7 +631,7 @@ class OfficeApp {
       window.location.href = '/';
     });
     head.append(outBtn);
-    wrap.append(head);
+    if (!fpFocus) wrap.append(head);
 
     final statusEl = _el('div', text: '')
       ..id = 'office-status'
@@ -632,7 +640,7 @@ class OfficeApp {
     wrap.append(statusEl);
 
     // View switcher — the studio's top-level modules.
-    wrap.append(_viewTabs());
+    if (!fpFocus) wrap.append(_viewTabs());
 
     // Load-failure banner — sits above whichever pane is active.
     final viewErr = _loadErrors[_view];
@@ -756,29 +764,72 @@ class OfficeApp {
           _rerender(host, user);
         }));
     bar.append(refreshBtn);
-    wrap.append(bar);
+    if (!fpFocus) wrap.append(bar);
 
     // Body: docs list | right pane
     final body = _el('div', className: 'office-split')
       ..style.cssText = 'display:flex;flex:1;min-height:0;';
 
-    // Left: doc list
-    final list = _el('div', className: 'office-list-col')
-      ..style.cssText =
-          'width:300px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);overflow-y:auto;padding:0.5rem;';
-    for (final d in _docs) {
-      list.append(_docRow(d));
+    // Left: doc list — collapsible to a strip; hidden entirely in
+    // flatplan focus mode (the canvas gets the room instead).
+    if (!fpFocus) {
+      if (_pubListCollapsed) {
+        final strip = _el('div', className: 'office-list-col')
+          ..style.cssText =
+              'width:34px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);'
+              'display:flex;flex-direction:column;align-items:center;gap:0.5rem;padding:0.5rem 0;';
+        final exp = _el('button', text: '»')
+          ..style.cssText =
+              'border:none;background:transparent;cursor:pointer;font-size:1rem;opacity:0.6;';
+        exp.title = 'Show document list';
+        exp.onClick.listen((_) {
+          _pubListCollapsed = false;
+          _rerender(host, user);
+        });
+        strip.append(exp);
+        strip.append(_el('span', text: '${_docs.length}')
+          ..style.cssText =
+              'font-size:0.68rem;opacity:0.5;writing-mode:vertical-rl;');
+        body.append(strip);
+      } else {
+        final list = _el('div', className: 'office-list-col')
+          ..style.cssText =
+              'width:300px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);display:flex;flex-direction:column;min-height:0;';
+        final listHead = _el('div')
+          ..style.cssText =
+              'display:flex;align-items:center;gap:0.4rem;padding:0.4rem 0.6rem;'
+              'border-bottom:1px solid rgba(0,0,0,0.08);flex-shrink:0;';
+        listHead.append(_el('span', text: 'Documents')
+          ..style.cssText = 'flex:1;font-size:0.78rem;opacity:0.7;');
+        final colBtn = _el('button', text: '«')
+          ..style.cssText =
+              'border:none;background:transparent;cursor:pointer;font-size:0.95rem;opacity:0.55;';
+        colBtn.title = 'Collapse document list';
+        colBtn.onClick.listen((_) {
+          _pubListCollapsed = true;
+          _rerender(host, user);
+        });
+        listHead.append(colBtn);
+        list.append(listHead);
+        final listBody = _el('div')
+          ..style.cssText = 'flex:1;overflow-y:auto;padding:0.5rem;min-height:0;';
+        for (final d in _docs) {
+          listBody.append(_docRow(d));
+        }
+        if (_docs.isEmpty) {
+          listBody.append(_el('p', text: 'No documents in this filter.')
+            ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+        }
+        list.append(listBody);
+        body.append(list);
+      }
     }
-    if (_docs.isEmpty) {
-      list.append(_el('p', text: 'No documents in this filter.')
-        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
-    }
-    body.append(list);
 
     // Right pane
     final right = _el('div')
-      ..style.cssText = 'flex:1;display:flex;flex-direction:column;min-width:0;';
-    right.append(_rightTabs());
+      ..style.cssText =
+          'flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;';
+    if (!fpFocus) right.append(_rightTabs());
     if (_rightTab == 'editor') {
       right.append(_editorPane());
     } else if (_rightTab == 'flatplan') {
@@ -4929,6 +4980,7 @@ class OfficeApp {
             'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(0,0,0,0.09);' : 'opacity:0.6;'}';
       b.onClick.listen((_) {
         _rightTab = t.$1;
+        if (t.$1 != 'flatplan') _fpFocus = false;
         _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
       });
       tabs.append(b);
@@ -5410,8 +5462,9 @@ class OfficeApp {
 
   HTMLElement _flatplanPane() {
     final pane = _el('div')
-      ..style.cssText =
-          'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+      ..style.cssText = _fpFocus
+          ? 'flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:0.6rem 1rem;'
+          : 'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
     final issue = _issueDetail;
     if (issue == null) {
       pane.append(_el('p',
@@ -5504,10 +5557,23 @@ class OfficeApp {
       });
       bar.append(linkBtn);
     }
+    final focusBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm',
+        text: _fpFocus ? '✕ Exit focus' : '⛶ Focus')
+      ..style.cssText = 'font-size:0.78rem;';
+    focusBtn.title =
+        'Distraction-free flatplan — hides the office chrome and moves layers left';
+    focusBtn.onClick.listen((_) {
+      _fpFocus = !_fpFocus;
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
+    bar.append(focusBtn);
     pane.append(bar);
 
     if (_fpEditor.editing) {
-      _fpEditor.pane(pane, slug, issue, fp);
+      _fpEditor.pane(pane, slug, issue, fp,
+          toolsLeft: _fpFocus, fill: _fpFocus);
       return pane;
     }
 

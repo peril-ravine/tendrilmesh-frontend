@@ -345,8 +345,11 @@ class FlatplanEditor {
   /// Interactive frame-editing mode: drag to move, corner handle to
   /// resize, props panel for the selected frame, add/remove pages and
   /// frames. Works on this.work; Save PUTs the whole document.
+  /// [toolsLeft] puts the layers panel on the left of the canvas;
+  /// [fill] lets the canvas grow to fill the pane height (focus mode).
   HTMLElement pane(HTMLElement pane, String slug,
-      Map<String, dynamic> issue, Map<String, dynamic> fp) {
+      Map<String, dynamic> issue, Map<String, dynamic> fp,
+      {bool toolsLeft = false, bool fill = false}) {
     if (this.work == null) {
       this.work =
           (jsonDecode(jsonEncode(fp)) as Map).cast<String, dynamic>();
@@ -685,9 +688,15 @@ class FlatplanEditor {
     // ---- selected-frame properties ----
     final sel = selFrame();
     if (sel != null) {
-      pane.append(_flatplanProps(sel, docs, workPages(), rerender,
+      final props = _flatplanProps(sel, docs, workPages(), rerender,
           pinnedMedia: _flatplanPinnedMedia(
-              issue, workPages(), docs)));
+              issue, workPages(), docs));
+      if (fill) {
+        props.style.maxHeight = '45vh';
+        props.style.overflowY = 'auto';
+        props.style.flexShrink = '0';
+      }
+      pane.append(props);
     }
 
     // ---- canvas: zoomed sheet column + layers panel ----
@@ -698,10 +707,14 @@ class FlatplanEditor {
       return pane;
     }
     final body = _el('div')
-      ..style.cssText = 'display:flex;gap:0.9rem;align-items:flex-start;';
+      ..style.cssText =
+          'display:flex;gap:0.9rem;align-items:${fill ? 'stretch' : 'flex-start'};'
+          '${fill ? 'flex:1;min-height:0;' : ''}';
     final canvas = _el('div')
       ..style.cssText =
-          'flex:1;min-width:0;overflow:auto;max-height:75vh;border:1px solid rgba(0,0,0,0.2);border-radius:8px;padding:0.6rem;';
+          'flex:1;min-width:0;min-height:0;overflow:auto;'
+          '${fill ? 'max-height:none;' : 'max-height:75vh;'}'
+          'border:1px solid rgba(0,0,0,0.2);border-radius:8px;padding:0.6rem;';
     final scaled = _el('div')
       ..style.cssText =
           'transform:scale($_zoom);transform-origin:top left;'
@@ -711,8 +724,14 @@ class FlatplanEditor {
           ps[pi], docs, work, pi, workPages(), rerender));
     }
     canvas.append(scaled);
-    body.append(canvas);
-    body.append(_layersPanel(ps, work, rerender));
+    final layers = _layersPanel(ps, work, rerender, fill: fill);
+    if (toolsLeft) {
+      body.append(layers);
+      body.append(canvas);
+    } else {
+      body.append(canvas);
+      body.append(layers);
+    }
     pane.append(body);
     Future.delayed(const Duration(milliseconds: 150),
         () => Flatplan.autoFitAll(pane));
@@ -722,7 +741,8 @@ class FlatplanEditor {
   /// Right-hand layers panel: frames listed top-most first per page.
   /// Click selects, ▲▼ reorder within the page (z-order), ✕ deletes.
   HTMLElement _layersPanel(List<Map<String, dynamic>> ps,
-      Map<String, dynamic> work, void Function() rerender) {
+      Map<String, dynamic> work, void Function() rerender,
+      {bool fill = false}) {
     String glyph(String t) => switch (t) {
           'doc' => '¶',
           'asset' => '▣',
@@ -732,7 +752,9 @@ class FlatplanEditor {
         };
     final panel = _el('div')
       ..style.cssText =
-          'width:195px;flex-shrink:0;position:sticky;top:0;max-height:70vh;overflow-y:auto;'
+          'width:${fill ? 230 : 195}px;flex-shrink:0;'
+          '${fill ? 'height:100%;max-height:none;position:static;' : 'position:sticky;top:0;max-height:70vh;'}'
+          'overflow-y:auto;'
           'border:1px solid rgba(0,0,0,0.25);border-radius:8px;padding:0.5rem 0.6rem;'
           'font-size:0.78rem;background:rgba(0,0,0,0.04);';
     panel.append(_el('div', text: 'Layers')
