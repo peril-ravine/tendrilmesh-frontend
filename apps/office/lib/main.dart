@@ -5209,28 +5209,22 @@ class OfficeApp {
           await _afterAction(slug);
         });
         act('Request changes', () async {
-          late final HTMLElement overlay;
-          overlay = _modal('Request changes', [
-            _field('What needs to change?', 'note', '',
-                area: true,
-                hint: 'Shown to the author as a revision note — optional.'),
-            _el('p', text: 'The document goes back to draft.')
-              ..style.cssText =
-                  'font-size:0.78rem;opacity:0.6;margin:0 0 0.4rem;',
-          ], [
-            ('Send back to draft', () async {
-              final note = _modalValues(overlay)['note'] ?? '';
-              overlay.remove();
-              await save();
-              await _api.postJson('/pencraft/docs/$slug/request-changes',
-                  body: {'note': note});
-              await _afterAction(slug);
-            }),
-          ]);
-          (document.getElementById('app') as HTMLElement).append(overlay);
+          _docSendBackModal(slug, save,
+              title: 'Request changes',
+              action: 'request-changes',
+              button: 'Send back to draft');
         });
-      // 'approved' has no manual action — publishing happens when the
-      // containing issue/flatplan is locked (print moment).
+      case 'approved':
+        // Editors can mistap approve — send it back to draft with an
+        // optional note. Real publishing stays lock-driven.
+        act('Send back to draft', () async {
+          _docSendBackModal(slug, save,
+              title: 'Send back to draft',
+              action: 'unapprove',
+              button: 'Send back',
+              noteLabel: 'Reason (optional)',
+              footnote: 'The document returns to draft and can be edited.');
+        });
     }
     pane.append(actions);
 
@@ -5292,6 +5286,37 @@ class OfficeApp {
     pane.append(card);
 
     return pane;
+  }
+
+  /// Send-back modal shared by request-changes (in_review → draft) and
+  /// unapprove (approved → draft): optional note, saves pending edits,
+  /// POSTs the transition, reloads.
+  void _docSendBackModal(
+    String slug,
+    Future<void> Function() save, {
+    required String title,
+    required String action,
+    required String button,
+    String noteLabel = 'What needs to change?',
+    String hint = 'Shown to the author as a revision note — optional.',
+    String footnote = 'The document goes back to draft.',
+  }) {
+    late final HTMLElement overlay;
+    overlay = _modal(title, [
+      _field(noteLabel, 'note', '', area: true, hint: hint),
+      _el('p', text: footnote)
+        ..style.cssText = 'font-size:0.78rem;opacity:0.6;margin:0 0 0.4rem;',
+    ], [
+      (button, () async {
+        final note = _modalValues(overlay)['note'] ?? '';
+        overlay.remove();
+        await save();
+        await _api.postJson('/pencraft/docs/$slug/$action',
+            body: {'note': note});
+        await _afterAction(slug);
+      }),
+    ]);
+    (document.getElementById('app') as HTMLElement).append(overlay);
   }
 
   Future<void> _afterAction(String slug) async {
