@@ -5730,17 +5730,23 @@ class OfficeApp {
   /// refresh stays on _chatLiveSub; this only adds what the panel
   /// can't see.
   void _liveOn() {
+    // Presence heartbeat — keeps last_activity fresh so chat shows us
+    // online. Independent of the websocket: a dead socket must not
+    // mark us away. 45s cadence vs the server's 120s online window.
+    if (_presenceTimer == null) {
+      _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+        unawaited(_guard(() async {
+          await _api.postJson('/presence/ping');
+        }));
+      });
+      unawaited(_guard(() async {
+        await _api.postJson('/presence/ping');
+      }));
+    }
     final ws = _ensureWs();
     if (ws == null || _siteDomain.isEmpty) return;
     final channel = 'social-updates.$_siteDomain';
     ws.subscribe(channel);
-    // Presence heartbeat — keeps last_activity fresh so chat shows us
-    // online. 45s cadence vs the server's 120s online window.
-    _presenceTimer ??= Timer.periodic(const Duration(seconds: 45), (_) {
-      unawaited(_guard(() async {
-        await _api.postJson('/presence/ping');
-      }));
-    });
     _liveSub ??= ws.configUpdates.listen((ev) {
       if ('${ev['channel']}' != channel) return;
       final raw = ev['data'];

@@ -139,6 +139,14 @@ class TrellisApi {
     _decode(res);
   }
 
+  /// POST /api/presence/ping — bumps last_activity so other clients
+  /// show us online. Call every ~45s while the app is in use.
+  Future<void> presencePing() async {
+    final res = await http.post(_u('/api/presence/ping'),
+        headers: _headers, body: '{}');
+    _decode(res);
+  }
+
   /// POST /api/assets/user — multipart upload; returns {id, name, url}
   /// where url is a /wasm/user-assets/… path usable as attachment_url.
   Future<Map<String, dynamic>> uploadUserAsset(Uint8List bytes,
