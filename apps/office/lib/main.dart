@@ -6575,6 +6575,11 @@ class OfficeApp {
       ..type = 'password'
       ..placeholder = 'New password (blank = keep current)'
       ..style.cssText = _inputStyle() + 'width:100%;';
+    // new-password tells password managers this is a fresh credential —
+    // without it the browser autofills your login password and every
+    // save would change it (and sign out other sessions).
+    passI.setAttribute('autocomplete', 'new-password');
+    passI.setAttribute('data-1p-ignore', '');
     final passHint = _el('p',
             text: 'Changing your password signs out every other session.')
         ..style.cssText =
