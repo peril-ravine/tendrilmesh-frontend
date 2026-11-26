@@ -1076,9 +1076,9 @@ class OfficeApp {
     final label = ('${n['title'] ?? ''}').isNotEmpty
         ? '${n['title']}'
         : (preview.isEmpty ? '(empty note)' : preview);
-    final row = _el('div')
+    final row = _el('button')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}${n['pinned'] == true ? 'border-left:3px solid currentColor;' : ''}';
+          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}${n['pinned'] == true ? 'border-left:3px solid currentColor;' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         await _loadNote(slug);
@@ -1325,9 +1325,9 @@ class OfficeApp {
       final evs = key.isEmpty ? const <Map<String, dynamic>>[] : (byDay[key] ?? const []);
       final isToday = key == todayKey;
       final isSel = date != null && key == _calDayKey(_calSelected);
-      final cell = _el('div')
+      final cell = _el('button')
         ..style.cssText =
-            'min-height:64px;border:1px solid ${isSel ? '#7a4a21' : 'rgba(112,86,60,0.18)'};border-radius:6px;padding:2px 4px;font-size:0.72rem;${inMonth ? '' : 'opacity:0.35;'}${isToday ? 'background:rgba(122,74,33,0.10);' : ''}cursor:pointer;';
+            'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;min-height:64px;border:1px solid ${isSel ? '#7a4a21' : 'rgba(112,86,60,0.18)'};border-radius:6px;padding:2px 4px;font-size:0.72rem;${inMonth ? '' : 'opacity:0.35;'}${isToday ? 'background:rgba(122,74,33,0.10);' : ''}cursor:pointer;';
       if (date != null) {
         cell.onClick.listen((_) {
           _calSelected = DateTime(year, month, dayNum);
@@ -1662,9 +1662,9 @@ class OfficeApp {
         : when.isNotEmpty
             ? _fmtSlot(when)
             : status;
-    final row = _el('div')
+    final row = _el('button')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
+          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         _meetingFormOpen = false;
@@ -3638,9 +3638,9 @@ class OfficeApp {
     final total = (p['total'] as num?)?.toInt() ?? 0;
     final shipped = (p['shipped'] as num?)?.toInt() ?? 0;
     final status = '${s['status'] ?? 'open'}';
-    final row = _el('div')
+    final row = _el('button')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
+          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         _shipFormOpen = false;
@@ -4151,9 +4151,9 @@ class OfficeApp {
     final slug = '${e['slug']}';
     final selected = slug == '${_event?['slug']}' && !_eventFormOpen;
     final expected = (e['expected_cents'] as num?)?.toInt();
-    final row = _el('div')
+    final row = _el('button')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
+          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         _eventFormOpen = false;
@@ -4460,9 +4460,9 @@ class OfficeApp {
     final links = (p['links'] as List?) ?? const [];
     final series = '${p['series'] ?? ''}';
     final due = p['due_date'] != null ? '${p['due_date']}' : '';
-    final row = _el('div')
+    final row = _el('button')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
+          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         _projFormOpen = false;
@@ -4791,9 +4791,9 @@ class OfficeApp {
   HTMLElement _docRow(Map<String, dynamic> d) {
     final slug = '${d['slug']}';
     final selected = slug == '${_doc?['slug']}';
-    final row = _el('div')
+    final row = _el('button')
       ..style.cssText =
-          'padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
+          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(112,86,60,0.14);' : ''}';
     row.onClick.listen((_) {
       _guard(() async {
         await _loadDoc(slug);
@@ -6903,6 +6903,83 @@ class OfficeApp {
     overlay.addEventListener('click', ((MouseEvent e) {
       if (e.target == overlay) overlay.remove();
     }).toJS);
+
+    // Dialog semantics + focus management: role/aria, focus moves into
+    // the card, Tab cycles inside, Escape closes, focus returns to the
+    // opener. A MutationObserver cleans up when the overlay is removed
+    // by any call site (they all call overlay.remove() directly).
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', title);
+    card.tabIndex = -1;
+    final prevFocus = document.activeElement;
+    Timer.run(() {
+      if (!overlay.isConnected) return;
+      final first = overlay.querySelector('input, textarea, select, button');
+      (first is HTMLElement ? first : card).focus();
+    });
+
+    late final JSFunction keyJs;
+    late final MutationObserver mo;
+    void cleanup() {
+      document.removeEventListener('keydown', keyJs);
+      mo.disconnect();
+      if (prevFocus is HTMLElement) prevFocus.focus();
+    }
+
+    void onKey(KeyboardEvent e) {
+      if (!overlay.isConnected) {
+        cleanup();
+        return;
+      }
+      if (e.key == 'Escape') {
+        e.preventDefault();
+        overlay.remove();
+        return;
+      }
+      if (e.key != 'Tab') return;
+      final nodes = overlay.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), '
+          'select:not([disabled]), textarea:not([disabled]), '
+          '[tabindex]:not([tabindex="-1"])');
+      final focusables = <HTMLElement>[];
+      for (var i = 0; i < nodes.length; i++) {
+        final el = nodes.item(i);
+        if (el is HTMLElement) focusables.add(el);
+      }
+      if (focusables.isEmpty) {
+        e.preventDefault();
+        card.focus();
+        return;
+      }
+      final first = focusables.first;
+      final last = focusables.last;
+      final active = document.activeElement;
+      if (e.shiftKey &&
+          (identical(active, first) || !overlay.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey &&
+          (identical(active, last) || !overlay.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    keyJs = onKey.toJS;
+    document.addEventListener('keydown', keyJs);
+
+    mo = MutationObserver(((JSArray<MutationRecord> mutations,
+        MutationObserver observer) {
+      if (!overlay.isConnected) cleanup();
+    }).toJS);
+    mo.observe(document.body as Node, MutationObserverInit(
+        childList: true,
+        attributes: false,
+        characterData: false,
+        subtree: true,
+        attributeOldValue: false,
+        characterDataOldValue: false,
+        attributeFilter: JSArray<JSString>()));
     return overlay;
   }
 
