@@ -6820,94 +6820,103 @@ class OfficeApp {
       'The ? button always opens this guide — the first section matches whatever tab you are on.',
     ]);
 
-    // Context-sensitive: lead with guidance for the active view.
-    final viewHelp = switch (_view) {
-      'desk' => (
-          'Desk',
-          [
+    // Context-sensitive: only sections relevant to the active view.
+    final viewSections = switch (_view) {
+      'desk' => [
+          ('Desk', [
             'Your scratch pad — notes, reminders, anything worth keeping but not yet a document.',
             'Notes are rich text saved as markdown: bold, lists, links, and inline images (🖼 uploads to your media library).',
             'Click a note to edit; changes save with Save.',
           ]),
-      'tasks' => (
-          'Tasks',
-          [
+        ],
+      'tasks' => [
+          ('Tasks', [
             'Personal and shared task lists — capture work, set due dates, and move items through statuses.',
             'Tasks can be linked into Projects to gather everything a piece of work touches.',
           ]),
-      'meetings' => (
-          'Meetings',
-          [
+        ],
+      'meetings' => [
+          ('Meetings', [
             'Schedule meetings with a poll so everyone can vote on a time, then write the agenda and minutes.',
             'Agenda and minutes are markdown rich text — they support inline images.',
           ]),
-      'ledger' => (
-          'Ledger',
-          [
+        ],
+      'ledger' => [
+          ('Ledger', [
             'Money in and out — record transactions, track balances, and manage inventory stock.',
+            'Link a money entry to a subscriber to update their status and last payment automatically.',
             'Shipments automatically decrement inventory when they are fulfilled.',
           ]),
-      'shipments' => (
-          'Shipments',
-          [
+        ],
+      'shipments' => [
+          ('Shipments', [
             'Outgoing orders/packages. Marking a shipment fulfilled draws down the matching inventory stock.',
+            '"Add active subscribers" enrolls everyone whose subscription hasn\'t lapsed — check the Subscribers tab for end dates.',
           ]),
-      'events' => (
-          'Events',
-          [
+        ],
+      'subscribers' => [
+          ('Subscribers', [
+            'The mailing list — everyone who gets the paper. The list is shared: any member can edit.',
+            'Status is active or lapsed. Set an end date for termed subscriptions (1yr, 2yr, 5yr…) — expired subs count as lapsed automatically in lists, filters, and shipment auto-enroll.',
+            'Record payments in the Ledger and link them to a subscriber to mark them active again.',
+            '"Import CSV…" bulk-loads a list; "Import newsletter…" pulls in public signups (admins).',
+          ]),
+        ],
+      'events' => [
+          ('Events', [
             'Calendar events for the collective — dates, notes, and reminders.',
             'Event notes are markdown rich text.',
           ]),
-      'projects' => (
-          'Projects',
-          [
+        ],
+      'projects' => [
+          ('Projects', [
             'Long-running containers — a recording project, a zine issue, a venue booking.',
             'Link tasks, notes, meetings, events, and pencraft documents into a project so everything for the work lives in one place.',
             'Use the stage chips to keep active / paused / done / archived tidy.',
           ]),
-      'chat' => (
-          'Chat',
-          [
-            'Team chat with the rest of the collective — presence shows who is around.',
-            'Messages support replies, polls, and media attachments.',
+        ],
+      'chat' => [
+          ('Chat', [
+            'Team chat with the rest of the collective — presence dots show who is around.',
+            'Messages support replies (long-press / ↩), emoji reactions (☺), polls (📊), and photo/video attachments (📎).',
+            'The avatar button in the header sets your chat nickname, photo, and profile — your avatar shows on messages and in the member list.',
+            '📞 starts a video call; the ring reaches phones even when the app is closed.',
           ]),
-      _ => (
-          'Publication',
-          [
-            'The editorial pipeline: documents move draft → in review → approved, then publish automatically when their issue is locked for print.',
-            'See the sections below for issues, documents, assembly, submissions, and the flatplan.',
+        ],
+      'publication' || _ => [
+          ('Issues', [
+            'An issue is one edition of the publication. It has a release date (which drives the public countdown), an edition label (e.g. b&w, colour, special), and an ordered list of documents.',
+            'Create one with "+ Issue". The picker jumps to the first unfinished issue automatically.',
           ]),
+          ('Documents', [
+            'Everything a publication might run lives here as a document: articles, artwork, letters, photos, columns.',
+            'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes. Publishing is print-gated — approved pieces go live when their issue is locked, and published pieces can\'t be edited (file a retraction to correct them).',
+            '"Request changes" bounces a document back to draft and records a note the author can see.',
+            'Use the filter chips to focus on one stage at a time.',
+            'Tags classify pieces (song, recipe, poem…) and kind labels cover issue-level pieces like want ads, crosswords, and doodles.',
+            'The body stays text — attach photos via "Attached media" and place them on the sheet in the flatplan.',
+          ]),
+          ('Issue assembly', [
+            'Open the "Issue assembly" tab to build the edition: only approved or published documents can go in.',
+            'Reorder the contents by dragging rows, using the up/down arrows, or Alt+Up/Down on a focused row. Changes save immediately — "Save order + status" is mainly for locking or releasing the issue.',
+            'When the contents are final, set the status to locked, then released once it is out the door.',
+          ]),
+          ('Submissions', [
+            '"+ Submission" turns something that arrived by email or chat into a draft document so it enters the pipeline instead of getting lost.',
+          ]),
+          ('Flatplan', [
+            'The flatplan is the sheet layout for an issue — a page of positioned frames on a real sheet size (BMH fold is 17″×23″).',
+            'Frames reference content, never copy it: doc frames typeset an article into the cell, asset frames hold an image, text frames hold free text.',
+            '"Edit layout" lets you drag frames, resize from the corner handle, reorder with Send back / Bring forward, and pick the sheet size. Click a frame for its properties.',
+            'The Pages / Fold (sheets) switcher shows individual pages or the physical folded sheets — each sheet pairs a front page with its back (1&12, 2&11…). "Print fold order" outputs pages in press order.',
+            'Doc frames shrink their type to fit; attached article media appears first in the asset picker.',
+            '"Print / PDF" produces a proof — each flatplan page prints on its own sheet at real size.',
+          ]),
+        ],
     };
-    section('In this view: ${viewHelp.$1}', viewHelp.$2);
-
-    section('Issues', [
-      'An issue is one edition of the publication. It has a release date (which drives the public countdown), an edition label (e.g. b&w, colour, special), and an ordered list of documents.',
-      'Create one with "+ Issue". The picker jumps to the first unfinished issue automatically.',
-    ]);
-    section('Documents', [
-      'Everything a publication might run lives here as a document: articles, artwork, letters, photos, columns.',
-      'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes. Publishing is print-gated — approved pieces go live when their issue is locked, and published pieces can\'t be edited (file a retraction to correct them).',
-      '"Request changes" bounces a document back to draft and records a note the author can see.',
-      'Use the filter chips to focus on one stage at a time.',
-      'Tags classify pieces (song, recipe, poem…) and kind labels cover issue-level pieces like want ads, crosswords, and doodles.',
-      'The body stays text — attach photos via "Attached media" and place them on the sheet in the flatplan.',
-    ]);
-    section('Issue assembly', [
-      'Open the "Issue assembly" tab to build the edition: only approved or published documents can go in.',
-      'Reorder the contents by dragging rows, using the up/down arrows, or Alt+Up/Down on a focused row. Changes save immediately — "Save order + status" is mainly for locking or releasing the issue.',
-      'When the contents are final, set the status to locked, then released once it is out the door.',
-    ]);
-    section('Submissions', [
-      '"+ Submission" turns something that arrived by email or chat into a draft document so it enters the pipeline instead of getting lost.',
-    ]);
-    section('Flatplan', [
-      'The flatplan is the sheet layout for an issue — a page of positioned frames on a real sheet size (BMH fold is 17″×23″).',
-      'Frames reference content, never copy it: doc frames typeset an article into the cell, asset frames hold an image, text frames hold free text.',
-      '"Edit layout" lets you drag frames, resize from the corner handle, reorder with Send back / Bring forward, and pick the sheet size. Click a frame for its properties.',
-      'The Pages / Fold (sheets) switcher shows individual pages or the physical folded sheets — each sheet pairs a front page with its back (1&12, 2&11…). "Print fold order" outputs pages in press order.',
-      'Doc frames shrink their type to fit; attached article media appears first in the asset picker.',
-      '"Print / PDF" produces a proof — each flatplan page prints on its own sheet at real size.',
-    ]);
+    for (final (title, lines) in viewSections) {
+      section(title, lines);
+    }
 
     late final HTMLElement overlay;
     overlay = _modal('How Office works', [body], [
