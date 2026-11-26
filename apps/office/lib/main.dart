@@ -3233,7 +3233,7 @@ class OfficeApp {
       ..style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.5rem;';
     final cityI = document.createElement('input') as HTMLInputElement
       ..placeholder = 'City'
-      ..style.cssText = '${_inputStyle()}flex:2;';
+      ..style.cssText = '${_inputStyle()}flex:2;min-width:0;';
     final stateI = document.createElement('input') as HTMLInputElement
       ..placeholder = 'ST'
       ..style.cssText = '${_inputStyle()}width:52px;';
