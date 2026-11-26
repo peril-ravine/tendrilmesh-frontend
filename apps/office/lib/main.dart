@@ -5229,12 +5229,8 @@ class OfficeApp {
           ]);
           (document.getElementById('app') as HTMLElement).append(overlay);
         });
-      case 'approved':
-        act('Publish', () async {
-          await save();
-          await _api.postJson('/pencraft/docs/$slug/publish');
-          await _afterAction(slug);
-        });
+      // 'approved' has no manual action — publishing happens when the
+      // containing issue/flatplan is locked (print moment).
     }
     pane.append(actions);
 
@@ -7075,7 +7071,7 @@ class OfficeApp {
           ]),
           ('Documents', [
             'Everything a publication might run lives here as a document: articles, artwork, letters, photos, columns.',
-            'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes. Publishing is print-gated — approved pieces go live when their issue is locked, and published pieces can\'t be edited (file a retraction to correct them).',
+            'The lifecycle is: draft → in review → approved → published. Authors submit their own drafts; reviewers approve or send back with notes. There\'s no manual publish — approved pieces go live when their issue is locked for print (whether slotted into the issue or placed on its flatplan), and published pieces can\'t be edited (file a retraction to correct them).',
             '"Request changes" bounces a document back to draft and records a note the author can see.',
             'Use the filter chips to focus on one stage at a time.',
             'Tags classify pieces (song, recipe, poem…) and kind labels cover issue-level pieces like want ads, crosswords, and doodles.',
