@@ -23,6 +23,9 @@ class Conversation {
   final String type;
   final String? peerName;
   final int? peerId;
+
+  /// Direct-chat peer avatar path (/wasm/user-assets/…) or null.
+  final String? peerAvatar;
   final String? lastMessage;
   final String? lastMessageAt;
   final int unreadCount;
@@ -33,6 +36,7 @@ class Conversation {
     required this.type,
     this.peerName,
     this.peerId,
+    this.peerAvatar,
     this.lastMessage,
     this.lastMessageAt,
     this.unreadCount = 0,
@@ -52,6 +56,7 @@ class Conversation {
         type: '${json['type'] ?? 'direct'}',
         peerName: json['peer_name'] as String?,
         peerId: (json['peer_id'] as num?)?.toInt(),
+        peerAvatar: json['peer_avatar'] as String?,
         lastMessage: json['last_message'] as String?,
         lastMessageAt: json['last_message_at'] as String?,
         unreadCount: (json['unread_count'] as num?)?.toInt() ?? 0,
@@ -86,6 +91,9 @@ class ChatMessage {
   final int id;
   final int senderId;
   final String? senderName;
+
+  /// Sender avatar path (/wasm/user-assets/…) or null.
+  final String? senderAvatar;
   final String? body;
   final String messageType;
   final String? attachmentUrl;
@@ -104,6 +112,7 @@ class ChatMessage {
     required this.id,
     required this.senderId,
     this.senderName,
+    this.senderAvatar,
     this.body,
     required this.messageType,
     this.attachmentUrl,
@@ -118,6 +127,7 @@ class ChatMessage {
         id: (json['id'] as num?)?.toInt() ?? 0,
         senderId: (json['sender_id'] as num?)?.toInt() ?? 0,
         senderName: json['sender_name'] as String?,
+        senderAvatar: json['sender_avatar'] as String?,
         body: json['body'] as String?,
         messageType: '${json['message_type'] ?? 'text'}',
         attachmentUrl: json['attachment_url'] as String?,
