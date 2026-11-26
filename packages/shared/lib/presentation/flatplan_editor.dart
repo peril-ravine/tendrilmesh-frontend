@@ -204,7 +204,7 @@ class FlatplanEditor {
   }
 
   static String _inputStyle() =>
-      'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(112,86,60,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
+      'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(0,0,0,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
 
   static HTMLElement _el(String tag, {String? className, String? text}) {
     final el = document.createElement(tag) as HTMLElement;
@@ -701,7 +701,7 @@ class FlatplanEditor {
       ..style.cssText = 'display:flex;gap:0.9rem;align-items:flex-start;';
     final canvas = _el('div')
       ..style.cssText =
-          'flex:1;min-width:0;overflow:auto;max-height:75vh;border:1px solid rgba(112,86,60,0.2);border-radius:8px;padding:0.6rem;';
+          'flex:1;min-width:0;overflow:auto;max-height:75vh;border:1px solid rgba(0,0,0,0.2);border-radius:8px;padding:0.6rem;';
     final scaled = _el('div')
       ..style.cssText =
           'transform:scale($_zoom);transform-origin:top left;'
@@ -733,8 +733,8 @@ class FlatplanEditor {
     final panel = _el('div')
       ..style.cssText =
           'width:195px;flex-shrink:0;position:sticky;top:0;max-height:70vh;overflow-y:auto;'
-          'border:1px solid rgba(112,86,60,0.25);border-radius:8px;padding:0.5rem 0.6rem;'
-          'font-size:0.78rem;background:rgba(112,86,60,0.04);';
+          'border:1px solid rgba(0,0,0,0.25);border-radius:8px;padding:0.5rem 0.6rem;'
+          'font-size:0.78rem;background:rgba(0,0,0,0.04);';
     panel.append(_el('div', text: 'Layers')
       ..style.cssText =
           'font-weight:700;font-size:0.8rem;margin-bottom:0.35rem;');
@@ -837,7 +837,7 @@ class FlatplanEditor {
       {List<String> pinnedMedia = const []}) {
     final card = _el('div')
       ..style.cssText =
-          'border:1px solid rgba(112,86,60,0.35);border-radius:8px;padding:0.6rem 0.8rem;margin-bottom:0.9rem;background:rgba(112,86,60,0.05);';
+          'border:1px solid rgba(0,0,0,0.35);border-radius:8px;padding:0.6rem 0.8rem;margin-bottom:0.9rem;background:rgba(0,0,0,0.05);';
     card.append(_el('div', text: 'Frame ${f['id'] ?? ''}')
       ..style.cssText = 'font-size:0.8rem;font-weight:700;margin-bottom:0.45rem;');
 
@@ -1465,7 +1465,7 @@ class FlatplanEditor {
     final frames = (page['frames'] as List?) ?? const [];
     final sheet = _el('div')
       ..style.cssText =
-          'position:relative;width:min(620px,92%);aspect-ratio:${Flatplan.sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
+          'position:relative;width:min(620px,92%);aspect-ratio:${Flatplan.sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(0,0,0,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
 
     final head = _el('div')
       ..style.cssText =

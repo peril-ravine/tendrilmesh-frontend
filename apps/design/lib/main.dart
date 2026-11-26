@@ -68,8 +68,8 @@ class DesignApp {
     final host =
         (document.getElementById('app') as HTMLElement?) ?? document.body!;
     host.textContent = '';
-    (document.body as HTMLElement).style.backgroundColor = '#f5efe3';
-    (document.body as HTMLElement).style.color = '#2b2118';
+    (document.body as HTMLElement).style.backgroundColor = '#f4f4f4';
+    (document.body as HTMLElement).style.color = '#262626';
 
     final token = window.localStorage.getItem('auth_token');
     Map<String, dynamic>? user;
@@ -123,7 +123,7 @@ class DesignApp {
   }
 
   static String _inputStyle() =>
-      'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(112,86,60,0.35);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
+      'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(0,0,0,0.20);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
 
   void _status(String msg, [bool isErr = false]) {
     final host = document.getElementById('app') as HTMLElement?;
@@ -133,7 +133,7 @@ class DesignApp {
       ..style.cssText =
           'position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);'
           'padding:0.5rem 1rem;border-radius:8px;font-size:0.82rem;'
-          'background:${isErr ? '#8c2f22' : '#3d5a3a'};color:#f5efe4;'
+          'background:${isErr ? '#8c2f22' : '#3d5a3a'};color:#f4f4f4;'
           'box-shadow:0 2px 10px rgba(0,0,0,0.25);z-index:60;');
     Timer(const Duration(seconds: 4), () {
       host.querySelector('.design-status')?.remove();
@@ -200,7 +200,7 @@ class DesignApp {
 
     final head = _el('header')
       ..style.cssText =
-          'display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:0.75rem 1.25rem;border-bottom:1px solid rgba(112,86,60,0.2);';
+          'display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:0.75rem 1.25rem;border-bottom:1px solid rgba(0,0,0,0.12);';
     head.append(_el('strong', text: 'Design')
       ..style.cssText = 'font-size:1.1rem;');
 
@@ -228,7 +228,7 @@ class DesignApp {
     // Pages / Fold switcher
     final viewSeg = _el('div')
       ..style.cssText =
-          'display:flex;border:1px solid rgba(112,86,60,0.4);border-radius:6px;overflow:hidden;';
+          'display:flex;border:1px solid rgba(0,0,0,0.25);border-radius:6px;overflow:hidden;';
     for (final (label, fold) in [
       ('Pages', false),
       ('Fold (sheets)', true),
@@ -237,7 +237,7 @@ class DesignApp {
       final vb = _el('button', text: label)
         ..style.cssText =
             'font-size:0.75rem;padding:0.28rem 0.7rem;border:none;cursor:pointer;'
-            '${active ? 'background:#7a4a21;color:#f5efe4;' : 'background:transparent;color:inherit;opacity:0.65;'}';
+            '${active ? 'background:#3f3f46;color:#f4f4f4;' : 'background:transparent;color:inherit;opacity:0.65;'}';
       vb.onClick.listen((_) {
         _fold = fold;
         _rerender(host);

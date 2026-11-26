@@ -102,7 +102,7 @@ abstract final class Flatplan {
       {int? index}) {
     final sheet = _el('div')
       ..style.cssText =
-          'position:relative;width:min(620px,92%);aspect-ratio:${sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(112,86,60,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
+          'position:relative;width:min(620px,92%);aspect-ratio:${sheetRatio(fp)};background:#fff;color:#222;border:1px solid rgba(0,0,0,0.4);border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,0.12);margin:0 auto 1.25rem;overflow:hidden;';
     sheet.append(_el('div',
             text: index == null
                 ? '${page['id'] ?? ''}'
@@ -181,7 +181,7 @@ abstract final class Flatplan {
     final frame = _el('div')
       ..style.cssText =
           'position:absolute;left:${pct('x')}%;top:${pct('y')}%;width:${pct('w')}%;height:${pct('h')}%;'
-          'border:1px dashed rgba(112,86,60,0.45);border-radius:3px;padding:4px;overflow:hidden;'
+          'border:1px dashed rgba(0,0,0,0.45);border-radius:3px;padding:4px;overflow:hidden;'
           'font-size:0.72rem;line-height:1.35;background:rgba(255,255,255,0.6);box-sizing:border-box;'
           'display:flex;flex-direction:column;';
     // Optional frame styling — bg tints any frame; color/font/size/
@@ -222,10 +222,10 @@ abstract final class Flatplan {
         final kind = '${f['shape'] ?? 'rect'}';
         final fill = styleOf('bg').isNotEmpty
             ? styleOf('bg')
-            : 'rgba(112,86,60,0.22)';
+            : 'rgba(0,0,0,0.22)';
         final stroke = styleOf('color').isNotEmpty
             ? styleOf('color')
-            : 'rgba(112,86,60,0.5)';
+            : 'rgba(0,0,0,0.5)';
         final shapeDiv = _el('div')
           ..style.cssText =
               'flex:1;min-height:0;border:2px solid $stroke;background:$fill;'
