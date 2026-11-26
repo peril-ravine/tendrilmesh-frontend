@@ -4930,6 +4930,29 @@ class OfficeApp {
 
   // ---------- docs list ----------
 
+  /// Kind · status meta line for a doc row, with the status color-coded:
+  /// amber = needs review, green = approved, graphite = published, grey = draft.
+  HTMLElement _docMeta(String kind, String status) {
+    final color = switch (status) {
+      'in_review' => '#b45309',
+      'approved' => '#15803d',
+      'published' => '#3f3f46',
+      _ => 'rgba(0,0,0,0.45)',
+    };
+    final meta = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.35rem;font-size:0.72rem;opacity:0.85;margin-top:2px;';
+    meta.append(_el('span')
+      ..style.cssText =
+          'width:7px;height:7px;border-radius:50%;background:$color;flex-shrink:0;');
+    meta.append(_el('span', text: Flatplan.kindLabel(kind))
+      ..style.cssText = 'opacity:0.75;');
+    meta.append(_el('span', text: '·')..style.cssText = 'opacity:0.5;');
+    meta.append(_el('span', text: Flatplan.statusName(status))
+      ..style.cssText = 'color:$color;font-weight:600;');
+    return meta;
+  }
+
   HTMLElement _docRow(Map<String, dynamic> d) {
     final slug = '${d['slug']}';
     final selected = slug == '${_doc?['slug']}';
@@ -4949,9 +4972,7 @@ class OfficeApp {
     row
       ..append(_el('div', text: '${d['title'] ?? '(untitled)'}')
         ..style.cssText = 'font-size:0.88rem;font-weight:600;')
-      ..append(_el('div',
-              text: '${Flatplan.kindLabel(docKind)} · ${Flatplan.statusName(docStatus)}')
-          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
+      ..append(_docMeta(docKind, docStatus));
     final tags = (d['tags'] as List?)?.whereType<String>().toList() ??
         const <String>[];
     if (tags.isNotEmpty) {
