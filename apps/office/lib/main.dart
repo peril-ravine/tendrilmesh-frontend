@@ -6853,8 +6853,8 @@ class OfficeApp {
 
     late final HTMLElement overlay;
     overlay = _modal('How Office works', [body], [
-      ('Got it', () async => overlay.remove()),
-    ]);
+      ('Close', () async => overlay.remove()),
+    ], showCancel: false);
     host.append(overlay);
   }
 
@@ -7099,7 +7099,8 @@ class OfficeApp {
   }
 
   HTMLElement _modal(String title, List<HTMLElement> fields,
-      List<(String, Future<void> Function())> actions) {
+      List<(String, Future<void> Function())> actions,
+      {bool showCancel = true}) {
     final overlay = _el('div')
       ..style.cssText =
           'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:50;';
@@ -7119,11 +7120,13 @@ class OfficeApp {
       b.onClick.listen((_) => _guard(fn));
       bar.append(b);
     }
-    final cancel =
-        _el('button', className: 'trellis-btn', text: 'Cancel')
-          ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
-    cancel.onClick.listen((_) => overlay.remove());
-    bar.append(cancel);
+    if (showCancel) {
+      final cancel =
+          _el('button', className: 'trellis-btn', text: 'Cancel')
+            ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
+      cancel.onClick.listen((_) => overlay.remove());
+      bar.append(cancel);
+    }
     card.append(bar);
     overlay.append(card);
     overlay.addEventListener('click', ((MouseEvent e) {
