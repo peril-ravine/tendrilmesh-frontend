@@ -2194,6 +2194,16 @@ class OfficeApp {
     final col = _el('div')
       ..style.cssText = 'width:100%;max-width:980px;';
 
+    final head = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.5rem;margin-bottom:0.75rem;';
+    head
+      ..append(_el('strong', text: 'Ledger')
+        ..style.cssText = 'font-size:1rem;')
+      ..append(_el('span')..style.cssText = 'flex:1;')
+      ..append(_helpBtn('ledger'));
+    col.append(head);
+
     // Summary cards
     final s = _ledgerSummary ?? const {};
     final cards = _el('div')
@@ -3072,7 +3082,9 @@ class OfficeApp {
           text: '${_subscribers.length} shown · $active active · $lapsed lapsed')
         ..style.cssText = 'opacity:0.7;')
       ..append(_el('span', text: '· list is shared — anyone can edit')
-        ..style.cssText = 'opacity:0.45;font-size:0.78rem;');
+        ..style.cssText = 'opacity:0.45;font-size:0.78rem;')
+      ..append(_el('span')..style.cssText = 'flex:1;')
+      ..append(_helpBtn('subscribers'));
     col.append(counts);
 
     // Status filter chips + import
@@ -3310,8 +3322,12 @@ class OfficeApp {
         ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
       ..append(statusSel)
       ..append(field('Member since', sinceI))
-      ..append(_el('div', text: 'Subscription term')
-        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
+      ..append(_el('div')
+        ..style.cssText =
+            'display:flex;align-items:center;gap:0.4rem;margin-bottom:0.15rem;'
+        ..append(_el('span', text: 'Subscription term')
+          ..style.cssText = 'font-size:0.72rem;opacity:0.6;')
+        ..append(_helpBtn('subscriber-term')))
       ..append(termSel)
       ..append(field('Sub ends (blank = ongoing)', expiresI))
       ..append(field('Note', noteI, last: true));
@@ -3653,14 +3669,19 @@ class OfficeApp {
           'width:280px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);overflow-y:auto;padding:0.5rem;';
     final newBtn =
         _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Shipment')
-          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
+          ..style.cssText = 'flex:1;font-size:0.78rem;';
     newBtn.onClick.listen((_) => _guard(() async {
           _shipFormOpen = true;
           _shipment = null;
           _rerender(document.getElementById('app') as HTMLElement,
               _lastUser!);
         }));
-    list.append(newBtn);
+    final newRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.35rem;margin-bottom:0.5rem;';
+    newRow
+      ..append(newBtn)
+      ..append(_helpBtn('shipments'));
+    list.append(newRow);
     final chips = _el('div')
       ..style.cssText = 'display:flex;gap:0.3rem;margin-bottom:0.5rem;';
     for (final s in _shipScopes) {
@@ -4912,6 +4933,12 @@ class OfficeApp {
       });
       tabs.append(b);
     }
+    tabs.append(_el('span')..style.cssText = 'flex:1;');
+    tabs.append(_helpBtn(switch (_rightTab) {
+      'editor' => 'documents',
+      'assembly' => 'assembly',
+      _ => 'flatplan',
+    }));
     return tabs;
   }
 
@@ -6800,7 +6827,10 @@ class OfficeApp {
     return tile;
   }
 
-  void _showHelp(HTMLElement host) {
+  /// Contextual help. [topic] null → sections for the active view,
+  /// then the big picture. A topic key (view name or finer area like
+  /// 'flatplan', 'ledger') → just that area's sections.
+  void _showHelp(HTMLElement host, [String? topic]) {
     final body = _el('div')
       ..style.cssText = 'font-size:0.88rem;line-height:1.55;';
 
@@ -6814,14 +6844,23 @@ class OfficeApp {
       }
     }
 
-    section('The big picture', [
-      'Office is the editorial workspace: pick the issue you are working on at the top, move documents through the pipeline, and assemble the edition.',
-      'Only signed-in editors can see this — nothing here is part of the public site.',
-      'The ? button always opens this guide — the first section matches whatever tab you are on.',
-    ]);
+    final sections = topic == null
+        ? [..._helpViewSections(_view), _helpBigPicture]
+        : _helpSectionsFor(topic);
+    for (final (title, lines) in sections) {
+      section(title, lines);
+    }
 
-    // Context-sensitive: only sections relevant to the active view.
-    final viewSections = switch (_view) {
+    late final HTMLElement overlay;
+    overlay = _modal('How Office works', [body], [
+      ('Got it', () async => overlay.remove()),
+    ]);
+    host.append(overlay);
+  }
+
+  /// Sections for the active top-level view, in order. 'The big picture'
+  /// is appended by the caller so it always comes last.
+  List<(String, List<String>)> _helpViewSections(String view) => switch (view) {
       'desk' => [
           ('Desk', [
             'Your scratch pad — notes, reminders, anything worth keeping but not yet a document.',
@@ -6914,15 +6953,48 @@ class OfficeApp {
           ]),
         ],
     };
-    for (final (title, lines) in viewSections) {
-      section(title, lines);
-    }
 
-    late final HTMLElement overlay;
-    overlay = _modal('How Office works', [body], [
-      ('Got it', () async => overlay.remove()),
-    ]);
-    host.append(overlay);
+  (String, List<String>) get _helpBigPicture => ('The big picture', [
+        'Office is the editorial workspace: pick the issue you are working on at the top, move documents through the pipeline, and assemble the edition.',
+        'Only signed-in editors can see this — nothing here is part of the public site.',
+        'The ? buttons open help for the area you are in — the header one covers the whole tab.',
+      ]);
+
+  /// Resolves a fine-grained topic key to help sections. View names return
+  /// the full view sections; publication sub-areas return just their own.
+  List<(String, List<String>)> _helpSectionsFor(String topic) {
+    const views = {
+      'desk', 'tasks', 'meetings', 'ledger', 'shipments', 'subscribers',
+      'events', 'projects', 'chat', 'publication',
+    };
+    if (views.contains(topic)) return _helpViewSections(topic);
+    final pub = _helpViewSections('publication');
+    return switch (topic) {
+      'issues' => [pub[0]],
+      'documents' || 'editor' => [pub[1]],
+      'assembly' => [pub[2]],
+      'submissions' => [pub[3]],
+      'flatplan' => [pub[4]],
+      'subscriber-term' => [
+          ('Subscription terms', [
+            'Pick a preset and the end date is computed from "member since" (or today if blank).',
+            'Blank end date = ongoing/lifetime. Once the end date passes, the sub counts as lapsed automatically — shipments and the Active filter handle it, no manual status flip needed.',
+            'To renew, record a payment in the Ledger linked to the subscriber — that marks them active again.',
+          ]),
+        ],
+      _ => _helpViewSections(_view),
+    };
+  }
+
+  /// Small inline ? button that opens help for [topic] only.
+  HTMLElement _helpBtn(String topic) {
+    final b = _el('button', className: 'trellis-btn trellis-btn-sm', text: '?')
+      ..style.cssText =
+          'font-size:0.8rem;padding:0.05rem 0.45rem;opacity:0.6;';
+    b.title = 'Help';
+    b.onClick.listen((_) => _showHelp(
+        document.getElementById('app') as HTMLElement, topic));
+    return b;
   }
 
   void _showIssueForm(HTMLElement host) {
