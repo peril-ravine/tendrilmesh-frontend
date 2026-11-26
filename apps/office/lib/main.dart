@@ -568,9 +568,19 @@ class OfficeApp {
     newIssueBtn.onClick.listen((_) => _showIssueForm(host));
     head.append(newIssueBtn);
 
+    // Profile — avatar button in the header, available on every tab.
+    final meBtn = _el('button', className: 'trellis-btn trellis-btn-sm')
+      ..style.cssText =
+          'display:flex;align-items:center;padding:0.15rem;border-radius:50%;margin-left:auto;';
+    meBtn.title = 'Profile';
+    meBtn.append(_avatarEl('${user['avatar_path'] ?? ''}',
+        '${user['name'] ?? '?'}', 26));
+    meBtn.onClick.listen((_) => _showProfile(user));
+    head.append(meBtn);
+
     final who = _el('span',
         text: '${user['name'] ?? 'board'} · ${user['role'] ?? ''}')
-      ..style.cssText = 'font-size:0.8rem;opacity:0.6;margin-left:auto;';
+      ..style.cssText = 'font-size:0.8rem;opacity:0.6;';
     head.append(who);
 
     final helpBtn = _el('button',
@@ -5623,11 +5633,6 @@ class OfficeApp {
     callBtn.onClick.listen((_) => _showCallPanel(
         document.getElementById('app') as HTMLElement, user));
     bar.append(callBtn);
-    final meBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Me')
-      ..style.cssText = 'font-size:0.78rem;';
-    meBtn.onClick.listen((_) => _showChatProfile(user));
-    bar.append(meBtn);
     pane.append(bar);
 
     final box = _el('div')
@@ -6319,23 +6324,27 @@ class OfficeApp {
     (document.getElementById('app') as HTMLElement).append(overlay);
   }
 
-  /// "Me" profile modal: chat nickname + avatar upload.
-  void _showChatProfile(Map<String, dynamic> user) {
+  /// Profile modal — same surface as the mobile app: avatar, display
+  /// name, chat nickname, bio, email, password. Header avatar button
+  /// opens it on every tab.
+  void _showProfile(Map<String, dynamic> user) {
     final prefs = (user['preferences'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final nameI = (document.createElement('input') as HTMLInputElement)
-      ..value = '${prefs['chat_name'] ?? ''}'
-      ..placeholder = 'Nickname (shown in chat instead of your name)'
-      ..style.cssText = _inputStyle() + 'width:100%;margin-bottom:0.5rem;';
-    final hint = _el('p',
-            text: 'Leave blank to use your account name (${user['name'] ?? ''}).')
-        ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin:-0.3rem 0 0.7rem;';
+
+    // Avatar preview + change/remove
+    final avatarPrev = _avatarEl('${user['avatar_path'] ?? ''}',
+        '${user['name'] ?? '?'}', 56);
+    final avatarRow = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:center;gap:0.9rem;margin-bottom:0.9rem;';
+    avatarRow.append(avatarPrev);
     final avatarI = document.createElement('input') as HTMLInputElement
       ..type = 'file'
       ..accept = 'image/*'
       ..style.display = 'none';
-    final avatarBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Change avatar')
+    final changeBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Change photo')
       ..style.cssText = 'font-size:0.8rem;';
+    changeBtn.onClick.listen((_) => avatarI.click());
     avatarI.onChange.listen((_) {
       final files = avatarI.files;
       final file = files != null && files.length > 0 ? files.item(0) : null;
@@ -6345,19 +6354,86 @@ class OfficeApp {
         _status('Uploading avatar…');
         final raw = await _api.uploadFile('/profile/avatar', file, 'avatar');
         final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
-        _status('Avatar updated: ${data['avatar_url'] ?? ''}');
+        final path = '${data['avatar_url'] ?? ''}';
+        // _avatarEl returns <img> when a url was set, a div otherwise —
+        // rebuild the preview node entirely for simplicity.
+        avatarPrev.replaceWith(
+            _avatarEl(path, '${user['name'] ?? '?'}', 56));
+        _status('Avatar updated.');
       });
     });
-    avatarBtn.onClick.listen((_) => avatarI.click());
+    final removeBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Remove')
+      ..style.cssText = 'font-size:0.8rem;opacity:0.7;';
+    removeBtn.onClick.listen((_) => _guard(() async {
+          await _api.delete('/profile/avatar');
+          avatarPrev.replaceWith(
+              _avatarEl('', '${user['name'] ?? '?'}', 56));
+          _status('Avatar removed.');
+        }));
+    avatarRow
+      ..append(changeBtn)
+      ..append(removeBtn)
+      ..append(avatarI);
+
+    HTMLElement field(String label, HTMLInputElement input) {
+      final wrap = _el('div')
+        ..style.cssText = 'margin-bottom:0.6rem;';
+      wrap
+        ..append(_el('div', text: label)
+          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
+        ..append(input);
+      return wrap;
+    }
+
+    final nameI = document.createElement('input') as HTMLInputElement
+      ..value = '${user['name'] ?? ''}'
+      ..placeholder = 'Display name'
+      ..style.cssText = _inputStyle() + 'width:100%;';
+    final nickI = document.createElement('input') as HTMLInputElement
+      ..value = '${prefs['chat_name'] ?? ''}'
+      ..placeholder = 'Chat nickname (blank = display name)'
+      ..style.cssText = _inputStyle() + 'width:100%;';
+    final bioI = document.createElement('input') as HTMLInputElement
+      ..value = '${user['bio'] ?? ''}'
+      ..placeholder = 'Bio (optional)'
+      ..style.cssText = _inputStyle() + 'width:100%;';
+    final emailI = document.createElement('input') as HTMLInputElement
+      ..type = 'email'
+      ..value = '${user['email'] ?? ''}'
+      ..placeholder = 'Email'
+      ..style.cssText = _inputStyle() + 'width:100%;';
+    final passI = document.createElement('input') as HTMLInputElement
+      ..type = 'password'
+      ..placeholder = 'New password (blank = keep current)'
+      ..style.cssText = _inputStyle() + 'width:100%;';
+    final passHint = _el('p',
+            text: 'Changing your password signs out every other session.')
+        ..style.cssText =
+            'font-size:0.72rem;opacity:0.55;margin:-0.3rem 0 0.6rem;';
+
     late final HTMLElement overlay;
-    overlay = _modal('Your chat profile', [nameI, hint, avatarBtn, avatarI], [
+    overlay = _modal('Profile', [
+      avatarRow,
+      field('Display name', nameI),
+      field('Chat nickname', nickI),
+      field('Bio', bioI),
+      field('Email', emailI),
+      passI,
+      passHint,
+    ], [
       ('Save', () async {
-        final nick = nameI.value.trim();
-        await _api.putJson('/auth/profile',
-            body: {'preferences': {'chat_name': nick}});
+        final body = <String, dynamic>{
+          'name': nameI.value.trim(),
+          'email': emailI.value.trim(),
+          'bio': bioI.value.trim(),
+          'preferences': {'chat_name': nickI.value.trim()},
+        };
+        if (passI.value.isNotEmpty) body['password'] = passI.value;
+        await _api.putJson('/auth/profile', body: body);
         overlay.remove();
         _lastUser = await _auth.getCurrentUser();
-        _status(nick.isEmpty ? 'Nickname cleared.' : 'Nickname set to "$nick".');
+        _status('Profile saved.');
         _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
       }),
     ]);
