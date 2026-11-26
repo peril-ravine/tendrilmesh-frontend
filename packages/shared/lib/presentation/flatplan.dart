@@ -184,14 +184,11 @@ abstract final class Flatplan {
           'border:1px dashed rgba(0,0,0,0.45);border-radius:3px;padding:4px;overflow:hidden;'
           'font-size:0.72rem;line-height:1.35;background:rgba(255,255,255,0.6);box-sizing:border-box;'
           'display:flex;flex-direction:column;';
-    // Optional frame styling — bg tints any frame; color/font/size/
-    // align style text-frame content (and doc titles).
+    // Frame styling keys live at the top level of the frame object:
+    // bg/color/font/size/align/headline.
     String styleOf(String k) => '${f[k] ?? ''}';
     if (styleOf('bg').isNotEmpty) frame.style.background = styleOf('bg');
     final type = '${f['type'] ?? 'doc'}';
-    frame.append(_el('div', text: type)
-      ..style.cssText =
-          'font-size:0.58rem;font-weight:700;text-transform:uppercase;opacity:0.5;letter-spacing:0.04em;');
 
     switch (type) {
       case 'asset':
@@ -251,23 +248,22 @@ abstract final class Flatplan {
           frame.append(_el('div', text: '⚠ $ref (not found)')
             ..style.cssText = 'color:crimson;');
         } else {
-          final docStatus = statusName('${doc['status'] ?? 'draft'}');
-          final docKind = kindLabel('${doc['kind'] ?? 'other'}');
           final cols = (f['columns'] as num?)?.toInt() ?? 1;
-          final titleCss = StringBuffer(
-              'font-weight:700;font-size:0.74rem;margin-bottom:1px;');
-          if (styleOf('color').isNotEmpty) {
-            titleCss.write('color:${styleOf('color')};');
+          // Opt-in headline — the doc title prints above the body only
+          // when the frame asks for it; kind/status are workflow
+          // metadata and never render.
+          if (f['headline'] == true) {
+            final titleCss = StringBuffer(
+                'font-weight:700;font-size:0.74rem;margin-bottom:1px;');
+            if (styleOf('color').isNotEmpty) {
+              titleCss.write('color:${styleOf('color')};');
+            }
+            if (styleOf('font').isNotEmpty) {
+              titleCss.write('font-family:${styleOf('font')};');
+            }
+            frame.append(_el('div', text: '${doc['title'] ?? '(untitled)'}')
+              ..style.cssText = titleCss.toString());
           }
-          if (styleOf('font').isNotEmpty) {
-            titleCss.write('font-family:${styleOf('font')};');
-          }
-          frame
-            ..append(_el('div', text: '${doc['title'] ?? '(untitled)'}')
-              ..style.cssText = titleCss.toString())
-            ..append(_el('div', text: '$docKind · $docStatus')
-              ..style.cssText =
-                  'font-size:0.6rem;opacity:0.55;margin-bottom:2px;');
           var bodyHtml = '${doc['body'] ?? ''}';
           final bf = f['from'], bt = f['to'];
           if (bf != null || bt != null) {

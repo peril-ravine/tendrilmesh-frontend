@@ -1048,6 +1048,27 @@ class FlatplanEditor {
               text: 'top-level blocks (blank = all) — split long articles across frames')
           ..style.cssText = 'font-size:0.68rem;opacity:0.55;flex:1;');
       card.append(blkRow);
+
+      // Headline — opt-in doc title above the body. Off = content only.
+      final hlRow = _el('label')
+        ..style.cssText =
+            'display:flex;gap:0.45rem;align-items:center;font-size:0.78rem;'
+            'opacity:0.75;margin-bottom:0.45rem;cursor:pointer;';
+      final hlCb = document.createElement('input') as HTMLInputElement
+        ..type = 'checkbox';
+      hlCb.checked = f['headline'] == true;
+      hlCb.onChange.listen((_) => commit(() {
+            if (hlCb.checked) {
+              f['headline'] = true;
+            } else {
+              f.remove('headline');
+            }
+          }));
+      hlRow
+        ..append(hlCb)
+        ..append(_el('span',
+            text: 'headline — print the document title above the body'));
+      card.append(hlRow);
     }
 
     // Caption (doc/asset) or text body / shape label
@@ -1144,18 +1165,32 @@ class FlatplanEditor {
       bindText(colorI, 'color', '#hex / color / blank = ink');
       card.append(styleRow('color', colorI));
 
-      final fontSel = (document.createElement('select') as HTMLSelectElement);
-      bindSelect(fontSel, 'font', const [
-        ('Georgia, serif', 'Georgia (serif)'),
-        ('Times New Roman, serif', 'Times New Roman'),
-        ('Arial, sans-serif', 'Arial (sans)'),
-        ('Helvetica, sans-serif', 'Helvetica'),
-        ('Verdana, sans-serif', 'Verdana'),
-        ('Trebuchet MS, sans-serif', 'Trebuchet'),
-        ('Courier New, monospace', 'Courier (mono)'),
-        ('Comic Sans MS, cursive', 'Comic Sans'),
-      ], 'default font');
-      card.append(styleRow('font', fontSel));
+      // Free-text font-family — any CSS family works (installed fonts,
+      // or add a webfont). Datalist offers common presets.
+      final fontI = document.createElement('input') as HTMLInputElement;
+      bindText(fontI, 'font',
+          'font-family — e.g. Georgia, serif (blank = theme)');
+      fontI.setAttribute('list', 'fp-font-suggestions');
+      card.append(styleRow('font', fontI));
+      final dl = document.createElement('datalist');
+      dl.id = 'fp-font-suggestions';
+      for (final fam in const [
+        'Georgia, serif',
+        'Times New Roman, serif',
+        'Garamond, serif',
+        'Palatino, serif',
+        'Arial, sans-serif',
+        'Helvetica, sans-serif',
+        'Verdana, sans-serif',
+        'Trebuchet MS, sans-serif',
+        'Futura, sans-serif',
+        'Optima, sans-serif',
+        'Courier New, monospace',
+      ]) {
+        dl.append((document.createElement('option') as HTMLOptionElement)
+          ..value = fam);
+      }
+      card.append(dl);
 
       final sizeI = (document.createElement('input') as HTMLInputElement)
         ..type = 'number'
