@@ -1162,12 +1162,16 @@ class OfficeApp {
     'task': '#2e7d32',
     'meeting': '#1565c0',
     'feed': '#6a1b9a',
+    'issue-due': '#8a6d1d',
+    'issue-release': '#3f3f46',
   };
 
   static const _calKindIcon = {
     'task': '✓',
     'meeting': '◷',
     'feed': '✦',
+    'issue-due': '◔',
+    'issue-release': '❑',
   };
 
   HTMLElement _deskCalendar() {
@@ -5101,7 +5105,7 @@ class OfficeApp {
           'display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;font-size:0.85rem;';
     meta.append(_el('strong', text: '${issue['title']}'));
     meta.append(_el('span',
-        text: '${issue['status']}${'${issue['release_date'] ?? ''}'.isNotEmpty ? ' · ${issue['release_date']}' : ''}${'${issue['edition'] ?? ''}'.isNotEmpty ? ' · ${issue['edition']}' : ''}')
+        text: '${issue['status']}${'${issue['release_date'] ?? ''}'.isNotEmpty ? ' · pub ${issue['release_date']}' : ''}${'${issue['submissions_due'] ?? ''}'.isNotEmpty ? ' · due ${issue['submissions_due']}' : ''}${'${issue['edition'] ?? ''}'.isNotEmpty ? ' · ${issue['edition']}' : ''}')
       ..style.cssText = 'opacity:0.65;');
     pane.append(meta);
 
@@ -6779,6 +6783,8 @@ class OfficeApp {
     overlay = _modal('New issue', [
       _field('Title', 'title', ''),
       _field('Release date', 'release_date', '', type: 'date'),
+      _field('Submissions due', 'submissions_due', '', type: 'date',
+          hint: 'Deadline for draft submissions'),
       _field('Edition', 'edition', '', hint: 'e.g. b&w, colour, special'),
       _field('Notes', 'notes', '', hint: 'Printer / layout notes'),
     ], [
@@ -6787,6 +6793,7 @@ class OfficeApp {
         await _api.postJson('/pencraft/issues', body: {
           'title': vals['title'],
           'release_date': vals['release_date'],
+          'submissions_due': vals['submissions_due'],
           'edition': vals['edition'],
           'notes': vals['notes'],
         });
