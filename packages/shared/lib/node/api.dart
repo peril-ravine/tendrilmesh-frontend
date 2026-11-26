@@ -398,6 +398,32 @@ class TrellisApi {
         .toList();
   }
 
+  /// POST /api/studio/ledger/entries — record a ledger entry.
+  /// kind: income|expense|contribution|inventory_in|inventory_out|inventory_adjust
+  Future<Map<String, dynamic>> studioLedgerEntryCreate(
+      Map<String, dynamic> body) async {
+    final res = await http.post(_u('/api/studio/ledger/entries'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['entry'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// PUT /api/studio/ledger/entries/{slug} — edit own entry (or admin).
+  Future<Map<String, dynamic>> studioLedgerEntryUpdate(
+      String slug, Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/studio/ledger/entries/$slug'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['entry'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// DELETE /api/studio/ledger/entries/{slug} — creator or admin.
+  Future<void> studioLedgerEntryDelete(String slug) async {
+    final res = await http.delete(_u('/api/studio/ledger/entries/$slug'),
+        headers: _headers);
+    _decode(res);
+  }
+
   // ---------------- studio shipments ----------------
 
   /// GET /api/studio/shipments?status=open|done|all
@@ -480,6 +506,37 @@ class TrellisApi {
         headers: _headers, body: jsonEncode(body));
     final data = _decode(res);
     return (data['subscriber'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// PUT /api/studio/subscribers/{slug} — any member may edit.
+  Future<Map<String, dynamic>> studioSubscriberUpdate(
+      String slug, Map<String, dynamic> body) async {
+    final res = await http.put(_u('/api/studio/subscribers/$slug'),
+        headers: _headers, body: jsonEncode(body));
+    final data = _decode(res);
+    return (data['subscriber'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// DELETE /api/studio/subscribers/{slug} — creator or admin.
+  Future<void> studioSubscriberDelete(String slug) async {
+    final res = await http.delete(_u('/api/studio/subscribers/$slug'),
+        headers: _headers);
+    _decode(res);
+  }
+
+  // ---------------- studio calendar ----------------
+
+  /// GET /api/studio/calendar — merged agenda: task dues, scheduled
+  /// meetings, and subscribed iCal feed events.
+  /// Each item: {kind: task|meeting|feed, slug, title, start, all_day}.
+  Future<List<Map<String, dynamic>>> studioCalendar() async {
+    final res = await http.get(_u('/api/studio/calendar'),
+        headers: _headers);
+    final data = _decode(res);
+    return ((data['events'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
   }
 }
 
