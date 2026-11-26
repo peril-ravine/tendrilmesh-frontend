@@ -64,6 +64,8 @@ class ChatMessage {
   final String? senderName;
   final String? body;
   final String messageType;
+  final String? attachmentUrl;
+  final String? attachmentType;
   final String createdAt;
 
   const ChatMessage({
@@ -72,6 +74,8 @@ class ChatMessage {
     this.senderName,
     this.body,
     required this.messageType,
+    this.attachmentUrl,
+    this.attachmentType,
     required this.createdAt,
   });
 
@@ -81,6 +85,8 @@ class ChatMessage {
         senderName: json['sender_name'] as String?,
         body: json['body'] as String?,
         messageType: '${json['message_type'] ?? 'text'}',
+        attachmentUrl: json['attachment_url'] as String?,
+        attachmentType: json['attachment_type'] as String?,
         createdAt: '${json['created_at'] ?? ''}',
       );
 }

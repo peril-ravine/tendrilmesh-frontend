@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import 'models.dart';
 
@@ -95,12 +97,32 @@ class TrellisApi {
   }
 
   /// POST /api/conversations/{id}/messages
-  Future<ChatMessage> sendMessage(int conversationId, String body) async {
+  /// [messageType] defaults to text; image/video require [attachmentUrl]
+  /// (an uploaded user-asset path like /wasm/user-assets/x.jpg).
+  Future<ChatMessage> sendMessage(int conversationId, String body,
+      {String? messageType, String? attachmentUrl}) async {
+    final payload = <String, dynamic>{'body': body};
+    if (messageType != null) payload['message_type'] = messageType;
+    if (attachmentUrl != null) payload['attachment_url'] = attachmentUrl;
     final res = await http.post(_u('/api/conversations/$conversationId/messages'),
-        headers: _headers, body: jsonEncode({'body': body}));
+        headers: _headers, body: jsonEncode(payload));
     final data = _decode(res);
     final msg = (data['message'] as Map?)?.cast<String, dynamic>() ?? const {};
     return ChatMessage.fromJson(msg);
+  }
+
+  /// POST /api/assets/user — multipart upload; returns {id, name, url}
+  /// where url is a /wasm/user-assets/… path usable as attachment_url.
+  Future<Map<String, dynamic>> uploadUserAsset(Uint8List bytes,
+      String filename, String mime) async {
+    final req = http.MultipartRequest('POST', _u('/api/assets/user'));
+    req.headers.addAll(_headers);
+    req.files.add(http.MultipartFile.fromBytes('file', bytes,
+        filename: filename, contentType: MediaType.parse(mime)));
+    final res = await http.Response.fromStream(await req.send());
+    final data = _decode(res);
+    return (data['asset'] as Map?)?.cast<String, dynamic>() ??
+        data.cast<String, dynamic>();
   }
 
   /// GET /api/realtime → {ws_url, site_domain}; ws_url empty = poll only.
