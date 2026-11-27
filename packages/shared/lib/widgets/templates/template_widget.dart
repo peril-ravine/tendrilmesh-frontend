@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
 import 'dart:js_interop';
-import 'dart:js_interop_unsafe';
 
 import '../../presentation/opa/ui_kit.dart';
 
@@ -266,21 +265,20 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
                   'input:not([type=hidden]),select,textarea') ??
               setter;
         }
-        // Anti-autofill guard: Chrome ignores autocomplete="off" on
-        // fields it detects as credentials and keeps re-filling them —
-        // and with DOM morphing the element now persists, so a filled
-        // value would pollute vars on the next keystroke. Chrome does
-        // not autofill readonly inputs, so arm the control readonly; the
-        // delegated focusin listener below unlocks it on first focus.
-        // Unlock state lives in a JS expando (trellisAfUnlocked), not an
-        // attribute — morph strips attributes absent from the template,
-        // which would otherwise re-lock a field mid-edit. Opt-in via
-        // autocomplete="off" in the template markup.
+        // Anti-autofill guard: browsers ignore autocomplete="off" on
+        // fields inside what looks like a credential form (e.g. a
+        // template containing email+password inputs) and keep re-filling
+        // them — and with DOM morphing the element now persists, so a
+        // filled value would pollute vars on the next keystroke. Chrome
+        // and Firefox both skip readonly inputs, so arm the control
+        // readonly — except while it holds focus, so a render can't
+        // re-lock a field mid-edit. The delegated focusin listener
+        // below unlocks it on focus. Opt-in via autocomplete="off".
         if (control is HTMLInputElement &&
             control.type != 'checkbox' &&
             control.type != 'radio' &&
             control.getAttribute('autocomplete') == 'off' &&
-            !_afUnlocked(control)) {
+            document.activeElement != control) {
           control.readOnly = true;
         }
         // Restore the user's pick before reading — re-render resets
@@ -1258,17 +1256,14 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     pane.addEventListener('change', onFieldInput.toJS);
 
     // Anti-autofill unlock: inputs armed readonly by the seed pass
-    // (autocomplete="off" controls) become editable on first focus.
-    // focusin bubbles, so one delegated listener covers every guarded
-    // control — and unlike per-element listeners it survives DOM morphs.
+    // (autocomplete="off" controls) become editable on focus. focusin
+    // bubbles, so one delegated listener covers every guarded control.
     pane.addEventListener('focusin', ((Event event) {
       final target = event.target;
       if (target is HTMLInputElement &&
           target.getAttribute('autocomplete') == 'off' &&
           target.readOnly) {
         target.readOnly = false;
-        (target as JSObject).setProperty(
-            'trellisAfUnlocked'.toJS, true.toJS);
       }
     }).toJS);
   }
@@ -1621,10 +1616,3 @@ void _morphChildren(Node oldParent, Node newParent) {
   }
 }
 
-/// Whether an anti-autofill-guarded input has already been unlocked by
-/// focus. Stored as a JS expando so it survives DOM morphs (which only
-/// reconcile attributes/children, never expando properties).
-bool _afUnlocked(HTMLInputElement el) {
-  final v = (el as JSObject).getProperty('trellisAfUnlocked'.toJS);
-  return v is JSBoolean && v.toDart;
-}
