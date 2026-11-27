@@ -134,6 +134,9 @@ class OfficeApp {
   Map<String, dynamic>? _shipment;
   String _shipScope = 'open'; // 'open' | 'done' | 'all'
   bool _shipFormOpen = false;
+  // Ledger inventory stock (item → {on_hand, unit}) — feeds the
+  // consumable picker in the shipment form.
+  Map<String, Map<String, dynamic>> _shipStock = {};
   List<Map<String, dynamic>> _subscribers = [];
   List<Map<String, dynamic>> _ledgerSubs = [];
   String _subStatusFilter = ''; // '' | 'active' | 'lapsed'
@@ -425,6 +428,18 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    // Consumable choices come from ledger stock — best-effort so a
+    // ledger failure doesn't block the shipment list.
+    try {
+      final sum = await _api.getJson('/studio/ledger/summary');
+      final inv = sum['inventory'];
+      _shipStock = inv is Map
+          ? inv.map((k, v) => MapEntry('$k',
+              v is Map ? v.cast<String, dynamic>() : const {}))
+          : const {};
+    } catch (_) {
+      _shipStock = const {};
+    }
   }
 
   Future<void> _loadShipment(String slug) async {
@@ -3850,12 +3865,24 @@ class OfficeApp {
             'font-size:0.82rem;font-weight:600;margin:0.9rem 0 0.4rem;');
     final consRows = _el('div')
       ..style.cssText = 'display:flex;flex-direction:column;gap:0.4rem;';
+    // Consumable picker — suggestions come from ledger stock levels.
+    final consList = document.createElement('datalist') as HTMLDataListElement
+      ..id = 'ship-consumables';
+    for (final name in _shipStock.keys) {
+      final stock = _shipStock[name]!;
+      final onHand = stock['on_hand'];
+      consList.append((document.createElement('option') as HTMLOptionElement)
+        ..value = name
+        ..label = onHand == null ? name : '$name — $onHand ${stock['unit'] ?? ''} on hand');
+    }
+    form.append(consList);
     void addConsRow([String item = '', String qty = '1', String unit = 'count']) {
       final row = _el('div')
         ..style.cssText = 'display:flex;gap:0.4rem;align-items:center;';
       final itemInp = document.createElement('input') as HTMLInputElement
         ..placeholder = 'Item'
         ..value = item
+        ..setAttribute('list', 'ship-consumables')
         ..style.cssText = '${_inputStyle()}flex:1;';
       final qtyInp = document.createElement('input') as HTMLInputElement
         ..type = 'number'
@@ -3867,6 +3894,12 @@ class OfficeApp {
         ..placeholder = 'unit'
         ..value = unit
         ..style.cssText = '${_inputStyle()}width:90px;';
+      // Picking a stocked item fills its ledger unit automatically.
+      itemInp.onChange.listen((_) {
+        final stock = _shipStock[itemInp.value.trim()];
+        final u = '${stock?['unit'] ?? ''}';
+        if (u.isNotEmpty) unitInp.value = u;
+      });
       final rm = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: '✕')
         ..style.cssText = 'font-size:0.7rem;opacity:0.6;';
