@@ -279,6 +279,16 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
               control.type != 'radio') {
             control.value = want;
           }
+        } else if (control is HTMLInputElement &&
+            control.type != 'checkbox' &&
+            control.type != 'radio' &&
+            (control.getAttribute('value') ?? '').isEmpty &&
+            control.value.isNotEmpty) {
+          // No user var and no declared value, yet .value is non-empty —
+          // that's browser autofill (Chrome ignores autocomplete="off"
+          // and re-fills the input after every innerHTML re-render).
+          // Blank it so the box doesn't keep resurrecting.
+          control.value = '';
         }
         String value = '';
         if (control is HTMLSelectElement) {
