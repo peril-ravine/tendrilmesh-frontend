@@ -9,4 +9,5 @@ export 'zoom_viewer/zoom_viewer_render.dart';
 export 'widget_lifecycle.dart';
 export 'templates/template_widget.dart';
 export 'templates/template_service.dart';
+export 'widget_registry.dart';
 export 'widget_smoke/widget_smoke_service.dart';

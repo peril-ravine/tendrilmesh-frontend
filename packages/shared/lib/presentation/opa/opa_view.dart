@@ -9,6 +9,7 @@ import '../../application/services/auth_service.dart';
 import '../../application/services/config_service.dart';
 import '../../application/services/service_locator.dart';
 import '../../infrastructure/api_client.dart';
+import '../../widgets/widget_registry.dart';
 
 /// Base class for OPA dashboard views — port of PerilRavine's
 /// `DashboardView` lifecycle: [load] fetches data, [render] returns HTML,
@@ -116,10 +117,19 @@ List<OpaNavItem> opaNavItems() {
         } else if (v is Map) {
           final id = v['id']?.toString() ?? '';
           if (id.isEmpty) continue;
+          // Defaults come from the canonical widget registry (widget
+          // tabs) or the built-in nav entry (built-in ids) so a tab
+          // looks the same on every node unless the site overrides.
+          final builtin = byId[id];
+          final widgetId = v['widget']?.toString();
+          final meta = widgetId == null ? null : widgetMeta(widgetId);
           items.add(OpaNavItem(
             id,
-            v['label']?.toString() ?? id,
-            v['icon']?.toString() ?? '🧩',
+            v['label']?.toString() ??
+                meta?.title ??
+                builtin?.label ??
+                id,
+            v['icon']?.toString() ?? meta?.emoji ?? builtin?.icon ?? '🧩',
           ));
         }
       }

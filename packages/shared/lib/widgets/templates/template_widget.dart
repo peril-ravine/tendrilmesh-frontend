@@ -82,6 +82,11 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final String h = dim(config['height'], '420px');
   final String templateKey = config['template']?.toString() ?? '';
   final String title = config['title']?.toString() ?? templateKey;
+  // Canonical widget emoji keeps headers consistent across nodes.
+  final String headerIcon = widgetMeta(config['_widgetId']?.toString() ??
+              '')?.emoji ??
+          widgetMeta(templateKey)?.emoji ??
+          '📄';
   final int intervalSeconds =
       (config['interval'] is num ? (config['interval'] as num).toInt() : 30);
   // interval <= 0 disables auto-refresh entirely (manual ↻ still works).
@@ -103,7 +108,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final header = document.createElement('div') as HTMLDivElement
     ..className = 'trellis-widget-header';
   header.append(document.createElement('span') as HTMLSpanElement
-    ..innerText = '📄 $title');
+    ..innerText = '$headerIcon $title');
   card.append(header);
 
   final pane = document.createElement('div') as HTMLDivElement

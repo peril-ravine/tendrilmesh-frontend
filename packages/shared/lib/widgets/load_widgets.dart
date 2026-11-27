@@ -124,8 +124,8 @@ Map<String, dynamic> _defaultCommonsApp() => {
       'permissions': ['user', 'admin', 'superAdmin'],
       'category': 'network',
       'content': {
-        'title': 'Digital Commons',
-        'icon': 'ph ph-package',
+        'title': widgetMeta('digital_commons')!.title,
+        'icon': widgetMeta('digital_commons')!.icon,
         'target': '/dashboard/network',
       },
       'config': {
@@ -307,11 +307,12 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         activeCategories.add(category);
       }
 
+      final meta = widgetMeta(key);
       activeWidgetsList.add({
         'id': key,
-        'title': contentMap['title']?.toString() ??
+        'title': contentMap['title']?.toString() ?? meta?.title ??
             key.toUpperCase().replaceAll('_', ' '),
-        'icon': contentMap['icon']?.toString() ?? '',
+        'icon': contentMap['icon']?.toString() ?? meta?.icon ?? '',
         'category': category
       });
       try {
@@ -423,9 +424,10 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
             : <String, dynamic>{};
 
         // Attach explicit fallbacks matching your control bar sync data
-        itemMap['title'] = contentMap['title']?.toString() ??
+        final meta = widgetMeta(key);
+        itemMap['title'] = contentMap['title']?.toString() ?? meta?.title ??
             key.toUpperCase().replaceAll('_', ' ');
-        itemMap['icon'] = contentMap['icon']?.toString() ?? '📦';
+        itemMap['icon'] = contentMap['icon']?.toString() ?? meta?.icon ?? 'ph ph-cube';
 
         // 2. Wrap it properly in the outer payload object under the 'item' key
         final Map<String, dynamic> finalPayload = {
