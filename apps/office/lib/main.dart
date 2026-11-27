@@ -4869,7 +4869,7 @@ class OfficeApp {
     return detail;
   }
 
-  /// Inline "+ New venue" row for event forms — admins can create a
+  /// "+ New venue" button for event forms — opens a modal to create a
   /// venue without leaving the form; the new slug is selected on the
   /// picker automatically. Non-admins get an empty wrapper.
   HTMLElement _venueAddRow(HTMLSelectElement sel) {
@@ -4877,26 +4877,28 @@ class OfficeApp {
       ..style.cssText = 'margin:-0.3rem 0 0.5rem;';
     if (!_isAdmin) return wrap;
 
-    final box = _el('div')
-      ..style.cssText = 'display:none;gap:0.4rem;flex-wrap:wrap;';
-    final nameI = (document.createElement('input') as HTMLInputElement)
-      ..placeholder = 'Venue name'
-      ..style.cssText = '${_inputStyle()}flex:2;min-width:140px;';
-    final locI = (document.createElement('input') as HTMLInputElement)
-      ..placeholder = 'Location / town'
-      ..style.cssText = '${_inputStyle()}flex:1;min-width:110px;';
-    final addBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Add')
-      ..style.cssText = 'font-size:0.78rem;';
-    addBtn.onClick.listen((_) => _guard(() async {
-          final name = nameI.value.trim();
+    final btn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '+ New venue')
+      ..style.cssText = 'font-size:0.75rem;opacity:0.75;';
+    btn.onClick.listen((_) {
+      // Build lazily on click — _modal's MutationObserver cleans itself
+      // up on the first DOM mutation while detached, so it can't be
+      // created ahead of time and appended later.
+      late final HTMLElement overlay;
+      overlay = _modal('New venue', [
+        _field('Name', 'name', '', hint: 'e.g. The Rusty Nail'),
+        _field('Location / town', 'location', ''),
+      ], [
+        ('Add venue', () async {
+          final vals = _modalValues(overlay);
+          final name = (vals['name'] ?? '').trim();
           if (name.isEmpty) {
             _status('Venue name is required.', true);
             return;
           }
           final res = await _api.postJson('/admin/venues', body: {
             'name': name,
-            'location': locI.value.trim(),
+            'location': (vals['location'] ?? '').trim(),
           });
           final venue = (res['venue'] as Map?)?.cast<String, dynamic>();
           final slug = '${venue?['slug'] ?? ''}';
@@ -4907,25 +4909,13 @@ class OfficeApp {
               ..text = name);
             sel.value = slug;
           }
-          nameI.value = '';
-          locI.value = '';
-          box.style.display = 'none';
+          overlay.remove();
           _status('Venue added.');
-        }));
-    box
-      ..append(nameI)
-      ..append(locI)
-      ..append(addBtn);
-
-    final toggle = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '+ New venue')
-      ..style.cssText = 'font-size:0.75rem;opacity:0.75;';
-    toggle.onClick.listen((_) {
-      box.style.display = box.style.display == 'none' ? 'flex' : 'none';
+        }),
+      ]);
+      (document.getElementById('app') as HTMLElement).append(overlay);
     });
-    wrap
-      ..append(toggle)
-      ..append(box);
+    wrap.append(btn);
     return wrap;
   }
 
