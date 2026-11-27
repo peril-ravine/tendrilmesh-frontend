@@ -284,9 +284,19 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         if (control is HTMLSelectElement) {
           value = control.value;
         } else if (control is HTMLInputElement) {
-          value = control.type == 'checkbox' || control.type == 'radio'
-              ? (control.checked ? '1' : '')
-              : control.value;
+          if (control.type == 'checkbox' || control.type == 'radio') {
+            value = control.checked ? '1' : '';
+          } else if (vars[name]?.isNotEmpty ?? false) {
+            // vars already holds the user's value (restored into
+            // .value above) — keep it rather than re-reading markup.
+            value = control.value;
+          } else {
+            // Read the markup-declared value attribute, not .value —
+            // browser autofill sets .value without an attribute, and
+            // adopting it would silently filter data endpoints (e.g. a
+            // search box autofilled with the user's own email).
+            value = control.getAttribute('value') ?? '';
+          }
         } else if (control is HTMLTextAreaElement) {
           value = control.value;
         }
