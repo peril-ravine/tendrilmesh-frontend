@@ -4416,6 +4416,7 @@ class OfficeApp {
       ..append(dateInput)
       ..append(timeRow)
       ..append(venueSel)
+      ..append(_venueAddRow(venueSel))
       ..append(locInput)
       ..append(expInput);
 
@@ -4539,6 +4540,7 @@ class OfficeApp {
       ..append(startI)
       ..append(endI)
       ..append(venueSel)
+      ..append(_venueAddRow(venueSel))
       ..append(locI)
       ..append(expI);
     detail.append(fields);
@@ -4865,6 +4867,66 @@ class OfficeApp {
       detail.append(adminRow);
     }
     return detail;
+  }
+
+  /// Inline "+ New venue" row for event forms — admins can create a
+  /// venue without leaving the form; the new slug is selected on the
+  /// picker automatically. Non-admins get an empty wrapper.
+  HTMLElement _venueAddRow(HTMLSelectElement sel) {
+    final wrap = _el('div')
+      ..style.cssText = 'margin:-0.3rem 0 0.5rem;';
+    if (!_isAdmin) return wrap;
+
+    final box = _el('div')
+      ..style.cssText = 'display:none;gap:0.4rem;flex-wrap:wrap;';
+    final nameI = (document.createElement('input') as HTMLInputElement)
+      ..placeholder = 'Venue name'
+      ..style.cssText = '${_inputStyle()}flex:2;min-width:140px;';
+    final locI = (document.createElement('input') as HTMLInputElement)
+      ..placeholder = 'Location / town'
+      ..style.cssText = '${_inputStyle()}flex:1;min-width:110px;';
+    final addBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Add')
+      ..style.cssText = 'font-size:0.78rem;';
+    addBtn.onClick.listen((_) => _guard(() async {
+          final name = nameI.value.trim();
+          if (name.isEmpty) {
+            _status('Venue name is required.', true);
+            return;
+          }
+          final res = await _api.postJson('/admin/venues', body: {
+            'name': name,
+            'location': locI.value.trim(),
+          });
+          final venue = (res['venue'] as Map?)?.cast<String, dynamic>();
+          final slug = '${venue?['slug'] ?? ''}';
+          await _loadVenues();
+          if (slug.isNotEmpty) {
+            sel.append((document.createElement('option') as HTMLOptionElement)
+              ..value = slug
+              ..text = name);
+            sel.value = slug;
+          }
+          nameI.value = '';
+          locI.value = '';
+          box.style.display = 'none';
+          _status('Venue added.');
+        }));
+    box
+      ..append(nameI)
+      ..append(locI)
+      ..append(addBtn);
+
+    final toggle = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '+ New venue')
+      ..style.cssText = 'font-size:0.75rem;opacity:0.75;';
+    toggle.onClick.listen((_) {
+      box.style.display = box.style.display == 'none' ? 'flex' : 'none';
+    });
+    wrap
+      ..append(toggle)
+      ..append(box);
+    return wrap;
   }
 
   HTMLElement _venueForm() {
