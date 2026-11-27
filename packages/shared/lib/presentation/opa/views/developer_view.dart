@@ -22,8 +22,17 @@ class OpaDeveloperView extends OpaView {
   Map<String, List<Map<String, dynamic>>> _diag = {};
   String? _error;
   String? _diagError;
+  final Map<String, String> _logLevel = {
+    'server_logs': 'all',
+    'ui_logs': 'all',
+  };
+  final Map<String, String> _logQuery = {
+    'server_logs': '',
+    'ui_logs': '',
+  };
 
   static const _statuses = ['open', 'in_progress', 'resolved', 'closed'];
+  static const _logLevels = ['all', 'error', 'warn', 'info', 'debug'];
 
   @override
   Future<void> load() async {
@@ -171,14 +180,54 @@ class OpaDeveloperView extends OpaView {
     return buf.toString();
   }
 
+  /// Filter bar shared by the server/ui log tabs — level dropdown plus
+  /// free-text search over the rendered fields.
+  String _logFilterBar(String tab, int total, int shown) {
+    final level = _logLevel[tab] ?? 'all';
+    final query = _logQuery[tab] ?? '';
+    final opts = StringBuffer();
+    for (final l in _logLevels) {
+      opts.write('<option value="$l"${l == level ? ' selected' : ''}>'
+          '${l == 'all' ? 'All levels' : l[0].toUpperCase() + l.substring(1)}</option>');
+    }
+    return '<div class="opa-log-filters">'
+        '<select class="opa-input opa-input-sm" data-log-filter="level" data-log-tab="$tab">$opts</select>'
+        '<input type="search" class="opa-input opa-input-sm" placeholder="Filter logs…" '
+        'value="${OpaDom.esc(query)}" data-log-filter="query" data-log-tab="$tab">'
+        '<span class="opa-subtitle">$shown of $total</span>'
+        '</div>';
+  }
+
+  bool _logMatches(String tab, String level, String haystack) {
+    final want = (_logLevel[tab] ?? 'all').toLowerCase();
+    if (want != 'all' && !level.toLowerCase().contains(want)) return false;
+    final q = (_logQuery[tab] ?? '').trim().toLowerCase();
+    return q.isEmpty || haystack.toLowerCase().contains(q);
+  }
+
   String _renderLogs() {
     final buf = StringBuffer();
     if (_logs.isEmpty) {
       buf.write(OpaWidgets.emptyState('No log entries.'));
       return buf.toString();
     }
+    final entries = _logs.reversed.take(100).toList();
+    final filtered = <Map<String, dynamic>>[];
+    for (final entry in entries) {
+      final level = '${entry['level'] ?? entry['type'] ?? 'info'}';
+      final ts = '${entry['timestamp'] ?? entry['time'] ?? entry['datetime'] ?? ''}';
+      final msg = entry['message'] ?? entry['msg'] ?? entry['context'] ?? jsonEncode(entry);
+      if (_logMatches('server_logs', level, '$ts $level $msg')) {
+        filtered.add(entry);
+      }
+    }
+    buf.write(_logFilterBar('server_logs', entries.length, filtered.length));
+    if (filtered.isEmpty) {
+      buf.write(OpaWidgets.emptyState('No entries match the filter.'));
+      return buf.toString();
+    }
     buf.write('<div class="opa-log-list">');
-    for (final entry in _logs.reversed.take(100)) {
+    for (final entry in filtered) {
       final level = '${entry['level'] ?? entry['type'] ?? 'info'}';
       final ts = '${entry['timestamp'] ?? entry['time'] ?? entry['datetime'] ?? ''}';
       final msg = entry['message'] ?? entry['msg'] ?? entry['context'] ?? jsonEncode(entry);
@@ -204,9 +253,23 @@ class OpaDeveloperView extends OpaView {
       buf.write(OpaWidgets.emptyState('No UI log entries.'));
       return buf.toString();
     }
-    buf.write('<p class="opa-subtitle">${entries.length} entries (this browser)</p>'
-        '<div class="opa-log-list">');
-    for (final entry in entries.reversed.take(200)) {
+    final all = entries.reversed.take(200).toList();
+    final filtered = <Map<String, dynamic>>[];
+    for (final entry in all) {
+      final level = '${entry['level'] ?? 'info'}';
+      final ts = '${entry['timestamp'] ?? ''}';
+      final msg = entry['message'] ?? jsonEncode(entry);
+      if (_logMatches('ui_logs', level, '$ts $level $msg')) {
+        filtered.add(entry);
+      }
+    }
+    buf.write(_logFilterBar('ui_logs', all.length, filtered.length));
+    if (filtered.isEmpty) {
+      buf.write(OpaWidgets.emptyState('No entries match the filter.'));
+      return buf.toString();
+    }
+    buf.write('<div class="opa-log-list">');
+    for (final entry in filtered) {
       final level = '${entry['level'] ?? 'info'}';
       final ts = '${entry['timestamp'] ?? ''}';
       final msg = entry['message'] ?? jsonEncode(entry);
@@ -266,6 +329,51 @@ class OpaDeveloperView extends OpaView {
             el.getAttribute('data-status') ?? '');
       } else if (action == 'ticket-detail') {
         _showDetail(el.getAttribute('data-id') ?? '');
+      }
+    }).toJS);
+
+    // Log filter controls — level select applies on change; the search
+    // box re-renders on each keystroke with focus/caret restored.
+    void applyFilter(web.Element t) {
+      final kind = t.getAttribute('data-log-filter') ?? '';
+      final tab = t.getAttribute('data-log-tab') ?? '';
+      if (kind.isEmpty || tab.isEmpty) return;
+      final String value;
+      if (t is web.HTMLInputElement) {
+        value = t.value;
+      } else if (t is web.HTMLSelectElement) {
+        value = t.value;
+      } else {
+        return;
+      }
+      if (kind == 'level') {
+        _logLevel[tab] = value;
+      } else {
+        _logQuery[tab] = value;
+      }
+      final pos = t is web.HTMLInputElement ? t.selectionStart ?? 0 : 0;
+      rerender();
+      if (t is web.HTMLInputElement) {
+        final input = root.querySelector(
+                'input[data-log-filter="query"][data-log-tab="$tab"]')
+            as web.HTMLInputElement?;
+        if (input != null) {
+          input.focus();
+          input.setSelectionRange(pos, pos);
+        }
+      }
+    }
+
+    root.addEventListener('change', ((web.Event e) {
+      final t = e.target as web.Element?;
+      if (t != null && t.getAttribute('data-log-filter') == 'level') {
+        applyFilter(t);
+      }
+    }).toJS);
+    root.addEventListener('input', ((web.Event e) {
+      final t = e.target as web.Element?;
+      if (t != null && t.getAttribute('data-log-filter') == 'query') {
+        applyFilter(t);
       }
     }).toJS);
   }
