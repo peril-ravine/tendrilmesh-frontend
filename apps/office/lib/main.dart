@@ -287,6 +287,15 @@ class OfficeApp {
     return el;
   }
 
+  HTMLAnchorElement _linkEl(String href, String text) {
+    final a = document.createElement('a') as HTMLAnchorElement
+      ..href = href
+      ..text = text
+      ..target = '_blank'
+      ..rel = 'noopener';
+    return a;
+  }
+
   void _status(String msg, [bool isError = false]) {
     final el = document.getElementById('office-status') as HTMLElement?;
     if (el != null) {
@@ -4752,12 +4761,78 @@ class OfficeApp {
     for (final line in [
       '${v['location'] ?? ''}',
       '${v['address'] ?? ''}',
+      '${v['contact'] ?? ''}',
     ]) {
       if (line.trim().isNotEmpty) {
         detail.append(_el('div', text: line)
           ..style.cssText = 'font-size:0.88rem;margin-bottom:0.2rem;');
       }
     }
+
+    // Capacity + amenities
+    final cap = v['capacity'] as num?;
+    final amenities = [
+      if (v['has_bar'] == true) 'Bar',
+      if (v['has_kitchen'] == true) 'Kitchen',
+      if (v['has_stage'] == true) 'Stage',
+      if (v['has_pa'] == true) 'PA / sound',
+    ];
+    final facts = <String>[
+      if (cap != null) 'Capacity $cap',
+      ...amenities,
+    ];
+    if (facts.isNotEmpty) {
+      detail.append(_el('div',
+              text: facts.join(' · '))
+        ..style.cssText =
+            'font-size:0.82rem;opacity:0.75;margin:0.3rem 0 0.2rem;');
+    }
+
+    // Website + social links
+    final site = '${v['website'] ?? ''}'.trim();
+    final socials = (v['social_media'] as List?) ?? const [];
+    if (site.isNotEmpty || socials.isNotEmpty) {
+      final linkRow = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.75rem;flex-wrap:wrap;margin:0.3rem 0 0.4rem;font-size:0.85rem;';
+      if (site.isNotEmpty) {
+        linkRow.append(_linkEl(site, site));
+      }
+      for (final s in socials) {
+        linkRow.append(_linkEl('$s', '$s'));
+      }
+      detail.append(linkRow);
+    }
+
+    // Cover + interior images, floor plan link
+    final cover = '${v['cover_image'] ?? ''}'.trim();
+    if (cover.isNotEmpty) {
+      detail.append((_el('img')
+            ..setAttribute('src', cover)
+            ..style.cssText =
+                'max-width:100%;max-height:220px;border-radius:8px;object-fit:cover;margin:0.3rem 0;display:block;'));
+    }
+    final interiors = (v['interior_images'] as List?) ?? const [];
+    if (interiors.isNotEmpty) {
+      final row = _el('div')
+        ..style.cssText = 'display:flex;gap:0.5rem;flex-wrap:wrap;margin:0.3rem 0;';
+      for (final u in interiors) {
+        final a = document.createElement('a') as HTMLAnchorElement
+          ..href = '$u';
+        a.append((_el('img')
+          ..setAttribute('src', '$u')
+          ..style.cssText =
+              'width:110px;height:80px;object-fit:cover;border-radius:6px;'));
+        row.append(a);
+      }
+      detail.append(row);
+    }
+    final floor = '${v['floor_plan'] ?? ''}'.trim();
+    if (floor.isNotEmpty) {
+      detail.append(_linkEl(floor, 'Floor plan')
+        ..style.cssText = 'font-size:0.85rem;margin:0.2rem 0;display:inline-block;');
+    }
+
     for (final field in [
       ('Notes', '${v['notes'] ?? ''}'),
       ('Load-in / setup', '${v['setup_notes'] ?? ''}'),
@@ -4885,9 +4960,137 @@ class OfficeApp {
       // up on the first DOM mutation while detached, so it can't be
       // created ahead of time and appended later.
       late final HTMLElement overlay;
+
+      // Image field: URL input + upload button filling it.
+      HTMLElement imageField(String key, String label) {
+        final group = _el('div')
+          ..style.cssText = 'margin-bottom:0.6rem;font-size:0.85rem;';
+        group.append(document.createTextNode('$label '));
+        final row = _el('div')
+          ..style.cssText = 'display:flex;gap:0.4rem;margin-top:0.2rem;';
+        final inp = (document.createElement('input') as HTMLInputElement)
+          ..type = 'text'
+          ..setAttribute('data-field', key)
+          ..placeholder = 'Image URL'
+          ..style.cssText = '${_inputStyle()}flex:1;';
+        final up = _el('button',
+            className: 'trellis-btn trellis-btn-sm', text: 'Upload')
+          ..style.cssText = 'font-size:0.78rem;white-space:nowrap;';
+        up.onClick.listen((_) => _guard(() async {
+              final url = await _pickRichImage();
+              if (url != null) inp.value = url;
+            }));
+        row
+          ..append(inp)
+          ..append(up);
+        group.append(row);
+        return group;
+      }
+
+      // Multi-image field: textarea (one URL per line) + upload button
+      // that appends each picked file as a new line.
+      HTMLElement imagesField(String key, String label) {
+        final group = _el('div')
+          ..style.cssText = 'margin-bottom:0.6rem;font-size:0.85rem;';
+        group.append(document.createTextNode('$label '));
+        final ta = (document.createElement('textarea') as HTMLTextAreaElement)
+          ..rows = 3
+          ..setAttribute('data-field', key)
+          ..placeholder = 'One image URL per line'
+          ..style.cssText =
+              'display:block;width:100%;margin-top:0.2rem;${_inputStyle()}font-size:0.85rem;box-sizing:border-box;';
+        final up = _el('button',
+            className: 'trellis-btn trellis-btn-sm', text: 'Upload images')
+          ..style.cssText = 'font-size:0.78rem;margin-top:0.3rem;';
+        up.onClick.listen((_) => _guard(() async {
+              final input = document.createElement('input') as HTMLInputElement
+                ..type = 'file'
+                ..accept = 'image/*'
+                ..multiple = true;
+              final completer = Completer<List<String>>();
+              input.onChange.listen((_) async {
+                final files = input.files;
+                input.remove();
+                final urls = <String>[];
+                if (files != null) {
+                  for (var i = 0; i < files.length; i++) {
+                    final f = files.item(i);
+                    if (f == null) continue;
+                    try {
+                      final raw = await _api.uploadFile('/assets/user', f, 'file');
+                      final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+                      final url = '${data['url'] ?? ''}';
+                      if (url.isNotEmpty) urls.add(url);
+                    } catch (_) {/* skip failed file */}
+                  }
+                }
+                completer.complete(urls);
+              });
+              document.body?.append(input);
+              input.click();
+              final urls = await completer.future;
+              if (urls.isNotEmpty) {
+                final existing = ta.value.trim();
+                ta.value = existing.isEmpty
+                    ? urls.join('\n')
+                    : '$existing\n${urls.join('\n')}';
+              }
+            }));
+        group
+          ..append(ta)
+          ..append(up);
+        return group;
+      }
+
+      // Amenity checkboxes — read by id in the submit action.
+      HTMLElement amenitiesField() {
+        final wrap = _el('div')
+          ..style.cssText = 'margin-bottom:0.6rem;font-size:0.85rem;';
+        wrap.append(document.createTextNode('Amenities '));
+        final row = _el('div')
+          ..style.cssText =
+              'display:flex;gap:0.9rem;flex-wrap:wrap;margin-top:0.25rem;';
+        for (final a in [
+          ('vn-bar', 'Bar'),
+          ('vn-kitchen', 'Kitchen'),
+          ('vn-stage', 'Stage'),
+          ('vn-pa', 'PA / sound'),
+        ]) {
+          final cb = document.createElement('input') as HTMLInputElement
+            ..type = 'checkbox'
+            ..id = a.$1;
+          final lab = document.createElement('label') as HTMLLabelElement
+            ..htmlFor = a.$1
+            ..style.cssText = 'display:flex;gap:0.3rem;align-items:center;cursor:pointer;';
+          lab
+            ..append(cb)
+            ..append(document.createTextNode(a.$2));
+          row.append(lab);
+        }
+        wrap.append(row);
+        return wrap;
+      }
+
+      List<String> lines(String? raw) => (raw ?? '')
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+
       overlay = _modal('New venue', [
         _field('Name', 'name', '', hint: 'e.g. The Rusty Nail'),
+        _field('Address', 'address', ''),
         _field('Location / town', 'location', ''),
+        _field('Contact info', 'contact', '',
+            hint: 'Phone, email, or booking contact'),
+        _field('Capacity', 'capacity', '', type: 'number'),
+        amenitiesField(),
+        _field('Website', 'website', ''),
+        _field('Social media — one URL per line', 'social_media', '',
+            area: true),
+        imageField('floor_plan', 'Floor plan'),
+        imageField('cover_image', 'Cover image'),
+        imagesField('interior_images', 'Interior images'),
       ], [
         ('Add venue', () async {
           final vals = _modalValues(overlay);
@@ -4896,9 +5099,26 @@ class OfficeApp {
             _status('Venue name is required.', true);
             return;
           }
+          bool checked(String id) =>
+              (overlay.querySelector('#$id') as HTMLInputElement?)
+                  ?.checked ==
+              true;
+          final cap = int.tryParse((vals['capacity'] ?? '').trim());
           final res = await _api.postJson('/admin/venues', body: {
             'name': name,
+            'address': (vals['address'] ?? '').trim(),
             'location': (vals['location'] ?? '').trim(),
+            'contact': (vals['contact'] ?? '').trim(),
+            'capacity': cap,
+            'has_bar': checked('vn-bar'),
+            'has_kitchen': checked('vn-kitchen'),
+            'has_stage': checked('vn-stage'),
+            'has_pa': checked('vn-pa'),
+            'website': (vals['website'] ?? '').trim(),
+            'social_media': lines(vals['social_media']),
+            'floor_plan': (vals['floor_plan'] ?? '').trim(),
+            'cover_image': (vals['cover_image'] ?? '').trim(),
+            'interior_images': lines(vals['interior_images']),
           });
           final venue = (res['venue'] as Map?)?.cast<String, dynamic>();
           final slug = '${venue?['slug'] ?? ''}';
@@ -4936,13 +5156,134 @@ class OfficeApp {
     final nameI = input('Name (e.g. The Rusty Nail)', value: '${v?['name'] ?? ''}');
     final locI = input('Location / town', value: '${v?['location'] ?? ''}');
     final addrI = input('Street address', value: '${v?['address'] ?? ''}');
+    final contactI = input('Contact info', value: '${v?['contact'] ?? ''}');
+    final capI = input('Capacity', value: v?['capacity'] == null ? '' : '${v?['capacity']}')
+      ..type = 'number';
+    final websiteI = input('Website', value: '${v?['website'] ?? ''}');
     final notesI = input('Notes', value: '${v?['notes'] ?? ''}');
     final setupI = input('Load-in / setup notes', value: '${v?['setup_notes'] ?? ''}');
     final accI = input('Accessibility notes', value: '${v?['accessibility_notes'] ?? ''}');
+
+    // Amenity checkboxes
+    final amenRow = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.9rem;flex-wrap:wrap;margin:0.2rem 0 0.6rem;font-size:0.85rem;';
+    final amenBoxes = <String, HTMLInputElement>{};
+    for (final a in [
+      ('has_bar', 'Bar'),
+      ('has_kitchen', 'Kitchen'),
+      ('has_stage', 'Stage'),
+      ('has_pa', 'PA / sound'),
+    ]) {
+      final cb = document.createElement('input') as HTMLInputElement
+        ..type = 'checkbox'
+        ..id = 'vf-${a.$1}';
+      if (v?[a.$1] == true) cb.checked = true;
+      final lab = document.createElement('label') as HTMLLabelElement
+        ..htmlFor = 'vf-${a.$1}'
+        ..style.cssText = 'display:flex;gap:0.3rem;align-items:center;cursor:pointer;';
+      lab
+        ..append(cb)
+        ..append(document.createTextNode(a.$2));
+      amenRow.append(lab);
+      amenBoxes[a.$1] = cb;
+    }
+
+    // Social media — one URL per line
+    String listToText(dynamic raw) => raw is List
+        ? raw.map((e) => '$e').join('\n')
+        : '';
+    final socialI = (document.createElement('textarea') as HTMLTextAreaElement)
+      ..rows = 3
+      ..value = listToText(v?['social_media'])
+      ..placeholder = 'One URL per line'
+      ..style.cssText =
+          '${_inputStyle()}width:100%;margin-bottom:0.5rem;font-size:0.85rem;';
+    final interiorsI = (document.createElement('textarea') as HTMLTextAreaElement)
+      ..rows = 3
+      ..value = listToText(v?['interior_images'])
+      ..placeholder = 'One image URL per line'
+      ..style.cssText =
+          '${_inputStyle()}width:100%;margin-bottom:0.5rem;font-size:0.85rem;';
+
+    // Single-image URL field with upload button
+    (HTMLElement, HTMLInputElement) imgRow(String placeholder, String value) {
+      final row = _el('div')
+        ..style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.5rem;';
+      final inp = (document.createElement('input') as HTMLInputElement)
+        ..type = 'text'
+        ..placeholder = placeholder
+        ..value = value
+        ..style.cssText = '${_inputStyle()}flex:1;';
+      final up = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Upload')
+        ..style.cssText = 'font-size:0.78rem;white-space:nowrap;';
+      up.onClick.listen((_) => _guard(() async {
+            final url = await _pickRichImage();
+            if (url != null) inp.value = url;
+          }));
+      row
+        ..append(inp)
+        ..append(up);
+      return (row, inp);
+    }
+
+    final (floorRow, floorUrlI) =
+        imgRow('Floor plan image URL', '${v?['floor_plan'] ?? ''}');
+    final (coverRow, coverUrlI) =
+        imgRow('Cover image URL', '${v?['cover_image'] ?? ''}');
+    // Interior upload appends a URL line to the textarea
+    final intUp = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Upload images')
+      ..style.cssText = 'font-size:0.78rem;margin:0.2rem 0 0.6rem;';
+    intUp.onClick.listen((_) => _guard(() async {
+          final input = document.createElement('input') as HTMLInputElement
+            ..type = 'file'
+            ..accept = 'image/*'
+            ..multiple = true;
+          final completer = Completer<List<String>>();
+          input.onChange.listen((_) async {
+            final files = input.files;
+            input.remove();
+            final urls = <String>[];
+            if (files != null) {
+              for (var i = 0; i < files.length; i++) {
+                final f = files.item(i);
+                if (f == null) continue;
+                try {
+                  final raw = await _api.uploadFile('/assets/user', f, 'file');
+                  final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+                  final url = '${data['url'] ?? ''}';
+                  if (url.isNotEmpty) urls.add(url);
+                } catch (_) {/* skip failed file */}
+              }
+            }
+            completer.complete(urls);
+          });
+          document.body?.append(input);
+          input.click();
+          final urls = await completer.future;
+          if (urls.isNotEmpty) {
+            final existing = interiorsI.value.trim();
+            interiorsI.value = existing.isEmpty
+                ? urls.join('\n')
+                : '$existing\n${urls.join('\n')}';
+          }
+        }));
+
     form
       ..append(nameI)
       ..append(locI)
       ..append(addrI)
+      ..append(contactI)
+      ..append(capI)
+      ..append(amenRow)
+      ..append(websiteI)
+      ..append(socialI)
+      ..append(floorRow)
+      ..append(coverRow)
+      ..append(interiorsI)
+      ..append(intUp)
       ..append(notesI)
       ..append(setupI)
       ..append(accI);
@@ -4957,10 +5298,26 @@ class OfficeApp {
             _status('Name is required.', true);
             return;
           }
+          List<String> lines(String raw) => raw
+              .split('\n')
+              .map((l) => l.trim())
+              .where((l) => l.isNotEmpty)
+              .toList();
           final body = {
             'name': name,
             'location': locI.value.trim(),
             'address': addrI.value.trim(),
+            'contact': contactI.value.trim(),
+            'capacity': int.tryParse(capI.value.trim()),
+            'has_bar': amenBoxes['has_bar']?.checked == true,
+            'has_kitchen': amenBoxes['has_kitchen']?.checked == true,
+            'has_stage': amenBoxes['has_stage']?.checked == true,
+            'has_pa': amenBoxes['has_pa']?.checked == true,
+            'website': websiteI.value.trim(),
+            'social_media': lines(socialI.value),
+            'floor_plan': floorUrlI.value.trim(),
+            'cover_image': coverUrlI.value.trim(),
+            'interior_images': lines(interiorsI.value),
             'notes': notesI.value.trim(),
             'setup_notes': setupI.value.trim(),
             'accessibility_notes': accI.value.trim(),
