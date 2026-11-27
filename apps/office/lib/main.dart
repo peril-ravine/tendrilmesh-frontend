@@ -4516,10 +4516,20 @@ class OfficeApp {
             'font-size:0.85rem;font-weight:600;margin-bottom:0.9rem;');
     }
 
-    // Editable fields row: date/time/location/expected
+    // Editable fields row — each control gets a visible label so the
+    // bare inputs (location, expected $) aren't cryptic.
     final fields = _el('div')
       ..style.cssText =
           'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.5rem;margin-bottom:0.9rem;';
+    HTMLElement field(String label, HTMLElement control) {
+      final wrap = _el('div');
+      wrap.append(_el('div', text: label)
+        ..style.cssText =
+            'font-size:0.72rem;font-weight:600;opacity:0.6;margin-bottom:0.2rem;');
+      wrap.append(control);
+      return wrap;
+    }
+
     HTMLInputElement mkInput(String type, String value) =>
         (document.createElement('input') as HTMLInputElement)
           ..type = type
@@ -4545,14 +4555,15 @@ class OfficeApp {
     final expI = mkInput('number', expected == null ? '' : '${expected ~/ 100}')
       ..placeholder = 'Expected \$';
     fields
-      ..append(dateI)
-      ..append(startI)
-      ..append(endI)
-      ..append(venueSel)
-      ..append(_venueAddRow(venueSel))
-      ..append(locI)
-      ..append(expI);
+      ..append(field('Date', dateI))
+      ..append(field('Start', startI))
+      ..append(field('End', endI))
+      ..append(field('Venue', venueSel))
+      ..append(field('Location detail', locI))
+      ..append(field('Expected to raise (\$)', expI));
     detail.append(fields);
+    // "+ New venue" sits under the fields row.
+    detail.append(_venueAddRow(venueSel));
 
     // Notes rich editor
     final notesWrap = _richEditor('notes', 'Notes', '${e['notes'] ?? ''}', 140,
