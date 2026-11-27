@@ -10,6 +10,8 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart';
 
+import 'opa/markdown.dart';
+
 /// Sheet presets + default flatplan document.
 abstract final class Flatplan {
   static const sheetPresets = <String, Map<String, dynamic>>{
@@ -264,7 +266,10 @@ abstract final class Flatplan {
             frame.append(_el('div', text: '${doc['title'] ?? '(untitled)'}')
               ..style.cssText = titleCss.toString());
           }
-          var bodyHtml = '${doc['body'] ?? ''}';
+          // Bodies may be markdown (older/mobile-authored docs) —
+          // toHtml auto-detects; HTML passes through. Slicing then
+          // operates on real block elements either way.
+          var bodyHtml = OpaMarkdown.toHtml('${doc['body'] ?? ''}');
           final bf = f['from'], bt = f['to'];
           if (bf != null || bt != null) {
             bodyHtml = sliceBlocks(bodyHtml,

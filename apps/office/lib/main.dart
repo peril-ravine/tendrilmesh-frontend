@@ -7,6 +7,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:trellis_shared/presentation/opa/ui_kit.dart';
+import 'package:trellis_shared/presentation/opa/markdown.dart';
 import 'package:trellis_shared/presentation/opa/image_picker.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 import 'package:trellis_shared/node/models.dart' show kQuickReactions;
@@ -2130,13 +2131,18 @@ class OfficeApp {
   }
 
   /// Contenteditable rich-text field (OpaRichEditor markup + wiring).
-  /// The synced hidden input carries the HTML on save.
+  /// The synced hidden input carries the HTML on save. Stored bodies
+  /// may be markdown (older/mobile-authored docs) — toHtml auto-detects
+  /// and converts so the editor always shows rendered rich text; saves
+  /// then persist HTML.
   HTMLElement _richEditor(String name, String label, String content,
       int minHeightPx,
       {String format = 'html', bool images = true}) {
     final wrap = _el('div');
     wrap.innerHTML = OpaRichEditor.field(label, name,
-            html: content, minHeightPx: minHeightPx, format: format)
+            html: format == 'html' ? OpaMarkdown.toHtml(content) : content,
+            minHeightPx: minHeightPx,
+            format: format)
         .toJS;
     OpaRichEditor.mount(
         wrap, onPickImage: images ? _pickRichImage : null);
