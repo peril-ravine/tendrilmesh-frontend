@@ -5393,7 +5393,7 @@ class OfficeApp {
     }
     if (resolved.isEmpty) {
       listEl.append(_el('div',
-              text: 'No documents in this issue yet — add approved or published pieces below.')
+              text: 'No documents in this issue yet — add approved pieces below.')
           ..style.cssText =
               'padding:1rem;font-size:0.85rem;opacity:0.6;text-align:center;');
     }
