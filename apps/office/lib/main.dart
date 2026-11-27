@@ -141,6 +141,10 @@ class OfficeApp {
   Map<String, dynamic>? _event;
   String _eventScope = 'upcoming'; // 'upcoming' | 'past' | 'all'
   bool _eventFormOpen = false;
+  String _eventSection = 'events'; // 'events' | 'venues'
+  List<Map<String, dynamic>> _venues = [];
+  Map<String, dynamic>? _venue;
+  bool _venueFormOpen = false;
   List<Map<String, dynamic>> _projects = [];
   Map<String, dynamic>? _project;
   String _projScope = 'active';
@@ -447,6 +451,19 @@ class OfficeApp {
   Future<void> _loadEvent(String slug) async {
     final data = await _api.getJson('/studio/events/$slug');
     _event = (data['event'] as Map?)?.cast<String, dynamic>();
+  }
+
+  Future<void> _loadVenues() async {
+    final data = await _api.getJson('/studio/venues');
+    _venues = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  Future<void> _loadVenue(String slug) async {
+    final data = await _api.getJson('/studio/venues/$slug');
+    _venue = (data['venue'] as Map?)?.cast<String, dynamic>();
   }
 
   Future<void> _loadProjects() async {
@@ -999,9 +1016,17 @@ class OfficeApp {
           await _loadProject('${_projects.first['slug']}');
         }
       } else if (_view == 'events') {
-        await _loadEvents();
-        if (_event == null && _events.isNotEmpty) {
-          await _loadEvent('${_events.first['slug']}');
+        if (_eventSection == 'venues') {
+          await _loadVenues();
+          if (_venue == null && _venues.isNotEmpty) {
+            await _loadVenue('${_venues.first['slug']}');
+          }
+        } else {
+          await _loadEvents();
+          await _loadVenues();
+          if (_event == null && _events.isNotEmpty) {
+            await _loadEvent('${_events.first['slug']}');
+          }
         }
       } else if (_view == 'publication') {
         await _loadAllData();
@@ -3199,17 +3224,6 @@ class OfficeApp {
     impBtn.title = 'Import subscribers from a CSV';
     impBtn.onClick.listen((_) => _subPickCsv());
     chips.append(impBtn);
-    final role = '${_lastUser?['role'] ?? ''}';
-    if (role == 'admin' || role == 'superAdmin') {
-      final nlBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm',
-          text: 'Import newsletter…')
-        ..style.cssText = 'font-size:0.75rem;';
-      nlBtn.title =
-          'Pull the public newsletter signup list into subscribers (skips existing emails)';
-      nlBtn.onClick.listen((_) => _guard(_importNewsletter));
-      chips.append(nlBtn);
-    }
     col.append(chips);
 
     // List + side form
@@ -3648,63 +3662,6 @@ class OfficeApp {
       ..append(btnRow);
     overlay.append(card);
     document.body?.append(overlay);
-  }
-
-  /// Promote public newsletter signups into the subscriber mailing
-  /// list. Skips emails already on the list; name falls back to the
-  /// email since subscribers require one. Admin-only endpoint.
-  Future<void> _importNewsletter() async {
-    final nl = await _api.getJson('/admin/newsletter-subscribers');
-    final rows = ((nl['subscribers'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((e) => e.cast<String, dynamic>())
-        .toList();
-    if (rows.isEmpty) {
-      _status('Newsletter list is empty.', true);
-      return;
-    }
-    // Existing subscriber emails — don't double-import.
-    final existing = await _api.getJson('/studio/subscribers');
-    final have = ((existing['items'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((e) => '${e['email'] ?? ''}'.toLowerCase())
-        .where((e) => e.isNotEmpty)
-        .toSet();
-
-    final entries = <Map<String, dynamic>>[];
-    for (final r in rows) {
-      final email = '${r['email'] ?? ''}'.trim().toLowerCase();
-      if (email.isEmpty || have.contains(email)) continue;
-      final name = '${r['name'] ?? ''}'.trim();
-      final created = '${r['created_at'] ?? r['date_label'] ?? ''}';
-      entries.add({
-        'name': name.isNotEmpty ? name : email,
-        'email': email,
-        'sub_status': 'active',
-        'since': RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(created)
-            ? created.substring(0, 10)
-            : '',
-        'note': 'newsletter signup'
-            '${'${r['source'] ?? ''}'.isNotEmpty ? ' (${r['source']})' : ''}',
-      });
-    }
-    if (entries.isEmpty) {
-      _status('All ${rows.length} newsletter emails are already subscribers.');
-      return;
-    }
-    if (!window.confirm(
-        'Import ${entries.length} newsletter signup${entries.length == 1 ? '' : 's'} as subscribers?')) {
-      return;
-    }
-    final res = await _api.postJson('/studio/subscribers/import',
-        body: {'entries': entries});
-    final created = (res['created'] as num?)?.toInt() ?? 0;
-    final errs = (res['errors'] as List?) ?? const [];
-    await _loadSubscribers();
-    _status('Imported $created subscribers'
-        '${errs.isNotEmpty ? ' — ${errs.length} rejected' : ''}.'
-        '${rows.length - entries.length > 0 ? ' (${rows.length - entries.length} already listed)' : ''}');
-    _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
   }
 
   /// Map one CSV row to a subscriber payload, or null if no name.
@@ -4266,12 +4223,32 @@ class OfficeApp {
   }
 
   HTMLElement _eventsPane() {
+    if (_eventSection == 'venues') return _venuesPane();
+
     final pane = _el('div', className: 'office-split')
       ..style.cssText = 'flex:1;display:flex;min-height:0;';
 
     final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);overflow-y:auto;padding:0.5rem;';
+    final sectionRow = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.3rem;margin-bottom:0.5rem;';
+    for (final s in [('events', 'Events'), ('venues', 'Venues')]) {
+      final active = _eventSection == s.$1;
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+        ..style.cssText =
+            'font-size:0.72rem;flex:1;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
+      b.onClick.listen((_) => _guard(() async {
+            _eventSection = s.$1;
+            await _loadViewData();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      sectionRow.append(b);
+    }
+    list.append(sectionRow);
     final newBtn =
         _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Event')
           ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
@@ -4377,12 +4354,23 @@ class OfficeApp {
     timeRow
       ..append(startInput)
       ..append(endInput);
-    final locInput = input('Location (venue, address…)');
+    final venueSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    venueSel.append((document.createElement('option') as HTMLOptionElement)
+      ..value = ''
+      ..text = 'Venue — none / other location');
+    for (final v in _venues) {
+      venueSel.append((document.createElement('option') as HTMLOptionElement)
+        ..value = '${v['slug']}'
+        ..text = '${v['name']}${(v['rating_avg'] as num?) != null ? ' ★${v['rating_avg']}' : ''}');
+    }
+    final locInput = input('Location detail (room, address…)');
     final expInput = input('Expected income (\$ — fundraising events)', type: 'number');
     form
       ..append(titleInput)
       ..append(dateInput)
       ..append(timeRow)
+      ..append(venueSel)
       ..append(locInput)
       ..append(expInput);
 
@@ -4408,6 +4396,7 @@ class OfficeApp {
             'start_time': startInput.value.isEmpty ? null : startInput.value,
             'end_time': endInput.value.isEmpty ? null : endInput.value,
             'location': locInput.value.trim(),
+            'venue_slug': venueSel.value.isEmpty ? null : venueSel.value,
             'expected_cents': dollars == null ? null : (dollars * 100).round(),
             'notes': _richValue(notesWrap, 'notes'),
           });
@@ -4457,6 +4446,15 @@ class OfficeApp {
         ..style.cssText = 'font-size:0.78rem;opacity:0.6;margin-bottom:1rem;');
 
     final expected = (e['expected_cents'] as num?)?.toInt();
+    final venue = (e['venue'] as Map?)?.cast<String, dynamic>();
+    if (venue != null) {
+      final vavg = venue['rating_avg'];
+      detail.append(_el('div',
+              text: 'Venue: ${venue['name']}'
+                  '${vavg != null ? ' ★$vavg (${venue['rating_count'] ?? 0})' : ''}'
+                  '${'${venue['location'] ?? ''}'.isNotEmpty ? ' — ${venue['location']}' : ''}')
+        ..style.cssText = 'font-size:0.85rem;margin-bottom:0.9rem;');
+    }
     if (expected != null && expected > 0) {
       detail.append(_el('div', text: 'Expected to raise: ${_fmtMoney(expected)}')
         ..style.cssText =
@@ -4475,14 +4473,27 @@ class OfficeApp {
     final dateI = mkInput('date', '${e['event_date']}');
     final startI = mkInput('time', '${e['start_time'] ?? ''}');
     final endI = mkInput('time', '${e['end_time'] ?? ''}');
+    final venueSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = _inputStyle();
+    venueSel.append((document.createElement('option') as HTMLOptionElement)
+      ..value = ''
+      ..text = 'No venue');
+    for (final v in _venues) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = '${v['slug']}'
+        ..text = '${v['name']}';
+      if ('${v['slug']}' == '${e['venue_slug'] ?? ''}') opt.selected = true;
+      venueSel.append(opt);
+    }
     final locI = mkInput('text', '${e['location'] ?? ''}')
-      ..placeholder = 'Location';
+      ..placeholder = 'Location detail';
     final expI = mkInput('number', expected == null ? '' : '${expected ~/ 100}')
       ..placeholder = 'Expected \$';
     fields
       ..append(dateI)
       ..append(startI)
       ..append(endI)
+      ..append(venueSel)
       ..append(locI)
       ..append(expI);
     detail.append(fields);
@@ -4503,6 +4514,7 @@ class OfficeApp {
             'start_time': startI.value.isEmpty ? null : startI.value,
             'end_time': endI.value.isEmpty ? null : endI.value,
             'location': locI.value.trim(),
+            'venue_slug': venueSel.value.isEmpty ? null : venueSel.value,
             'expected_cents': dollars == null ? null : (dollars * 100).round(),
             'notes': _richValue(notesWrap, 'notes'),
           });
@@ -4561,6 +4573,331 @@ class OfficeApp {
     }
     detail.append(actions);
     return detail;
+  }
+
+  // ---------- venues ----------
+
+  bool get _isAdmin =>
+      ['admin', 'superAdmin'].contains('${_lastUser?['role'] ?? ''}');
+
+  String _stars(num? avg) {
+    if (avg == null) return '—';
+    final full = avg.round();
+    return '★' * full.clamp(0, 5) + '☆' * (5 - full.clamp(0, 5)) +
+        ' ${avg.toStringAsFixed(1)}';
+  }
+
+  HTMLElement _venuesPane() {
+    final pane = _el('div', className: 'office-split')
+      ..style.cssText = 'flex:1;display:flex;min-height:0;';
+
+    final list = _el('div', className: 'office-list-col')
+      ..style.cssText =
+          'width:280px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);overflow-y:auto;padding:0.5rem;';
+    final sectionRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.3rem;margin-bottom:0.5rem;';
+    for (final s in [('events', 'Events'), ('venues', 'Venues')]) {
+      final active = _eventSection == s.$1;
+      final b = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+        ..style.cssText =
+            'font-size:0.72rem;flex:1;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
+      b.onClick.listen((_) => _guard(() async {
+            _eventSection = s.$1;
+            await _loadViewData();
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      sectionRow.append(b);
+    }
+    list.append(sectionRow);
+    if (_isAdmin) {
+      final newBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: '+ Venue')
+        ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
+      newBtn.onClick.listen((_) => _guard(() async {
+            _venueFormOpen = true;
+            _venue = null;
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      list.append(newBtn);
+    }
+    for (final v in _venues) {
+      list.append(_venueRow(v));
+    }
+    if (_venues.isEmpty) {
+      list.append(_el('p',
+              text: _isAdmin
+                  ? 'No venues yet — add the first one.'
+                  : 'No venues yet.')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    }
+    pane.append(list);
+
+    final detail = _el('div')
+      ..style.cssText = 'flex:1;overflow-y:auto;padding:1rem 1.25rem;';
+    if (_venueFormOpen) {
+      detail.append(_venueForm());
+    } else {
+      detail.append(_venueDetail());
+    }
+    pane.append(detail);
+    return pane;
+  }
+
+  HTMLElement _venueRow(Map<String, dynamic> v) {
+    final slug = '${v['slug']}';
+    final selected = slug == '${_venue?['slug']}' && !_venueFormOpen;
+    final row = _el('button')
+      ..style.cssText =
+          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(0,0,0,0.08);' : ''}';
+    row.onClick.listen((_) {
+      _guard(() async {
+        _venueFormOpen = false;
+        await _loadVenue(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    final avg = v['rating_avg'] as num?;
+    final count = (v['rating_count'] as num?)?.toInt() ?? 0;
+    row
+      ..append(_el('div',
+              text: '${v['name'] ?? '(unnamed)'}',
+            )
+        ..style.cssText =
+            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+      ..append(_el('div',
+              text: '${v['location'] ?? ''}'
+                  '${avg != null ? ' · ${_stars(avg)} ($count)' : ''}')
+        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
+    return row;
+  }
+
+  HTMLElement _venueDetail() {
+    final detail = _el('div');
+    final v = _venue;
+    if (v == null) {
+      detail.append(_el('p',
+              text: _venues.isEmpty
+                  ? 'No venues in this view.'
+                  : 'Select a venue.')
+        ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
+      return detail;
+    }
+
+    final slug = '${v['slug']}';
+    final avg = v['rating_avg'] as num?;
+    final count = (v['rating_count'] as num?)?.toInt() ?? 0;
+    final myRating = (v['my_rating'] as num?)?.toInt();
+
+    final head = _el('div')
+      ..style.cssText =
+          'display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.25rem;';
+    head.append(_el('h2', text: '${v['name']}')
+      ..style.cssText = 'margin:0;font-size:1.15rem;');
+    head.append(_el('span',
+            text: avg != null ? '${_stars(avg)} · $count rating${count == 1 ? '' : 's'}' : 'No ratings yet')
+      ..style.cssText = 'font-size:0.8rem;opacity:0.7;');
+    detail.append(head);
+
+    for (final line in [
+      '${v['location'] ?? ''}',
+      '${v['address'] ?? ''}',
+    ]) {
+      if (line.trim().isNotEmpty) {
+        detail.append(_el('div', text: line)
+          ..style.cssText = 'font-size:0.88rem;margin-bottom:0.2rem;');
+      }
+    }
+    for (final field in [
+      ('Notes', '${v['notes'] ?? ''}'),
+      ('Load-in / setup', '${v['setup_notes'] ?? ''}'),
+      ('Accessibility', '${v['accessibility_notes'] ?? ''}'),
+    ]) {
+      if (field.$2.trim().isNotEmpty) {
+        detail.append(_el('div', text: '${field.$1}: ${field.$2}')
+          ..style.cssText = 'font-size:0.85rem;opacity:0.8;margin:0.4rem 0;');
+      }
+    }
+
+    // Community rating — everyone in the studio can rate a venue
+    // they've worked with; one rating per person, re-ratable.
+    detail.append(_el('div', text: 'Community rating')
+      ..style.cssText =
+          'font-size:0.82rem;font-weight:600;margin:1rem 0 0.35rem;');
+    if (myRating != null) {
+      detail.append(_el('div',
+              text: 'Your rating: ${'★' * myRating}${'☆' * (5 - myRating)} — pick again below to change it.')
+        ..style.cssText = 'font-size:0.8rem;opacity:0.7;margin-bottom:0.4rem;');
+    }
+    final rateRow = _el('div')
+      ..style.cssText = 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;';
+    final starsSel = document.createElement('select') as HTMLSelectElement
+      ..style.cssText = '${_inputStyle()}width:auto;';
+    for (var i = 1; i <= 5; i++) {
+      final opt = document.createElement('option') as HTMLOptionElement
+        ..value = '$i'
+        ..text = '$i ★';
+      if (myRating == i) opt.selected = true;
+      starsSel.append(opt);
+    }
+    final noteI = (document.createElement('input') as HTMLInputElement)
+      ..placeholder = 'What was it like? (optional)'
+      ..style.cssText = '${_inputStyle()}flex:1;min-width:180px;';
+    final rateBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Rate')
+      ..style.cssText = 'font-size:0.8rem;';
+    rateBtn.onClick.listen((_) => _guard(() async {
+          await _api.postJson('/studio/venues/$slug/rate', body: {
+            'rating': int.parse(starsSel.value),
+            'note': noteI.value.trim(),
+          });
+          await _loadVenue(slug);
+          await _loadVenues();
+          _status('Rating saved.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    rateRow
+      ..append(starsSel)
+      ..append(noteI)
+      ..append(rateBtn);
+    detail.append(rateRow);
+
+    final ratings = ((v['ratings'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    if (ratings.isNotEmpty) {
+      detail.append(_el('div', text: 'Ratings')
+        ..style.cssText =
+            'font-size:0.82rem;font-weight:600;margin:1rem 0 0.35rem;');
+      for (final r in ratings) {
+        final rn = (r['rating'] as num?)?.toInt() ?? 0;
+        final note = '${r['note'] ?? ''}'.trim();
+        detail.append(_el('div',
+                text: '${r['user_name'] ?? '—'} ${'★' * rn}${'☆' * (5 - rn)}'
+                    '${note.isEmpty ? '' : ' — $note'}'
+                    ' · ${_fmtStamp('${r['updated_at']}')}')
+          ..style.cssText = 'font-size:0.82rem;padding:0.25rem 0;');
+      }
+    }
+
+    // Admin: edit/archive venue record (community ratings stay).
+    if (_isAdmin) {
+      final adminRow = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.5rem;margin-top:1.25rem;flex-wrap:wrap;';
+      final editBtn = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Edit venue')
+        ..style.cssText = 'font-size:0.8rem;';
+      editBtn.onClick.listen((_) => _guard(() async {
+            _venueFormOpen = true;
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      adminRow.append(editBtn);
+      if ('${v['status']}' != 'archived') {
+        final archBtn = _el('button',
+            className: 'trellis-btn trellis-btn-sm', text: 'Archive')
+          ..style.cssText = 'font-size:0.8rem;color:crimson;';
+        archBtn.onClick.listen((_) => _guard(() async {
+              if (!window.confirm('Archive "${v['name']}"? It disappears from pickers and lists.')) {
+                return;
+              }
+              await _api.putJson('/admin/venues/${v['id']}',
+                  body: {'status': 'archived'});
+              _venue = null;
+              await _loadVenues();
+              _status('Venue archived.');
+              _rerender(document.getElementById('app') as HTMLElement,
+                  _lastUser!);
+            }));
+        adminRow.append(archBtn);
+      }
+      detail.append(adminRow);
+    }
+    return detail;
+  }
+
+  HTMLElement _venueForm() {
+    final form = _el('div')
+      ..style.cssText = 'max-width:560px;';
+    final v = _venue;
+    form.append(_el('h3',
+            text: v == null ? 'New venue' : 'Edit venue')
+      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+
+    HTMLInputElement input(String placeholder, {String value = ''}) =>
+        (document.createElement('input') as HTMLInputElement)
+          ..placeholder = placeholder
+          ..value = value
+          ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+
+    final nameI = input('Name (e.g. The Rusty Nail)', value: '${v?['name'] ?? ''}');
+    final locI = input('Location / town', value: '${v?['location'] ?? ''}');
+    final addrI = input('Street address', value: '${v?['address'] ?? ''}');
+    final notesI = input('Notes', value: '${v?['notes'] ?? ''}');
+    final setupI = input('Load-in / setup notes', value: '${v?['setup_notes'] ?? ''}');
+    final accI = input('Accessibility notes', value: '${v?['accessibility_notes'] ?? ''}');
+    form
+      ..append(nameI)
+      ..append(locI)
+      ..append(addrI)
+      ..append(notesI)
+      ..append(setupI)
+      ..append(accI);
+
+    final saveBtn = _el('button',
+        className: 'trellis-btn',
+        text: v == null ? 'Create venue' : 'Save venue')
+      ..style.cssText = 'font-size:0.85rem;margin-top:0.4rem;';
+    saveBtn.onClick.listen((_) => _guard(() async {
+          final name = nameI.value.trim();
+          if (name.isEmpty) {
+            _status('Name is required.', true);
+            return;
+          }
+          final body = {
+            'name': name,
+            'location': locI.value.trim(),
+            'address': addrI.value.trim(),
+            'notes': notesI.value.trim(),
+            'setup_notes': setupI.value.trim(),
+            'accessibility_notes': accI.value.trim(),
+          };
+          if (v == null) {
+            final res = await _api.postJson('/admin/venues', body: body);
+            final slug = '${(res['venue'] as Map?)?['slug'] ?? ''}';
+            _venueFormOpen = false;
+            await _loadVenues();
+            if (slug.isNotEmpty) await _loadVenue(slug);
+            _status('Venue created.');
+          } else {
+            await _api.putJson('/admin/venues/${v['id']}', body: body);
+            _venueFormOpen = false;
+            await _loadVenue('${v['slug']}');
+            await _loadVenues();
+            _status('Venue saved.');
+          }
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    form.append(saveBtn);
+    if (v != null) {
+      final cancel = _el('button',
+          className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
+        ..style.cssText = 'font-size:0.8rem;margin-left:0.5rem;';
+      cancel.onClick.listen((_) => _guard(() async {
+            _venueFormOpen = false;
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      form.append(cancel);
+    }
+    return form;
   }
 
   // ---------- projects ----------
