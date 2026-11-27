@@ -57,6 +57,7 @@ class OfficeApp {
   Map<String, dynamic>? _chatUser;
   StreamSubscription<Map<String, dynamic>>? _chatLiveSub;
   StreamSubscription<Map<String, dynamic>>? _liveSub;
+  StreamSubscription<Map<String, dynamic>>? _liveContentSub;
   HTMLElement? _ringOverlay;
   String _ringSlug = '';
   String _siteDomain = '';
@@ -6043,6 +6044,111 @@ class OfficeApp {
           _onMessageNew();
       }
     });
+
+    // Content mutations — the node broadcasts `content.updated` on
+    // content-updates.{domain} for every mutating /api call, so other
+    // users' edits appear without a manual refresh.
+    final contentChannel = 'content-updates.$_siteDomain';
+    ws.subscribe(contentChannel);
+    _liveContentSub ??= ws.configUpdates.listen((ev) {
+      if ('${ev['channel']}' != contentChannel ||
+          '${ev['event']}' != 'content.updated') {
+        return;
+      }
+      final raw = ev['data'];
+      var data = const <String, dynamic>{};
+      if (raw is String && raw.isNotEmpty) {
+        try {
+          data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+        } catch (_) {}
+      } else if (raw is Map) {
+        data = raw.cast<String, dynamic>();
+      }
+      _onContentUpdated(data);
+    });
+  }
+
+  /// Reload the datasets a content.updated path touches, then rerender
+  /// if the affected view is on screen. Inactive views still get fresh
+  /// caches (desk/calendar lazy-load flags included) so switching tabs
+  /// never shows stale data.
+  void _onContentUpdated(Map<String, dynamic> data) {
+    final path = '${data['path'] ?? ''}';
+    if (path.isEmpty) return;
+    unawaited(_guard(() async {
+      final views = <String>{};
+      if (path.startsWith('/api/pencraft/')) {
+        await _loadAllData();
+        final d = _doc;
+        if (d != null) await _loadDoc('${d['slug']}');
+        views.add('publication');
+      } else if (path.startsWith('/api/studio/notes')) {
+        await _loadNotes();
+        final n = _note;
+        if (n != null) await _loadNote('${n['slug']}');
+        views.add('desk');
+      } else if (path.startsWith('/api/studio/tasks')) {
+        await _loadTasks();
+        views.add('tasks');
+      } else if (path.startsWith('/api/studio/meetings')) {
+        await _loadMeetings();
+        final m = _meeting;
+        if (m != null) await _loadMeeting('${m['slug']}');
+        views.add('meetings');
+      } else if (path.startsWith('/api/studio/ledger')) {
+        await _loadLedger();
+        views.add('ledger');
+      } else if (path.startsWith('/api/studio/subscribers')) {
+        await _loadSubscribers();
+        await _loadLedger(); // the ledger pane embeds subscriber data
+        views.add('subscribers');
+        views.add('ledger');
+      } else if (path.startsWith('/api/studio/shipments')) {
+        await _loadShipments();
+        final s = _shipment;
+        if (s != null) await _loadShipment('${s['slug']}');
+        views.add('shipments');
+      } else if (path.startsWith('/api/studio/events')) {
+        await _loadEvents();
+        final e = _event;
+        if (e != null) await _loadEvent('${e['slug']}');
+        views.add('events');
+      } else if (path.startsWith('/api/studio/projects')) {
+        await _loadProjects();
+        final p = _project;
+        if (p != null) await _loadProject('${p['slug']}');
+        views.add('projects');
+      } else if (path.startsWith('/api/studio/calendar')) {
+        await _loadCalendar();
+        views.add('desk');
+      } else {
+        return;
+      }
+      if (!views.contains(_view)) return;
+      if (_view == 'desk') {
+        // Desk hosts two datasets — only repaint the visible tab.
+        final tab =
+            path.startsWith('/api/studio/calendar') ? 'calendar' : 'notes';
+        if (_deskTab != tab) return;
+      }
+      _liveRerender();
+    }));
+  }
+
+  /// Rerender for a live update — but never blow away an open dialog
+  /// or in-progress typing; the fresh data paints on the next natural
+  /// render instead.
+  void _liveRerender() {
+    if (_lastUser == null) return;
+    if (document.querySelector('[role="dialog"]') != null) return;
+    final ae = document.activeElement;
+    if (ae is HTMLElement &&
+        (ae.tagName == 'INPUT' ||
+            ae.tagName == 'TEXTAREA' ||
+            ae.isContentEditable)) {
+      return;
+    }
+    _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
   }
 
   void _onMessageNew() {
@@ -7218,6 +7324,12 @@ class OfficeApp {
 
   void _showDocForm(HTMLElement host, {bool isSubmission = false}) {
     late final HTMLElement overlay;
+    // Rich-text body — same WYSIWYG editor as the doc pane. The hidden
+    // input carries data-field so _modalValues picks it up on submit.
+    final bodyWrap = _richEditor('body', 'Body', '', 240, images: false);
+    bodyWrap
+        .querySelector('input[type="hidden"]')
+        ?.setAttribute('data-field', 'body');
     overlay = _modal(isSubmission ? 'New submission' : 'New document', [
       _field('Title', 'title', ''),
       _kindField(),
@@ -7225,7 +7337,7 @@ class OfficeApp {
           hint: 'Comma-separated — song, recipe, poem, series…'),
       _field('Assign to', 'assigned_to', '',
           hint: 'Who should pick this up (optional)'),
-      _field('Text', 'body', '', area: true),
+      bodyWrap,
     ], [
       ('Create draft', () async {
         final vals = _modalValues(overlay);
