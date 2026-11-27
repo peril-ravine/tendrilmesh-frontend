@@ -4772,12 +4772,23 @@ class OfficeApp {
     for (final line in [
       '${v['location'] ?? ''}',
       '${v['address'] ?? ''}',
-      '${v['contact'] ?? ''}',
     ]) {
       if (line.trim().isNotEmpty) {
         detail.append(_el('div', text: line)
           ..style.cssText = 'font-size:0.88rem;margin-bottom:0.2rem;');
       }
+    }
+    // Structured contact: name, email, phone (legacy free-text contact
+    // still shows if set).
+    final contactParts = [
+      '${v['contact_name'] ?? ''}'.trim(),
+      '${v['contact_email'] ?? ''}'.trim(),
+      '${v['contact_phone'] ?? ''}'.trim(),
+      '${v['contact'] ?? ''}'.trim(),
+    ].where((p) => p.isNotEmpty).toList();
+    if (contactParts.isNotEmpty) {
+      detail.append(_el('div', text: 'Contact: ${contactParts.join(' · ')}')
+        ..style.cssText = 'font-size:0.85rem;margin-bottom:0.2rem;');
     }
 
     // Capacity + amenities
@@ -5092,8 +5103,10 @@ class OfficeApp {
         _field('Name', 'name', '', hint: 'e.g. The Rusty Nail'),
         _field('Address', 'address', ''),
         _field('Location / town', 'location', ''),
-        _field('Contact info', 'contact', '',
-            hint: 'Phone, email, or booking contact'),
+        _field('Contact name', 'contact_name', '',
+            hint: 'Who to talk to'),
+        _field('Contact email', 'contact_email', '', type: 'email'),
+        _field('Contact phone', 'contact_phone', '', type: 'tel'),
         _field('Capacity', 'capacity', '', type: 'number'),
         amenitiesField(),
         _field('Website', 'website', ''),
@@ -5119,7 +5132,9 @@ class OfficeApp {
             'name': name,
             'address': (vals['address'] ?? '').trim(),
             'location': (vals['location'] ?? '').trim(),
-            'contact': (vals['contact'] ?? '').trim(),
+            'contact_name': (vals['contact_name'] ?? '').trim(),
+            'contact_email': (vals['contact_email'] ?? '').trim(),
+            'contact_phone': (vals['contact_phone'] ?? '').trim(),
             'capacity': cap,
             'has_bar': checked('vn-bar'),
             'has_kitchen': checked('vn-kitchen'),
@@ -5167,7 +5182,9 @@ class OfficeApp {
     final nameI = input('Name (e.g. The Rusty Nail)', value: '${v?['name'] ?? ''}');
     final locI = input('Location / town', value: '${v?['location'] ?? ''}');
     final addrI = input('Street address', value: '${v?['address'] ?? ''}');
-    final contactI = input('Contact info', value: '${v?['contact'] ?? ''}');
+    final contactNameI = input('Contact name', value: '${v?['contact_name'] ?? ''}');
+    final contactEmailI = input('Contact email', value: '${v?['contact_email'] ?? ''}');
+    final contactPhoneI = input('Contact phone', value: '${v?['contact_phone'] ?? ''}');
     final capI = input('Capacity', value: v?['capacity'] == null ? '' : '${v?['capacity']}')
       ..type = 'number';
     final websiteI = input('Website', value: '${v?['website'] ?? ''}');
@@ -5286,7 +5303,9 @@ class OfficeApp {
       ..append(nameI)
       ..append(locI)
       ..append(addrI)
-      ..append(contactI)
+      ..append(contactNameI)
+      ..append(contactEmailI)
+      ..append(contactPhoneI)
       ..append(capI)
       ..append(amenRow)
       ..append(websiteI)
@@ -5318,7 +5337,9 @@ class OfficeApp {
             'name': name,
             'location': locI.value.trim(),
             'address': addrI.value.trim(),
-            'contact': contactI.value.trim(),
+            'contact_name': contactNameI.value.trim(),
+            'contact_email': contactEmailI.value.trim(),
+            'contact_phone': contactPhoneI.value.trim(),
             'capacity': int.tryParse(capI.value.trim()),
             'has_bar': amenBoxes['has_bar']?.checked == true,
             'has_kitchen': amenBoxes['has_kitchen']?.checked == true,
