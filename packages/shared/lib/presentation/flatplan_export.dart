@@ -103,6 +103,7 @@ class FlatplanExport {
             r'<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)(\s[^<>]*?)?/?>',
             caseSensitive: false),
         (m) => '<${m[1]}${m[2] ?? ''} />');
+    html = _xmlSafeEntities(html);
     final w = (size.w * scale).round();
     final h = (size.h * scale).round();
     return '<svg xmlns="http://www.w3.org/2000/svg" width="$w" height="$h" '
@@ -136,6 +137,26 @@ class FlatplanExport {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Named HTML entities that aren't valid in XML (&nbsp;, &mdash;…)
+  /// are decoded to literal characters; the five XML entities pass
+  /// through, and anything undecodable gets its & escaped.
+  static final _entityRe = RegExp(r'&([a-zA-Z][a-zA-Z0-9]+);');
+  static const _xmlEntities = {'amp', 'lt', 'gt', 'quot', 'apos'};
+
+  static String _xmlSafeEntities(String html) {
+    return html.replaceAllMapped(_entityRe, (m) {
+      final name = m[1]!;
+      if (_xmlEntities.contains(name)) return m[0]!;
+      final tmp = document.createElement('div') as HTMLElement;
+      tmp.innerHTML = m[0]!.toJS;
+      var decoded = tmp.textContent ?? m[0]!;
+      if (decoded.contains('&')) {
+        decoded = decoded.replaceAll('&', '&amp;');
+      }
+      return decoded;
+    });
   }
 
   static String _svgDataUrlScaled(
