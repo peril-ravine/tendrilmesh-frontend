@@ -1507,6 +1507,12 @@ class OfficeApp {
         ..append(_el('span', text: kind)
           ..style.cssText =
               'font-size:0.68rem;opacity:0.55;border:1px solid rgba(0,0,0,0.18);border-radius:8px;padding:0.05rem 0.4rem;');
+      final ownerName = '${ev['owner_name'] ?? ''}';
+      if (kind == 'task' && ownerName.isNotEmpty) {
+        row.append(_el('span', text: ownerName)
+          ..style.cssText =
+              'font-size:0.68rem;font-weight:600;opacity:0.7;');
+      }
       col.append(row);
     }
     pane.append(col);
