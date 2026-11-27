@@ -88,6 +88,23 @@ class OfficeApp {
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
   String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'projects' | 'chat' | 'publication'
+
+  /// Top-level modules in tab order. A node's site-def can restrict
+  /// this via `office.modules` (e.g. a newspaper site with no use for
+  /// Projects); absent config means every module is enabled.
+  static const _viewDefs = [
+    ('desk', 'Desk'),
+    ('tasks', 'Tasks'),
+    ('meetings', 'Meetings'),
+    ('ledger', 'Ledger'),
+    ('shipments', 'Shipments'),
+    ('subscribers', 'Subscribers'),
+    ('events', 'Events'),
+    ('projects', 'Projects'),
+    ('chat', 'Chat'),
+    ('publication', 'Publication'),
+  ];
+  Set<String> _officeModules = {}; // empty = all enabled
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
   List<Map<String, dynamic>> _tasks = [];
@@ -227,6 +244,7 @@ class OfficeApp {
               className: 'office-shell')
         ..style.cssText =
             'padding:3rem 1.5rem;text-align:center;opacity:0.7;');
+      await _loadOfficeModules();
       try {
         await _loadAllData();
       } catch (e) {
@@ -897,18 +915,8 @@ class OfficeApp {
     final tabs = _el('div', className: 'office-tabs')
       ..style.cssText =
           'display:flex;gap:0.25rem;padding:0.5rem 1.25rem 0;border-bottom:1px solid rgba(0,0,0,0.12);';
-    for (final t in [
-      ('desk', 'Desk'),
-      ('tasks', 'Tasks'),
-      ('meetings', 'Meetings'),
-      ('ledger', 'Ledger'),
-      ('shipments', 'Shipments'),
-      ('subscribers', 'Subscribers'),
-      ('events', 'Events'),
-      ('projects', 'Projects'),
-      ('chat', 'Chat'),
-      ('publication', 'Publication'),
-    ]) {
+    for (final t in _viewDefs.where(
+        (t) => _officeModules.isEmpty || _officeModules.contains(t.$1))) {
       final active = _view == t.$1;
       final b = _el('button',
           className: 'trellis-btn trellis-btn-sm'
@@ -929,6 +937,30 @@ class OfficeApp {
       tabs.append(b);
     }
     return tabs;
+  }
+
+  /// Read the node's site-def for `office.modules` — the enabled
+  /// top-level tabs. Missing/empty config leaves every module on.
+  /// A deep-linked or stale `_view` outside the enabled set falls
+  /// back to the first enabled module.
+  Future<void> _loadOfficeModules() async {
+    try {
+      final cfg = await _api.getJson('/site-config');
+      final office = (cfg['office'] as Map?)?.cast<String, dynamic>();
+      final raw = (office?['modules'] as List?)?.map((e) => '$e').toList() ??
+          const <String>[];
+      final mods = raw
+          .where((m) => _viewDefs.any((d) => d.$1 == m))
+          .toSet();
+      if (mods.isNotEmpty) {
+        _officeModules = mods;
+        if (!_officeModules.contains(_view)) {
+          _view = _viewDefs
+              .firstWhere((d) => _officeModules.contains(d.$1))
+              .$1;
+        }
+      }
+    } catch (_) {}
   }
 
   /// Lazy-load whichever studio dataset the active view needs.
