@@ -76,9 +76,33 @@ class FlatplanExport {
     clone.style.margin = '0';
     clone.style.maxWidth = 'none';
     clone.querySelector('.fp-export-bar')?.remove();
+
+    // Images inside the SVG must be absolute + CORS-enabled: the SVG
+    // document has an opaque origin, so relative srcs never resolve
+    // and non-CORS images taint the canvas (PNG step). The node sends
+    // Access-Control-Allow-Origin: * on every response.
+    final origin = window.location.origin;
+    final imgs = clone.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) {
+      final img = imgs.item(i) as Element?;
+      if (img == null) continue;
+      final src = img.getAttribute('src') ?? '';
+      if (src.startsWith('/')) {
+        img.setAttribute('src', '$origin$src');
+      }
+      img.setAttribute('crossorigin', 'anonymous');
+    }
+
     var html = (clone.outerHTML as JSString?)?.toDart ?? '';
     html = html.replaceFirst(
         '<div', '<div xmlns="http://www.w3.org/1999/xhtml"');
+    // foreignObject content is parsed as XML — HTML void elements
+    // (<img>, <br>, …) must self-close or the document is malformed.
+    html = html.replaceAllMapped(
+        RegExp(
+            r'<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)(\s[^<>]*?)?/?>',
+            caseSensitive: false),
+        (m) => '<${m[1]}${m[2] ?? ''} />');
     final w = (size.w * scale).round();
     final h = (size.h * scale).round();
     return '<svg xmlns="http://www.w3.org/2000/svg" width="$w" height="$h" '
