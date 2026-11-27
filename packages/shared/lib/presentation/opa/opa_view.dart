@@ -78,6 +78,7 @@ const List<OpaNavItem> opaAllNavItems = [
   OpaNavItem('comments', 'Comments', '💬'),
   OpaNavItem('support', 'Support', '🎫'),
   OpaNavItem('developer', 'Developer', '🛠️'),
+  OpaNavItem('help', 'Help', '❓'),
   OpaNavItem('site', 'Site', '🌐'),
   OpaNavItem('settings', 'Settings', '⚙️'),
 ];

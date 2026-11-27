@@ -21,6 +21,7 @@ import '../opa/views/content_view.dart';
 import '../opa/views/developer_view.dart';
 import '../opa/views/events_view.dart';
 import '../opa/views/fanbase_view.dart';
+import '../opa/views/help_view.dart';
 import '../opa/views/overview_view.dart';
 import '../opa/views/projects_view.dart';
 import '../opa/views/series_view.dart';
@@ -164,6 +165,7 @@ final Map<String, OpaView Function()> opaViewFactories = {
         ],
       )),
   'fanbase': OpaFanbaseView.new,
+  'help': OpaHelpView.new,
   'comments': OpaCommentsView.new,
   'support': OpaSupportView.new,
   'developer': OpaDeveloperView.new,
@@ -190,6 +192,7 @@ const Map<String, Set<String>> opaViewLivePrefixes = {
   'comments': {'/api/admin/comments', 'comments'},
   'support': {'/api/support/tickets', '/api/admin/support', 'support'},
   'developer': {},
+  'help': {},
   'site': {'/api/admin/site-config'},
   'settings': {'/api/admin/site-config', '/api/village'},
   'availability': {'/api/booking'},

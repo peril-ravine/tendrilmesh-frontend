@@ -252,7 +252,7 @@ class OfficeApp {
               className: 'office-shell')
         ..style.cssText =
             'padding:3rem 1.5rem;text-align:center;opacity:0.7;');
-      await _loadOfficeModules();
+      await _loadOfficeModules(user);
       try {
         await _loadAllData();
       } catch (e) {
@@ -659,6 +659,15 @@ class OfficeApp {
     helpBtn.onClick.listen((_) => _showHelp(document.getElementById('app') as HTMLElement));
     head.append(helpBtn);
 
+    // Tech support — life-preserver button opens a ticket form backed
+    // by /api/support/tickets (admins triage in the dashboard).
+    final supportBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '🛟')
+      ..style.cssText = 'font-size:0.9rem;';
+    supportBtn.title = 'Report a problem';
+    supportBtn.onClick.listen((_) => _showSupportTicket());
+    head.append(supportBtn);
+
     // Mobile app download — rendered only when the site-def's mobile
     // manifest declares one (mobile.download.url).
     unawaited(() async {
@@ -982,16 +991,32 @@ class OfficeApp {
   }
 
   /// Read the node's site-def for `office.modules` — the enabled
-  /// top-level tabs. Missing/empty config leaves every module on.
-  /// A deep-linked or stale `_view` outside the enabled set falls
-  /// back to the first enabled module.
-  Future<void> _loadOfficeModules() async {
+  /// top-level tabs. Entries are strings or `{id, roles: [...]}`
+  /// objects; a roles list restricts the module to those user roles
+  /// (e.g. ledger/shipments/subscribers are admin-only on BMH).
+  /// Missing/empty config leaves every module on. A deep-linked or
+  /// stale `_view` outside the enabled set falls back to the first
+  /// enabled module.
+  Future<void> _loadOfficeModules(Map<String, dynamic> user) async {
     try {
       final cfg = await _api.getJson('/site-config');
       final office = (cfg['office'] as Map?)?.cast<String, dynamic>();
-      final raw = (office?['modules'] as List?)?.map((e) => '$e').toList() ??
-          const <String>[];
+      final raw = office?['modules'] as List? ?? const [];
+      final role = '${user['role'] ?? ''}'.toLowerCase();
+      bool allowed(dynamic entry) {
+        if (entry is! Map) return true;
+        final roles = (entry['roles'] as List?)
+                ?.map((e) => '$e'.toLowerCase())
+                .toList() ??
+            const <String>[];
+        return roles.isEmpty || roles.contains(role);
+      }
+
+      String idOf(dynamic entry) =>
+          entry is Map ? '${entry['id'] ?? ''}' : '$entry';
       final mods = raw
+          .where(allowed)
+          .map(idOf)
           .where((m) => _viewDefs.any((d) => d.$1 == m))
           .toSet();
       if (mods.isNotEmpty) {
@@ -7984,6 +8009,78 @@ class OfficeApp {
   /// Contextual help. [topic] null → sections for the active view,
   /// then the big picture. A topic key (view name or finer area like
   /// 'flatplan', 'ledger') → just that area's sections.
+  /// Tech-support ticket — subject/details plus category and priority,
+  /// POSTed to /api/support/tickets. Members see their own tickets;
+  /// admins triage them in the dashboard's Support tab.
+  void _showSupportTicket() {
+    const categories = {
+      'general': 'General',
+      'bug': 'Bug report',
+      'feature': 'Feature request',
+      'performance': 'Performance',
+      'security': 'Security',
+      'other': 'Other',
+    };
+    const priorities = {
+      'low': 'Low',
+      'normal': 'Normal',
+      'high': 'High',
+      'urgent': 'Urgent',
+    };
+
+    HTMLElement selectField(String label, String key, Map<String, String> options,
+        String initial) {
+      final group = _el('label')
+        ..style.cssText = 'display:block;margin-bottom:0.6rem;font-size:0.85rem;';
+      group.append(document.createTextNode('$label '));
+      final sel = document.createElement('select') as HTMLSelectElement
+        ..setAttribute('data-field', key)
+        ..style.cssText =
+            'display:block;margin-top:0.2rem;${_inputStyle()}width:100%;';
+      for (final e in options.entries) {
+        final opt = document.createElement('option') as HTMLOptionElement
+          ..value = e.key
+          ..text = e.value;
+        sel.append(opt);
+      }
+      sel.value = initial;
+      group.append(sel);
+      return group;
+    }
+
+    late final HTMLElement overlay;
+    overlay = _modal('Report a problem', [
+      _field('Subject', 'subject', '', hint: 'One-line summary'),
+      selectField('Category', 'category', categories, 'general'),
+      selectField('Priority', 'priority', priorities, 'normal'),
+      _field('Details', 'body', '', area: true,
+          hint: 'What happened, what you expected, and how to reproduce it.'),
+    ], [
+      ('Submit ticket', () async {
+        final v = _modalValues(overlay);
+        final subject = (v['subject'] ?? '').trim();
+        final body = (v['body'] ?? '').trim();
+        if (subject.isEmpty || body.isEmpty) {
+          _status('Subject and details are required.');
+          return;
+        }
+        overlay.remove();
+        try {
+          await _api.postJson('/support/tickets', body: {
+            'subject': subject,
+            'body': body,
+            'category': v['category'] ?? 'general',
+            'priority': v['priority'] ?? 'normal',
+          });
+          _status('Ticket submitted — an admin will take a look.');
+        } catch (e) {
+          _status('Could not submit ticket: $e');
+        }
+      }),
+    ]);
+    (document.getElementById('app') as HTMLElement).append(overlay);
+  }
+
   void _showHelp(HTMLElement host, [String? topic]) {
     final body = _el('div')
       ..style.cssText = 'font-size:0.88rem;line-height:1.55;';
