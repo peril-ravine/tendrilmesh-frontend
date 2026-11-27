@@ -228,7 +228,13 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
           cycleVar = focused.getAttribute('data-set') ?? '';
         }
       }
-      pane.innerHTML = rendered.toJS;
+      // Parse the fresh render, then morph the existing DOM into it —
+      // unchanged nodes keep their identity, so focus, scroll position,
+      // and in-progress input state survive data updates. Only nodes
+      // that actually differ are touched.
+      final tpl = document.createElement('template') as HTMLTemplateElement
+        ..innerHTML = rendered.toJS;
+      _morphChildren(pane, tpl.content);
       applyTab(activeTabId);
       // Wire any rich editors the template rendered (toolbar commands +
       // hidden-input sync so data-collect picks up the HTML).
@@ -1474,5 +1480,110 @@ Future<void> _fireGlobalAction(Element el, String url) async {
     if (fail != null && fail.isNotEmpty && el is HTMLElement) {
       el.textContent = fail;
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// DOM morphing — reconcile [oldParent]'s children against [newParent]'s
+// (a parsed template fragment) in place. Elements with the same tag are
+// updated attribute-by-attribute and recursed into; text/comment nodes
+// update their data; anything else is inserted, removed, or replaced.
+// A short lookahead lets pure insertions/deletions reuse the existing
+// subtree instead of rebuilding it, which preserves focus, scroll
+// position, and input state across data refreshes.
+// ---------------------------------------------------------------------------
+
+bool _sameNode(Node a, Node b) {
+  if (a.nodeType != b.nodeType) {
+    return false;
+  }
+  if (a is Element && b is Element) {
+    return a.tagName == b.tagName;
+  }
+  return true;
+}
+
+void _morphNode(Node oldNode, Node newNode) {
+  if (oldNode is Element && newNode is Element) {
+    _morphAttributes(oldNode, newNode);
+    _morphChildren(oldNode, newNode);
+  } else if (oldNode is CharacterData && newNode is CharacterData) {
+    if (oldNode.data != newNode.data) {
+      oldNode.data = newNode.data;
+    }
+  }
+}
+
+void _morphAttributes(Element oldEl, Element newEl) {
+  final oldAttrs = oldEl.attributes;
+  final stale = <String>[];
+  for (var i = 0; i < oldAttrs.length; i++) {
+    final a = oldAttrs.item(i);
+    if (a != null && !newEl.hasAttribute(a.name)) {
+      stale.add(a.name);
+    }
+  }
+  for (final name in stale) {
+    oldEl.removeAttribute(name);
+  }
+  final newAttrs = newEl.attributes;
+  for (var i = 0; i < newAttrs.length; i++) {
+    final a = newAttrs.item(i);
+    if (a != null && oldEl.getAttribute(a.name) != a.value) {
+      oldEl.setAttribute(a.name, a.value);
+    }
+  }
+}
+
+void _morphChildren(Node oldParent, Node newParent) {
+  // Snapshot — childNodes is live and nodes move as we adopt them.
+  final newKids = <Node>[];
+  final nn = newParent.childNodes;
+  for (var i = 0; i < nn.length; i++) {
+    final n = nn.item(i);
+    if (n != null) {
+      newKids.add(n);
+    }
+  }
+
+  Node? oldChild = oldParent.firstChild;
+  for (final newChild in newKids) {
+    if (oldChild == null) {
+      oldParent.appendChild(newChild);
+      continue;
+    }
+    if (_sameNode(oldChild, newChild)) {
+      _morphNode(oldChild, newChild);
+      oldChild = oldChild.nextSibling;
+      continue;
+    }
+    // Look ahead a few siblings for a structural match — distinguishes
+    // "this node was inserted" (keep walking) from "this node changed"
+    // (replace). Avoids discarding subtrees on pure insertions.
+    Node? match = oldChild.nextSibling;
+    var look = 0;
+    while (match != null && look < 6 && !_sameNode(match, newChild)) {
+      match = match.nextSibling;
+      look++;
+    }
+    if (match != null) {
+      while (oldChild != match) {
+        final next = oldChild?.nextSibling;
+        if (oldChild != null) {
+          oldParent.removeChild(oldChild);
+        }
+        oldChild = next;
+      }
+      final matched = oldChild!;
+      _morphNode(matched, newChild);
+      oldChild = matched.nextSibling;
+    } else {
+      oldParent.insertBefore(newChild, oldChild);
+    }
+  }
+  while (oldChild != null) {
+    final next = oldChild.nextSibling;
+    oldParent.removeChild(oldChild);
+    oldChild = next;
   }
 }
