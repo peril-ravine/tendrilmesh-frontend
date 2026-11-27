@@ -202,6 +202,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
     try {
       final context = await _fetchContext(config, vars);
+      TrellisLogger.info('[tpl:$templateKey] tick vars=$vars '
+          'users_total=${context['users'] is Map ? (context['users'] as Map)['total'] : '-'}');
       // Widget vars (data-set/data-var state) join the render context so
       // {{var}} resolves in markup AND data-* attributes — e.g. a picked
       // tooth id flows into a PATCH body's fields_merge path. API data
@@ -699,6 +701,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         value = target.value;
       }
       vars[name] = value;
+      TrellisLogger.info('[tpl:$templateKey] set $name="$value"');
       if (setter.hasAttribute('data-refresh')) {
         varRefreshTimer?.cancel();
         varRefreshTimer = Timer(const Duration(milliseconds: 500), () {
