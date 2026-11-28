@@ -371,7 +371,7 @@
       "name": "trellis_shared",
       "rootUri": "../../../packages/shared",
       "packageUri": "lib/",
-      "languageVersion": "3.0"
+      "languageVersion": "3.4"
     },
     {
       "name": "typed_data",

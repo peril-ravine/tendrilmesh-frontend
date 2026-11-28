@@ -149,18 +149,19 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
     final tabs = pane.querySelectorAll('[data-tab]');
     for (var i = 0; i < tabs.length; i++) {
-      final t = tabs.item(i);
-      if (t is Element) {
+      final t = tabs.item(i) as Element?;
+      if (t != null) {
         t.classList.toggle('active',
             t.getAttribute('data-tab') == id);
       }
     }
     final panes = pane.querySelectorAll('[data-tab-pane]');
     for (var i = 0; i < panes.length; i++) {
-      final p = panes.item(i);
-      if (p is HTMLElement) {
-        p.style.display =
-            p.getAttribute('data-tab-pane') == id ? '' : 'none';
+      final p = panes.item(i) as Element?;
+      if (p != null && p.isA<HTMLElement>()) {
+        final ph = p as HTMLElement;
+        ph.style.display =
+            ph.getAttribute('data-tab-pane') == id ? '' : 'none';
       }
     }
   }
@@ -175,8 +176,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
     final api = locator.get<ApiClient>();
     for (var i = 0; i < rows.length; i++) {
-      final el = rows.item(i);
-      if (el is! HTMLElement) {
+      final el = rows.item(i) as Element?;
+      if (el == null) {
         continue;
       }
       final url = el.getAttribute('data-probe-url') ?? '';
@@ -225,7 +226,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       // arrow-key cycling survives data-refresh ticks.
       String cycleVar = '';
       final active = document.activeElement;
-      if (active is Element) {
+      if (active != null) {
         final focused = active.closest('select[data-cycle]');
         if (focused != null) {
           cycleVar = focused.getAttribute('data-set') ?? '';
@@ -253,22 +254,34 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       var seeded = false;
       final setters = pane.querySelectorAll('[data-set]');
       for (var i = 0; i < setters.length; i++) {
-        final setter = setters.item(i);
-        if (setter is! Element) {
+        final setter = setters.item(i) as Element?;
+        if (setter == null) {
           continue;
         }
         final name = setter.getAttribute('data-set');
         if (name == null || name.isEmpty) {
           continue;
         }
+        // Resolve the editable control: the [data-set] element itself
+        // when it's a field, else the first field inside it.
         var control = setter;
-        if (control is! HTMLInputElement &&
-            control is! HTMLSelectElement &&
-            control is! HTMLTextAreaElement) {
+        final isField = control.isA<HTMLInputElement>() ||
+            control.isA<HTMLSelectElement>() ||
+            control.isA<HTMLTextAreaElement>();
+        if (!isField) {
           control = setter.querySelector(
                   'input:not([type=hidden]),select,textarea') ??
               setter;
         }
+        final inp = control.isA<HTMLInputElement>()
+            ? control as HTMLInputElement
+            : null;
+        final sel = control.isA<HTMLSelectElement>()
+            ? control as HTMLSelectElement
+            : null;
+        final ta = control.isA<HTMLTextAreaElement>()
+            ? control as HTMLTextAreaElement
+            : null;
         // Anti-autofill guard: browsers ignore autocomplete="off" on
         // fields inside what looks like a credential form (e.g. a
         // template containing email+password inputs) and keep re-filling
@@ -278,63 +291,63 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         // readonly — except while it holds focus, so a render can't
         // re-lock a field mid-edit. The delegated focusin listener
         // below unlocks it on focus. Opt-in via autocomplete="off".
-        if (control is HTMLInputElement &&
-            control.type != 'checkbox' &&
-            control.type != 'radio' &&
-            control.getAttribute('autocomplete') == 'off' &&
-            document.activeElement != control) {
-          control.readOnly = true;
+        if (inp != null &&
+            inp.type != 'checkbox' &&
+            inp.type != 'radio' &&
+            inp.getAttribute('autocomplete') == 'off' &&
+            document.activeElement != inp) {
+          inp.readOnly = true;
         }
         // Restore the user's pick before reading — re-render resets
         // controls to their first option, which would otherwise clobber
         // vars[name] below and snap the widget back to defaults.
         final want = vars[name];
         if (want != null && want.isNotEmpty) {
-          if (control is HTMLSelectElement) {
-            for (var j = 0; j < control.options.length; j++) {
-              final opt = control.options.item(j);
-              if (opt is HTMLOptionElement && opt.value == want) {
-                control.value = want;
+          if (sel != null) {
+            for (var j = 0; j < sel.options.length; j++) {
+              final opt = sel.options.item(j) as HTMLOptionElement?;
+              if (opt != null && opt.value == want) {
+                sel.value = want;
                 break;
               }
             }
-          } else if (control is HTMLTextAreaElement) {
-            control.value = want;
-          } else if (control is HTMLInputElement &&
-              control.type != 'checkbox' &&
-              control.type != 'radio') {
-            control.value = want;
+          } else if (ta != null) {
+            ta.value = want;
+          } else if (inp != null &&
+              inp.type != 'checkbox' &&
+              inp.type != 'radio') {
+            inp.value = want;
           }
-        } else if (control is HTMLInputElement &&
-            control.type != 'checkbox' &&
-            control.type != 'radio' &&
-            (control.getAttribute('value') ?? '').isEmpty &&
-            control.value.isNotEmpty) {
+        } else if (inp != null &&
+            inp.type != 'checkbox' &&
+            inp.type != 'radio' &&
+            (inp.getAttribute('value') ?? '').isEmpty &&
+            inp.value.isNotEmpty) {
           // No user var and no declared value, yet .value is non-empty —
           // that's browser autofill (Chrome ignores autocomplete="off"
           // and re-fills the input after every innerHTML re-render).
           // Blank it so the box doesn't keep resurrecting.
-          control.value = '';
+          inp.value = '';
         }
         String value = '';
-        if (control is HTMLSelectElement) {
-          value = control.value;
-        } else if (control is HTMLInputElement) {
-          if (control.type == 'checkbox' || control.type == 'radio') {
-            value = control.checked ? '1' : '';
+        if (sel != null) {
+          value = sel.value;
+        } else if (inp != null) {
+          if (inp.type == 'checkbox' || inp.type == 'radio') {
+            value = inp.checked ? '1' : '';
           } else if (vars[name]?.isNotEmpty ?? false) {
             // vars already holds the user's value (restored into
             // .value above) — keep it rather than re-reading markup.
-            value = control.value;
+            value = inp.value;
           } else {
             // Read the markup-declared value attribute, not .value —
             // browser autofill sets .value without an attribute, and
             // adopting it would silently filter data endpoints (e.g. a
             // search box autofilled with the user's own email).
-            value = control.getAttribute('value') ?? '';
+            value = inp.getAttribute('value') ?? '';
           }
-        } else if (control is HTMLTextAreaElement) {
-          value = control.value;
+        } else if (ta != null) {
+          value = ta.value;
         }
         if (value.isNotEmpty && vars[name] != value) {
           vars[name] = value;
@@ -344,8 +357,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (cycleVar.isNotEmpty) {
         final sel = pane.querySelector(
             'select[data-cycle][data-set="$cycleVar"]');
-        if (sel is HTMLElement) {
-          sel.focus();
+        if (sel.isA<HTMLElement>()) {
+          (sel as HTMLElement).focus();
         }
       }
       if (seeded) {
@@ -367,15 +380,18 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     final fields = scope.querySelectorAll(
         'input[name],select[name],textarea[name]');
     for (var i = 0; i < fields.length; i++) {
-      final f = fields.item(i);
-      if (f is! Element) {
+      final f = fields.item(i) as Element?;
+      if (f == null) {
         continue;
       }
       final name = f.getAttribute('name');
       if (name == null || name.isEmpty || f.hasAttribute('disabled')) {
         continue;
       }
-      if (f is HTMLInputElement && f.type == 'file') {
+      final fi = f.isA<HTMLInputElement>() ? f as HTMLInputElement : null;
+      final fs = f.isA<HTMLSelectElement>() ? f as HTMLSelectElement : null;
+      final ft = f.isA<HTMLTextAreaElement>() ? f as HTMLTextAreaElement : null;
+      if (fi != null && fi.type == 'file') {
         continue; // file parts go through data-upload, not text bodies
       }
       // Bracket names (limits[websites]) nest into objects so JSON
@@ -401,15 +417,15 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         }
       }
 
-      if (f is HTMLInputElement
-          && (f.type == 'checkbox' || f.type == 'radio')) {
-        assign(name, f.checked ? '1' : '');
-      } else if (f is HTMLInputElement) {
-        assign(name, f.value);
-      } else if (f is HTMLSelectElement) {
-        assign(name, f.value);
-      } else if (f is HTMLTextAreaElement) {
-        assign(name, f.value);
+      if (fi != null &&
+          (fi.type == 'checkbox' || fi.type == 'radio')) {
+        assign(name, fi.checked ? '1' : '');
+      } else if (fi != null) {
+        assign(name, fi.value);
+      } else if (fs != null) {
+        assign(name, fs.value);
+      } else if (ft != null) {
+        assign(name, ft.value);
       }
     }
     return out;
@@ -530,14 +546,17 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     try {
       final scope = el.closest('[data-form]') ?? pane;
       final fileInput = scope.querySelector('input[type="file"]');
-      if (fileInput is! HTMLInputElement ||
-          fileInput.files == null ||
-          fileInput.files!.length == 0) {
+      final fi = fileInput.isA<HTMLInputElement>()
+          ? fileInput as HTMLInputElement
+          : null;
+      if (fi == null ||
+          fi.files == null ||
+          fi.files!.length == 0) {
         return;
       }
-      final file = fileInput.files!.item(0)!;
-      final fieldName = fileInput.getAttribute('data-file') ??
-          fileInput.getAttribute('name') ??
+      final file = fi.files!.item(0)!;
+      final fieldName = fi.getAttribute('data-file') ??
+          fi.getAttribute('name') ??
           'file';
       final fields = <String, String>{};
       _collectFields(el).forEach((k, v) {
@@ -599,8 +618,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   /// innerHTML replacement doesn't disturb it.
   void _wireActions() {
     pane.addEventListener('click', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final actionable = target.closest('[data-post],[data-refresh]');
@@ -614,7 +633,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         }
         return;
       }
-      if (actionable is HTMLAnchorElement) {
+      if (actionable.isA<HTMLAnchorElement>()) {
         event.preventDefault();
       }
       final confirmMsg = actionable.getAttribute('data-confirm');
@@ -630,8 +649,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // [data-tab-pane="id"] inside this widget and marks the tab
     // active. Pure DOM — no request, no re-render.
     pane.addEventListener('click', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final tab = target.closest('[data-tab]');
@@ -650,15 +669,15 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // vars (values arrive template-rendered, so {{field}} resolves
     // per-row) then re-runs the data tick.
     pane.addEventListener('click', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final setter = target.closest('[data-var]');
       if (setter == null) {
         return;
       }
-      if (setter is HTMLAnchorElement) {
+      if (setter.isA<HTMLAnchorElement>()) {
         event.preventDefault();
       }
       final spec = setter.getAttribute('data-var');
@@ -681,8 +700,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // with data-refresh they re-run the tick, debounced for typing.
     // 'input' covers text fields, 'change' covers selects.
     void onFieldInput(Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final setter = target.closest('[data-set]');
@@ -694,14 +713,15 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         return;
       }
       String value = '';
-      if (target is HTMLInputElement) {
-        value = target.type == 'checkbox' || target.type == 'radio'
-            ? (target.checked ? '1' : '')
-            : target.value;
-      } else if (target is HTMLSelectElement) {
-        value = target.value;
-      } else if (target is HTMLTextAreaElement) {
-        value = target.value;
+      if (target.isA<HTMLInputElement>()) {
+        final ti = target as HTMLInputElement;
+        value = ti.type == 'checkbox' || ti.type == 'radio'
+            ? (ti.checked ? '1' : '')
+            : ti.value;
+      } else if (target.isA<HTMLSelectElement>()) {
+        value = (target as HTMLSelectElement).value;
+      } else if (target.isA<HTMLTextAreaElement>()) {
+        value = (target as HTMLTextAreaElement).value;
       }
       vars[name] = value;
       TrellisLogger.info('[tpl:$templateKey] set $name="$value"');
@@ -718,8 +738,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // {data-change-field: value} (default field "value"), then
     // refreshes — role pickers, status switches.
     pane.addEventListener('change', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final sel = target.closest('[data-change-post]');
@@ -732,10 +752,10 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }
       final field = sel.getAttribute('data-change-field') ?? 'value';
       String value = '';
-      if (target is HTMLSelectElement) {
-        value = target.value;
-      } else if (target is HTMLInputElement) {
-        value = target.value;
+      if (target.isA<HTMLSelectElement>()) {
+        value = (target as HTMLSelectElement).value;
+      } else if (target.isA<HTMLInputElement>()) {
+        value = (target as HTMLInputElement).value;
       }
       unawaited(_fireAction(sel, url, extraBody: {field: value}));
     }).toJS);
@@ -746,27 +766,27 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // focused; elsewhere in the pane (outside text-entry controls) the
     // first [data-cycle] select is cycled instead.
     pane.addEventListener('keydown', ((Event event) {
-      if (event is! KeyboardEvent) {
+      if (!event.isA<KeyboardEvent>()) {
         return;
       }
-      final key = event.key;
+      final key = (event as KeyboardEvent).key;
       if (key != 'ArrowUp' && key != 'ArrowDown') {
         return;
       }
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       HTMLSelectElement? sel;
       final direct = target.closest('select[data-cycle]');
-      if (direct is HTMLSelectElement) {
-        sel = direct;
+      if (direct.isA<HTMLSelectElement>()) {
+        sel = direct as HTMLSelectElement;
       } else if (target.closest(
               'input,textarea,select,[contenteditable="true"]') ==
           null) {
         final first = pane.querySelector('select[data-cycle]');
-        if (first is HTMLSelectElement) {
-          sel = first;
+        if (first.isA<HTMLSelectElement>()) {
+          sel = first as HTMLSelectElement;
         }
       }
       if (sel == null) {
@@ -806,20 +826,21 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       final day = paintGesture!['day'];
       for (var i = 0; i < cells.length; i++) {
         final c = cells.item(i);
-        if (c is! HTMLElement) {
+        if (c == null || !c.isA<HTMLElement>()) {
           continue;
         }
-        final inRange = c.getAttribute('data-day') == day &&
-            (int.tryParse(c.getAttribute('data-min') ?? '') ?? -1) >= lo &&
-            (int.tryParse(c.getAttribute('data-min') ?? '') ?? -1) < hi;
-        c.style.outline =
+        final ch = c as HTMLElement;
+        final inRange = ch.getAttribute('data-day') == day &&
+            (int.tryParse(ch.getAttribute('data-min') ?? '') ?? -1) >= lo &&
+            (int.tryParse(ch.getAttribute('data-min') ?? '') ?? -1) < hi;
+        ch.style.outline =
             inRange ? '1px solid rgba(90,160,90,0.8)' : '';
       }
     }
 
     pane.addEventListener('mousedown', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final cell = target.closest('[data-paint]');
@@ -864,8 +885,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (paintGesture == null) {
         return;
       }
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final cell = target.closest('[data-paint]');
@@ -893,8 +914,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       final cells = pane.querySelectorAll('[data-paint]');
       for (var i = 0; i < cells.length; i++) {
         final c = cells.item(i);
-        if (c is HTMLElement) {
-          c.style.outline = '';
+        if (c.isA<HTMLElement>()) {
+          (c as HTMLElement).style.outline = '';
         }
       }
       unawaited(_fireAction(pane, g['post'] as String, extraBody: {
@@ -923,12 +944,15 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
 
     pane.addEventListener('dragstart', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final item = target.closest('[data-drag-type]');
       if (item == null) {
+        return;
+      }
+      if (!event.isA<DragEvent>()) {
         return;
       }
       final dragEvent = event as DragEvent;
@@ -942,12 +966,15 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }).toJS);
 
     pane.addEventListener('dragover', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       if (target.closest('[data-drop-post]') != null) {
         event.preventDefault();
+        if (!event.isA<DragEvent>()) {
+          return;
+        }
         final dt = (event as DragEvent).dataTransfer;
         if (dt != null) {
           dt.dropEffect = 'copy';
@@ -956,8 +983,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }).toJS);
 
     pane.addEventListener('drop', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final zone = target.closest('[data-drop-post]');
@@ -965,6 +992,9 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         return;
       }
       event.preventDefault();
+      if (!event.isA<DragEvent>()) {
+        return;
+      }
       final dt = (event as DragEvent).dataTransfer;
       if (dt == null) {
         return;
@@ -1015,8 +1045,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       final items = list.querySelectorAll('[data-sort-item]');
       final values = <String>[];
       for (var i = 0; i < items.length; i++) {
-        final node = items.item(i);
-        final v = node is Element
+        final node = items.item(i) as Element?;
+        final v = node != null
             ? (node.getAttribute('data-sort-item') ?? '')
             : '';
         if (v.isNotEmpty) {
@@ -1039,8 +1069,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (sortDrag != null) {
         return;
       }
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final item = target.closest('[data-sort-item]');
@@ -1049,6 +1079,9 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       }
       sortDrag = item;
       item.classList.add('sort-dragging');
+      if (!event.isA<DragEvent>()) {
+        return;
+      }
       final dt = (event as DragEvent).dataTransfer;
       if (dt != null) {
         dt.setData('text/plain', item.getAttribute('data-sort-item') ?? '');
@@ -1060,8 +1093,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (sortDrag == null) {
         return;
       }
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final item = target.closest('[data-sort-item]');
@@ -1069,12 +1102,16 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         return;
       }
       event.preventDefault();
-      final dt = (event as DragEvent).dataTransfer;
+      if (!event.isA<DragEvent>()) {
+        return;
+      }
+      final dragEvent = event as DragEvent;
+      final dt = dragEvent.dataTransfer;
       if (dt != null) {
         dt.dropEffect = 'move';
       }
       final rect = item.getBoundingClientRect();
-      final before = event.clientY < rect.top + rect.height / 2;
+      final before = dragEvent.clientY < rect.top + rect.height / 2;
       item.classList.toggle('sort-before', before);
       item.classList.toggle('sort-after', !before);
     }).toJS);
@@ -1084,9 +1121,9 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (drag == null) {
         return;
       }
-      final target = event.target;
+      final target = event.target as Element?;
       sortDrag = null;
-      if (target is! Element) {
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final item = target.closest('[data-sort-item]');
@@ -1095,6 +1132,9 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         return;
       }
       event.preventDefault();
+      if (!event.isA<DragEvent>()) {
+        return;
+      }
       final rect = item.getBoundingClientRect();
       final before = (event as DragEvent).clientY <
           rect.top + rect.height / 2;
@@ -1112,15 +1152,19 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // keyboard users generally). Requires the row be focusable
     // (tabindex) — templates should set it.
     pane.addEventListener('keydown', ((Event event) {
-      if (event is! KeyboardEvent || !event.altKey) {
+      if (!event.isA<KeyboardEvent>()) {
         return;
       }
-      final key = event.key;
+      final ke = event as KeyboardEvent;
+      if (!ke.altKey) {
+        return;
+      }
+      final key = ke.key;
       if (key != 'ArrowUp' && key != 'ArrowDown') {
         return;
       }
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final item = target.closest('[data-sort-item]');
@@ -1165,8 +1209,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       sortDrag = null;
       final marked = pane.querySelectorAll('.sort-before,.sort-after');
       for (var i = 0; i < marked.length; i++) {
-        final m = marked.item(i);
-        if (m is Element) {
+        final m = marked.item(i) as Element?;
+        if (m != null) {
           m.classList
             ..remove('sort-before')
             ..remove('sort-after');
@@ -1177,15 +1221,15 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // On-demand detail inspector: [data-detail] fetches JSON and
     // renders it generically into the scope's [data-detail-out].
     pane.addEventListener('click', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final det = target.closest('[data-detail]');
       if (det == null) {
         return;
       }
-      if (det is HTMLAnchorElement) {
+      if (det.isA<HTMLAnchorElement>()) {
         event.preventDefault();
       }
       final url = det.getAttribute('data-detail');
@@ -1198,8 +1242,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         return;
       }
       // Templates may ship the panel hidden — reveal on first use.
-      if (out is HTMLElement) {
-        out.style.display = '';
+      if (out.isA<HTMLElement>()) {
+        (out as HTMLElement).style.display = '';
       }
       out.textContent = 'Loading…';
       unawaited(() async {
@@ -1219,15 +1263,15 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // Multipart uploads: [data-upload] posts the scope's file input
     // plus collected fields and widget vars.
     pane.addEventListener('click', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final up = target.closest('[data-upload]');
       if (up == null) {
         return;
       }
-      if (up is HTMLAnchorElement) {
+      if (up.isA<HTMLAnchorElement>()) {
         event.preventDefault();
       }
       final url = up.getAttribute('data-upload');
@@ -1240,15 +1284,15 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // Authenticated downloads: [data-download] streams the endpoint
     // through the API token into a browser save dialog.
     pane.addEventListener('click', ((Event event) {
-      final target = event.target;
-      if (target is! Element) {
+      final target = event.target as Element?;
+      if (target == null || !target.isA<Element>()) {
         return;
       }
       final dl = target.closest('[data-download]');
       if (dl == null) {
         return;
       }
-      if (dl is HTMLAnchorElement) {
+      if (dl.isA<HTMLAnchorElement>()) {
         event.preventDefault();
       }
       final url = dl.getAttribute('data-download');
@@ -1266,10 +1310,11 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     // bubbles, so one delegated listener covers every guarded control.
     pane.addEventListener('focusin', ((Event event) {
       final target = event.target;
-      if (target is HTMLInputElement &&
-          target.getAttribute('autocomplete') == 'off' &&
-          target.readOnly) {
-        target.readOnly = false;
+      if (target.isA<HTMLInputElement>()) {
+        final ti = target as HTMLInputElement;
+        if (ti.getAttribute('autocomplete') == 'off' && ti.readOnly) {
+          ti.readOnly = false;
+        }
       }
     }).toJS);
   }
@@ -1388,8 +1433,8 @@ void wireGlobalTemplateActions() {
   }
   _globalActionsWired = true;
   document.addEventListener('click', ((Event event) {
-    final target = event.target;
-    if (target is! Element) {
+    final target = event.target as Element?;
+    if (target == null || !target.isA<Element>()) {
       return;
     }
     final actionable = target.closest('[data-post]');
@@ -1403,7 +1448,7 @@ void wireGlobalTemplateActions() {
     if (url == null || url.isEmpty) {
       return;
     }
-    if (actionable is HTMLAnchorElement) {
+    if (actionable.isA<HTMLAnchorElement>()) {
       event.preventDefault();
     }
     final confirmMsg = actionable.getAttribute('data-confirm');
@@ -1422,26 +1467,28 @@ Map<String, dynamic> _globalCollectFields(Element el) {
   final fields =
       scope.querySelectorAll('input[name],select[name],textarea[name]');
   for (var i = 0; i < fields.length; i++) {
-    final f = fields.item(i);
-    if (f is! Element) {
+    final f = fields.item(i) as Element?;
+    if (f == null) {
       continue;
     }
     final name = f.getAttribute('name');
     if (name == null || name.isEmpty || f.hasAttribute('disabled')) {
       continue;
     }
-    if (f is HTMLInputElement && f.type == 'file') {
+    final fi = f.isA<HTMLInputElement>() ? f as HTMLInputElement : null;
+    final fs = f.isA<HTMLSelectElement>() ? f as HTMLSelectElement : null;
+    final ft = f.isA<HTMLTextAreaElement>() ? f as HTMLTextAreaElement : null;
+    if (fi != null && fi.type == 'file') {
       continue;
     }
-    if (f is HTMLInputElement &&
-        (f.type == 'checkbox' || f.type == 'radio')) {
-      out[name] = f.checked ? '1' : '';
-    } else if (f is HTMLInputElement) {
-      out[name] = f.value;
-    } else if (f is HTMLSelectElement) {
-      out[name] = f.value;
-    } else if (f is HTMLTextAreaElement) {
-      out[name] = f.value;
+    if (fi != null && (fi.type == 'checkbox' || fi.type == 'radio')) {
+      out[name] = fi.checked ? '1' : '';
+    } else if (fi != null) {
+      out[name] = fi.value;
+    } else if (fs != null) {
+      out[name] = fs.value;
+    } else if (ft != null) {
+      out[name] = ft.value;
     }
   }
   return out;
@@ -1503,7 +1550,7 @@ Future<void> _fireGlobalAction(Element el, String url) async {
       return;
     }
     final done = el.getAttribute('data-done');
-    if (done != null && done.isNotEmpty && el is HTMLElement) {
+    if (done != null && done.isNotEmpty) {
       el.textContent = done;
     }
     window.dispatchEvent(CustomEvent('trellis:action-done',
@@ -1511,7 +1558,7 @@ Future<void> _fireGlobalAction(Element el, String url) async {
   } catch (_) {
     // Optional failure feedback: data-fail swaps the element's label.
     final fail = el.getAttribute('data-fail');
-    if (fail != null && fail.isNotEmpty && el is HTMLElement) {
+    if (fail != null && fail.isNotEmpty) {
       el.textContent = fail;
     }
   }
@@ -1531,46 +1578,30 @@ bool _sameNode(Node a, Node b) {
   if (a.nodeType != b.nodeType) {
     return false;
   }
-  if (a is Element && b is Element) {
-    return a.tagName == b.tagName;
+  // package:web types erase to JSObject on dart2wasm — `is Element` is
+  // true for every node, so type tests must go through isA (instanceof).
+  if (a.isA<Element>() && b.isA<Element>()) {
+    return (a as Element).tagName == (b as Element).tagName;
   }
   return true;
 }
 
 void _morphNode(Node oldNode, Node newNode) {
-  try {
-    if (oldNode is Element && newNode is Element) {
-      _morphAttributes(oldNode, newNode);
-      _morphChildren(oldNode, newNode);
-    } else if (oldNode is CharacterData && newNode is CharacterData) {
-      if (oldNode.data != newNode.data) {
-        oldNode.data = newNode.data;
-      }
+  if (oldNode.isA<Element>() && newNode.isA<Element>()) {
+    _morphAttributes(oldNode as Element, newNode as Element);
+    _morphChildren(oldNode, newNode);
+  } else if (oldNode.isA<CharacterData>() &&
+      newNode.isA<CharacterData>()) {
+    final oldData = (oldNode as CharacterData).data;
+    final newData = (newNode as CharacterData).data;
+    if (oldData != newData) {
+      // ignore: unnecessary_cast
+      (oldNode as CharacterData).data = newData;
     }
-  } catch (e) {
-    TrellisLogger.error('[morph] node failed old=${_nodeDesc(oldNode)} '
-        'new=${_nodeDesc(newNode)}: $e');
-    rethrow;
   }
-}
-
-String _nodeDesc(Node n) {
-  if (n is Element) {
-    return 'el<${n.tagName}>';
-  }
-  return 'type${n.nodeType}';
 }
 
 void _morphAttributes(Element oldEl, Element newEl) {
-  try {
-    _morphAttributesInner(oldEl, newEl);
-  } catch (e) {
-    TrellisLogger.error('[morph] attrs failed <${oldEl.tagName}>: $e');
-    rethrow;
-  }
-}
-
-void _morphAttributesInner(Element oldEl, Element newEl) {
   final oldAttrs = oldEl.attributes;
   final stale = <String>[];
   for (var i = 0; i < oldAttrs.length; i++) {
@@ -1592,16 +1623,6 @@ void _morphAttributesInner(Element oldEl, Element newEl) {
 }
 
 void _morphChildren(Node oldParent, Node newParent) {
-  try {
-    _morphChildrenInner(oldParent, newParent);
-  } catch (e) {
-    TrellisLogger.error('[morph] children failed under '
-        '${_nodeDesc(oldParent)}: $e');
-    rethrow;
-  }
-}
-
-void _morphChildrenInner(Node oldParent, Node newParent) {
   // Snapshot — childNodes is live and nodes move as we adopt them.
   final newKids = <Node>[];
   final nn = newParent.childNodes;
