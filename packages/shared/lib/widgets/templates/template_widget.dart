@@ -1538,17 +1538,39 @@ bool _sameNode(Node a, Node b) {
 }
 
 void _morphNode(Node oldNode, Node newNode) {
-  if (oldNode is Element && newNode is Element) {
-    _morphAttributes(oldNode, newNode);
-    _morphChildren(oldNode, newNode);
-  } else if (oldNode is CharacterData && newNode is CharacterData) {
-    if (oldNode.data != newNode.data) {
-      oldNode.data = newNode.data;
+  try {
+    if (oldNode is Element && newNode is Element) {
+      _morphAttributes(oldNode, newNode);
+      _morphChildren(oldNode, newNode);
+    } else if (oldNode is CharacterData && newNode is CharacterData) {
+      if (oldNode.data != newNode.data) {
+        oldNode.data = newNode.data;
+      }
     }
+  } catch (e) {
+    TrellisLogger.error('[morph] node failed old=${_nodeDesc(oldNode)} '
+        'new=${_nodeDesc(newNode)}: $e');
+    rethrow;
   }
 }
 
+String _nodeDesc(Node n) {
+  if (n is Element) {
+    return 'el<${n.tagName}>';
+  }
+  return 'type${n.nodeType}';
+}
+
 void _morphAttributes(Element oldEl, Element newEl) {
+  try {
+    _morphAttributesInner(oldEl, newEl);
+  } catch (e) {
+    TrellisLogger.error('[morph] attrs failed <${oldEl.tagName}>: $e');
+    rethrow;
+  }
+}
+
+void _morphAttributesInner(Element oldEl, Element newEl) {
   final oldAttrs = oldEl.attributes;
   final stale = <String>[];
   for (var i = 0; i < oldAttrs.length; i++) {
@@ -1570,6 +1592,16 @@ void _morphAttributes(Element oldEl, Element newEl) {
 }
 
 void _morphChildren(Node oldParent, Node newParent) {
+  try {
+    _morphChildrenInner(oldParent, newParent);
+  } catch (e) {
+    TrellisLogger.error('[morph] children failed under '
+        '${_nodeDesc(oldParent)}: $e');
+    rethrow;
+  }
+}
+
+void _morphChildrenInner(Node oldParent, Node newParent) {
   // Snapshot — childNodes is live and nodes move as we adopt them.
   final newKids = <Node>[];
   final nn = newParent.childNodes;
