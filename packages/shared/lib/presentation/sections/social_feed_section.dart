@@ -310,8 +310,8 @@ class _SocialFeed {
       final headSet = headEls.toSet();
       Node? anchor = _list.firstChild;
       while (anchor != null &&
-          anchor is Element &&
-          headSet.contains(anchor)) {
+          anchor.isA<Element>() &&
+          headSet.contains(anchor as Element)) {
         anchor = anchor.nextSibling;
       }
       for (final el in headEls) {

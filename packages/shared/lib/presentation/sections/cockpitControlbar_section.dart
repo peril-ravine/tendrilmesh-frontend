@@ -52,7 +52,7 @@ Element renderCockpitControlBarSection(
       }).toJS);
 
   void onDocClick(Event e) {
-    if (e.target is Node && !notifications.contains(e.target as Node)) {
+    if (e.target.isA<Node>() && !notifications.contains(e.target as Node)) {
       dropdownDrawer.classList.add('hidden');
     }
   }

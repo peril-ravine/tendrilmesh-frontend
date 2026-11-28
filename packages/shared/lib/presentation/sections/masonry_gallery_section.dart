@@ -119,12 +119,13 @@ class GalleryLightbox {
   late final JSFunction _onKeyJs = ((Event e) => _onKey(e)).toJS;
 
   void _onKey(Event e) {
-    if (e is! KeyboardEvent) return;
-    if (e.key == 'Escape') {
+    if (!e.isA<KeyboardEvent>()) return;
+    final ke = e as KeyboardEvent;
+    if (ke.key == 'Escape') {
       _close();
-    } else if (e.key == 'ArrowLeft') {
+    } else if (ke.key == 'ArrowLeft') {
       _show(_index - 1);
-    } else if (e.key == 'ArrowRight') {
+    } else if (ke.key == 'ArrowRight') {
       _show(_index + 1);
     }
   }

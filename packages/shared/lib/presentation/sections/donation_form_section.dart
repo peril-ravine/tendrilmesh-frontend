@@ -67,8 +67,8 @@ Element renderDonationFormSection(
         amountInput.value = amount.toString();
         final els = presetWrap.querySelectorAll('.donation-preset');
         for (var i = 0; i < els.length; i++) {
-          final el = els.item(i);
-          if (el is Element) el.className = 'donation-preset';
+          final el = els.item(i) as Element?;
+          if (el != null) el.className = 'donation-preset';
         }
         btn.className = 'donation-preset donation-preset-active';
       }).toJS);
@@ -146,8 +146,12 @@ Element renderDonationFormSection(
 
     String fieldValue(String name) {
       final el = form.elements.namedItem(name);
-      if (el is HTMLInputElement) return el.value;
-      if (el is HTMLTextAreaElement) return el.value;
+      if (el.isA<HTMLInputElement>()) {
+        return (el as HTMLInputElement).value;
+      }
+      if (el.isA<HTMLTextAreaElement>()) {
+        return (el as HTMLTextAreaElement).value;
+      }
       return '';
     }
 

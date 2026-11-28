@@ -2237,7 +2237,9 @@ class OfficeApp {
 
   String _richValue(HTMLElement wrap, String name) {
     final input = wrap.querySelector('input[name="$name"]');
-    return input is HTMLInputElement ? input.value : '';
+    return input != null && input.isA<HTMLInputElement>()
+        ? (input as HTMLInputElement).value
+        : '';
   }
 
   HTMLElement _slotRow(String slug, int index, Map<String, dynamic> slot) {
@@ -3972,17 +3974,21 @@ class OfficeApp {
           final consumables = <Map<String, dynamic>>[];
           for (var ri = 0; ri < consRows.children.length; ri++) {
             final row = consRows.children.item(ri);
-            if (row is! HTMLElement) continue;
-            final inputs = row.querySelectorAll('input');
+            if (row == null || !row.isA<HTMLElement>()) continue;
+            final rowEl = row as HTMLElement;
+            final inputs = rowEl.querySelectorAll('input');
             if (inputs.length < 3) continue;
-            final item = inputs.item(0) is HTMLInputElement
-                ? (inputs.item(0) as HTMLInputElement).value.trim()
+            final it0 = inputs.item(0);
+            final item = it0 != null && it0.isA<HTMLInputElement>()
+                ? (it0 as HTMLInputElement).value.trim()
                 : '';
-            final qty = inputs.item(1) is HTMLInputElement
-                ? double.tryParse((inputs.item(1) as HTMLInputElement).value) ?? 0
+            final it1 = inputs.item(1);
+            final qty = it1 != null && it1.isA<HTMLInputElement>()
+                ? double.tryParse((it1 as HTMLInputElement).value) ?? 0
                 : 0;
-            final unit = inputs.item(2) is HTMLInputElement
-                ? (inputs.item(2) as HTMLInputElement).value.trim()
+            final it2 = inputs.item(2);
+            final unit = it2 != null && it2.isA<HTMLInputElement>()
+                ? (it2 as HTMLInputElement).value.trim()
                 : '';
             if (item.isNotEmpty && qty > 0) {
               consumables.add({'item': item, 'qty': qty, 'unit': unit});
@@ -6338,8 +6344,8 @@ class OfficeApp {
           final order = <String>[];
           for (var i = 0; i < rows.length; i++) {
             final node = rows.item(i);
-            final v = node is Element
-                ? (node.getAttribute('data-sort-item') ?? '')
+            final v = node != null && node.isA<Element>()
+                ? ((node as Element).getAttribute('data-sort-item') ?? '')
                 : '';
             if (v.isNotEmpty) order.add(v);
           }
@@ -7022,11 +7028,13 @@ class OfficeApp {
     if (_lastUser == null) return;
     if (document.querySelector('[role="dialog"]') != null) return;
     final ae = document.activeElement;
-    if (ae is HTMLElement &&
-        (ae.tagName == 'INPUT' ||
-            ae.tagName == 'TEXTAREA' ||
-            ae.isContentEditable)) {
-      return;
+    if (ae != null && ae.isA<HTMLElement>()) {
+      final h = ae as HTMLElement;
+      if (h.tagName == 'INPUT' ||
+          h.tagName == 'TEXTAREA' ||
+          h.isContentEditable) {
+        return;
+      }
     }
     _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
   }
@@ -8402,7 +8410,10 @@ class OfficeApp {
     Timer.run(() {
       if (!overlay.isConnected) return;
       final first = overlay.querySelector('input, textarea, select, button');
-      (first is HTMLElement ? first : card).focus();
+      (first != null && first.isA<HTMLElement>()
+              ? first as HTMLElement
+              : card)
+          .focus();
     });
 
     late final JSFunction keyJs;
@@ -8410,7 +8421,9 @@ class OfficeApp {
     void cleanup() {
       document.removeEventListener('keydown', keyJs);
       mo.disconnect();
-      if (prevFocus is HTMLElement) prevFocus.focus();
+      if (prevFocus != null && prevFocus.isA<HTMLElement>()) {
+        (prevFocus as HTMLElement).focus();
+      }
     }
 
     void onKey(KeyboardEvent e) {
@@ -8431,7 +8444,9 @@ class OfficeApp {
       final focusables = <HTMLElement>[];
       for (var i = 0; i < nodes.length; i++) {
         final el = nodes.item(i);
-        if (el is HTMLElement) focusables.add(el);
+        if (el != null && el.isA<HTMLElement>()) {
+          focusables.add(el as HTMLElement);
+        }
       }
       if (focusables.isEmpty) {
         e.preventDefault();
@@ -8468,12 +8483,15 @@ class OfficeApp {
     final inputs = overlay.querySelectorAll('[data-field]');
     for (var i = 0; i < inputs.length; i++) {
       final el = inputs.item(i);
-      if (el is HTMLInputElement) {
-        out[el.getAttribute('data-field')!] = el.value;
-      } else if (el is HTMLTextAreaElement) {
-        out[el.getAttribute('data-field')!] = el.value;
-      } else if (el is HTMLSelectElement) {
-        out[el.getAttribute('data-field')!] = el.value;
+      if (el != null && el.isA<HTMLInputElement>()) {
+        final inp = el as HTMLInputElement;
+        out[inp.getAttribute('data-field')!] = inp.value;
+      } else if (el != null && el.isA<HTMLTextAreaElement>()) {
+        final ta = el as HTMLTextAreaElement;
+        out[ta.getAttribute('data-field')!] = ta.value;
+      } else if (el != null && el.isA<HTMLSelectElement>()) {
+        final sel = el as HTMLSelectElement;
+        out[sel.getAttribute('data-field')!] = sel.value;
       }
     }
     return out;

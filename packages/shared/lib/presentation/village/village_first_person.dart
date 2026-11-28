@@ -724,10 +724,10 @@ class VillageFirstPerson {
     _evKeyDown = ((KeyboardEvent e) {
           // Text fields (chat, avatar name, satchel notes) own the
           // keyboard — hotkeys and movement must not fire while typing.
-          // e.target arrives as an untyped JSValue — `is HTMLInputElement`
-          // misfires on it in WASM, so compare tagName instead.
+          // e.target arrives untyped — `is` can't discriminate
+          // package:web types on WASM, so isA() + tagName instead.
           final tgt = e.target;
-          final tag = tgt is Element ? tgt.tagName : '';
+          final tag = tgt.isA<Element>() ? (tgt as Element).tagName : '';
           if (tag == 'INPUT' || tag == 'TEXTAREA') {
             return;
           }

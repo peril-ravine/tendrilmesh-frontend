@@ -1,11 +1,16 @@
 library trellis_shared.presentation.sections.fan_join;
 
+import 'dart:js_interop';
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+
+// package:web types erase to JSObject on dart2wasm — `as` after isA()
+// is a required retype, not a redundant cast.
+// ignore_for_file: unnecessary_cast
 
 /// Fan-club registration form — posts to `POST /api/fans` on the node.
 ///
@@ -104,9 +109,11 @@ Element renderFanJoinSection(
     final elements = form.elements;
     for (var i = 0; i < elements.length; i++) {
       final el = elements.item(i);
-      if (el is HTMLInputElement && el.name.isNotEmpty) {
-        if (el.type == 'checkbox') continue;
-        data[el.name] = el.value;
+      if (el.isA<HTMLInputElement>() &&
+          (el as HTMLInputElement).name.isNotEmpty) {
+        final inp = el as HTMLInputElement;
+        if (inp.type == 'checkbox') continue;
+        data[inp.name] = inp.value;
       }
     }
 

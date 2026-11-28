@@ -344,8 +344,9 @@ abstract final class Flatplan {
   static Future<void> autoFitAll(Element root) async {
     final bodies = root.querySelectorAll('.fp-doc-body');
     for (var i = 0; i < bodies.length; i++) {
-      final el = bodies.item(i);
-      if (el is! HTMLElement ||
+      final el = bodies.item(i) as HTMLElement?;
+      if (el == null ||
+          !el.isA<HTMLElement>() ||
           el.clientHeight <= 0 ||
           el.hasAttribute('data-fp-fixed')) {
         continue;

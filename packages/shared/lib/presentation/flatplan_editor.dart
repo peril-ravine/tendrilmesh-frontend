@@ -14,6 +14,10 @@ import '../infrastructure/api_client.dart';
 import 'flatplan.dart';
 import 'opa/image_picker.dart';
 
+// package:web types erase to JSObject on dart2wasm — `as` after isA()
+// is a required retype, not a redundant cast.
+// ignore_for_file: unnecessary_cast
+
 class FlatplanEditor {
   FlatplanEditor({
     required this.api,
@@ -107,11 +111,13 @@ class FlatplanEditor {
       // Arrow keys nudge the frame selection — skipped while typing
       // in a field so text editing keeps its caret movement.
       final tgt = e.target;
-      final inField = tgt is HTMLElement &&
-          (tgt is HTMLInputElement ||
-              tgt is HTMLTextAreaElement ||
-              tgt is HTMLSelectElement ||
-              tgt.closest('[contenteditable="true"]') != null);
+      final inField = tgt.isA<HTMLElement>() &&
+          (tgt.isA<HTMLInputElement>() ||
+              tgt.isA<HTMLTextAreaElement>() ||
+              tgt.isA<HTMLSelectElement>() ||
+              (tgt as HTMLElement)
+                      .closest('[contenteditable="true"]') !=
+                  null);
       if (!inField) {
         final step = e.shiftKey ? 0.1 : 0.5;
         switch (e.key) {
@@ -1725,9 +1731,9 @@ class FlatplanEditor {
               sib['y'] = (st.$2 + dY).clamp(0.0, 100.0 - sh);
               final sel = sheet.querySelector(
                   '[data-frame-id="${sib['id']}"]');
-              if (sel is HTMLElement) {
-                sel.style.left = '${sib['x']}%';
-                sel.style.top = '${sib['y']}%';
+              if (sel != null && sel.isA<HTMLElement>()) {
+                (sel as HTMLElement).style.left = '${sib['x']}%';
+                (sel as HTMLElement).style.top = '${sib['y']}%';
               }
             }
           }

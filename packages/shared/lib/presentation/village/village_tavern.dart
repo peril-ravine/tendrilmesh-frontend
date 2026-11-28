@@ -384,10 +384,10 @@ class VillageTavern {
     _evKeyDown = ((web.KeyboardEvent e) {
       // Chat owns the keyboard while open; text fields never trigger
       // movement or the leave hotkey.
-      // e.target arrives as an untyped JSValue — `is HTMLInputElement`
-      // misfires on it in WASM, so compare tagName instead.
+      // e.target arrives untyped — `is` can't discriminate package:web
+      // types on WASM, so isA() (real instanceof) + tagName instead.
       final tgt = e.target;
-      final tag = tgt is Element ? tgt.tagName : '';
+      final tag = tgt.isA<Element>() ? (tgt as Element).tagName : '';
       if (tag == 'INPUT' || tag == 'TEXTAREA') return;
       final k = e.key.toLowerCase();
       if (_chatOpen) {

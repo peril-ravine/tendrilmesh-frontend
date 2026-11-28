@@ -3185,24 +3185,30 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     final list = pane.querySelectorAll('[data-draft]');
     for (var i = 0; i < list.length; i++) {
       final el = list.item(i);
-      if (el is HTMLElement) yield el;
+      if (el != null && el.isA<HTMLElement>()) yield el as HTMLElement;
     }
   }
 
   String? _fieldValue(HTMLElement el) {
-    if (el is HTMLInputElement) return el.value;
-    if (el is HTMLTextAreaElement) return el.value;
-    if (el is HTMLSelectElement) return el.value;
+    if (el.isA<HTMLInputElement>()) {
+      return (el as HTMLInputElement).value;
+    }
+    if (el.isA<HTMLTextAreaElement>()) {
+      return (el as HTMLTextAreaElement).value;
+    }
+    if (el.isA<HTMLSelectElement>()) {
+      return (el as HTMLSelectElement).value;
+    }
     return null;
   }
 
   void _setFieldValue(HTMLElement el, String v) {
-    if (el is HTMLInputElement) {
-      el.value = v;
-    } else if (el is HTMLTextAreaElement) {
-      el.value = v;
-    } else if (el is HTMLSelectElement) {
-      el.value = v;
+    if (el.isA<HTMLInputElement>()) {
+      (el as HTMLInputElement).value = v;
+    } else if (el.isA<HTMLTextAreaElement>()) {
+      (el as HTMLTextAreaElement).value = v;
+    } else if (el.isA<HTMLSelectElement>()) {
+      (el as HTMLSelectElement).value = v;
     }
   }
 
@@ -3226,11 +3232,12 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
   /// reloads are deferred so typing is never interrupted.
   bool _userTyping() {
     final el = document.activeElement;
-    return el is HTMLElement &&
+    return el != null &&
+        el.isA<HTMLElement>() &&
         card.contains(el) &&
-        (el is HTMLInputElement ||
-            el is HTMLTextAreaElement ||
-            el is HTMLSelectElement);
+        (el.isA<HTMLInputElement>() ||
+            el.isA<HTMLTextAreaElement>() ||
+            el.isA<HTMLSelectElement>());
   }
 
   /// Debounced reload on broadcast; retries while the user is typing
@@ -3421,9 +3428,9 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         // Skip only while the user is editing text — a focused button
         // must not freeze its section after a mutation reload.
         final ae = document.activeElement;
-        final editing = ae is HTMLInputElement ||
-            ae is HTMLTextAreaElement ||
-            ae is HTMLSelectElement;
+        final editing = ae.isA<HTMLInputElement>() ||
+            ae.isA<HTMLTextAreaElement>() ||
+            ae.isA<HTMLSelectElement>();
         if (editing && box.contains(ae)) return;
         box.textContent = '';
         try {

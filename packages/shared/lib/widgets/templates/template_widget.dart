@@ -203,8 +203,6 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
     }
     try {
       final context = await _fetchContext(config, vars);
-      TrellisLogger.info('[tpl:$templateKey] tick vars=$vars '
-          'users_total=${context['users'] is Map ? (context['users'] as Map)['total'] : '-'}');
       // Widget vars (data-set/data-var state) join the render context so
       // {{var}} resolves in markup AND data-* attributes — e.g. a picked
       // tooth id flows into a PATCH body's fields_merge path. API data
@@ -218,7 +216,6 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       // polls then cost zero layout work: hooks, tab state, focus, and
       // probe results all persist from the previous render.
       if (rendered == _lastRenderedHtml) {
-        TrellisLogger.info('[tpl:$templateKey] unchanged len=${rendered.length}');
         return;
       }
       _lastRenderedHtml = rendered;
@@ -239,7 +236,6 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       final tpl = document.createElement('template') as HTMLTemplateElement
         ..innerHTML = rendered.toJS;
       _morphChildren(pane, tpl.content);
-      TrellisLogger.info('[tpl:$templateKey] morphed trs=${pane.querySelectorAll('tr').length}');
       applyTab(activeTabId);
       // Wire any rich editors the template rendered (toolbar commands +
       // hidden-input sync so data-collect picks up the HTML).
@@ -724,7 +720,6 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         value = (target as HTMLTextAreaElement).value;
       }
       vars[name] = value;
-      TrellisLogger.info('[tpl:$templateKey] set $name="$value"');
       if (setter.hasAttribute('data-refresh')) {
         varRefreshTimer?.cancel();
         varRefreshTimer = Timer(const Duration(milliseconds: 500), () {

@@ -442,8 +442,8 @@ class TrellisFrontend {
 
   /// Apply design tokens to CSS variables
   void _applyDesignTokens() {
-    final root = document.documentElement;
-    if (root is HTMLElement) {
+    final root = document.documentElement as HTMLElement?;
+    if (root != null) {
       final tokens = _siteConfig.designTokens;
 
       // Apply color tokens

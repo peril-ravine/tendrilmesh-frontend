@@ -1,11 +1,16 @@
 library trellis_shared.presentation.sections.contact_form;
 
+import 'dart:js_interop';
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+
+// package:web types erase to JSObject on dart2wasm — `as` after isA()
+// is a required retype, not a redundant cast.
+// ignore_for_file: unnecessary_cast
 
 /// Contact form section — posts to `POST /api/contact` on the node.
 ///
@@ -103,10 +108,14 @@ Element renderContactFormSection(
     final elements = form.elements;
     for (var i = 0; i < elements.length; i++) {
       final el = elements.item(i);
-      if (el is HTMLInputElement && el.name.isNotEmpty) {
-        data[el.name] = el.value;
-      } else if (el is HTMLTextAreaElement && el.name.isNotEmpty) {
-        data[el.name] = el.value;
+      if (el.isA<HTMLInputElement>() &&
+          (el as HTMLInputElement).name.isNotEmpty) {
+        data[(el as HTMLInputElement).name] =
+            (el as HTMLInputElement).value;
+      } else if (el.isA<HTMLTextAreaElement>() &&
+          (el as HTMLTextAreaElement).name.isNotEmpty) {
+        data[(el as HTMLTextAreaElement).name] =
+            (el as HTMLTextAreaElement).value;
       }
     }
 

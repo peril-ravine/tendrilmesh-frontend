@@ -1,5 +1,6 @@
 library trellis_shared.presentation.sections.client_intake;
 
+import 'dart:js_interop';
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
@@ -7,6 +8,10 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import 'client_portal_common.dart';
+
+// package:web types erase to JSObject on dart2wasm — `as` after isA()
+// is a required retype, not a redundant cast.
+// ignore_for_file: unnecessary_cast
 
 /// Client portal: intake form (draft + submit).
 /// Backed by /api/booking/intake/mine (GET/PUT/submit).
@@ -91,8 +96,11 @@ Element renderClientIntakeSection(
         ..className = 'portal-input';
     }
     final ph = f['placeholder'] as String?;
-    if (ph != null && input is HTMLInputElement) input.placeholder = ph;
-    if (ph != null && input is HTMLTextAreaElement) input.placeholder = ph;
+    if (ph != null && input.isA<HTMLInputElement>()) {
+      (input as HTMLInputElement).placeholder = ph;
+    } else if (ph != null && input.isA<HTMLTextAreaElement>()) {
+      (input as HTMLTextAreaElement).placeholder = ph;
+    }
     inputs[name] = input;
     wrap.appendChild(input);
     form.appendChild(wrap);
@@ -114,14 +122,13 @@ Element renderClientIntakeSection(
   Map<String, dynamic> collect() {
     final payload = <String, dynamic>{};
     inputs.forEach((name, input) {
-      if (input is HTMLInputElement && input.type == 'checkbox') {
-        payload[name] = input.checked;
-      } else if (input is HTMLInputElement) {
-        payload[name] = input.value;
-      } else if (input is HTMLTextAreaElement) {
-        payload[name] = input.value;
-      } else if (input is HTMLSelectElement) {
-        payload[name] = input.value;
+      if (input.isA<HTMLInputElement>()) {
+        final i = input as HTMLInputElement;
+        payload[name] = i.type == 'checkbox' ? i.checked : i.value;
+      } else if (input.isA<HTMLTextAreaElement>()) {
+        payload[name] = (input as HTMLTextAreaElement).value;
+      } else if (input.isA<HTMLSelectElement>()) {
+        payload[name] = (input as HTMLSelectElement).value;
       }
     });
     return payload;
@@ -176,8 +183,9 @@ Element renderClientIntakeSection(
       final name = f['name'] as String? ?? '';
       final input = inputs[name];
       if (input == null) continue;
-      final empty = input is HTMLInputElement && input.type == 'checkbox'
-          ? !input.checked
+      final empty = input.isA<HTMLInputElement>() &&
+              (input as HTMLInputElement).type == 'checkbox'
+          ? !(input as HTMLInputElement).checked
           : _inputValue(input).trim().isEmpty;
       if (empty) missing.add(f['label'] as String? ?? name);
     }
@@ -237,14 +245,15 @@ Element renderClientIntakeSection(
         inputs.forEach((name, input) {
           final v = payload[name];
           if (v == null) return;
-          if (input is HTMLInputElement && input.type == 'checkbox') {
-            input.checked = v == true;
-          } else if (input is HTMLInputElement) {
-            input.value = v.toString();
-          } else if (input is HTMLTextAreaElement) {
-            input.value = v.toString();
-          } else if (input is HTMLSelectElement) {
-            input.value = v.toString();
+          if (input.isA<HTMLInputElement>() &&
+              (input as HTMLInputElement).type == 'checkbox') {
+            (input as HTMLInputElement).checked = v == true;
+          } else if (input.isA<HTMLInputElement>()) {
+            (input as HTMLInputElement).value = v.toString();
+          } else if (input.isA<HTMLTextAreaElement>()) {
+            (input as HTMLTextAreaElement).value = v.toString();
+          } else if (input.isA<HTMLSelectElement>()) {
+            (input as HTMLSelectElement).value = v.toString();
           }
         });
         if (intake['status'] == 'draft') {
@@ -269,9 +278,15 @@ Element renderClientIntakeSection(
 /// Read an input/textarea/select value without dynamic dispatch —
 /// `(x as dynamic).value` throws NoSuchMethodError under WASM.
 String _inputValue(Object input) {
-  if (input is HTMLInputElement) return input.value;
-  if (input is HTMLTextAreaElement) return input.value;
-  if (input is HTMLSelectElement) return input.value;
+  if (input.isA<HTMLInputElement>()) {
+    return (input as HTMLInputElement).value;
+  }
+  if (input.isA<HTMLTextAreaElement>()) {
+    return (input as HTMLTextAreaElement).value;
+  }
+  if (input.isA<HTMLSelectElement>()) {
+    return (input as HTMLSelectElement).value;
+  }
   return '';
 }
 

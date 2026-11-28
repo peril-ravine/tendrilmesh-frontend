@@ -359,8 +359,8 @@ class TrellisDashboard {
   /// surface, text and borders so admin UI stays readable regardless of
   /// the public site's theme.
   void _applyColorScheme() {
-    final root = document.documentElement;
-    if (root is HTMLElement) {
+    final root = document.documentElement as HTMLElement?;
+    if (root != null) {
       root.style.setProperty('--primary', _siteConfig.colorScheme.primary);
       root.style.setProperty('--secondary', _siteConfig.colorScheme.secondary);
     }
