@@ -3,6 +3,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 
 import 'flatplan.dart';
+import './dom.dart';
 
 /// PNG/SVG export for rendered flatplan sheets.
 ///
@@ -82,10 +83,7 @@ class FlatplanExport {
     // and non-CORS images taint the canvas (PNG step). The node sends
     // Access-Control-Allow-Origin: * on every response.
     final origin = window.location.origin;
-    final imgs = clone.querySelectorAll('img');
-    for (var i = 0; i < imgs.length; i++) {
-      final img = imgs.item(i) as Element?;
-      if (img == null) continue;
+    for (final img in queryAllElements(clone, 'img')) {
       final src = img.getAttribute('src') ?? '';
       if (src.startsWith('/')) {
         img.setAttribute('src', '$origin$src');

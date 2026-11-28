@@ -6,6 +6,7 @@ import 'package:web/web.dart';
 import 'dart:js_interop';
 
 import '../../presentation/opa/ui_kit.dart';
+import '../../presentation/dom.dart';
 
 
 /// Generic server-driven widget renderer (G.1).
@@ -155,10 +156,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
             t.getAttribute('data-tab') == id);
       }
     }
-    final panes = pane.querySelectorAll('[data-tab-pane]');
-    for (var i = 0; i < panes.length; i++) {
-      final p = panes.item(i) as Element?;
-      if (p != null && p.isA<HTMLElement>()) {
+    for (final p in queryAllElements(pane, '[data-tab-pane]')) {
+      if (p.isA<HTMLElement>()) {
         final ph = p as HTMLElement;
         ph.style.display =
             ph.getAttribute('data-tab-pane') == id ? '' : 'none';

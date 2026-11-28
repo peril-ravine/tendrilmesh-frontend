@@ -89,6 +89,19 @@ Element _renderFullPageLogin() {
   return container;
 }
 
+/// Arm an input against browser/password-manager autofill: starts readonly
+/// (autofill won't fill readonly fields) with autocomplete="off", and
+/// unlocks on first focus. Mirrors the template_widget seed-pass guard.
+void _armAntiAutofill(HTMLInputElement input) {
+  input.setAttribute('autocomplete', 'off');
+  input.readOnly = true;
+  input.addEventListener(
+      'focusin',
+      ((Event e) {
+        if (input.readOnly) input.readOnly = false;
+      }).toJS);
+}
+
 /// Create login form
 Element _createLoginForm(bool isFullPage) {
   final form = document.createElement('form');
@@ -107,6 +120,7 @@ Element _createLoginForm(bool isFullPage) {
   emailInput.id = isFullPage ? 'login-page-email' : 'login-email';
   emailInput.name = 'email';
   emailInput.required = true;
+  _armAntiAutofill(emailInput);
   emailGroup.append(emailInput);
 
   form.append(emailGroup);
@@ -124,6 +138,7 @@ Element _createLoginForm(bool isFullPage) {
   passwordInput.id = isFullPage ? 'login-page-password' : 'login-password';
   passwordInput.name = 'password';
   passwordInput.required = true;
+  _armAntiAutofill(passwordInput);
   passwordGroup.append(passwordInput);
 
   form.append(passwordGroup);
@@ -187,6 +202,7 @@ Element _createMagicLinkForm(bool isFullPage) {
   emailInput.id = isFullPage ? 'magic-page-email' : 'magic-email';
   emailInput.name = 'email';
   emailInput.required = true;
+  _armAntiAutofill(emailInput);
   emailGroup.append(emailInput);
 
   form.append(emailGroup);
@@ -246,6 +262,7 @@ Element _createRegistrationForm(bool isFullPage) {
   nameInput.id = isFullPage ? 'register-page-name' : 'register-name';
   nameInput.name = 'name';
   nameInput.required = true;
+  _armAntiAutofill(nameInput);
   nameGroup.append(nameInput);
 
   form.append(nameGroup);
@@ -263,6 +280,7 @@ Element _createRegistrationForm(bool isFullPage) {
   emailInput.id = isFullPage ? 'register-page-email' : 'register-email';
   emailInput.name = 'email';
   emailInput.required = true;
+  _armAntiAutofill(emailInput);
   emailGroup.append(emailInput);
 
   form.append(emailGroup);
@@ -282,6 +300,7 @@ Element _createRegistrationForm(bool isFullPage) {
       isFullPage ? 'register-page-password' : 'register-password';
   passwordInput.name = 'password';
   passwordInput.required = true;
+  _armAntiAutofill(passwordInput);
   passwordGroup.append(passwordInput);
 
   form.append(passwordGroup);
@@ -305,6 +324,7 @@ Element _createRegistrationForm(bool isFullPage) {
       : 'register-password-confirm';
   passwordConfirmInput.name = 'password_confirmation';
   passwordConfirmInput.required = true;
+  _armAntiAutofill(passwordConfirmInput);
   passwordConfirmGroup.append(passwordConfirmInput);
 
   form.append(passwordConfirmGroup);

@@ -7723,11 +7723,12 @@ class OfficeApp {
       ..style.cssText = 'font-size:0.85rem;';
     createBtn.onClick.listen((_) => _guard(() async {
           final ids = <int>[];
-          final boxes = listBox.querySelectorAll('input[type="checkbox"]');
-          for (var i = 0; i < boxes.length; i++) {
-            final cb = boxes.item(i) as HTMLInputElement;
-            if (cb.checked) {
-              ids.add(int.parse(cb.dataset['uid']));
+          for (final cb in queryAllElements(listBox, 'input[type="checkbox"]')) {
+            if (cb.isA<HTMLInputElement>()) {
+              final cbi = cb as HTMLInputElement;
+              if (cbi.checked) {
+                ids.add(int.parse(cbi.dataset['uid']));
+              }
             }
           }
           if (ids.isEmpty) return;

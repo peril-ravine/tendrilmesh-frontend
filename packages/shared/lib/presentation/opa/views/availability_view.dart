@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 import '../../../infrastructure/logger.dart';
 import '../../opa/opa_view.dart';
 import '../../opa/ui_kit.dart';
+import '../../dom.dart';
 
 /// Availability tab — Jane.app-style schedule editor.
 ///
@@ -448,20 +449,14 @@ class OpaAvailabilityView extends OpaView {
     }
 
     // All-blocks list: edit / delete.
-    final editBtns = root.querySelectorAll('[data-av-edit]');
-    for (var i = 0; i < editBtns.length; i++) {
-      final el = editBtns.item(i) as web.Element?;
-      if (el == null) continue;
+    for (final el in queryAllElements(root, '[data-av-edit]')) {
       el.addEventListener('click', ((web.MouseEvent e) {
         e.stopPropagation();
         final id = int.tryParse(el.getAttribute('data-av-edit') ?? '');
         if (id != null) _openBlockModal(id);
       }).toJS);
     }
-    final delBtns = root.querySelectorAll('[data-av-del]');
-    for (var i = 0; i < delBtns.length; i++) {
-      final el = delBtns.item(i) as web.Element?;
-      if (el == null) continue;
+    for (final el in queryAllElements(root, '[data-av-del]')) {
       el.addEventListener('click', ((web.MouseEvent e) {
         e.stopPropagation();
         final id = int.tryParse(el.getAttribute('data-av-del') ?? '');
@@ -470,10 +465,7 @@ class OpaAvailabilityView extends OpaView {
     }
 
     // Treatments: edit / add.
-    final svcBtns = root.querySelectorAll('[data-av-svc-edit]');
-    for (var i = 0; i < svcBtns.length; i++) {
-      final el = svcBtns.item(i) as web.Element?;
-      if (el == null) continue;
+    for (final el in queryAllElements(root, '[data-av-svc-edit]')) {
       el.addEventListener('click', ((web.MouseEvent e) {
         e.stopPropagation();
         final id = int.tryParse(el.getAttribute('data-av-svc-edit') ?? '');
@@ -735,10 +727,7 @@ class OpaAvailabilityView extends OpaView {
       }
       // Kind radio active styling: mark the label containing the
       // checked radio.
-      final labels = host.querySelectorAll('.opa-avail-kind');
-      for (var i = 0; i < labels.length; i++) {
-        final lbl = labels.item(i);
-        if (lbl is! web.Element) continue;
+      for (final lbl in queryAllElements(host, '.opa-avail-kind')) {
         final checked = lbl.querySelector('input[name="av-kind"]:checked') != null;
         lbl.classList.toggle('is-active', checked);
       }
@@ -802,10 +791,8 @@ class OpaAvailabilityView extends OpaView {
       };
       if (kind == 'open' && scope == 'some') {
         final ids = <int>[];
-        final svcChecked = host.querySelectorAll('.av-svc:checked');
-        for (var i = 0; i < svcChecked.length; i++) {
-          final el = svcChecked.item(i) as web.Element?;
-        final id = int.tryParse(el?.getAttribute('value') ?? '');
+        for (final el in queryAllElements(host, '.av-svc:checked')) {
+        final id = int.tryParse(el.getAttribute('value') ?? '');
           if (id != null) ids.add(id);
         }
         if (ids.isEmpty) {

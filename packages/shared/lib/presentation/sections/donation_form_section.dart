@@ -8,6 +8,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
+import '../dom.dart';
 
 /// Donation form — posts to `POST /api/donations` on the node and
 /// redirects to the returned external `checkout_url` when one is
@@ -65,10 +66,8 @@ Element renderDonationFormSection(
       btn.addEventListener('click', ((Event e) {
         selectedAmount = amount;
         amountInput.value = amount.toString();
-        final els = presetWrap.querySelectorAll('.donation-preset');
-        for (var i = 0; i < els.length; i++) {
-          final el = els.item(i) as Element?;
-          if (el != null) el.className = 'donation-preset';
+        for (final el in queryAllElements(presetWrap, '.donation-preset')) {
+          el.className = 'donation-preset';
         }
         btn.className = 'donation-preset donation-preset-active';
       }).toJS);

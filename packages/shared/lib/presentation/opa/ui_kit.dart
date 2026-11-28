@@ -6,6 +6,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 
 import 'markdown.dart';
+import '../dom.dart';
 
 /// Shared DOM/HTML helpers for OPA dashboard views — consolidated port of
 /// the PerilRavine dashboard's `ui/dom.dart`, `ui/widgets.dart`, `ui/modal.dart`
@@ -44,10 +45,7 @@ class OpaDom {
   /// Read named fields out of a form element (input/select/textarea by name).
   static Map<String, String> readForm(web.Element form) {
     final fields = <String, String>{};
-    final inputs = form.querySelectorAll('input, select, textarea');
-    for (var i = 0; i < inputs.length; i++) {
-      final el = inputs.item(i) as web.Element?;
-      if (el == null) continue;
+    for (final el in queryAllElements(form, 'input, select, textarea')) {
       final name = el.getAttribute('name');
       if (name == null || name.isEmpty) continue;
       final tag = el.tagName.toUpperCase();

@@ -12,6 +12,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import 'login_modal_section.dart' show renderLoginModalSection;
+import '../dom.dart';
 
 /// Header section renderer
 Element renderHeaderSection(Section section, DesignTokens? designTokens) {
@@ -220,11 +221,11 @@ void _registerCartBadgeSync() {
 void _syncCartBadges() {
   final count = CartStore.instance.count;
   final label = count > 99 ? '99+' : '$count';
-  final badges = document.querySelectorAll('.header-cart-badge');
-  for (var i = 0; i < badges.length; i++) {
-    final badge = badges.item(i) as HTMLElement;
+  for (final badge in queryAllElements(document, '.header-cart-badge')) {
     badge.textContent = label;
-    badge.style.display = count > 0 ? '' : 'none';
+    if (badge.isA<HTMLElement>()) {
+      (badge as HTMLElement).style.display = count > 0 ? '' : 'none';
+    }
   }
 }
 

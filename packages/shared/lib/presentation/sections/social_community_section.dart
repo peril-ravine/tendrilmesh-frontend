@@ -14,6 +14,7 @@ import '../../widgets/social/social_widgets.dart';
 import 'client_portal_common.dart';
 import '../../widgets/village/village_service.dart';
 import '../../widgets/widget_lifecycle.dart';
+import '../dom.dart';
 
 /// /social/community?slug=<slug> — the My Villages space: one
 /// community's feed, scoped Market, Help & Give board, and Circle
@@ -237,10 +238,7 @@ class _SocialCommunity {
 
   void _selectTab(String tab) {
     _tab = tab;
-    final tabBtns = _tabs.querySelectorAll('.social-tab');
-    for (var i = 0; i < tabBtns.length; i++) {
-      final b = tabBtns.item(i) as Element?;
-      if (b == null) continue;
+    for (final b in queryAllElements(_tabs, '.social-tab')) {
       b.classList.toggle('social-tab-active',
           b.getAttribute('data-tab') == tab);
     }

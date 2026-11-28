@@ -39,15 +39,28 @@ class OpaDeveloperView extends OpaView {
     await Future.wait([_loadTickets(), _loadLogs(), _loadDiagnostics()]);
   }
 
+  // Resolved ticket/summary endpoints, cached after first success so the
+  // kernel that lacks /admin/support/* doesn't 404 on every poll.
+  String? _ticketsPath;
+  String? _supportSummaryPath;
+
   Future<void> _loadTickets() async {
     try {
       // Prefer the control-plane aggregate; fall back to the node-local
-      // tickets endpoint (same pattern as SupportAdminService).
+      // tickets endpoint (same pattern as SupportAdminService). The winner
+      // is cached — probing both every load spams 404s in the log.
       Map<String, dynamic> data;
-      try {
-        data = await api.getJson('/admin/support/tickets?per_page=100');
-      } catch (_) {
-        data = await api.getJson('/support/tickets?per_page=100');
+      final cached = _ticketsPath;
+      if (cached != null) {
+        data = await api.getJson('$cached?per_page=100');
+      } else {
+        try {
+          data = await api.getJson('/admin/support/tickets?per_page=100');
+          _ticketsPath = '/admin/support/tickets';
+        } catch (_) {
+          data = await api.getJson('/support/tickets?per_page=100');
+          _ticketsPath = '/support/tickets';
+        }
       }
       final raw = data['data'];
       _tickets = raw is List
@@ -80,13 +93,20 @@ class OpaDeveloperView extends OpaView {
     _diag = {};
     _diagError = null;
     final endpoints = {
-      'support': '/admin/support/summary',
       'nodes': '/admin/nodes/metrics/summary',
       'analytics': '/admin/analytics/summary?days=7',
       'site': '/admin/site-config',
       // Node kernel only — 404s on control, skipped there.
       'node': '/admin/diagnostics',
     };
+    // Support summary: control aggregate first, else derive from the
+    // node-local tickets payload (its `summary` key). Cached per kernel.
+    try {
+      final s = await _supportSummary();
+      if (s != null) _diag['support'] = [s];
+    } catch (err) {
+      TrellisLogger.warn('Diagnostics support failed: $err');
+    }
     await Future.wait(endpoints.entries.map((e) async {
       try {
         final data = await api.getJson(e.value);
@@ -97,6 +117,39 @@ class OpaDeveloperView extends OpaView {
     }));
     if (_diag.isEmpty) {
       _diagError = 'No diagnostic endpoints responded.';
+    }
+  }
+
+  /// Support-ticket summary for the diagnostics card. Tries the control
+  /// aggregate `/admin/support/summary`, then falls back to the `summary`
+  /// key of the node-local `/support/tickets` payload. The working path is
+  /// cached so non-support kernels don't 404 on every refresh.
+  Future<Map<String, dynamic>?> _supportSummary() async {
+    final cached = _supportSummaryPath;
+    if (cached != null) {
+      try {
+        if (cached.endsWith('/summary')) {
+          return await api.getJson(cached);
+        }
+        final data = await api.getJson(cached);
+        final s = data['summary'];
+        return s is Map ? s.cast<String, dynamic>() : null;
+      } catch (_) {
+        _supportSummaryPath = null;
+      }
+    }
+    try {
+      final data = await api.getJson('/admin/support/summary');
+      _supportSummaryPath = '/admin/support/summary';
+      return data;
+    } catch (_) {}
+    try {
+      final data = await api.getJson('/support/tickets?per_page=1');
+      _supportSummaryPath = '/support/tickets?per_page=1';
+      final s = data['summary'];
+      return s is Map ? s.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
     }
   }
 

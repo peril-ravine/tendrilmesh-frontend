@@ -48,6 +48,31 @@ bool isFormField(Node? el) =>
         el.isA<HTMLTextAreaElement>() ||
         el.isA<HTMLSelectElement>());
 
+/// Typed `querySelectorAll` iteration — yields each match as [Element].
+///
+/// Replaces the `for (i...) { final el = list.item(i) as Element?; if (el ==
+/// null) continue; ... }` idiom. Callers still discriminate concrete types
+/// with `el.isA<T>()` — `isA` requires a compile-time type, so no generic.
+Iterable<Element> queryAllElements(JSAny context, String selector) sync* {
+  // package:web has no common ParentNode type — Document, DocumentFragment
+  // and Element each declare querySelectorAll independently.
+  final NodeList list;
+  if (context.isA<Element>()) {
+    list = (context as Element).querySelectorAll(selector);
+  } else if (context.isA<Document>()) {
+    list = (context as Document).querySelectorAll(selector);
+  } else if (context.isA<DocumentFragment>()) {
+    list = (context as DocumentFragment).querySelectorAll(selector);
+  } else {
+    return;
+  }
+  for (var i = 0; i < list.length; i++) {
+    final el = list.item(i);
+    // querySelectorAll only ever returns elements.
+    if (el != null) yield el as Element;
+  }
+}
+
 /// Click-outside-to-close notification drawer shared by the dashboard
 /// control bars (div2d / div3d / cockpit / opa).
 class ControlBarNotifications {
