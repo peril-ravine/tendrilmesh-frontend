@@ -217,6 +217,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       // polls then cost zero layout work: hooks, tab state, focus, and
       // probe results all persist from the previous render.
       if (rendered == _lastRenderedHtml) {
+        TrellisLogger.info('[tpl:$templateKey] unchanged len=${rendered.length}');
         return;
       }
       _lastRenderedHtml = rendered;
