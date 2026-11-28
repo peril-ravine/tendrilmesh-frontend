@@ -7,6 +7,7 @@ import 'package:web/web.dart';
 import 'dart:convert';
 import 'dart:js_interop';
 
+import '../../presentation/dom.dart';
 import '../../presentation/opa/ui_kit.dart';
 import '../../presentation/village/village_first_person.dart';
 import '../../presentation/village/village_interior.dart';
@@ -3189,33 +3190,10 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     }
   }
 
-  String? _fieldValue(HTMLElement el) {
-    if (el.isA<HTMLInputElement>()) {
-      return (el as HTMLInputElement).value;
-    }
-    if (el.isA<HTMLTextAreaElement>()) {
-      return (el as HTMLTextAreaElement).value;
-    }
-    if (el.isA<HTMLSelectElement>()) {
-      return (el as HTMLSelectElement).value;
-    }
-    return null;
-  }
-
-  void _setFieldValue(HTMLElement el, String v) {
-    if (el.isA<HTMLInputElement>()) {
-      (el as HTMLInputElement).value = v;
-    } else if (el.isA<HTMLTextAreaElement>()) {
-      (el as HTMLTextAreaElement).value = v;
-    } else if (el.isA<HTMLSelectElement>()) {
-      (el as HTMLSelectElement).value = v;
-    }
-  }
-
   void _snapshotDrafts() {
     for (final el in _draftFields()) {
       final key = el.getAttribute('data-draft');
-      final v = _fieldValue(el);
+      final v = formFieldValue(el);
       if (key != null && key.isNotEmpty && v != null) _drafts[key] = v;
     }
   }
@@ -3224,7 +3202,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     for (final el in _draftFields()) {
       final key = el.getAttribute('data-draft');
       final draft = key == null ? null : _drafts[key];
-      if (draft != null) _setFieldValue(el, draft);
+      if (draft != null) setFormFieldValue(el, draft);
     }
   }
 
@@ -3235,9 +3213,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
     return el != null &&
         el.isA<HTMLElement>() &&
         card.contains(el) &&
-        (el.isA<HTMLInputElement>() ||
-            el.isA<HTMLTextAreaElement>() ||
-            el.isA<HTMLSelectElement>());
+        isFormField(el);
   }
 
   /// Debounced reload on broadcast; retries while the user is typing
@@ -3428,9 +3404,7 @@ HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
         // Skip only while the user is editing text — a focused button
         // must not freeze its section after a mutation reload.
         final ae = document.activeElement;
-        final editing = ae.isA<HTMLInputElement>() ||
-            ae.isA<HTMLTextAreaElement>() ||
-            ae.isA<HTMLSelectElement>();
+        final editing = isFormField(ae);
         if (editing && box.contains(ae)) return;
         box.textContent = '';
         try {

@@ -8,6 +8,7 @@ import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/api_client.dart';
 import '../../infrastructure/logger.dart';
 import 'client_portal_common.dart';
+import '../dom.dart';
 
 // package:web types erase to JSObject on dart2wasm — `as` after isA()
 // is a required retype, not a redundant cast.
@@ -50,7 +51,7 @@ Element renderClientIntakeSection(
   final statusLine = portalEl('p', 'portal-note', '');
   final form = document.createElement('form') as HTMLFormElement;
   form.className = 'portal-form';
-  final inputs = <String, Object>{}; // name -> input element
+  final inputs = <String, HTMLElement>{}; // name -> input element
 
   for (final raw in fields) {
     if (raw is! Map) continue;
@@ -186,7 +187,7 @@ Element renderClientIntakeSection(
       final empty = input.isA<HTMLInputElement>() &&
               (input as HTMLInputElement).type == 'checkbox'
           ? !(input as HTMLInputElement).checked
-          : _inputValue(input).trim().isEmpty;
+          : (formFieldValue(input) ?? '').trim().isEmpty;
       if (empty) missing.add(f['label'] as String? ?? name);
     }
     if (missing.isNotEmpty) {
@@ -273,21 +274,6 @@ Element renderClientIntakeSection(
   container.appendChild(btnRow);
   load();
   return container;
-}
-
-/// Read an input/textarea/select value without dynamic dispatch —
-/// `(x as dynamic).value` throws NoSuchMethodError under WASM.
-String _inputValue(Object input) {
-  if (input.isA<HTMLInputElement>()) {
-    return (input as HTMLInputElement).value;
-  }
-  if (input.isA<HTMLTextAreaElement>()) {
-    return (input as HTMLTextAreaElement).value;
-  }
-  if (input.isA<HTMLSelectElement>()) {
-    return (input as HTMLSelectElement).value;
-  }
-  return '';
 }
 
 Future<bool> _save(ApiClient client, Map<String, dynamic> payload,

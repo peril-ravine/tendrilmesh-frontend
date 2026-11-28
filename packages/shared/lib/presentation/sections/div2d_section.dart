@@ -6,6 +6,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
 import '../widget_navigation.dart';
+import '../dom.dart';
 
 /// A dashboard widget mounted inside a [renderDiv2DSection] grid.
 ///
@@ -107,18 +108,16 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
     } else if (viewportWasConnected) {
       return;
     }
-    final Object? jsData = event.data;
+    final JSAny? jsData = event.data;
     if (jsData == null) return;
 
-    if (jsData is JSObject) {
-      final dynamic dartedData = jsData.dartify();
-      if (dartedData is! Map) return;
-
-      final String action = dartedData['action']?.toString() ?? '';
+    final data = messageDataMap(jsData);
+    if (data != null) {
+      final String action = data['action']?.toString() ?? '';
 
       // 0. Category metadata for group headings
-      if (action == 'sync-categories' && dartedData['categories'] is List) {
-        for (final c in dartedData['categories'] as List) {
+      if (action == 'sync-categories' && data['categories'] is List) {
+        for (final c in data['categories'] as List) {
           if (c is Map && c['id'] != null) {
             categoryTitles[c['id'].toString()] =
                 c['title']?.toString() ?? c['id'].toString();
@@ -127,8 +126,8 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
       }
 
       // 1. Register and mount a widget into its category grid
-      if (action == 'register-canvas-item' && dartedData['item'] != null) {
-        final dynamic itemRaw = dartedData['item'];
+      if (action == 'register-canvas-item' && data['item'] != null) {
+        final dynamic itemRaw = data['item'];
         if (itemRaw is! Map) return;
         final String itemId = itemRaw['id']?.toString() ?? '';
         if (itemId.isEmpty) return;
@@ -233,8 +232,8 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
       }
 
       // 2. Category focus: show only that category's widgets
-      if (action == 'focus' && dartedData.containsKey('category')) {
-        final dynamic cat = dartedData['category'];
+      if (action == 'focus' && data.containsKey('category')) {
+        final dynamic cat = data['category'];
         focusedCategory = cat?.toString();
         focusedItemId = null;
         applyCategoryFocus();
@@ -242,8 +241,8 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
       }
 
       // 3. Widget focus: highlight one widget, dim the rest
-      if (action == 'focus-item' && dartedData['id'] != null) {
-        focusItem(dartedData['id'].toString());
+      if (action == 'focus-item' && data['id'] != null) {
+        focusItem(data['id'].toString());
       }
     }
   }).toJS;

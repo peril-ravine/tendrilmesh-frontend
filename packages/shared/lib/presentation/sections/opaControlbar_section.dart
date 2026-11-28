@@ -6,6 +6,7 @@ import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../widgets/widget_lifecycle.dart';
+import '../dom.dart';
 import '../layout_switcher.dart';
 import '../opa/opa_view.dart';
 
@@ -65,66 +66,23 @@ Element renderOpaControlBarSection(
   }
   controlBar.appendChild(nav);
 
-  // --- Notification area (same wire protocol as cockpit) ---
-  final notifications = document.createElement('div') as HTMLDivElement;
-  notifications.className = 'opa-notification';
-
-  final triggerButton = document.createElement('button') as HTMLButtonElement;
-  triggerButton.className = 'opa-notification-trigger';
-  triggerButton.type = 'button';
-  triggerButton.textContent = '🔔';
-  triggerButton.setAttribute('aria-label', 'Notifications');
-  notifications.appendChild(triggerButton);
-
-  final dropdownDrawer = document.createElement('div') as HTMLDivElement;
-  dropdownDrawer.className = 'opa-dropdown-drawer hidden';
-  notifications.appendChild(dropdownDrawer);
-
-  triggerButton.addEventListener(
-      'click',
-      ((Event e) {
-        e.stopPropagation();
-        dropdownDrawer.classList.toggle('hidden');
-      }).toJS);
-
-  void onDocClick(Event e) {
-    if (e.target.isA<Node>() && !notifications.contains(e.target as Node)) {
-      dropdownDrawer.classList.add('hidden');
-    }
-  }
-
-  window.addEventListener('click', onDocClick.toJS);
+  // --- Notification area (icon trigger, same wire protocol as cockpit) ---
+  final notifications = ControlBarNotifications.attach(controlBar,
+      prefix: 'opa',
+      triggerClass: 'opa-notification-trigger',
+      iconTrigger: true);
 
   orchestratorChannel.onmessage = ((MessageEvent event) {
-    final dynamic jsData = event.data;
-    if (jsData == null) return;
-    if (jsData is! JSObject) return;
-    final dynamic darted = jsData.dartify();
-    if (darted is! Map) return;
-    final data = darted.cast<String, dynamic>();
+    final data = messageDataMap(event.data);
+    if (data == null) return;
     if (data['action']?.toString() == 'notification') {
-      final message = data['message']?.toString() ?? 'New System Event';
-      triggerButton.textContent = '🔔 $message';
-      final item = document.createElement('div') as HTMLDivElement;
-      item.className = 'opa-notification-item';
-      item.textContent = message;
-      if (dropdownDrawer.firstChild != null) {
-        dropdownDrawer.insertBefore(item, dropdownDrawer.firstChild!);
-      } else {
-        dropdownDrawer.appendChild(item);
-      }
-      Future.delayed(const Duration(minutes: 10), () {
-        if (dropdownDrawer.contains(item)) {
-          item.remove();
-        }
-      });
+      notifications.showMessage(
+          data['message']?.toString() ?? 'New System Event');
     }
   }).toJS;
 
-  controlBar.appendChild(notifications);
-
   onWidgetRemoved(controlBar, () {
-    window.removeEventListener('click', onDocClick.toJS);
+    notifications.dispose();
     orchestratorChannel.close();
   });
 

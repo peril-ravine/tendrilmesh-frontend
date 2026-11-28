@@ -6,6 +6,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
 import '../widget_navigation.dart';
+import '../dom.dart';
 
 /// A dashboard widget mounted inside a [renderCockpitSection] grid.
 ///
@@ -112,18 +113,16 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
     } else if (viewportWasConnected) {
       return;
     }
-    final Object? jsData = event.data;
+    final JSAny? jsData = event.data;
     if (jsData == null) return;
 
-    if (jsData is JSObject) {
-      final dynamic dartedData = jsData.dartify();
-      if (dartedData is! Map) return;
-
-      final String action = dartedData['action']?.toString() ?? '';
+    final data = messageDataMap(jsData);
+    if (data != null) {
+      final String action = data['action']?.toString() ?? '';
 
       // 1. Register and mount a widget into the grid
-      if (action == 'register-canvas-item' && dartedData['item'] != null) {
-        final dynamic itemRaw = dartedData['item'];
+      if (action == 'register-canvas-item' && data['item'] != null) {
+        final dynamic itemRaw = data['item'];
         if (itemRaw is! Map) return;
         final String itemId = itemRaw['id']?.toString() ?? '';
         if (itemId.isEmpty) return;
@@ -244,21 +243,21 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
       }
 
       // 2. Category focus: highlight matching widgets, dim the rest
-      if (action == 'focus' && dartedData.containsKey('category')) {
-        final dynamic cat = dartedData['category'];
+      if (action == 'focus' && data.containsKey('category')) {
+        final dynamic cat = data['category'];
         focusedCategory = cat?.toString();
         applyFocus();
       }
 
       // 3. Direct widget focus → maximize overlay
-      if (action == 'focus-item' && dartedData['id'] != null) {
-        maximizeItem(dartedData['id'].toString());
+      if (action == 'focus-item' && data['id'] != null) {
+        maximizeItem(data['id'].toString());
       }
 
       // 4. Remote maximize state changes (echo from another control surface)
-      if (action == 'maximize-item' && dartedData['id'] != null) {
-        final String targetId = dartedData['id'].toString();
-        final bool shouldMaximize = dartedData['maximize'] == true;
+      if (action == 'maximize-item' && data['id'] != null) {
+        final String targetId = data['id'].toString();
+        final bool shouldMaximize = data['maximize'] == true;
         final target = items.where((i) => i.id == targetId).firstOrNull;
         if (target != null) {
           toggleMaximizeItem(target, shouldMaximize);

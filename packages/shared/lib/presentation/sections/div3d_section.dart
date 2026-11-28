@@ -7,6 +7,7 @@ import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
 import '../widget_navigation.dart';
+import '../dom.dart';
 
 class Div3DItem {
   final String id;
@@ -116,327 +117,322 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
     // switch), go inert — otherwise stale listeners keep mutating widget
     // elements that a different layout has reparented.
     if (stageWasConnected && !viewport.isConnected) return;
-    final Object? jsData = event.data;
-    if (jsData == null) return;
+    final JSAny? jsData = event.data;
+    final data = messageDataMap(jsData);
+    if (data != null) {
+      final String action = data['action']?.toString() ?? '';
 
-    if (jsData is JSObject) {
-      final dynamic dartedData = jsData.dartify();
+      // 1. Handle incoming widget panel registration
+      if (action == 'register-canvas-item' && data['item'] != null) {
+        final dynamic itemRaw = data['item'];
+        if (itemRaw is Map) {
+          final String itemId = itemRaw['id']?.toString() ?? '';
 
-      if (dartedData is Map) {
-        final String action = dartedData['action']?.toString() ?? '';
+          final String itemCategory =
+              itemRaw['category']?.toString() ?? 'uncategorized';
+          final String itemTitle = itemRaw['title']?.toString() ?? 'Widget';
+          final String itemIcon = itemRaw['icon']?.toString() ?? 'ph ph-icon';
 
-        // 1. Handle incoming widget panel registration
-        if (action == 'register-canvas-item' && dartedData['item'] != null) {
-          final dynamic itemRaw = dartedData['item'];
-          if (itemRaw is Map) {
-            final String itemId = itemRaw['id']?.toString() ?? '';
+          final widgetRenderContainer = document
+              .getElementById('widget-render-$itemId') as HTMLDivElement?;
 
-            final String itemCategory =
-                itemRaw['category']?.toString() ?? 'uncategorized';
-            final String itemTitle = itemRaw['title']?.toString() ?? 'Widget';
-            final String itemIcon = itemRaw['icon']?.toString() ?? 'ph ph-icon';
+          if (widgetRenderContainer != null) {
+            TrellisLogger.info(
+                'Found DOM node for element id: widget-render-$itemId');
 
-            final widgetRenderContainer = document
-                .getElementById('widget-render-$itemId') as HTMLDivElement?;
-
-            if (widgetRenderContainer != null) {
-              TrellisLogger.info(
-                  'Found DOM node for element id: widget-render-$itemId');
-
-              // Honor the app's declared canvas size — the 3D physics uses
-              // originalWidth/originalHeight for spacing, repulsion, and
-              // projection scale. Declared sizes are used directly; only
-              // widgets without them fall back to measuring the DOM.
-              final declaredSize = widgetSizeOf(itemRaw);
-              if (declaredSize.width != null) {
-                widgetRenderContainer.style.width =
-                    '${declaredSize.width}px';
-              }
-              if (declaredSize.height != null) {
-                widgetRenderContainer.style.height =
-                    '${declaredSize.height}px';
-              }
-
-              double origWidth = declaredSize.width ?? 600.0;
-              double origHeight = declaredSize.height ?? 450.0;
-              final bool needsMeasure =
-                  declaredSize.width == null || declaredSize.height == null;
-
-              // Static card chrome (flex column, surface bg, 3D
-              // transform hints) lives in .div3d-widget-card; the RAF
-              // loop owns position/left/top/transform/zIndex per frame.
-              // Opaque card background — widgets stay in document.body
-              // (positioned in 3D space), so scoped CSS can't reach them
-              // and the translucent content fill lets cards bleed through.
-              widgetRenderContainer.classList.add('div3d-widget-card');
-
-              final headerBar = document.createElement('div') as HTMLDivElement;
-              headerBar.className = 'trellis-widget-header div3d-widget-header';
-
-              final leftSection =
-                  document.createElement('div') as HTMLDivElement
-                    ..className = 'div3d-widget-header-side';
-
-              final iconEl = document.createElement('span');
-              iconEl.className = 'widget-header-icon';
-              iconEl.appendChild(
-                  document.createElement('i')..className = itemIcon);
-              leftSection.appendChild(iconEl);
-
-              final titleEl = document.createElement('span') as HTMLSpanElement;
-              titleEl.className = 'widget-header-title';
-              titleEl.innerText = itemTitle;
-              leftSection.appendChild(titleEl);
-              headerBar.appendChild(leftSection);
-
-              final controlSection =
-                  document.createElement('div') as HTMLDivElement
-                    ..className = 'div3d-widget-header-controls';
-
-              final maxButton =
-                  document.createElement('button') as HTMLButtonElement;
-              maxButton.id = 'max-btn-$itemId';
-              maxButton.className =
-                  'trellis-widget-control-btn maximize div3d-widget-control-btn';
-              maxButton.innerText = '🗖';
-
-              controlSection.appendChild(maxButton);
-
-              // Open button: widgets with a `target` route navigate to a
-              // page or a nested cockpit scoped to a widget subset.
-              final target = widgetTargetOf(itemRaw);
-              if (target != null) {
-                final openButton =
-                    document.createElement('button') as HTMLButtonElement;
-                openButton.className =
-                    'trellis-widget-control-btn open div3d-widget-control-btn';
-                openButton.innerText = '↗';
-                openButton.title = 'Open $itemTitle';
-                openButton.addEventListener(
-                    'click',
-                    ((Event e) {
-                      e.stopPropagation();
-                      navigateToWidgetTarget(target);
-                    }).toJS);
-                controlSection.appendChild(openButton);
-              }
-
-              headerBar.appendChild(controlSection);
-
-              widgetRenderContainer.insertBefore(
-                  headerBar, widgetRenderContainer.firstChild);
-
-              final newItem = Div3DItem(
-                id: itemId,
-                category: itemCategory,
-                element: widgetRenderContainer,
-              );
-
-              newItem.originalWidth = origWidth;
-              newItem.originalHeight = origHeight;
-
-              // Widgets without declared dimensions still need real
-              // measurements — but reading layout before the page's `load`
-              // event forces synchronous layout and triggers a browser
-              // warning, so defer until load when necessary.
-              if (needsMeasure) {
-                void measure() {
-                  final rect =
-                      widgetRenderContainer.getBoundingClientRect();
-                  if (rect.width > 0) {
-                    newItem.originalWidth = rect.width;
-                  }
-                  if (rect.height > 0) {
-                    newItem.originalHeight = rect.height;
-                  }
-                }
-
-                if (document.readyState == 'complete') {
-                  measure();
-                } else {
-                  window.addEventListener(
-                      'load',
-                      ((Event _) => measure()).toJS,
-                      AddEventListenerOptions(once: true));
-                }
-              }
-
-              headerBar.addEventListener(
-                  'click',
-                  ((Event e) {
-                    if (!newItem.isMaximized) {
-                      executeFocusItem(itemId);
-                      orchestratorChannel.postMessage(Map<Object, Object?>.from(
-                          {'action': 'focus-item', 'id': itemId}).jsify());
-                    }
-                  }).toJS);
-
-              // Maximize Button Specific Event
-              maxButton.addEventListener(
-                  'click',
-                  ((Event e) {
-                    e.stopPropagation(); // Stop parent header bar single-click timers
-                    final bool targetState = !newItem.isMaximized;
-                    toggleMaximizeItem(newItem, targetState);
-                    orchestratorChannel.postMessage(Map<Object, Object?>.from({
-                      'action': 'maximize-item',
-                      'id': itemId,
-                      'maximize': targetState
-                    }).jsify());
-                  }).toJS);
-
-              newItem.x = (random.nextDouble() - 0.5) * xSpread;
-              newItem.y = (random.nextDouble() - 0.5) * ySpread;
-              newItem.z = (random.nextDouble() * (perspectiveMax * .9));
-
-              newItem.targetX = newItem.x;
-              newItem.targetY = newItem.y;
-              newItem.targetZ = newItem.z;
-
-              items.add(newItem);
-            } else {
-              TrellisLogger.error(
-                  'Missing registered widget element id: widget-render-$itemId');
+            // Honor the app's declared canvas size — the 3D physics uses
+            // originalWidth/originalHeight for spacing, repulsion, and
+            // projection scale. Declared sizes are used directly; only
+            // widgets without them fall back to measuring the DOM.
+            final declaredSize = widgetSizeOf(itemRaw);
+            if (declaredSize.width != null) {
+              widgetRenderContainer.style.width =
+                  '${declaredSize.width}px';
             }
+            if (declaredSize.height != null) {
+              widgetRenderContainer.style.height =
+                  '${declaredSize.height}px';
+            }
+
+            double origWidth = declaredSize.width ?? 600.0;
+            double origHeight = declaredSize.height ?? 450.0;
+            final bool needsMeasure =
+                declaredSize.width == null || declaredSize.height == null;
+
+            // Static card chrome (flex column, surface bg, 3D
+            // transform hints) lives in .div3d-widget-card; the RAF
+            // loop owns position/left/top/transform/zIndex per frame.
+            // Opaque card background — widgets stay in document.body
+            // (positioned in 3D space), so scoped CSS can't reach them
+            // and the translucent content fill lets cards bleed through.
+            widgetRenderContainer.classList.add('div3d-widget-card');
+
+            final headerBar = document.createElement('div') as HTMLDivElement;
+            headerBar.className = 'trellis-widget-header div3d-widget-header';
+
+            final leftSection =
+                document.createElement('div') as HTMLDivElement
+                  ..className = 'div3d-widget-header-side';
+
+            final iconEl = document.createElement('span');
+            iconEl.className = 'widget-header-icon';
+            iconEl.appendChild(
+                document.createElement('i')..className = itemIcon);
+            leftSection.appendChild(iconEl);
+
+            final titleEl = document.createElement('span') as HTMLSpanElement;
+            titleEl.className = 'widget-header-title';
+            titleEl.innerText = itemTitle;
+            leftSection.appendChild(titleEl);
+            headerBar.appendChild(leftSection);
+
+            final controlSection =
+                document.createElement('div') as HTMLDivElement
+                  ..className = 'div3d-widget-header-controls';
+
+            final maxButton =
+                document.createElement('button') as HTMLButtonElement;
+            maxButton.id = 'max-btn-$itemId';
+            maxButton.className =
+                'trellis-widget-control-btn maximize div3d-widget-control-btn';
+            maxButton.innerText = '🗖';
+
+            controlSection.appendChild(maxButton);
+
+            // Open button: widgets with a `target` route navigate to a
+            // page or a nested cockpit scoped to a widget subset.
+            final target = widgetTargetOf(itemRaw);
+            if (target != null) {
+              final openButton =
+                  document.createElement('button') as HTMLButtonElement;
+              openButton.className =
+                  'trellis-widget-control-btn open div3d-widget-control-btn';
+              openButton.innerText = '↗';
+              openButton.title = 'Open $itemTitle';
+              openButton.addEventListener(
+                  'click',
+                  ((Event e) {
+                    e.stopPropagation();
+                    navigateToWidgetTarget(target);
+                  }).toJS);
+              controlSection.appendChild(openButton);
+            }
+
+            headerBar.appendChild(controlSection);
+
+            widgetRenderContainer.insertBefore(
+                headerBar, widgetRenderContainer.firstChild);
+
+            final newItem = Div3DItem(
+              id: itemId,
+              category: itemCategory,
+              element: widgetRenderContainer,
+            );
+
+            newItem.originalWidth = origWidth;
+            newItem.originalHeight = origHeight;
+
+            // Widgets without declared dimensions still need real
+            // measurements — but reading layout before the page's `load`
+            // event forces synchronous layout and triggers a browser
+            // warning, so defer until load when necessary.
+            if (needsMeasure) {
+              void measure() {
+                final rect =
+                    widgetRenderContainer.getBoundingClientRect();
+                if (rect.width > 0) {
+                  newItem.originalWidth = rect.width;
+                }
+                if (rect.height > 0) {
+                  newItem.originalHeight = rect.height;
+                }
+              }
+
+              if (document.readyState == 'complete') {
+                measure();
+              } else {
+                window.addEventListener(
+                    'load',
+                    ((Event _) => measure()).toJS,
+                    AddEventListenerOptions(once: true));
+              }
+            }
+
+            headerBar.addEventListener(
+                'click',
+                ((Event e) {
+                  if (!newItem.isMaximized) {
+                    executeFocusItem(itemId);
+                    orchestratorChannel.postMessage(Map<Object, Object?>.from(
+                        {'action': 'focus-item', 'id': itemId}).jsify());
+                  }
+                }).toJS);
+
+            // Maximize Button Specific Event
+            maxButton.addEventListener(
+                'click',
+                ((Event e) {
+                  e.stopPropagation(); // Stop parent header bar single-click timers
+                  final bool targetState = !newItem.isMaximized;
+                  toggleMaximizeItem(newItem, targetState);
+                  orchestratorChannel.postMessage(Map<Object, Object?>.from({
+                    'action': 'maximize-item',
+                    'id': itemId,
+                    'maximize': targetState
+                  }).jsify());
+                }).toJS);
+
+            newItem.x = (random.nextDouble() - 0.5) * xSpread;
+            newItem.y = (random.nextDouble() - 0.5) * ySpread;
+            newItem.z = (random.nextDouble() * (perspectiveMax * .9));
+
+            newItem.targetX = newItem.x;
+            newItem.targetY = newItem.y;
+            newItem.targetZ = newItem.z;
+
+            items.add(newItem);
+          } else {
+            TrellisLogger.error(
+                'Missing registered widget element id: widget-render-$itemId');
           }
         }
+      }
 
-        // 2. Handle category focus shifts safely
-        if (action == 'focus' && dartedData['category'] != null) {
-          final String targetCat = dartedData['category'].toString();
+      // 2. Handle category focus shifts safely
+      if (action == 'focus' && data['category'] != null) {
+        final String targetCat = data['category'].toString();
 
-          List<Div3DItem> focusedItems = items
-              .where((item) => !item.isMaximized && item.category == targetCat)
-              .toList();
-          int focusedCount = focusedItems.length;
+        List<Div3DItem> focusedItems = items
+            .where((item) => !item.isMaximized && item.category == targetCat)
+            .toList();
+        int focusedCount = focusedItems.length;
 
-          // 1. Calculate structural columns and rows
-          int columns = math.max(1, math.sqrt(focusedCount).ceil());
-          int actualRows = (focusedCount / columns).ceil();
+        // 1. Calculate structural columns and rows
+        int columns = math.max(1, math.sqrt(focusedCount).ceil());
+        int actualRows = (focusedCount / columns).ceil();
 
-          // 2. DYNAMIC Z DEPTH & SCALE:
-          // If we have 1 row, bring them right up front.
-          // If we have 2+ rows, push the entire grid backward so it fits cleanly on screen!
-          double zDepthFactor = 0.8;
-          if (actualRows > 1) {
-            zDepthFactor =
-                0.45; // Pushes multi-row grids deeper back into the 3D frustum
-          } else if (columns > 2) {
-            zDepthFactor =
-                0.65; // Slightly back if it's just a really wide single row
-          }
+        // 2. DYNAMIC Z DEPTH & SCALE:
+        // If we have 1 row, bring them right up front.
+        // If we have 2+ rows, push the entire grid backward so it fits cleanly on screen!
+        double zDepthFactor = 0.8;
+        if (actualRows > 1) {
+          zDepthFactor =
+              0.45; // Pushes multi-row grids deeper back into the 3D frustum
+        } else if (columns > 2) {
+          zDepthFactor =
+              0.65; // Slightly back if it's just a really wide single row
+        }
 
-          // Base spacing matching their actual physical aspect ratios
-          double itemW = focusedItems.isNotEmpty
-              ? focusedItems.first.originalWidth
-              : 600.0;
-          double itemH = focusedItems.isNotEmpty
-              ? focusedItems.first.originalHeight
-              : 450.0;
+        // Base spacing matching their actual physical aspect ratios
+        double itemW = focusedItems.isNotEmpty
+            ? focusedItems.first.originalWidth
+            : 600.0;
+        double itemH = focusedItems.isNotEmpty
+            ? focusedItems.first.originalHeight
+            : 450.0;
 
-          // Base spacing: item dimension + a healthy pixel gap
-          double baseSpacingX = itemW + 100.0;
-          double baseSpacingY = itemH + 40.0;
+        // Base spacing: item dimension + a healthy pixel gap
+        double baseSpacingX = itemW + 100.0;
+        double baseSpacingY = itemH + 40.0;
 
-          // Scale spacing dynamically based on how far back they are pushed
-          double gridSpacingX = baseSpacingX * zDepthFactor + 160;
-          double gridSpacingY = baseSpacingY * zDepthFactor + 60;
+        // Scale spacing dynamically based on how far back they are pushed
+        double gridSpacingX = baseSpacingX * zDepthFactor + 160;
+        double gridSpacingY = baseSpacingY * zDepthFactor + 60;
 
-          int focusedIdx = 0;
-          int unfocusedIdx = 0;
+        int focusedIdx = 0;
+        int unfocusedIdx = 0;
 
-          for (var item in items) {
-            if (item.isMaximized) continue;
+        for (var item in items) {
+          if (item.isMaximized) continue;
+          item.isFocused = false;
+
+          if (item.category == targetCat) {
             item.isFocused = false;
 
-            if (item.category == targetCat) {
-              item.isFocused = false;
+            // Calculate grid positions (centered around 0,0)
+            int row = focusedIdx ~/ columns;
+            int col = focusedIdx % columns;
 
-              // Calculate grid positions (centered around 0,0)
-              int row = focusedIdx ~/ columns;
-              int col = focusedIdx % columns;
+            double totalGridWidth = (columns - 1) * gridSpacingX;
+            double totalGridHeight = (actualRows - 1) * gridSpacingY;
 
-              double totalGridWidth = (columns - 1) * gridSpacingX;
-              double totalGridHeight = (actualRows - 1) * gridSpacingY;
+            item.targetX = (col * gridSpacingX) - (totalGridWidth / 2);
+            item.targetY = (row * gridSpacingY) - (totalGridHeight / 2);
 
-              item.targetX = (col * gridSpacingX) - (totalGridWidth / 2);
-              item.targetY = (row * gridSpacingY) - (totalGridHeight / 2);
+            // STAGGER DEPTH: Base front position
+            double frontZ = (perspectiveMax - 500.0) * zDepthFactor;
 
-              // STAGGER DEPTH: Base front position
-              double frontZ = (perspectiveMax - 500.0) * zDepthFactor;
+            // Push subsequent items/rows slightly back in 3D space (e.g., 150px per row/index)
+            // This gives them clear depth layers so they don't fight on a flat plane
+            double depthStagger = (row * 150.0) + (col * 50.0);
 
-              // Push subsequent items/rows slightly back in 3D space (e.g., 150px per row/index)
-              // This gives them clear depth layers so they don't fight on a flat plane
-              double depthStagger = (row * 150.0) + (col * 50.0);
+            item.targetZ = frontZ - depthStagger;
 
-              item.targetZ = frontZ - depthStagger;
+            focusedIdx++;
+          } else {
+            // PUSH BACK: Send background items deep out of the way
+            item.targetZ = 200.0;
 
-              focusedIdx++;
-            } else {
-              // PUSH BACK: Send background items deep out of the way
-              item.targetZ = 200.0;
+            double angle = unfocusedIdx * (2 * math.pi / 8) + 0.5;
+            item.targetX = math.cos(angle) * (xSpread * 1.5);
+            item.targetY = math.sin(angle) * (ySpread * 3.75);
 
-              double angle = unfocusedIdx * (2 * math.pi / 8) + 0.5;
-              item.targetX = math.cos(angle) * (xSpread * 1.5);
-              item.targetY = math.sin(angle) * (ySpread * 3.75);
-
-              unfocusedIdx++;
-            }
+            unfocusedIdx++;
           }
         }
+      }
 
-        // 3. Handle direct widget focus transitions safely
-        if (action == 'focus-item' && dartedData['id'] != null) {
-          final String targetId = dartedData['id'].toString();
-          int unfocusedIdx = 0;
+      // 3. Handle direct widget focus transitions safely
+      if (action == 'focus-item' && data['id'] != null) {
+        final String targetId = data['id'].toString();
+        int unfocusedIdx = 0;
 
+        for (var item in items) {
+          if (item.isMaximized) continue;
+          if (item.id == targetId) {
+            item.targetX = 0.0;
+            item.targetY = 0.0;
+            item.targetZ = perspectiveMax - 1;
+            item.isFocused = true;
+          } else {
+            item.targetZ = 200.0; // Deep background
+
+            // Scatter them widely along the periphery so they don't block the grid
+            double angle = unfocusedIdx * (2 * math.pi / 8) + 0.5;
+            item.targetX = math.cos(angle) * (xSpread * 1.5);
+            item.targetY = math.sin(angle) * (ySpread * 3.75);
+
+            item.isFocused = false;
+            unfocusedIdx++;
+          }
+        }
+      }
+
+      // 4. Handle remote item maximization state changes
+      if (action == 'maximize-item' && data['id'] != null) {
+        final String targetId = data['id'].toString();
+        final bool shouldMaximize = data['maximize'] == true;
+        final targetItem = items.firstWhere((item) => item.id == targetId);
+        toggleMaximizeItem(targetItem, shouldMaximize);
+      }
+
+      // 5. Responsive layout-mode switch (from LayoutModeService).
+      // On mobile we suspend the 3D loop and strip inline transforms so the
+      // .layout-mobile CSS can lay the widget cards out in a flat stack.
+      if (action == 'layout-mode' && data['mode'] != null) {
+        final bool goingMobile = data['mode'].toString() == 'mobile';
+        isMobileLayout = goingMobile;
+
+        if (goingMobile) {
           for (var item in items) {
-            if (item.isMaximized) continue;
-            if (item.id == targetId) {
-              item.targetX = 0.0;
-              item.targetY = 0.0;
-              item.targetZ = perspectiveMax - 1;
-              item.isFocused = true;
-            } else {
-              item.targetZ = 200.0; // Deep background
-
-              // Scatter them widely along the periphery so they don't block the grid
-              double angle = unfocusedIdx * (2 * math.pi / 8) + 0.5;
-              item.targetX = math.cos(angle) * (xSpread * 1.5);
-              item.targetY = math.sin(angle) * (ySpread * 3.75);
-
-              item.isFocused = false;
-              unfocusedIdx++;
-            }
-          }
-        }
-
-        // 4. Handle remote item maximization state changes
-        if (action == 'maximize-item' && dartedData['id'] != null) {
-          final String targetId = dartedData['id'].toString();
-          final bool shouldMaximize = dartedData['maximize'] == true;
-          final targetItem = items.firstWhere((item) => item.id == targetId);
-          toggleMaximizeItem(targetItem, shouldMaximize);
-        }
-
-        // 5. Responsive layout-mode switch (from LayoutModeService).
-        // On mobile we suspend the 3D loop and strip inline transforms so the
-        // .layout-mobile CSS can lay the widget cards out in a flat stack.
-        if (action == 'layout-mode' && dartedData['mode'] != null) {
-          final bool goingMobile = dartedData['mode'].toString() == 'mobile';
-          isMobileLayout = goingMobile;
-
-          if (goingMobile) {
-            for (var item in items) {
-              // Clear the 3D positioning so CSS flow layout applies.
-              item.element.style.position = 'relative';
-              item.element.style.left = '';
-              item.element.style.top = '';
-              item.element.style.width = '';
-              item.element.style.height = '';
-              item.element.style.transform = '';
-              item.element.style.zIndex = '';
-            }
+            // Clear the 3D positioning so CSS flow layout applies.
+            item.element.style.position = 'relative';
+            item.element.style.left = '';
+            item.element.style.top = '';
+            item.element.style.width = '';
+            item.element.style.height = '';
+            item.element.style.transform = '';
+            item.element.style.zIndex = '';
           }
         }
       }

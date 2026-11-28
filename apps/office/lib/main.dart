@@ -6,6 +6,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
+import 'package:trellis_shared/presentation/dom.dart';
 import 'package:trellis_shared/presentation/opa/ui_kit.dart';
 import 'package:trellis_shared/presentation/opa/markdown.dart';
 import 'package:trellis_shared/presentation/opa/image_picker.dart';
@@ -2237,9 +2238,7 @@ class OfficeApp {
 
   String _richValue(HTMLElement wrap, String name) {
     final input = wrap.querySelector('input[name="$name"]');
-    return input != null && input.isA<HTMLInputElement>()
-        ? (input as HTMLInputElement).value
-        : '';
+    return formFieldValue(input) ?? '';
   }
 
   HTMLElement _slotRow(String slug, int index, Map<String, dynamic> slot) {
@@ -3978,18 +3977,10 @@ class OfficeApp {
             final rowEl = row as HTMLElement;
             final inputs = rowEl.querySelectorAll('input');
             if (inputs.length < 3) continue;
-            final it0 = inputs.item(0);
-            final item = it0 != null && it0.isA<HTMLInputElement>()
-                ? (it0 as HTMLInputElement).value.trim()
-                : '';
-            final it1 = inputs.item(1);
-            final qty = it1 != null && it1.isA<HTMLInputElement>()
-                ? double.tryParse((it1 as HTMLInputElement).value) ?? 0
-                : 0;
-            final it2 = inputs.item(2);
-            final unit = it2 != null && it2.isA<HTMLInputElement>()
-                ? (it2 as HTMLInputElement).value.trim()
-                : '';
+            final item = (formFieldValue(inputs.item(0)) ?? '').trim();
+            final qty =
+                double.tryParse(formFieldValue(inputs.item(1)) ?? '') ?? 0;
+            final unit = (formFieldValue(inputs.item(2)) ?? '').trim();
             if (item.isNotEmpty && qty > 0) {
               consumables.add({'item': item, 'qty': qty, 'unit': unit});
             }
@@ -8483,15 +8474,10 @@ class OfficeApp {
     final inputs = overlay.querySelectorAll('[data-field]');
     for (var i = 0; i < inputs.length; i++) {
       final el = inputs.item(i);
-      if (el != null && el.isA<HTMLInputElement>()) {
-        final inp = el as HTMLInputElement;
-        out[inp.getAttribute('data-field')!] = inp.value;
-      } else if (el != null && el.isA<HTMLTextAreaElement>()) {
-        final ta = el as HTMLTextAreaElement;
-        out[ta.getAttribute('data-field')!] = ta.value;
-      } else if (el != null && el.isA<HTMLSelectElement>()) {
-        final sel = el as HTMLSelectElement;
-        out[sel.getAttribute('data-field')!] = sel.value;
+      if (el == null || !el.isA<Element>()) continue;
+      final v = formFieldValue(el);
+      if (v != null) {
+        out[(el as Element).getAttribute('data-field')!] = v;
       }
     }
     return out;

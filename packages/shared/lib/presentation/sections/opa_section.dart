@@ -31,6 +31,7 @@ import '../opa/views/support_view.dart';
 import '../opa/views/village_view.dart';
 import '../opa/views/network_view.dart';
 import '../opa/views/widget_view.dart';
+import '../dom.dart';
 
 /// Field set shared by the plain content tabs (title/slug/date/body/image).
 List<OpaFieldDef> _stdFields(String titleField) => [
@@ -392,10 +393,8 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   // stat-card links inside views all use `data-action="navigate"`).
   orchestratorChannel.onmessage = ((MessageEvent event) {
     final dynamic jsData = event.data;
-    if (jsData == null || jsData is! JSObject) return;
-    final dynamic darted = jsData.dartify();
-    if (darted is! Map) return;
-    final data = darted.cast<String, dynamic>();
+    final data = messageDataMap(jsData);
+    if (data == null) return;
     if (data['action']?.toString() == 'navigate') {
       final target = data['target']?.toString() ?? '';
       if (tabFactory(target) != null &&
