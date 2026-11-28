@@ -190,12 +190,14 @@ class OpaDeveloperView extends OpaView {
       opts.write('<option value="$l"${l == level ? ' selected' : ''}>'
           '${l == 'all' ? 'All levels' : l[0].toUpperCase() + l.substring(1)}</option>');
     }
-    return '<div class="opa-log-filters">'
-        '<select class="opa-input opa-input-sm" data-log-filter="level" data-log-tab="$tab">$opts</select>'
-        '<input type="search" class="opa-input opa-input-sm" placeholder="Filter logs…" '
-        'value="${OpaDom.esc(query)}" data-log-filter="query" data-log-tab="$tab">'
-        '<span class="opa-subtitle">$shown of $total</span>'
-        '</div>';
+    return OpaWidgets.filterBar(
+      placeholder: 'Filter logs…',
+      value: query,
+      countHtml: '$shown of $total',
+      inputAttrs: {'data-log-tab': tab},
+      extraHtml:
+          '<select class="opa-input opa-input-sm" data-log-filter="level" data-log-tab="$tab">$opts</select>',
+    );
   }
 
   bool _logMatches(String tab, String level, String haystack) {
@@ -332,50 +334,26 @@ class OpaDeveloperView extends OpaView {
       }
     }).toJS);
 
-    // Log filter controls — level select applies on change; the search
-    // box re-renders on each keystroke with focus/caret restored.
-    void applyFilter(web.Element t) {
-      final kind = t.getAttribute('data-log-filter') ?? '';
-      final tab = t.getAttribute('data-log-tab') ?? '';
-      if (kind.isEmpty || tab.isEmpty) return;
-      final String value;
-      if (t is web.HTMLInputElement) {
-        value = t.value;
-      } else if (t is web.HTMLSelectElement) {
-        value = t.value;
-      } else {
-        return;
-      }
-      if (kind == 'level') {
-        _logLevel[tab] = value;
-      } else {
-        _logQuery[tab] = value;
-      }
-      final pos = t is web.HTMLInputElement ? t.selectionStart ?? 0 : 0;
-      rerender();
-      if (t is web.HTMLInputElement) {
-        final input = root.querySelector(
-                'input[data-log-filter="query"][data-log-tab="$tab"]')
-            as web.HTMLInputElement?;
-        if (input != null) {
-          input.focus();
-          input.setSelectionRange(pos, pos);
-        }
-      }
-    }
-
+    // Log level selects apply on change; the search box is handled by
+    // the shared wireFilter helper (focus/caret restored across
+    // rerenders). Both are keyed by data-log-tab.
     root.addEventListener('change', ((web.Event e) {
       final t = e.target as web.Element?;
-      if (t != null && t.getAttribute('data-log-filter') == 'level') {
-        applyFilter(t);
+      if (t == null || t.getAttribute('data-log-filter') != 'level') {
+        return;
       }
+      final tab = t.getAttribute('data-log-tab') ?? '';
+      if (tab.isEmpty) return;
+      _logLevel[tab] = t is web.HTMLSelectElement ? t.value : 'all';
+      rerender();
     }).toJS);
-    root.addEventListener('input', ((web.Event e) {
-      final t = e.target as web.Element?;
-      if (t != null && t.getAttribute('data-log-filter') == 'query') {
-        applyFilter(t);
-      }
-    }).toJS);
+
+    OpaWidgets.wireFilter(root, (value, input) {
+      final tab = input.getAttribute('data-log-tab') ?? '';
+      if (tab.isEmpty) return;
+      _logQuery[tab] = value;
+      rerender();
+    });
   }
 
   void _showDetail(String id) {

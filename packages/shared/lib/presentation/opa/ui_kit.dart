@@ -1,5 +1,6 @@
 library trellis_shared.presentation.opa.ui_kit;
 
+import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
@@ -122,6 +123,57 @@ class OpaWidgets {
 
   static String emptyState(String message) =>
       '<div class="opa-empty">${OpaDom.esc(message)}</div>';
+
+  /// Standard filter/search toolbar — the single markup every OPA
+  /// list view should use. [extraHtml] slots additional controls
+  /// (level selects, date pickers) between the input and the count;
+  /// [countHtml] is pre-formatted (e.g. "3 of 12").
+  ///
+  /// The input carries [data-opa-filter]; pair with
+  /// [OpaWidgets.wireFilter] in mount() to handle it. [inputAttrs] adds
+  /// extra attributes to the input (e.g. `{'data-log-tab': 'server_logs'}`).
+  static String filterBar(
+          {required String placeholder,
+          String value = '',
+          String countHtml = '',
+          String extraHtml = '',
+          Map<String, String> inputAttrs = const {}}) =>
+      '''<div class="opa-toolbar">
+        <input type="search" class="opa-input opa-search" data-opa-filter
+               ${inputAttrs.entries.map((e) => '${e.key}="${OpaDom.esc(e.value)}"').join(' ')}
+               placeholder="${OpaDom.esc(placeholder)}" value="${OpaDom.esc(value)}">
+        $extraHtml
+        ${countHtml.isEmpty ? '' : '<span class="opa-count">$countHtml</span>'}
+      </div>''';
+
+  /// Wire every [data-opa-filter] input under [root]: on each keystroke
+  /// [onFilter] receives the input's value and element — call rerender()
+  /// (or repaint a subregion) inside it as usual. Focus and caret
+  /// position are restored automatically after the repaint, so
+  /// full-view rerenders don't kick the user out of the box mid-typing.
+  static void wireFilter(web.Element root,
+      void Function(String value, web.HTMLInputElement input) onFilter) {
+    root.addEventListener('input', ((web.Event e) {
+      final t = e.target;
+      if (t is! web.Element) return;
+      final f = t.closest('[data-opa-filter]');
+      if (f is! web.HTMLInputElement) return;
+      final pos = f.selectionStart ?? f.value.length;
+      onFilter(f.value, f);
+      // onFilter usually rerenders synchronously, destroying the input
+      // — restore focus/caret into the fresh element on the next tick.
+      Timer(Duration.zero, () {
+        final el = root.querySelector('[data-opa-filter]')
+            as web.HTMLInputElement?;
+        if (el != null) {
+          el.focus();
+          if (pos <= el.value.length) {
+            el.setSelectionRange(pos, pos);
+          }
+        }
+      });
+    }).toJS);
+  }
 }
 
 /// Modal helper — renders an overlay dialog; `wireModal` closes on

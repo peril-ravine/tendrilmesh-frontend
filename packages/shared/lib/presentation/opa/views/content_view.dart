@@ -133,12 +133,11 @@ class OpaContentView extends OpaView {
         actions: OpaWidgets.button('New ${config.title.replaceAll(RegExp(r's$'), '')}',
             action: 'new-item')));
 
-    buf.write('''
-      <div class="opa-toolbar">
-        <input type="search" class="opa-input opa-search" placeholder="Filter ${OpaDom.esc(config.title.toLowerCase())}…"
-               data-action-input="filter" value="${OpaDom.esc(_filter)}">
-        <span class="opa-count">${visibleItems.length} item${visibleItems.length == 1 ? '' : 's'}</span>
-      </div>''');
+    buf.write(OpaWidgets.filterBar(
+        placeholder: 'Filter ${config.title.toLowerCase()}…',
+        value: _filter,
+        countHtml:
+            '${visibleItems.length} item${visibleItems.length == 1 ? '' : 's'}'));
 
     if (error != null) {
       buf.write(OpaWidgets.card('<p class="opa-error">${OpaDom.esc(error!)}</p>'));
@@ -371,39 +370,28 @@ class OpaContentView extends OpaView {
   @override
   void mount() {
     wireCrudActions();
-    root.addEventListener('input', ((web.Event e) {
-      final t = e.target as web.Element?;
-      if (t != null && t.getAttribute('data-action-input') == 'filter') {
-        _filter = (t as web.HTMLInputElement).value;
-        // Re-render only the grid, not the whole view (keeps focus).
-        if (visibleItems.isEmpty) {
-          // simplest: full repaint, then restore focus
-          final pos = t.selectionStart ?? 0;
-          rerender();
-          final input =
-              root.querySelector('input[data-action-input="filter"]')
-                  as web.HTMLInputElement?;
-          if (input != null) {
-            input.focus();
-            input.setSelectionRange(pos, pos);
-          }
-        } else {
-          // repaint grid region only
-          final container = root.querySelector('.opa-tile-grid');
-          if (container != null) {
-            container.innerHTML = ''.toJS;
-            for (final item in visibleItems) {
-              container.append(OpaDom.html(_tile(item)));
-            }
-            OpaModal.wire(root);
-          }
-          final count = root.querySelector('.opa-count');
-          if (count != null) {
-            count.textContent = '${visibleItems.length} item${visibleItems.length == 1 ? '' : 's'}';
-          }
-        }
+    OpaWidgets.wireFilter(root, (value, input) {
+      _filter = value;
+      // Repaint only the grid when possible — the shared helper
+      // restores focus/caret across full rerenders regardless.
+      if (visibleItems.isEmpty) {
+        rerender();
+        return;
       }
-    }).toJS);
+      final container = root.querySelector('.opa-tile-grid');
+      if (container != null) {
+        container.innerHTML = ''.toJS;
+        for (final item in visibleItems) {
+          container.append(OpaDom.html(_tile(item)));
+        }
+        OpaModal.wire(root);
+      }
+      final count = root.querySelector('.opa-count');
+      if (count != null) {
+        count.textContent =
+            '${visibleItems.length} item${visibleItems.length == 1 ? '' : 's'}';
+      }
+    });
   }
 }
 

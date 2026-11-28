@@ -92,12 +92,11 @@ class OpaProjectsView extends OpaView {
         subtitle: 'Creative projects — blogs, galleries, milestones and outcomes',
         actions: OpaWidgets.button('New Project', action: 'new-project')));
 
-    buf.write('''
-      <div class="opa-toolbar">
-        <input type="search" class="opa-input opa-search" placeholder="Filter projects…"
-               data-action-input="filter" value="${OpaDom.esc(_filter)}">
-        <span class="opa-count">${_visible.length} project${_visible.length == 1 ? '' : 's'}</span>
-      </div>''');
+    buf.write(OpaWidgets.filterBar(
+        placeholder: 'Filter projects…',
+        value: _filter,
+        countHtml:
+            '${_visible.length} project${_visible.length == 1 ? '' : 's'}'));
 
     if (_error != null) {
       buf.write(OpaWidgets.card('<p class="opa-error">${OpaDom.esc(_error!)}</p>'));
@@ -930,13 +929,10 @@ class OpaProjectsView extends OpaView {
     }).toJS);
 
     // Filter input + inline toggles + milestone status + outcome checks.
-    root.addEventListener('input', ((web.Event e) {
-      final t = e.target as web.Element?;
-      if (t != null && t.getAttribute('data-action-input') == 'filter') {
-        _filter = (t as web.HTMLInputElement).value;
-        rerender();
-      }
-    }).toJS);
+    OpaWidgets.wireFilter(root, (value, input) {
+      _filter = value;
+      rerender();
+    });
 
     root.addEventListener('change', ((web.Event e) {
       final t = e.target as web.Element?;

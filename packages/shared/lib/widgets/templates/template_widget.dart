@@ -237,6 +237,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       final tpl = document.createElement('template') as HTMLTemplateElement
         ..innerHTML = rendered.toJS;
       _morphChildren(pane, tpl.content);
+      TrellisLogger.info('[tpl:$templateKey] morphed trs=${pane.querySelectorAll('tr').length}');
       applyTab(activeTabId);
       // Wire any rich editors the template rendered (toolbar commands +
       // hidden-input sync so data-collect picks up the HTML).
@@ -349,7 +350,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (seeded) {
         await tick();
       }
-    } catch (e) {
+    } catch (e, st) {
+      TrellisLogger.error('[tpl:$templateKey] tick failed: $e\n$st');
       // Keep the last good render on transient API failures.
     }
   }
