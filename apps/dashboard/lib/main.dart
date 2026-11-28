@@ -1,5 +1,6 @@
 library trellis_frontend;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -138,6 +139,15 @@ class TrellisDashboard {
       authService.initializeFromStorage();
       locator.register<AuthService>(authService);
       TrellisLogger.info('Auth and permission services registered');
+
+      // Refresh the cached user in the background — localStorage restores
+      // the login-time snapshot, so role/permission changes made by an
+      // admin (demotions, revocations) would otherwise not apply until
+      // the next login. Failures are non-fatal: the 401 interceptor
+      // handles expired sessions.
+      if (authService.isAuthenticated) {
+        unawaited(authService.getCurrentUser().catchError((_) => <String, dynamic>{}));
+      }
 
       // Register StyleResolver for token-based styling
       TrellisLogger.initStep('Registering StyleResolver');
