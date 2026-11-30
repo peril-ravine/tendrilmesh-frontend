@@ -89,7 +89,7 @@ class OfficeApp {
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
-  String _view = 'publication'; // 'desk' | 'tasks' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'projects' | 'chat' | 'publication'
+  String _view = 'publication'; // 'desk' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'projects' | 'chat' | 'publication'
 
   /// Top-level modules in tab order. A node's site-def can restrict
   /// this via `office.modules` (e.g. a newspaper site with no use for
@@ -97,7 +97,6 @@ class OfficeApp {
   /// core studio set — rather than every module.
   static const _viewDefs = [
     ('desk', 'Desk'),
-    ('tasks', 'Tasks'),
     ('meetings', 'Meetings'),
     ('ledger', 'Ledger'),
     ('shipments', 'Shipments'),
@@ -110,12 +109,11 @@ class OfficeApp {
   Set<String> _officeModules = {}; // empty = default set
 
   /// Modules shown when a node's site-def has no `office.modules`
-  /// config — the generic studio surfaces. Vertical/business modules
-  /// (shipments, subscribers, publication) and chat are opt-in per node.
+  /// config — the generic studio surfaces (tasks lives inside Desk).
+  /// Vertical/business modules (meetings, shipments, subscribers,
+  /// publication) and chat are opt-in per node.
   static const _defaultModules = {
     'desk',
-    'tasks',
-    'meetings',
     'ledger',
     'events',
   };
@@ -135,7 +133,7 @@ class OfficeApp {
   String? _ledgerEditing;
 
   // Desk calendar
-  String _deskTab = 'notes'; // 'notes' | 'calendar'
+  String _deskTab = 'notes'; // 'notes' | 'calendar' | 'tasks'
   List<Map<String, dynamic>> _calEvents = [];
   List<String> _calFeeds = [];
   DateTime _calMonth = DateTime.now();
@@ -228,10 +226,16 @@ class OfficeApp {
     try {
       final q = Uri.base.queryParameters;
       const views = {
-        'desk', 'tasks', 'meetings', 'ledger', 'shipments',
+        'desk', 'meetings', 'ledger', 'shipments',
         'subscribers', 'events', 'projects', 'chat', 'publication',
       };
-      if (views.contains(q['view'])) _view = q['view']!;
+      if (q['view'] == 'tasks') {
+        // Tasks moved inside Desk — keep old links working.
+        _view = 'desk';
+        _deskTab = 'tasks';
+      } else if (views.contains(q['view'])) {
+        _view = q['view']!;
+      }
       if (q['issue'] != null) _issueSlug = q['issue'];
       if (['editor', 'assembly', 'flatplan'].contains(q['tab'])) {
         _rightTab = q['tab']!;
@@ -740,15 +744,6 @@ class OfficeApp {
       (document.documentElement as HTMLElement).style.height = '100%';
       return;
     }
-    if (_view == 'tasks') {
-      wrap.append(_tasksPane());
-      host.append(wrap);
-      host.style.height = '100vh';
-      (document.body as HTMLElement).style.height = '100vh';
-      (document.body as HTMLElement).style.margin = '0';
-      (document.documentElement as HTMLElement).style.height = '100%';
-      return;
-    }
     if (_view == 'meetings') {
       wrap.append(_meetingsPane());
       host.append(wrap);
@@ -1055,12 +1050,13 @@ class OfficeApp {
     if (_view != 'chat') _resetChatDom();
     _loadErrors.remove(_view);
     try {
-      if (_view == 'desk' && _notes.isEmpty) {
-        await _loadNotes();
-        if (_note == null && _notes.isNotEmpty) {
-          await _loadNote('${_notes.first['slug']}');
+      if (_view == 'desk') {
+        if (_notes.isEmpty) {
+          await _loadNotes();
+          if (_note == null && _notes.isNotEmpty) {
+            await _loadNote('${_notes.first['slug']}');
+          }
         }
-      } else if (_view == 'tasks') {
         await _loadTasks();
       } else if (_view == 'meetings') {
         await _loadMeetings();
@@ -1112,7 +1108,11 @@ class OfficeApp {
     final tabs = _el('div')
       ..style.cssText =
           'display:flex;gap:0.4rem;padding:0.55rem 1rem 0;';
-    for (final t in [('notes', 'Notes'), ('calendar', 'Calendar')]) {
+    for (final t in [
+      ('notes', 'Notes'),
+      ('calendar', 'Calendar'),
+      ('tasks', 'Tasks'),
+    ]) {
       final active = _deskTab == t.$1;
       final b = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: t.$2)
@@ -1129,7 +1129,11 @@ class OfficeApp {
       tabs.append(b);
     }
     wrap.append(tabs);
-    wrap.append(_deskTab == 'calendar' ? _deskCalendar() : _deskNotesPane());
+    wrap.append(switch (_deskTab) {
+      'calendar' => _deskCalendar(),
+      'tasks' => _tasksPane(),
+      _ => _deskNotesPane(),
+    });
     return wrap;
   }
 
@@ -6981,7 +6985,7 @@ class OfficeApp {
         views.add('desk');
       } else if (path.startsWith('/api/studio/tasks')) {
         await _loadTasks();
-        views.add('tasks');
+        views.add('desk');
       } else if (path.startsWith('/api/studio/meetings')) {
         await _loadMeetings();
         final m = _meeting;
@@ -7018,9 +7022,12 @@ class OfficeApp {
       }
       if (!views.contains(_view)) return;
       if (_view == 'desk') {
-        // Desk hosts two datasets — only repaint the visible tab.
-        final tab =
-            path.startsWith('/api/studio/calendar') ? 'calendar' : 'notes';
+        // Desk hosts three datasets — only repaint the visible tab.
+        final tab = path.startsWith('/api/studio/calendar')
+            ? 'calendar'
+            : path.startsWith('/api/studio/tasks')
+                ? 'tasks'
+                : 'notes';
         if (_deskTab != tab) return;
       }
       _liveRerender();
@@ -8129,15 +8136,11 @@ class OfficeApp {
   List<(String, List<String>)> _helpViewSections(String view) => switch (view) {
       'desk' => [
           ('Desk', [
-            'Your scratch pad — notes, reminders, anything worth keeping but not yet a document.',
+            'Your scratch pad — notes, tasks, and anything worth keeping but not yet a document.',
             'Notes are rich text saved as markdown: bold, lists, links, and inline images (🖼 uploads to your media library).',
-            'Click a note to edit; changes save with Save.',
-          ]),
-        ],
-      'tasks' => [
-          ('Tasks', [
-            'Personal and shared task lists — capture work, set due dates, and move items through statuses.',
+            'Tasks live on their own tab: capture work, set due dates, and move items through statuses.',
             'Tasks can be linked into Projects to gather everything a piece of work touches.',
+            'Click a note to edit; changes save with Save.',
           ]),
         ],
       'meetings' => [
@@ -8230,7 +8233,7 @@ class OfficeApp {
   /// the full view sections; publication sub-areas return just their own.
   List<(String, List<String>)> _helpSectionsFor(String topic) {
     const views = {
-      'desk', 'tasks', 'meetings', 'ledger', 'shipments', 'subscribers',
+      'desk', 'meetings', 'ledger', 'shipments', 'subscribers',
       'events', 'projects', 'chat', 'publication',
     };
     if (views.contains(topic)) return _helpViewSections(topic);
