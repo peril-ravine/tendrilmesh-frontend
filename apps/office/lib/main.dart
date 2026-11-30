@@ -93,7 +93,8 @@ class OfficeApp {
 
   /// Top-level modules in tab order. A node's site-def can restrict
   /// this via `office.modules` (e.g. a newspaper site with no use for
-  /// Projects); absent config means every module is enabled.
+  /// Projects); absent config falls back to [_defaultModules] — the
+  /// core studio set — rather than every module.
   static const _viewDefs = [
     ('desk', 'Desk'),
     ('tasks', 'Tasks'),
@@ -106,7 +107,18 @@ class OfficeApp {
     ('chat', 'Chat'),
     ('publication', 'Publication'),
   ];
-  Set<String> _officeModules = {}; // empty = all enabled
+  Set<String> _officeModules = {}; // empty = default set
+
+  /// Modules shown when a node's site-def has no `office.modules`
+  /// config — the generic studio surfaces. Vertical/business modules
+  /// (shipments, subscribers, publication) and chat are opt-in per node.
+  static const _defaultModules = {
+    'desk',
+    'tasks',
+    'meetings',
+    'ledger',
+    'events',
+  };
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
   List<Map<String, dynamic>> _tasks = [];
@@ -995,9 +1007,9 @@ class OfficeApp {
   /// top-level tabs. Entries are strings or `{id, roles: [...]}`
   /// objects; a roles list restricts the module to those user roles
   /// (e.g. ledger/shipments/subscribers are admin-only on BMH).
-  /// Missing/empty config leaves every module on. A deep-linked or
-  /// stale `_view` outside the enabled set falls back to the first
-  /// enabled module.
+  /// Missing/empty config falls back to [_defaultModules]. A
+  /// deep-linked or stale `_view` outside the enabled set falls back
+  /// to the first enabled module.
   Future<void> _loadOfficeModules(Map<String, dynamic> user) async {
     try {
       final cfg = await _api.getJson('/site-config');
@@ -1022,11 +1034,14 @@ class OfficeApp {
           .toSet();
       if (mods.isNotEmpty) {
         _officeModules = mods;
-        if (!_officeModules.contains(_view)) {
-          _view = _viewDefs
-              .firstWhere((d) => _officeModules.contains(d.$1))
-              .$1;
-        }
+      } else if (raw.isEmpty) {
+        _officeModules = _defaultModules;
+      }
+      if (_officeModules.isNotEmpty &&
+          !_officeModules.contains(_view)) {
+        _view = _viewDefs
+            .firstWhere((d) => _officeModules.contains(d.$1))
+            .$1;
       }
     } catch (_) {}
   }
