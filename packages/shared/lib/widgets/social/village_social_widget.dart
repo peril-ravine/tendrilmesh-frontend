@@ -20,8 +20,8 @@ import '../../infrastructure/village_node_client.dart';
 /// (`/admin/village/nodes`, village-flagged nodes only); with a single
 /// village the picker is hidden.
 HTMLDivElement initializeVillageSocialRenderer(Map<String, dynamic> config) {
-  final String w = config['width'] != null ? '${config['width']}px' : '640px';
-  final String h = config['height'] != null ? '${config['height']}px' : '560px';
+  final String w = widgetDim(config['width'], '640px');
+  final String h = widgetDim(config['height'], '560px');
 
   final card = document.createElement('div') as HTMLDivElement
     ..className = 'template-widget village-social'

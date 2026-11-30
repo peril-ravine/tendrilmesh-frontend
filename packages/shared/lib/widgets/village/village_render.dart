@@ -33,8 +33,8 @@ Map<String, dynamic>? _asMap(Object? v) {
 /// [VillageService]; [autoRefreshWidget] keeps it fresh with the shared
 /// WidgetPoller.
 HTMLDivElement initializeVillageRenderer(Map<String, dynamic> config) {
-  final String w = config['width'] != null ? '${config['width']}px' : '720px';
-  final String h = config['height'] != null ? '${config['height']}px' : '480px';
+  final String w = widgetDim(config['width'], '720px');
+  final String h = widgetDim(config['height'], '480px');
 
   final service = VillageService();
   final styleResolver = locator.get<StyleResolver>();

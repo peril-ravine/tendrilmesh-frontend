@@ -17,16 +17,9 @@ import 'package:web/web.dart';
 ///                            (default: tries `color`, then `status`/`state`
 ///                            against `colors`, then default green)
 HTMLDivElement initializeGeoMapRenderer(Map<String, dynamic> config) {
-  String dim(dynamic v, String fallback) {
-    final s = v?.toString();
-    if (s == null || s.isEmpty) return fallback;
-    return s.endsWith('%') || s.endsWith('px') || s.endsWith('em')
-        ? s
-        : '${s}px';
-  }
 
-  final width = dim(config['width'], '100%');
-  final height = dim(config['height'], '320px');
+  final width = widgetDim(config['width'], '100%');
+  final height = widgetDim(config['height'], '320px');
   final collection = config['collection']?.toString();
   final intervalSeconds = (config['interval'] is num
           ? (config['interval'] as num).toInt()

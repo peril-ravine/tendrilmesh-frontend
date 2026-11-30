@@ -69,18 +69,9 @@ import '../../presentation/dom.dart';
 ///                             browser download; [data-download-as="name"]
 ///                             overrides the saved filename
 HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
-  // Bare numbers get px; '%'/'px'/'em' values pass through raw so hosts
-  // (OPA tabs) can size widgets to fill their container.
-  String dim(dynamic v, String fallback) {
-    final s = v?.toString();
-    if (s == null || s.isEmpty) return fallback;
-    return s.endsWith('%') || s.endsWith('px') || s.endsWith('em')
-        ? s
-        : '${s}px';
-  }
 
-  final String w = dim(config['width'], '560px');
-  final String h = dim(config['height'], '420px');
+  final String w = widgetDim(config['width'], '560px');
+  final String h = widgetDim(config['height'], '420px');
   final String templateKey = config['template']?.toString() ?? '';
   final String title = config['title']?.toString() ?? templateKey;
   // Canonical widget emoji keeps headers consistent across nodes.

@@ -19,8 +19,8 @@ HTMLDivElement initializeOpaViewRenderer(Map<String, dynamic> config,
   final viewId = view ?? '${config['view'] ?? ''}';
   final factory = opaViewFactories[viewId];
 
-  final String w = config['width'] != null ? '${config['width']}px' : '800px';
-  final String h = config['height'] != null ? '${config['height']}px' : '560px';
+  final String w = widgetDim(config['width'], '800px');
+  final String h = widgetDim(config['height'], '560px');
 
   final styleResolver = locator.get<StyleResolver>();
   final resolvedStyles =

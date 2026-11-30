@@ -3,13 +3,14 @@ import 'dart:js_interop';
 import 'package:web/web.dart';
 
 import '../widget_lifecycle.dart';
+import '../widget_sizing.dart';
 
 /// `zoom_viewer` dashboard widget (H.3 primitive 11): high-res
 /// zoomable image for specimen plates, maps, artwork. Click toggles
 /// zoom; drag pans while zoomed; scroll wheel zooms.
 HTMLDivElement initializeZoomViewerRenderer(Map<String, dynamic> config) {
-  final width = config['width'] != null ? '${config['width']}px' : '100%';
-  final height = config['height'] != null ? '${config['height']}px' : '320px';
+  final width = widgetDim(config['width'], '100%');
+  final height = widgetDim(config['height'], '320px');
   final src = config['src']?.toString() ?? '';
   final alt = config['alt']?.toString() ?? 'image';
 

@@ -3,8 +3,8 @@ import 'package:trellis_shared/trellis_shared.dart';
 
 HTMLDivElement initializeLogViewerRenderer(Map<String, dynamic> config) {
   // Read size strings directly from your localhost.json configuration file
-  final String w = config['width'] != null ? '${config['width']}px' : '650px';
-  final String h = config['height'] != null ? '${config['height']}px' : '350px';
+  final String w = widgetDim(config['width'], '650px');
+  final String h = widgetDim(config['height'], '350px');
 
   final LogViewerService service = LogViewerService();
   service.initialize();
