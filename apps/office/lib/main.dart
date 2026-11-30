@@ -12,6 +12,8 @@ import 'package:trellis_shared/presentation/opa/markdown.dart';
 import 'package:trellis_shared/presentation/opa/image_picker.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 import 'package:trellis_shared/node/models.dart' show kQuickReactions;
+import 'package:trellis_shared/domain/value_objects/design_tokens.dart';
+import 'package:trellis_shared/widgets/templates/bundled_templates.dart';
 
 void main() {
   final appLogger = AppLogger()
@@ -107,6 +109,19 @@ class OfficeApp {
     ('publication', 'Publication'),
   ];
   Set<String> _officeModules = {}; // empty = default set
+
+  /// Widget-backed office modules (schedule calendar, availability
+  /// editor, treatment notes…) resolved from `dashboard.apps`,
+  /// `availableWidgets`, `widgetRegistry`, or bundled templates.
+  /// Populated by [_loadOfficeModules]; [_moduleTabs] is the ordered
+  /// (id, label) list the tab bar renders.
+  final List<String> _widgetModuleIds = [];
+  final Map<String, String> _moduleLabels = {};
+  final Map<String, Map<String, dynamic>> _moduleConfigs = {};
+  Map<String, dynamic> _siteApps = const {};
+  List<(String, String)> _moduleTabs = [
+    for (final d in _viewDefs) (d.$1, d.$2),
+  ];
 
   /// Modules shown when a node's site-def has no `office.modules`
   /// config — the generic studio surfaces (tasks lives inside Desk).
@@ -208,6 +223,15 @@ class OfficeApp {
     _api.initializeFromStorage();
     _api.onUnauthorized = _handleUnauthorized;
     locator.register<ApiClient>(_api);
+    // Widgets resolve `tokens.*` style refs through StyleResolver —
+    // register a tokenless default now; _loadOfficeModules replaces it
+    // with the node's real design tokens once site-config arrives.
+    locator.register<StyleResolver>(StyleResolver(
+        designTokens: DesignTokens(
+            colors: const {},
+            typography: const {},
+            spacing: const {},
+            borderRadius: const {})));
     _auth = AuthService(_api);
     _auth.initializeFromStorage();
     _fpEditor = FlatplanEditor(
@@ -234,6 +258,11 @@ class OfficeApp {
         _view = 'desk';
         _deskTab = 'tasks';
       } else if (views.contains(q['view'])) {
+        _view = q['view']!;
+      } else if (q['view'] != null && q['view']!.isNotEmpty) {
+        // Widget-backed office modules aren't in the built-in set —
+        // accept any id; _loadOfficeModules validates it against the
+        // enabled modules and falls back if it isn't one.
         _view = q['view']!;
       }
       if (q['issue'] != null) _issueSlug = q['issue'];
@@ -807,6 +836,15 @@ class OfficeApp {
       (document.documentElement as HTMLElement).style.height = '100%';
       return;
     }
+    if (_widgetModuleIds.contains(_view)) {
+      wrap.append(_widgetPane(_view));
+      host.append(wrap);
+      host.style.height = '100vh';
+      (document.body as HTMLElement).style.height = '100vh';
+      (document.body as HTMLElement).style.margin = '0';
+      (document.documentElement as HTMLElement).style.height = '100%';
+      return;
+    }
 
     // Filter chips + new submission
     final bar = _el('div')
@@ -974,8 +1012,7 @@ class OfficeApp {
     final tabs = _el('div', className: 'office-tabs')
       ..style.cssText =
           'display:flex;gap:0.25rem;padding:0.5rem 1.25rem 0;border-bottom:1px solid rgba(0,0,0,0.12);';
-    for (final t in _viewDefs.where(
-        (t) => _officeModules.isEmpty || _officeModules.contains(t.$1))) {
+    for (final t in _moduleTabs) {
       final active = _view == t.$1;
       final b = _el('button',
           className: 'trellis-btn trellis-btn-sm'
@@ -1008,6 +1045,22 @@ class OfficeApp {
   Future<void> _loadOfficeModules(Map<String, dynamic> user) async {
     try {
       final cfg = await _api.getJson('/site-config');
+      // dashboard.apps lives under `site` in the merged site-config.
+      _siteApps = (((cfg['site'] as Map?)?['dashboard'] as Map?)?['apps']
+                  as Map?)
+              ?.map((k, v) => MapEntry('$k', v)) ??
+          const {};
+
+      // Widgets resolve `tokens.*` style refs through StyleResolver —
+      // re-register with the node's real design tokens (register()
+      // overwrites the tokenless default from init).
+      final siteData =
+          (cfg['site'] as Map?)?.cast<String, dynamic>() ?? const {};
+      final dt = siteData['designTokens'];
+      locator.register<StyleResolver>(StyleResolver(
+          designTokens:
+              DesignTokens.fromJson(dt is Map ? dt.cast<String, dynamic>() : const {})));
+
       final office = (cfg['office'] as Map?)?.cast<String, dynamic>();
       final raw = office?['modules'] as List? ?? const [];
       final role = '${user['role'] ?? ''}'.toLowerCase();
@@ -1022,24 +1075,73 @@ class OfficeApp {
 
       String idOf(dynamic entry) =>
           entry is Map ? '${entry['id'] ?? ''}' : '$entry';
-      final mods = raw
-          .where(allowed)
-          .map(idOf)
-          .where((m) => _viewDefs.any((d) => d.$1 == m))
-          .toSet();
+      String labelOf(dynamic entry, String id) {
+        if (entry is Map && '${entry['title'] ?? ''}'.isNotEmpty) {
+          return '${entry['title']}';
+        }
+        final app = _siteApps[id];
+        final content = app is Map ? app['content'] : null;
+        if (content is Map && '${content['title'] ?? ''}'.isNotEmpty) {
+          return '${content['title']}';
+        }
+        return widgetRegistry[id]?.title ?? id;
+      }
+
+      bool isWidgetId(String id) =>
+          _siteApps.containsKey(id) ||
+          availableWidgets.containsKey(id) ||
+          widgetRegistry.containsKey(id) ||
+          bundledTemplates.containsKey(id);
+
+      _widgetModuleIds.clear();
+      _moduleLabels.clear();
+      _moduleConfigs.clear();
+      final mods = <String>{};
+      for (final entry in raw.where(allowed)) {
+        final id = idOf(entry);
+        if (id.isEmpty) continue;
+        final builtin = _viewDefs.any((d) => d.$1 == id);
+        if (!builtin && !isWidgetId(id)) continue;
+        mods.add(id);
+        if (!builtin) _widgetModuleIds.add(id);
+        _moduleLabels[id] = labelOf(entry, id);
+        final ec = entry is Map ? entry['config'] : null;
+        if (ec is Map) {
+          _moduleConfigs[id] = ec.map((k, v) => MapEntry('$k', v));
+        }
+      }
       if (mods.isNotEmpty) {
         _officeModules = mods;
       } else if (raw.isEmpty) {
         _officeModules = _defaultModules;
       }
+      _moduleTabs = _buildModuleTabs();
       if (_officeModules.isNotEmpty &&
           !_officeModules.contains(_view)) {
-        _view = _viewDefs
-            .firstWhere((d) => _officeModules.contains(d.$1))
-            .$1;
+        _view = _moduleTabs.isNotEmpty
+            ? _moduleTabs.first.$1
+            : _viewDefs.first.$1;
       }
     } catch (_) {}
   }
+
+  /// Ordered (id, label) tabs: built-in modules keep [_viewDefs]
+  /// order; widget modules follow in site-config order.
+  List<(String, String)> _buildModuleTabs() {
+    if (_officeModules.isEmpty) {
+      return [for (final d in _viewDefs) (d.$1, d.$2)];
+    }
+    return [
+      for (final d in _viewDefs)
+        if (_officeModules.contains(d.$1)) (d.$1, d.$2),
+      for (final id in _widgetModuleIds)
+        if (_officeModules.contains(id))
+          (id, _moduleLabels[id] ?? widgetRegistry[id]?.title ?? id),
+    ];
+  }
+
+  String _moduleLabel(String id) =>
+      _moduleLabels[id] ?? widgetRegistry[id]?.title ?? id;
 
   /// Lazy-load whichever studio dataset the active view needs.
   /// Records failures in [_loadErrors] so the shell can show a retry
@@ -1597,6 +1699,61 @@ class OfficeApp {
   }
 
   // ---------- tasks ----------
+
+  /// Full-pane host for a widget-backed office module (schedule
+  /// calendar, availability editor, treatment notes…). Resolution
+  /// mirrors OpaWidgetView: `availableWidgets` renderer → dashboard
+  /// app config (`template` + data endpoints) → bare template key.
+  HTMLElement _widgetPane(String widgetId) {
+    final pane = _el('div')
+      ..style.cssText =
+          'flex:1;display:flex;flex-direction:column;min-height:0;';
+    final host = _el('div')
+      ..style.cssText =
+          'flex:1;min-height:0;overflow:auto;padding:0.75rem;';
+    pane.append(host);
+    try {
+      // interval 0 = no auto-poll (same default as OPA widget tabs);
+      // a module's `config.interval` can opt back in.
+      final sized = <String, dynamic>{
+        'width': '100%',
+        'height': '100%',
+        'interval': 0,
+        ...?_moduleConfigs[widgetId],
+      };
+      final renderer = availableWidgets[widgetId]?['renderer'];
+      if (renderer is Function) {
+        host.append(renderer(sized) as HTMLElement);
+      } else {
+        final app = _siteApps[widgetId];
+        Map<String, dynamic>? appConfig;
+        if (app is Map) {
+          appConfig = <String, dynamic>{};
+          if (app['config'] is Map) {
+            appConfig.addAll(
+                (app['config'] as Map).cast<String, dynamic>());
+          }
+          if (app['content'] is Map) {
+            appConfig.addAll(
+                (app['content'] as Map).cast<String, dynamic>());
+          }
+          appConfig['_widgetId'] = widgetId;
+        }
+        final tpl = appConfig != null && appConfig['template'] != null
+            ? <String, dynamic>{...appConfig, ...sized}
+            : <String, dynamic>{
+                'template': widgetId,
+                ...sized,
+                '_widgetId': widgetId,
+              };
+        host.append(initializeTemplateWidget(tpl));
+      }
+    } catch (e) {
+      host.append(_el('p', text: 'Could not load $widgetId: $e')
+        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:1rem;');
+    }
+    return pane;
+  }
 
   static const _taskScopes = [
     ('all', 'All'),
@@ -8191,7 +8348,7 @@ class OfficeApp {
             '📞 starts a video call; the ring reaches phones even when the app is closed.',
           ]),
         ],
-      'publication' || _ => [
+      'publication' => [
           ('Issues', [
             'An issue is one edition of the publication. It has a release date (which drives the public countdown), an edition label (e.g. b&w, colour, special), and an ordered list of documents.',
             'Create one with "+ Issue". The picker jumps to the first unfinished issue automatically.',
@@ -8219,6 +8376,11 @@ class OfficeApp {
             'The Pages / Fold (sheets) switcher shows individual pages or the physical folded sheets — each sheet pairs a front page with its back (1&12, 2&11…). "Print fold order" outputs pages in press order.',
             'Doc frames shrink their type to fit; attached article media appears first in the asset picker.',
             '"Print / PDF" produces a proof — each flatplan page prints on its own sheet at real size.',
+          ]),
+        ],
+      _ => [
+          (_moduleLabel(view), [
+            'A workspace tool configured for this site — it loads and manages its own data.',
           ]),
         ],
     };
