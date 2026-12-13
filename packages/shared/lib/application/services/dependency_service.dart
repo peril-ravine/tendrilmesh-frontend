@@ -42,7 +42,11 @@ const Map<String, Map<String, dynamic>> widgetDependencies = {
 ///   (`"village.hosted"`, `"summary.total"`). Absent → any successful
 ///   response counts as met.
 /// - `expect` (optional, default `true`): the value at [path] must equal
-///   this (bool/num/string/null compare).
+///   this (bool/num/string/null compare). The literal `'nonempty'`
+///   matches any non-empty List/Map/String (or any num) — for "the
+///   surface exists only while the backend has data" probes. With no
+///   `path`, the response root itself is the value (bare-list
+///   endpoints like `/api/booking/services` work).
 ///
 /// Results are cached briefly; any server mutation broadcast invalidates
 /// the cache so a toggle (host/unhost, feature flag, …) propagates
@@ -112,7 +116,11 @@ class DependencyService {
 
   bool _matches(String body, Map<String, dynamic> spec) {
     final path = spec['path']?.toString();
-    if (path == null || path.isEmpty) return true;
+    final hasPath = path != null && path.isNotEmpty;
+    final hasExpect = spec.containsKey('expect');
+
+    // No path and no expect → any successful response counts as met.
+    if (!hasPath && !hasExpect) return true;
 
     final dynamic decoded;
     try {
@@ -120,16 +128,29 @@ class DependencyService {
     } catch (_) {
       return false;
     }
-    if (decoded is! Map) return false;
 
     Object? value = decoded;
-    for (final seg in path.split('.')) {
-      if (value is! Map || !value.containsKey(seg)) return false;
-      value = value[seg];
+    if (hasPath) {
+      if (value is! Map) return false;
+      for (final seg in path.split('.')) {
+        if (value is! Map || !value.containsKey(seg)) return false;
+        value = value[seg];
+      }
     }
 
-    final expect = spec.containsKey('expect') ? spec['expect'] : true;
+    // Documented default: absent `expect` means `true`.
+    final expect = hasExpect ? spec['expect'] : true;
+    if (expect == 'nonempty') return _isNonEmpty(value);
     return _looseEquals(value, expect);
+  }
+
+  /// The `'nonempty'` expect: a List/Map/String with items, or any
+  /// num (0 is still a value). Null/empty/bool-false do not count.
+  bool _isNonEmpty(Object? v) {
+    if (v is List) return v.isNotEmpty;
+    if (v is Map) return v.isNotEmpty;
+    if (v is String) return v.isNotEmpty;
+    return v is num;
   }
 
   /// JSON values compare loosely: `1` matches `1.0`, `"true"` does not
