@@ -115,20 +115,26 @@ abstract final class Mat4 {
     ]);
   }
 
-  /// Translation * rotX * rotY * scale — for tilted quads (ground
-  /// planes, ramps). rotX pitches the quad's local +Y toward -Z.
-  static Float64List16 trsEuler(
-      Vec3 pos, double rotX, double rotY, double scale) {
-    final cx = _cos(rotX), sx = _sin(rotX);
-    final cy = _cos(rotY), sy = _sin(rotY);
-    // R = Ry * Rx (yaw then pitch), column-major.
+  /// Translation * rotX * rotY * non-uniform scale — for tilted
+  /// quads (ground planes, ramps, roof slopes). rotX pitches the
+  /// quad's local +Y toward -Z before yaw is applied.
+  static Float64List16 trsEuler3(Vec3 pos, double rotX, double rotY,
+      double sx, double sy, double sz) {
+    final cx = _cos(rotX), sxr = _sin(rotX);
+    final cy = _cos(rotY), syr = _sin(rotY);
+    // R = Ry * Rx * S, column-major.
     return Float64List16.fromList([
-      cy * scale, sy * sx * scale, -sy * cx * scale, 0, //
-      0, cx * scale, sx * scale, 0, //
-      sy * scale, -cy * sx * scale, cy * cx * scale, 0, //
+      cy * sx, syr * sxr * sx, -syr * cx * sx, 0, //
+      0, cx * sy, sxr * sy, 0, //
+      syr * sz, -cy * sxr * sz, cy * cx * sz, 0, //
       pos.x, pos.y, pos.z, 1,
     ]);
   }
+
+  /// Uniform-scale convenience wrapper.
+  static Float64List16 trsEuler(
+          Vec3 pos, double rotX, double rotY, double scale) =>
+      trsEuler3(pos, rotX, rotY, scale, scale, scale);
 
   static double _tan(double v) => _sin(v) / _cos(v);
 

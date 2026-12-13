@@ -62,7 +62,8 @@ class SceneNode {
   /// the renderer walk).
   Float64List16 localModel() => rotationX == 0
       ? Mat4.trs3(position, rotationY, scale.x, scale.y, scale.z)
-      : Mat4.trsEuler(position, rotationX, rotationY, scale.x);
+      : Mat4.trsEuler3(position, rotationX, rotationY,
+          scale.x, scale.y, scale.z);
 }
 
 /// A frame of scene state a game hands to the renderer.
