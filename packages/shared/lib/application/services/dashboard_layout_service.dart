@@ -30,7 +30,7 @@ enum DashboardLayout {
         DashboardLayout.div3d => '3D',
         DashboardLayout.div2d => 'Flat',
         DashboardLayout.cockpit => 'Cockpit',
-        DashboardLayout.opa => 'Application',
+        DashboardLayout.opa => 'Simplified',
       };
 
   /// Phosphor icon class for the layout switcher.
