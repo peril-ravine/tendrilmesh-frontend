@@ -27,10 +27,13 @@ class SpriteQuad extends Drawable {
   final bool billboard;
 }
 
-/// Flat colored quad (terrain tiles, debug volumes).
+/// Flat colored quad (terrain tiles, debug volumes, placeholder
+/// geometry). [billboard] yaws it toward the camera like SpriteQuad.
 class ColoredQuad extends Drawable {
-  const ColoredQuad(this.r, this.g, this.b, [this.a = 1]);
+  const ColoredQuad(this.r, this.g, this.b,
+      [this.a = 1, this.billboard = false]);
   final double r, g, b, a;
+  final bool billboard;
 }
 
 /// One renderable entity in the scene.

@@ -86,7 +86,11 @@ class EngineRenderer {
   void _draw(_DrawItem item, Float64List16 vp, Vec3 camPos) {
     final d = item.drawable;
     var model = item.world;
-    if (d is SpriteQuad && d.billboard) {
+    final billboards = switch (d) {
+      SpriteQuad(:final billboard) => billboard,
+      ColoredQuad(:final billboard) => billboard,
+    };
+    if (billboards) {
       // Yaw the quad to face the camera ( cylindrical billboard ).
       final n = item.node;
       final dx = camPos.x - n.position.x;
