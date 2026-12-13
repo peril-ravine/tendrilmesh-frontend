@@ -56,6 +56,7 @@ class DashboardLayoutService {
   static const DashboardLayout defaultLayout = DashboardLayout.opa;
 
   DashboardLayout _layout = defaultLayout;
+  bool _hasChoice = false;
   final StreamController<DashboardLayout> _changes =
       StreamController<DashboardLayout>.broadcast();
   bool _started = false;
@@ -63,11 +64,14 @@ class DashboardLayoutService {
   /// Remote preferences map as last read from /api/profile.
   Map<String, dynamic> _remotePreferences = {};
 
-  /// Effective layout — coerced into [allowedLayouts] so a stale stored
-  /// preference can't select a layout the site doesn't offer.
+  /// Effective layout — a stored/user choice wins when the site allows
+  /// it; otherwise the site-config default (`dashboard.default_layout`),
+  /// then [DashboardLayoutService.defaultLayout]/first allowed.
   DashboardLayout get layout {
     final allowed = allowedLayouts();
-    return allowed.contains(_layout) ? _layout : allowed.first;
+    if (_hasChoice && allowed.contains(_layout)) return _layout;
+    return configDefaultLayout() ??
+        (allowed.contains(_layout) ? _layout : allowed.first);
   }
 
   Stream<DashboardLayout> get changes => _changes.stream;
@@ -85,6 +89,7 @@ class DashboardLayoutService {
             DashboardLayout.values.where((l) => l.name == stored).firstOrNull;
         if (parsed != null) {
           _layout = parsed;
+          _hasChoice = true;
         }
       }
     } catch (e) {
@@ -123,13 +128,24 @@ class DashboardLayoutService {
   /// Switch layout, persist locally and to the user account, and notify
   /// listeners.
   void setLayout(DashboardLayout layout) {
-    if (layout == this.layout || !allowedLayouts().contains(layout)) return;
+    if (!allowedLayouts().contains(layout)) return;
+    if (layout == this.layout) {
+      // Re-affirming the effective layout still records it as an explicit
+      // choice so a later site-default change can't override the user.
+      if (!_hasChoice) {
+        _layout = layout;
+        _hasChoice = true;
+        unawaited(_persistRemote());
+      }
+      return;
+    }
     _applyLocal(layout);
     unawaited(_persistRemote());
   }
 
   void _applyLocal(DashboardLayout layout) {
     _layout = layout;
+    _hasChoice = true;
 
     try {
       window.localStorage.setItem(storageKey, layout.name);
@@ -181,6 +197,25 @@ class DashboardLayoutService {
       }
     } catch (_) {}
     return DashboardLayout.values;
+  }
+
+  /// Site-configured default layout from `site.dashboard.default_layout`
+  /// (or `defaultLayout`), coerced into [allowedLayouts]. Null when the
+  /// site declares no default — callers fall back to
+  /// [DashboardLayoutService.defaultLayout].
+  DashboardLayout? configDefaultLayout() {
+    try {
+      final dash = locator.get<ConfigService>().cachedConfig.dashboard;
+      final raw = dash['default_layout'] ?? dash['defaultLayout'];
+      if (raw == null) return null;
+      final parsed = DashboardLayout.values
+          .where((l) => l.name == raw.toString())
+          .firstOrNull;
+      if (parsed != null && allowedLayouts().contains(parsed)) {
+        return parsed;
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// The layout a section type belongs to, or null for layout-agnostic
