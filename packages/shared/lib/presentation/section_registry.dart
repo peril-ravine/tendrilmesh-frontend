@@ -64,6 +64,22 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Member',
     'renderer': renderMemberMessagesSection
   },
+  'memberAppointments': {
+    'category': 'Member',
+    'renderer': renderMemberAppointmentsSection
+  },
+  'memberOrders': {
+    'category': 'Member',
+    'renderer': renderMemberOrdersSection
+  },
+  'memberSite': {
+    'category': 'Member',
+    'renderer': renderMemberSiteSection
+  },
+  'memberVillage': {
+    'category': 'Member',
+    'renderer': renderMemberVillageSection
+  },
   'eventTimeline': {
     'category': 'Frontend',
     'renderer': renderEventTimelineSection
