@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'package:web/web.dart';
 import 'package:trellis_shared/trellis_shared.dart';
+import 'package:trellis_village/trellis_village.dart';
 import 'package:trellis_shared/presentation/opa/opa_view.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
 
@@ -32,6 +33,10 @@ class TrellisDashboard {
   /// Initialize the application
   Future<void> init() async {
     TrellisLogger.initStep('Starting Trellis Dashboard initialization');
+
+    // Village + social surface (X.3) — registers section/widget renderers
+    // into the shared registries; surfaces self-gate via /village/info.
+    installVillageSurface();
 
     try {
       // Get configuration from meta tags

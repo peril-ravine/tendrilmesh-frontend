@@ -3,15 +3,18 @@ library trellis_office;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 import 'package:web/web.dart';
+import 'package:trellis_shared/e2ee/e2ee.dart';
+import 'package:trellis_shared/e2ee/e2ee_session.dart';
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:trellis_shared/presentation/dom.dart';
 import 'package:trellis_shared/presentation/opa/ui_kit.dart';
 import 'package:trellis_shared/presentation/opa/markdown.dart';
 import 'package:trellis_shared/presentation/opa/image_picker.dart';
 import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
-import 'package:trellis_shared/node/models.dart' show kQuickReactions;
+import 'package:trellis_shared/mobile_client/models.dart' show kQuickReactions;
 import 'package:trellis_shared/domain/value_objects/design_tokens.dart';
 import 'package:trellis_shared/widgets/templates/bundled_templates.dart';
 
@@ -36,12 +39,14 @@ void main() {
 class OfficeApp {
   late ApiClient _api;
   late AuthService _auth;
+  late BindService _bind;
   WebSocketClient? _wsClient;
   String _wsUrl = '';
   List<String> _wsUrls = const [];
   MeshVideoRoom? _videoRoom;
   StreamSubscription<VideoRoomEvent>? _videoSub;
   HTMLElement? _callOverlay;
+  Timer? _callSasTimer;
   Map<String, dynamic>? _callUser;
   List<Map<String, dynamic>> _iceServers = const [];
 
@@ -50,18 +55,53 @@ class OfficeApp {
   HTMLElement? _chatListBox;
   HTMLElement? _chatThreadBox;
   HTMLElement? _chatInputRow;
+  HTMLElement? _chatCallBtn;
   HTMLElement? _chatReplyBar;
   Map<String, dynamic>? _chatReplyTo;
   Timer? _presenceTimer;
   List<Map<String, dynamic>> _chatConvos = [];
   Map<String, dynamic>? _chatDetail;
   int? _chatConvId;
+  String? _chatScrollKey;
+  String _chatSig = '';
   Timer? _chatTimer;
   int _chatUserId = 0;
   Map<String, dynamic>? _chatUser;
   StreamSubscription<Map<String, dynamic>>? _chatLiveSub;
+
+  /// E2EE chat state — decrypted payloads keyed by message id, plus a
+  /// blob-URL cache so re-renders don't re-decrypt attachments.
+  E2eeSession? _e2ee;
+  bool _chatE2eeOn = false;
+  final Map<int, Map<String, dynamic>> _chatPlain = {};
+  final Map<int, Map<String, dynamic>> _chatPlainPoll = {};
+  /// Rendered thread rows keyed by message id — polls patch rows
+  /// incrementally (append new, rebuild changed) instead of
+  /// recreating the whole thread DOM every refresh.
+  final Map<int, HTMLElement> _chatMsgNodes = {};
+  final Map<int, String> _chatMsgSigs = {};
+  String _chatConvKey = '';
+
+  /// Send queue (prototype's crypto-init queue): messages typed before
+  /// an e2ee conversation's keys are unlocked wait here and flush in
+  /// order — they must never go out plaintext or die on a crypto
+  /// exception. Survives tab switches via [_resetChatDom].
+  final List<({int convId, String body, Map<String, dynamic>? replyTo, bool e2ee})>
+      _chatQueue = [];
+  bool _chatFlushing = false;
+
+  /// Conversations whose e2ee key is currently unwrapped — lets the
+  /// send queue encrypt without refetching detail for the open thread.
+  final Set<int> _e2eeReadyConvs = {};
+  final Map<String, String> _attBlobCache = {};
   StreamSubscription<Map<String, dynamic>>? _liveSub;
   StreamSubscription<Map<String, dynamic>>? _liveContentSub;
+
+  /// Live-channel state for the chat status indicator — updated by
+  /// [WebSocketClient.connectionState]; false while reconnecting or
+  /// when no socket is configured (poll fallback).
+  bool _wsLive = false;
+  StreamSubscription<bool>? _wsStateSub;
   HTMLElement? _ringOverlay;
   String _ringSlug = '';
   String _siteDomain = '';
@@ -91,7 +131,7 @@ class OfficeApp {
   // Studio state — Desk (notes) and Tasks are per-user private
   // surfaces backed by /api/studio/*; Publication is the shared
   // editorial pipeline.
-  String _view = 'publication'; // 'desk' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'projects' | 'chat' | 'publication'
+  String _view = 'desk'; // 'desk' | 'meetings' | 'ledger' | 'shipments' | 'events' | 'projects' | 'chat' | 'publication'
 
   /// Top-level modules in tab order. A node's site-def can restrict
   /// this via `office.modules` (e.g. a newspaper site with no use for
@@ -118,6 +158,8 @@ class OfficeApp {
   final List<String> _widgetModuleIds = [];
   final Map<String, String> _moduleLabels = {};
   final Map<String, Map<String, dynamic>> _moduleConfigs = {};
+  final Map<String, OfficeModuleManifest> _moduleManifests = {};
+  final Map<String, OfficeFormSpec> _formSpecs = {};
   Map<String, dynamic> _siteApps = const {};
   List<(String, String)> _moduleTabs = [
     for (final d in _viewDefs) (d.$1, d.$2),
@@ -132,9 +174,319 @@ class OfficeApp {
     'ledger',
     'events',
   };
+
+  /// Built-in module manifests (Workstream M) — the declarative form of
+  /// each view's action buttons. A site-def `office.modules[].manifest`
+  /// overrides the default for that module; modules with neither render
+  /// their hand-placed buttons as before.
+  static const _defaultModuleManifests = {
+    'meetings': {
+      'actions': [
+        {
+          'id': 'new',
+          'label': '+ Meeting',
+          'handler': 'office.meeting.new',
+          'primary': true,
+          'scope': 'module',
+        },
+        {
+          'id': 'held',
+          'label': 'Mark held',
+          'handler': 'office.meeting.held',
+          'requirements': {
+            'record_where': {'status': {'neq': 'held'}},
+          },
+        },
+        {
+          'id': 'reopen',
+          'label': 'Reopen',
+          'handler': 'office.meeting.reopen',
+          'requirements': {
+            'record_where': {'status': 'cancelled'},
+          },
+        },
+        {
+          'id': 'cancel',
+          'label': 'Cancel meeting',
+          'handler': 'office.meeting.cancel',
+          'danger': true,
+          'requirements': {
+            'record_where': {'status': {'neq': 'cancelled'}},
+          },
+        },
+        {
+          'id': 'delete',
+          'label': 'Delete',
+          'handler': 'office.meeting.delete',
+          'danger': true,
+          'confirm': 'Delete this meeting?',
+          'requirements': {
+            'any_of': ['creator', 'admin'],
+          },
+        },
+      ],
+    },
+    'ledger': {
+      'actions': [
+        {
+          'id': 'export_csv',
+          'label': 'Export CSV',
+          'handler': 'office.ledger.exportCsv',
+          'scope': 'module',
+          'title': 'Download the listed entries as CSV',
+        },
+        {
+          'id': 'import_csv',
+          'label': 'Import CSV…',
+          'handler': 'office.ledger.importCsv',
+          'scope': 'module',
+          'title':
+              'Import entries from a CSV (e.g. Stripe or Sheets export)',
+        },
+      ],
+    },
+    'shipments': {
+      'actions': [
+        {
+          'id': 'new',
+          'label': '+ Shipment',
+          'handler': 'office.shipment.new',
+          'primary': true,
+          'scope': 'module',
+        },
+        {
+          'id': 'fill_subscribers',
+          'label': 'Fill from subscribers…',
+          'handler': 'office.shipment.fillSubscribers',
+          'title':
+              'Add every active subscriber as an order (name + mailing address)',
+          'requirements': {
+            'record_where': {'status': {'neq': 'cancelled'}},
+          },
+        },
+        {
+          'id': 'done',
+          'label': 'Mark done',
+          'handler': 'office.shipment.done',
+          'requirements': {
+            'record_where': {'status': 'open'},
+          },
+        },
+        {
+          'id': 'cancel',
+          'label': 'Cancel shipment',
+          'handler': 'office.shipment.cancel',
+          'danger': true,
+          'requirements': {
+            'record_where': {'status': 'open'},
+          },
+        },
+        {
+          'id': 'reopen',
+          'label': 'Reopen',
+          'handler': 'office.shipment.reopen',
+          'requirements': {
+            'record_where': {'status': {'in': ['done', 'cancelled']}},
+          },
+        },
+        {
+          'id': 'delete',
+          'label': 'Delete',
+          'handler': 'office.shipment.delete',
+          'danger': true,
+          'requirements': {
+            'any_of': ['creator', 'admin'],
+          },
+        },
+      ],
+    },
+    'subscribers': {
+      'actions': [
+        {
+          'id': 'import_csv',
+          'label': 'Import CSV…',
+          'handler': 'office.subscriber.importCsv',
+          'scope': 'module',
+          'title': 'Import subscribers from a CSV',
+        },
+      ],
+    },
+    'events': {
+      'actions': [
+        {
+          'id': 'new',
+          'label': '+ Event',
+          'handler': 'office.event.new',
+          'primary': true,
+          'scope': 'module',
+        },
+        {
+          'id': 'confirm',
+          'label': 'Confirm',
+          'handler': 'office.event.confirm',
+          'requirements': {
+            'record_where': {'status': 'planning'},
+          },
+        },
+        {
+          'id': 'done',
+          'label': 'Mark done',
+          'handler': 'office.event.done',
+          'requirements': {
+            'record_where': {'status': 'confirmed'},
+          },
+        },
+        {
+          'id': 'cancel',
+          'label': 'Cancel event',
+          'handler': 'office.event.cancel',
+          'danger': true,
+          'requirements': {
+            'record_where': {'status': 'confirmed'},
+          },
+        },
+        {
+          'id': 'reopen',
+          'label': 'Reopen',
+          'handler': 'office.event.reopen',
+          'requirements': {
+            'record_where': {'status': {'in': ['done', 'cancelled']}},
+          },
+        },
+        {
+          'id': 'delete',
+          'label': 'Delete',
+          'handler': 'office.event.delete',
+          'danger': true,
+          'confirm': 'Delete this event?',
+          'requirements': {
+            'any_of': ['creator', 'admin'],
+          },
+        },
+      ],
+    },
+    'projects': {
+      'actions': [
+        {
+          'id': 'new',
+          'label': '+ Project',
+          'handler': 'office.project.new',
+          'primary': true,
+          'scope': 'module',
+        },
+        {
+          'id': 'delete',
+          'label': 'Delete project',
+          'handler': 'office.project.delete',
+          'danger': true,
+          'confirm': 'Delete this project and its links?',
+          'requirements': {
+            'any_of': ['owner', 'admin'],
+          },
+        },
+      ],
+    },
+    'desk': {
+      'actions': [
+        {
+          'id': 'new_note',
+          'label': '+ Note',
+          'handler': 'office.desk.newNote',
+          'scope': 'module',
+        },
+      ],
+    },
+  };
+
+  /// Built-in form specs (Workstream N) — baseline client-side
+  /// validation mirroring the server rules. Site-def `office.forms`
+  /// merges over these per form id.
+  static const _defaultFormSpecs = {
+    'ledger_entry': {
+      'fields': [
+        {
+          'name': 'kind',
+          'type': 'select',
+          'required': true,
+          'enum': [
+            'income',
+            'expense',
+            'contribution',
+            'inventory_in',
+            'inventory_out',
+            'inventory_adjust',
+          ],
+        },
+        {
+          'name': 'amount',
+          'type': 'number',
+          'required': true,
+          'min': 0.01,
+          'when': {
+            'field': 'kind',
+            'in': ['income', 'expense', 'contribution'],
+          },
+          'message': 'Enter an amount greater than zero.',
+        },
+        {
+          'name': 'qty',
+          'type': 'number',
+          'required': true,
+          'when': {
+            'field': 'kind',
+            'in': [
+              'inventory_in',
+              'inventory_out',
+              'inventory_adjust',
+            ],
+          },
+        },
+        {
+          'name': 'item',
+          'type': 'text',
+          'required': true,
+          'when': {
+            'field': 'kind',
+            'in': [
+              'inventory_in',
+              'inventory_out',
+              'inventory_adjust',
+            ],
+          },
+        },
+        {
+          'name': 'date',
+          'type': 'date',
+          'pattern': '^\\d{4}-\\d{2}-\\d{2}\$',
+        },
+        {'name': 'note', 'type': 'text', 'max_length': 500},
+      ],
+    },
+    'subscriber': {
+      'fields': [
+        {'name': 'name', 'type': 'text', 'required': true, 'max_length': 120},
+        {'name': 'email', 'type': 'text', 'max_length': 160},
+        {'name': 'addr1', 'type': 'text', 'max_length': 160},
+        {'name': 'addr2', 'type': 'text', 'max_length': 160},
+        {'name': 'city', 'type': 'text', 'max_length': 80},
+        {'name': 'state', 'type': 'text', 'max_length': 40},
+        {'name': 'zip', 'type': 'text', 'max_length': 20},
+        {
+          'name': 'since',
+          'type': 'date',
+          'pattern': '^\\d{4}-\\d{2}-\\d{2}\$',
+        },
+        {
+          'name': 'expires',
+          'type': 'date',
+          'pattern': '^\\d{4}-\\d{2}-\\d{2}\$',
+        },
+        {'name': 'note', 'type': 'text', 'max_length': 300},
+      ],
+    },
+  };
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
-  List<Map<String, dynamic>> _tasks = [];
   String _taskScope = 'all'; // 'all' | 'today' | 'upcoming' | 'done'
   List<Map<String, dynamic>> _meetings = [];
   Map<String, dynamic>? _meeting;
@@ -148,14 +500,14 @@ class OfficeApp {
   String? _ledgerEditing;
 
   // Desk calendar
-  String _deskTab = 'notes'; // 'notes' | 'calendar' | 'tasks'
+  String _deskTab = 'calendar'; // 'calendar' | 'tasks' | 'notes'
   List<Map<String, dynamic>> _calEvents = [];
   List<String> _calFeeds = [];
+  String _calSig = '';
+  String _ledgerSummarySig = '';
   DateTime _calMonth = DateTime.now();
   DateTime _calSelected = DateTime.now();
-  bool _calLoading = false;
   bool _calLoaded = false;
-  String? _calError;
   List<Map<String, dynamic>> _shipments = [];
   Map<String, dynamic>? _shipment;
   String _shipScope = 'open'; // 'open' | 'done' | 'all'
@@ -185,7 +537,7 @@ class OfficeApp {
 
   static const _kinds = [
     'article', 'artwork', 'letter', 'photo', 'column',
-    'want_ad', 'crossword', 'doodle', 'other',
+    'want_ad', 'crossword', 'doodle', 'retraction', 'other',
   ];
   static const _statusLabels = {
     '': 'All',
@@ -223,6 +575,199 @@ class OfficeApp {
     _api.initializeFromStorage();
     _api.onUnauthorized = _handleUnauthorized;
     locator.register<ApiClient>(_api);
+    // BindService — render-on-change data binding for desk lists
+    // (Roadmap K). The fetcher hits the batched /studio/bind endpoint;
+    // bind_data items are mirrored into _notes/_tasks so detail-pane
+    // and calendar logic keeps working off the same payload.
+    _bind = BindService(fetcher: (keys) async {
+      final q = <String>['keys=${keys.join(',')}'];
+      if (keys.contains('tasks')) q.add('tasks_scope=$_taskScope');
+      if (keys.contains('meetings')) q.add('meetings_scope=$_meetScope');
+      if (keys.contains('shipments')) q.add('shipments_status=$_shipScope');
+      if (keys.contains('events')) q.add('events_scope=$_eventScope');
+      if (keys.contains('projects')) q.add('projects_scope=$_projScope');
+      if (keys.contains('subscribers')) {
+        q.add('subscribers_status=$_subStatusFilter');
+      }
+      if (keys.contains('ledger')) {
+        if (_ledgerKindFilter.isNotEmpty) {
+          q.add('ledger_kind=$_ledgerKindFilter');
+        }
+        if (_ledgerFrom.isNotEmpty) q.add('ledger_from=$_ledgerFrom');
+        if (_ledgerTo.isNotEmpty) q.add('ledger_to=$_ledgerTo');
+      }
+      final data = await _api.getJson('/studio/bind?${q.join('&')}');
+      final bd = ((data['bind_data'] as Map?) ?? const {})
+          .cast<String, dynamic>();
+      _prepareBindPayload(bd);
+      _syncBindLists(bd);
+      // Synthetic scalar key — the server doesn't know it (returns
+      // null), the fetcher computes it from the mirrored list, and
+      // BindService's scalar path diff-writes the counts header.
+      if (bd.containsKey('sub_counts')) {
+        bd['sub_counts'] = _subCountsLabel();
+      }
+      return bd;
+    });
+    _bind.registerRows('notes',
+        template: 'office_note_row', mapRow: _noteBindRow);
+    _bind.registerRows('tasks',
+        template: 'office_task_row', mapRow: _taskBindRow);
+    _bind.onAction('note-open', (el, _) {
+      final slug = el.getAttribute('data-slug') ?? '';
+      if (slug.isEmpty) return;
+      _guard(() async {
+        await _loadNote(slug);
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    _bind.onAction('task-toggle', (el, _) {
+      final slug = el.getAttribute('data-slug') ?? '';
+      if (slug.isEmpty) return;
+      final done = el is HTMLInputElement ? el.checked : false;
+      _guard(() async {
+        await _api.putJson('/studio/tasks/$slug', body: {'done': done});
+        await _bind.refresh(force: true);
+      });
+    });
+    _bind.onAction('task-del', (el, ev) {
+      ev.stopPropagation();
+      final slug = el.getAttribute('data-slug') ?? '';
+      if (slug.isEmpty) return;
+      _guard(() async {
+        if (!window.confirm('Delete this task?')) return;
+        await _api.delete('/studio/tasks/$slug');
+        await _bind.refresh(force: true);
+      });
+    });
+    // Calendar is a composite payload ({events, feeds}) — the map
+    // handler owns change detection and repaints the pane in place.
+    _bind.registerMapHandler('calendar', _onCalendarPayload);
+    // Pick-list views (meetings/shipments/events/venues/projects)
+    // share office_pick_bind_row — per-key row mapping computes the
+    // same title/subtitle/selected vars the imperative rows did.
+    _bind.registerRows('meetings',
+        template: 'office_pick_bind_row', mapRow: _meetingBindRow);
+    _bind.registerRows('shipments',
+        template: 'office_pick_bind_row', mapRow: _shipmentBindRow);
+    _bind.registerRows('events',
+        template: 'office_pick_bind_row', mapRow: _eventBindRow);
+    _bind.registerRows('venues',
+        template: 'office_pick_bind_row', mapRow: _venueBindRow);
+    _bind.registerRows('projects',
+        template: 'office_pick_bind_row', mapRow: _projectBindRow);
+    _bind.onAction('meeting-open', (el, _) {
+      _meetingFormOpen = false;
+      _openPickRow(el.getAttribute('data-slug') ?? '', _loadMeeting);
+    });
+    _bind.onAction('shipment-open', (el, _) {
+      _shipFormOpen = false;
+      _openPickRow(el.getAttribute('data-slug') ?? '', _loadShipment);
+    });
+    _bind.onAction('event-open', (el, _) {
+      _eventFormOpen = false;
+      _openPickRow(el.getAttribute('data-slug') ?? '', _loadEvent);
+    });
+    _bind.onAction('venue-open', (el, _) {
+      _venueFormOpen = false;
+      _openPickRow(el.getAttribute('data-slug') ?? '', _loadVenue);
+    });
+    _bind.onAction('project-open', (el, _) {
+      _projFormOpen = false;
+      _openPickRow(el.getAttribute('data-slug') ?? '', _loadProject);
+    });
+    // Ledger: entries bind as rows; the summary is a composite
+    // payload whose handler repaints the pane (cards + inventory +
+    // streams are shell-rendered) only when it actually changes.
+    _bind.registerRows('ledger',
+        template: 'office_ledger_row', mapRow: _ledgerBindRow);
+    _bind.registerMapHandler('ledger_summary', _onLedgerSummaryPayload);
+    _bind.onAction('ledger-edit', (el, _) {
+      final slug = el.getAttribute('data-slug') ?? '';
+      if (slug.isEmpty) return;
+      _ledgerEditing = slug;
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
+    _bind.onAction('ledger-del', (el, ev) {
+      ev.stopPropagation();
+      final slug = el.getAttribute('data-slug') ?? '';
+      if (slug.isEmpty) return;
+      _guard(() async {
+        if (!window.confirm('Delete this ledger entry?')) return;
+        await _api.delete('/studio/ledger/entries/$slug');
+        await _loadLedger();
+        _status('Entry deleted.');
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    // Subscribers: rows bind; the counts header is a synthetic
+    // scalar key computed in the fetcher.
+    _bind.registerRows('subscribers',
+        template: 'office_subscriber_row', mapRow: _subscriberBindRow);
+    _bind.onAction('sub-edit', (el, _) {
+      final slug = el.getAttribute('data-slug') ?? '';
+      if (slug.isEmpty) return;
+      _subEditing = slug;
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
+    _bind.onAction('sub-del', (el, ev) {
+      ev.stopPropagation();
+      final slug = el.getAttribute('data-slug') ?? '';
+      if (slug.isEmpty) return;
+      final s = _subscribers
+          .where((e) => '${e['slug']}' == slug)
+          .firstOrNull;
+      _guard(() async {
+        if (!window.confirm(
+            'Remove ${s?['name'] ?? 'this subscriber'} from the subscriber list?')) {
+          return;
+        }
+        await _api.delete('/studio/subscribers/$slug');
+        if (_subEditing == slug) _subEditing = null;
+        await _loadSubscribers();
+        _status('Subscriber removed.');
+        _rerender(document.getElementById('app') as HTMLElement,
+            _lastUser!);
+      });
+    });
+    // Prototype-style background poll — fetches only keys whose
+    // [data-bind] targets are actually on screen, skips hidden tabs.
+    _bind.startPolling();
+    // Warm office row/form templates up front so list rendering can
+    // stay synchronous via renderFragmentCached. localStorage keeps
+    // them warm across sessions; first-ever load falls back to the
+    // bundled copies.
+    for (final key in const [
+      'office_pick_row',
+      'office_doc_row',
+      'office_note_row',
+      'office_task_row',
+      'office_order_row',
+      'office_slot_row',
+      'office_ledger_row',
+      'office_subscriber_row',
+      'office_conv_row',
+      'office_meeting_form',
+      'office_slot_input_row',
+      'office_event_form',
+      'office_shipment_form',
+      'office_cons_row',
+      'office_subscriber_form',
+      'office_ledger_form',
+      'office_venue_form',
+      'office_project_form',
+      'office_chat_msg',
+      'office_assembly_row',
+      'office_poll_card',
+      'office_call_panel',
+      'office_call_room_row',
+    ]) {
+      unawaited(TemplateService().fetch(key));
+    }
     // Widgets resolve `tokens.*` style refs through StyleResolver —
     // register a tokenless default now; _loadOfficeModules replaces it
     // with the node's real design tokens once site-config arrives.
@@ -303,6 +848,16 @@ class OfficeApp {
         await _loadAllData();
       } catch (e) {
         _loadErrors['publication'] = '$e';
+      }
+      // _loadAllData only covers publication — the active view's own
+      // datasets (desk tasks/notes, meetings, ledger…) load lazily on
+      // tab switch, so boot must do the same or Desk renders empty
+      // until first interaction. Skipped for publication (already
+      // loaded above); _loadViewData records _loadErrors[_view].
+      if (_view != 'publication') {
+        try {
+          await _loadViewData();
+        } catch (_) {}
       }
       // _rerender (not _renderShell) — it clears the "Loading Office…"
       // placeholder and surfaces render exceptions instead of leaving
@@ -398,11 +953,17 @@ class OfficeApp {
 
   Future<void> _loadDocs() async {
     final q = _statusFilter.isEmpty ? '' : '?status=$_statusFilter';
-    final data = await _api.getJson('/pencraft/docs$q');
-    _docs = ((data['docs'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((e) => e.cast<String, dynamic>())
-        .toList();
+    // Warm the row template alongside the data so _docRow can render
+    // synchronously from the cache.
+    await Future.wait([
+      _api.getJson('/pencraft/docs$q').then((data) {
+        _docs = ((data['docs'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+      }),
+      TemplateService().fetch('office_doc_row'),
+    ]);
   }
 
   Future<void> _loadDoc(String slug) async {
@@ -412,25 +973,296 @@ class OfficeApp {
 
   // ---------- studio data ----------
 
+  /// Mirror bind_data list payloads into the imperative state the
+  /// detail panes still read (_notes for auto-select).
+  /// Payload prep that must happen before caching: the ledger's
+  /// running balance is positional (oldest→newest accumulation), so
+  /// it's injected per-row here — mapRow stays stateless.
+  void _prepareBindPayload(Map<String, dynamic> bd) {
+    final led = bd['ledger'];
+    if (led is! Map) return;
+    final items = (led['items'] as List?) ?? const [];
+    final bal = <String, int>{};
+    var run = 0;
+    for (final e in items.reversed) {
+      if (e is! Map) continue;
+      final amt = (e['amount_cents'] as num?)?.toInt() ?? 0;
+      run += switch ('${e['kind']}') {
+        'income' || 'contribution' => amt,
+        'expense' || 'inventory_in' => -amt,
+        _ => 0,
+      };
+      bal['${e['slug']}'] = run;
+    }
+    for (final e in items) {
+      if (e is Map) e['balance_cents'] = bal['${e['slug']}'] ?? 0;
+    }
+  }
+
+  void _syncBindLists(Map<String, dynamic> bd) {
+    List<Map<String, dynamic>> itemsOf(String key) {
+      final p = bd[key];
+      if (p is! Map) return const [];
+      return ((p['items'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+
+    if (bd.containsKey('notes')) _notes = itemsOf('notes');
+    if (bd.containsKey('ledger')) _ledgerEntries = itemsOf('ledger');
+    // Pick-list views keep their Dart list fields in sync so detail
+    // preloads, empty states, and scope chips keep working off the
+    // same payload the bound rows render from.
+    if (bd.containsKey('meetings')) _meetings = itemsOf('meetings');
+    if (bd.containsKey('shipments')) _shipments = itemsOf('shipments');
+    if (bd.containsKey('events')) _events = itemsOf('events');
+    if (bd.containsKey('venues')) _venues = itemsOf('venues');
+    if (bd.containsKey('projects')) _projects = itemsOf('projects');
+    if (bd.containsKey('subscribers')) _subscribers = itemsOf('subscribers');
+  }
+
+  /// Template vars for one bound note row — the same computation
+  /// _noteRow used to do imperatively.
+  Map<String, dynamic> _noteBindRow(Map<String, dynamic> n) {
+    final slug = '${n['slug']}';
+    final preview = ('${n['body'] ?? ''}')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final pinned = n['pinned'] == true;
+    final label = ('${n['title'] ?? ''}').isNotEmpty
+        ? '${n['title']}'
+        : (preview.isEmpty ? '(empty note)' : preview);
+    return {
+      'slug': slug,
+      'selected': slug == '${_note?['slug']}',
+      'pinned': pinned,
+      'pin': pinned ? '📌 ' : '',
+      'label': label,
+      'updated': _fmtStamp('${n['updated_at']}'),
+    };
+  }
+
+  /// Template vars for one bound task row.
+  Map<String, dynamic> _taskBindRow(Map<String, dynamic> t) {
+    final slug = '${t['slug']}';
+    final done = t['done'] == true;
+    final due = '${t['due'] ?? ''}';
+    final today = _todayStr();
+    final list = '${t['list'] ?? ''}';
+    return {
+      'slug': slug,
+      'done': done,
+      'text': '${t['text']}',
+      'due': due.isNotEmpty,
+      'due_label': due.isEmpty
+          ? ''
+          : (due == today ? 'today' : _fmtDueDate(due)),
+      'due_today': due == today,
+      'due_overdue': !done && due.isNotEmpty && due.compareTo(today) < 0,
+      'list': list,
+    };
+  }
+
+  /// Delegated click target for bound pick rows — loads the detail
+  /// and rerenders (user-initiated, so a shell repaint is correct).
+  void _openPickRow(
+      String slug, Future<void> Function(String slug) load) {
+    if (slug.isEmpty) return;
+    _guard(() async {
+      await load(slug);
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
+  }
+
+  /// Template vars for one bound meeting row — same computation
+  /// _meetingRow used to do imperatively.
+  Map<String, dynamic> _meetingBindRow(Map<String, dynamic> m) {
+    final slug = '${m['slug']}';
+    final status = '${m['status'] ?? 'planning'}';
+    final when = '${m['scheduled_start'] ?? ''}';
+    final lead = status == 'planning' && when.isEmpty
+        ? 'polling for a time · ${((m['slots'] as List?) ?? const []).length} slots'
+        : when.isNotEmpty
+            ? _fmtSlot(when)
+            : status;
+    return {
+      'action': 'meeting-open',
+      'slug': slug,
+      'title': '${m['title'] ?? '(untitled)'}',
+      'subtitle': '$lead · ${_meetStatusName(status)}',
+      'selected': slug == '${_meeting?['slug']}' && !_meetingFormOpen,
+    };
+  }
+
+  /// Template vars for one bound shipment row.
+  Map<String, dynamic> _shipmentBindRow(Map<String, dynamic> s) {
+    final slug = '${s['slug']}';
+    final p = (s['progress'] as Map?) ?? const {};
+    final total = (p['total'] as num?)?.toInt() ?? 0;
+    final shipped = (p['shipped'] as num?)?.toInt() ?? 0;
+    final status = '${s['status'] ?? 'open'}';
+    return {
+      'action': 'shipment-open',
+      'slug': slug,
+      'title': '${s['title'] ?? '(untitled)'}',
+      'subtitle': '$shipped/$total shipped · ${_shipStatusName(status)}',
+      'selected': slug == '${_shipment?['slug']}' && !_shipFormOpen,
+    };
+  }
+
+  /// Template vars for one bound event row.
+  Map<String, dynamic> _eventBindRow(Map<String, dynamic> e) {
+    final slug = '${e['slug']}';
+    final expected = (e['expected_cents'] as num?)?.toInt();
+    return {
+      'action': 'event-open',
+      'slug': slug,
+      'title': '${e['title'] ?? '(untitled)'}',
+      'subtitle':
+          '${_eventWhen(e)}${expected != null && expected > 0 ? ' · est. ${_fmtMoney(expected)}' : ''} · ${_eventStatusName('${e['status']}')}',
+      'selected': slug == '${_event?['slug']}' && !_eventFormOpen,
+    };
+  }
+
+  /// Template vars for one bound venue row.
+  Map<String, dynamic> _venueBindRow(Map<String, dynamic> v) {
+    final slug = '${v['slug']}';
+    final avg = v['rating_avg'] as num?;
+    final count = (v['rating_count'] as num?)?.toInt() ?? 0;
+    return {
+      'action': 'venue-open',
+      'slug': slug,
+      'title': '${v['name'] ?? '(unnamed)'}',
+      'subtitle':
+          '${v['location'] ?? ''}${avg != null ? ' · ${_stars(avg)} ($count)' : ''}',
+      'selected': slug == '${_venue?['slug']}' && !_venueFormOpen,
+    };
+  }
+
+  /// Template vars for one bound project row.
+  Map<String, dynamic> _projectBindRow(Map<String, dynamic> p) {
+    final slug = '${p['slug']}';
+    final links = (p['links'] as List?) ?? const [];
+    final series = '${p['series'] ?? ''}';
+    final due = p['due_date'] != null ? '${p['due_date']}' : '';
+    return {
+      'action': 'project-open',
+      'slug': slug,
+      'title': '${p['title'] ?? '(untitled)'}',
+      'subtitle':
+          '${series.isNotEmpty ? '$series · ' : ''}${due.isNotEmpty ? 'due $due · ' : ''}${'${p['stage'] ?? 'active'}'} · ${links.length} link${links.length == 1 ? '' : 's'}',
+      'selected': slug == '${_project?['slug']}' && !_projFormOpen,
+    };
+  }
+
+  /// Template vars for one bound ledger entry row — same computation
+  /// _ledgerRow used to do imperatively; `balance_cents` is injected
+  /// per-row by _prepareBindPayload.
+  Map<String, dynamic> _ledgerBindRow(Map<String, dynamic> e) {
+    final slug = '${e['slug']}';
+    final kind = '${e['kind']}';
+    final isMoney = _moneyKinds.contains(kind);
+    final cents = (e['amount_cents'] as num?)?.toInt() ?? 0;
+    final amountLabel = switch (kind) {
+      'expense' => '-${_fmtMoney(cents)}',
+      'inventory_in' => cents > 0 ? '-${_fmtMoney(cents)}' : '',
+      _ => _fmtMoney(cents, sign: true),
+    };
+    final desc = isMoney
+        ? ('${e['category'] ?? ''}'.isEmpty ? '—' : '${e['category']}')
+        : '${e['item'] ?? ''}${e['qty'] != null ? ' · ${_fmtQty(e['qty'])} ${e['unit'] ?? ''}'.trim() : ''}';
+    return {
+      'slug': slug,
+      'date': _fmtDate('${e['entry_date']}'),
+      'kind_label': _ledgerKindLabel(kind),
+      'flag': '${e['flag'] ?? ''}',
+      'desc': desc,
+      'note': '${e['note'] ?? ''}',
+      'amount': amountLabel,
+      'neg': kind == 'expense' || kind == 'inventory_in',
+      'balance':
+          _fmtMoney((e['balance_cents'] as num?)?.toInt() ?? 0),
+      'created_by': '${e['created_by_name'] ?? ''}',
+      'can_moderate': _canModerateEntry(e),
+    };
+  }
+
+  /// "N shown · A active · L lapsed" over the (filtered) list —
+  /// bound scalar for the subscribers counts header.
+  String _subCountsLabel() {
+    final active = _subscribers
+        .where((s) =>
+            '${s['sub_status']}' != 'lapsed' && s['expired'] != true)
+        .length;
+    return '${_subscribers.length} shown · $active active · '
+        '${_subscribers.length - active} lapsed';
+  }
+
+  /// Template vars for one bound subscriber row — same computation
+  /// _subscriberRow used to do imperatively.
+  Map<String, dynamic> _subscriberBindRow(Map<String, dynamic> s) {
+    final slug = '${s['slug']}';
+    final expired = s['expired'] == true;
+    final lapsed = '${s['sub_status']}' == 'lapsed' || expired;
+    final addr = _subAddressLine(s);
+    return {
+      'slug': slug,
+      'name': '${s['name']}${lapsed ? '  (lapsed)' : ''}',
+      'lapsed': lapsed,
+      'meta': [
+        addr,
+        '${s['email'] ?? ''}',
+        '${s['since'] ?? ''}'.isNotEmpty ? 'since ${s['since']}' : '',
+        '${s['expires'] ?? ''}'.isNotEmpty
+            ? (expired ? 'ended ${s['expires']}' : 'ends ${s['expires']}')
+            : '',
+        '${s['last_payment'] ?? ''}'.isNotEmpty
+            ? 'last paid ${s['last_payment']}'
+            : '',
+      ].where((e) => e.isNotEmpty).join(' · '),
+      'can_moderate': _canModerateEntry(s),
+    };
+  }
+
+  /// Bind payload handler for `ledger_summary` — signature-gated so
+  /// quiet polls produce zero DOM writes; on real change the whole
+  /// ledger pane is swapped (summary cards, streams, and inventory
+  /// are shell-rendered and all derive from this payload).
+  void _onLedgerSummaryPayload(Map<String, dynamic> payload) {
+    final sig = jsonEncode(payload);
+    if (sig == _ledgerSummarySig) return;
+    _ledgerSummarySig = sig;
+    _ledgerSummary = payload;
+    _repaintLedgerPane();
+  }
+
+  /// Swap just the ledger pane — scoped repaint, not a shell rerender.
+  void _repaintLedgerPane() {
+    final old = document.getElementById('office-ledger-pane');
+    if (old == null) return;
+    old.replaceWith(_ledgerPane());
+    _bind.glean();
+    // Rows for the fresh [data-bind] containers come from cache.
+    _bind.reapply();
+  }
+
   Future<void> _loadNotes() async {
-    final data = await _api.getJson('/studio/notes');
-    _notes = ((data['items'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((e) => e.cast<String, dynamic>())
-        .toList();
+    await Future.wait([
+      _api.getJson('/studio/notes').then((data) {
+        _notes = ((data['items'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+      }),
+      TemplateService().fetch('office_note_row'),
+    ]);
   }
 
   Future<void> _loadNote(String slug) async {
     final data = await _api.getJson('/studio/notes/$slug');
     _note = (data['note'] as Map?)?.cast<String, dynamic>();
-  }
-
-  Future<void> _loadTasks() async {
-    final data = await _api.getJson('/studio/tasks?scope=$_taskScope');
-    _tasks = ((data['items'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((e) => e.cast<String, dynamic>())
-        .toList();
   }
 
   Future<void> _loadMeetings() async {
@@ -439,6 +1271,9 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    // Imperative refresh bypasses the bind channel — drop the cached
+    // payload so the post-render refresh can't serve stale rows.
+    _bind.invalidate('meetings');
   }
 
   Future<void> _loadMeeting(String slug) async {
@@ -475,6 +1310,10 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    // Imperative refresh bypasses the bind channel — drop cached
+    // payloads so the post-render refresh can't serve stale rows.
+    _bind.invalidate('ledger');
+    _bind.invalidate('ledger_summary');
   }
 
   Future<void> _loadShipments() async {
@@ -483,6 +1322,7 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    _bind.invalidate('shipments');
     // Consumable choices come from ledger stock — best-effort so a
     // ledger failure doesn't block the shipment list.
     try {
@@ -509,6 +1349,7 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    _bind.invalidate('subscribers');
   }
 
   Future<void> _loadEvents() async {
@@ -517,6 +1358,7 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    _bind.invalidate('events');
   }
 
   Future<void> _loadEvent(String slug) async {
@@ -530,6 +1372,7 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    _bind.invalidate('venues');
   }
 
   Future<void> _loadVenue(String slug) async {
@@ -543,6 +1386,7 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    _bind.invalidate('projects');
   }
 
   Future<void> _loadProject(String slug) async {
@@ -655,7 +1499,7 @@ class OfficeApp {
 
     // Issue picker
     final issueSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = _inputStyle() + 'max-width:260px;';
+      ..style.cssText = 'max-width:260px;';
     for (final i in _issues) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = '${i['slug']}'
@@ -993,6 +1837,10 @@ class OfficeApp {
     host.textContent = '';
     try {
       _renderShell(host, user);
+      // Data-bound regions: re-glean [data-bind] targets and apply
+      // cached/fresh payloads — writes only on content diff.
+      _bind.glean(host);
+      unawaited(_bind.refresh());
     } catch (e, st) {
       TrellisLogger.error('Office render failed', e, st);
       host.append(_el('div',
@@ -1003,8 +1851,6 @@ class OfficeApp {
     }
   }
 
-  static String _inputStyle() =>
-      'padding:0.4rem 0.55rem;border-radius:6px;border:1px solid rgba(0,0,0,0.20);background:transparent;color:inherit;font:inherit;font-size:0.85rem;box-sizing:border-box;';
 
   // ---------- view switcher ----------
 
@@ -1062,6 +1908,20 @@ class OfficeApp {
               DesignTokens.fromJson(dt is Map ? dt.cast<String, dynamic>() : const {})));
 
       final office = (cfg['office'] as Map?)?.cast<String, dynamic>();
+      // Form specs (Workstream N) — site-def merges over defaults.
+      _formSpecs.clear();
+      final rawForms = office?['forms'] as Map? ?? const {};
+      for (final e in _defaultFormSpecs.entries) {
+        _formSpecs[e.key] = OfficeFormSpec.fromJson(e.value);
+      }
+      for (final e in rawForms.entries) {
+        final id = '${e.key}';
+        if (e.value is! Map) continue;
+        _formSpecs[id] = mergeOfficeFormSpecs(
+          _formSpecs[id],
+          OfficeFormSpec.fromJson((e.value as Map).cast<String, dynamic>()),
+        );
+      }
       final raw = office?['modules'] as List? ?? const [];
       final role = '${user['role'] ?? ''}'.toLowerCase();
       bool allowed(dynamic entry) {
@@ -1096,6 +1956,7 @@ class OfficeApp {
       _widgetModuleIds.clear();
       _moduleLabels.clear();
       _moduleConfigs.clear();
+      _moduleManifests.clear();
       final mods = <String>{};
       for (final entry in raw.where(allowed)) {
         final id = idOf(entry);
@@ -1109,11 +1970,51 @@ class OfficeApp {
         if (ec is Map) {
           _moduleConfigs[id] = ec.map((k, v) => MapEntry('$k', v));
         }
+        // Site-def manifest merges over the built-in default (action
+        // ids override in place, `drop` removes, new ids append).
+        final mf = entry is Map ? entry['manifest'] : null;
+        final defSrc = _defaultModuleManifests[id];
+        if (mf is Map || defSrc != null) {
+          _moduleManifests[id] = mergeOfficeModuleManifests(
+            defSrc == null
+                ? null
+                : OfficeModuleManifest.fromJson(defSrc),
+            mf is Map
+                ? OfficeModuleManifest.fromJson(mf.cast<String, dynamic>())
+                : null,
+          );
+        }
       }
       if (mods.isNotEmpty) {
         _officeModules = mods;
       } else if (raw.isEmpty) {
         _officeModules = _defaultModules;
+      }
+      // Default-module fallback path never ran the entry loop — fill
+      // manifests for whatever set won.
+      for (final id in _officeModules) {
+        if (_moduleManifests.containsKey(id)) continue;
+        final src = _defaultModuleManifests[id];
+        if (src != null) {
+          _moduleManifests[id] = OfficeModuleManifest.fromJson(src);
+        }
+      }
+      // Module-level manifest requirements (Workstream M.3) — e.g.
+      // `org_tier` gates tab visibility; the server still enforces.
+      final denied = <String>{
+        for (final e in _moduleManifests.entries)
+          if (!officeRequirementsAllow(e.value.requirements,
+              user: user))
+            e.key,
+      };
+      if (denied.isNotEmpty) {
+        _officeModules = {..._officeModules}..removeAll(denied);
+        for (final id in denied) {
+          _moduleManifests.remove(id);
+          _moduleLabels.remove(id);
+          _moduleConfigs.remove(id);
+          _widgetModuleIds.remove(id);
+        }
       }
       _moduleTabs = _buildModuleTabs();
       if (_officeModules.isNotEmpty &&
@@ -1123,6 +2024,173 @@ class OfficeApp {
             : _viewDefs.first.$1;
       }
     } catch (_) {}
+    _registerOfficeActions();
+  }
+
+  /// Register manifest `handler` keys → view code (Workstream M).
+  /// Idempotent — the global registry overwrites on re-login.
+  void _registerOfficeActions() {
+    officeActionHandlers['office.meeting.new'] = (_) {
+      _meetingFormOpen = true;
+      _meeting = null;
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    };
+    officeActionHandlers['office.meeting.held'] = (record) =>
+        _meetingStatusAction(record, 'held', 'Meeting marked held.');
+    officeActionHandlers['office.meeting.reopen'] = (record) =>
+        _meetingStatusAction(record, 'planning', 'Meeting reopened.');
+    officeActionHandlers['office.meeting.cancel'] = (record) =>
+        _meetingStatusAction(record, 'cancelled', 'Meeting cancelled.');
+    officeActionHandlers['office.meeting.delete'] = (record) =>
+        _guard(() async {
+          final slug = '${record?['slug'] ?? ''}';
+          if (slug.isEmpty) return;
+          await _api.delete('/studio/meetings/$slug');
+          _meeting = null;
+          await _loadMeetings();
+          _status('Meeting deleted.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        });
+
+    officeActionHandlers['office.ledger.exportCsv'] = (_) =>
+        _ledgerExportCsv();
+    officeActionHandlers['office.ledger.importCsv'] = (_) =>
+        _ledgerPickCsv();
+
+    officeActionHandlers['office.shipment.new'] = (_) {
+      _shipFormOpen = true;
+      _shipment = null;
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    };
+    officeActionHandlers['office.shipment.done'] = (record) =>
+        _shipmentStatusAction(record, 'done', 'Shipment marked done.');
+    officeActionHandlers['office.shipment.cancel'] = (record) =>
+        _shipmentStatusAction(record, 'cancelled',
+            'Shipment cancelled.');
+    officeActionHandlers['office.shipment.reopen'] = (record) =>
+        _shipmentStatusAction(record, 'open', 'Shipment reopened.');
+    officeActionHandlers['office.shipment.delete'] = (record) =>
+        _guard(() async {
+          final slug = '${record?['slug'] ?? ''}';
+          if (slug.isEmpty) return;
+          await _api.delete('/studio/shipments/$slug');
+          _shipment = null;
+          await _loadShipments();
+          _status('Shipment deleted.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        });
+    officeActionHandlers['office.shipment.fillSubscribers'] = (_) =>
+        _guard(_fillShipmentFromSubscribers);
+
+    officeActionHandlers['office.subscriber.importCsv'] = (_) =>
+        _subPickCsv();
+
+    officeActionHandlers['office.event.new'] = (_) {
+      _eventFormOpen = true;
+      _event = null;
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    };
+    officeActionHandlers['office.event.confirm'] = (record) =>
+        _eventStatusAction(record, 'confirmed');
+    officeActionHandlers['office.event.done'] = (record) =>
+        _eventStatusAction(record, 'done');
+    officeActionHandlers['office.event.cancel'] = (record) =>
+        _eventStatusAction(record, 'cancelled');
+    officeActionHandlers['office.event.reopen'] = (record) =>
+        _eventStatusAction(record, 'planning');
+    officeActionHandlers['office.event.delete'] = (record) =>
+        _guard(() async {
+          final slug = '${record?['slug'] ?? ''}';
+          if (slug.isEmpty) return;
+          await _api.delete('/studio/events/$slug');
+          _event = null;
+          await _loadEvents();
+          _status('Event deleted.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        });
+
+    officeActionHandlers['office.project.new'] = (_) {
+      _projFormOpen = true;
+      _project = null;
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    };
+    officeActionHandlers['office.project.delete'] = (record) =>
+        _guard(() async {
+          final slug = '${record?['slug'] ?? ''}';
+          if (slug.isEmpty) return;
+          await _api.delete('/studio/projects/$slug');
+          _project = null;
+          await _loadProjects();
+          _status('Project deleted.');
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        });
+
+    officeActionHandlers['office.desk.newNote'] = (_) =>
+        _guard(() async {
+          // Notes require a non-empty body (PUT can't empty one
+          // either) — seed the blank rich-text paragraph.
+          final data = await _api.postJson('/studio/notes', body: {
+            'title': '',
+            'body': '<p><br></p>',
+          });
+          final slug = '${(data['note'] as Map?)?['slug'] ?? ''}';
+          await _bind.refresh(force: true);
+          if (slug.isNotEmpty) await _loadNote(slug);
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        });
+  }
+
+  Future<void> _shipmentStatusAction(Map<String, dynamic>? record,
+      String status, String done) {
+    return _guard(() async {
+      final slug = '${record?['slug'] ?? ''}';
+      if (slug.isEmpty) return;
+      await _api.putJson('/studio/shipments/$slug',
+          body: {'status': status});
+      await _loadShipments();
+      await _loadShipment(slug);
+      _status(done);
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
+  }
+
+  Future<void> _eventStatusAction(Map<String, dynamic>? record,
+      String status) {
+    return _guard(() async {
+      final slug = '${record?['slug'] ?? ''}';
+      if (slug.isEmpty) return;
+      await _api.putJson('/studio/events/$slug',
+          body: {'status': status});
+      await _loadEvent(slug);
+      await _loadEvents();
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
+  }
+
+  Future<void> _meetingStatusAction(Map<String, dynamic>? record,
+      String status, String done) {
+    return _guard(() async {
+      final slug = '${record?['slug'] ?? ''}';
+      if (slug.isEmpty) return;
+      await _api.putJson('/studio/meetings/$slug',
+          body: {'status': status});
+      await _loadMeetings();
+      await _loadMeeting(slug);
+      _status(done);
+      _rerender(document.getElementById('app') as HTMLElement,
+          _lastUser!);
+    });
   }
 
   /// Ordered (id, label) tabs: built-in modules keep [_viewDefs]
@@ -1153,41 +2221,50 @@ class OfficeApp {
     _loadErrors.remove(_view);
     try {
       if (_view == 'desk') {
-        if (_notes.isEmpty) {
-          await _loadNotes();
-          if (_note == null && _notes.isNotEmpty) {
-            await _loadNote('${_notes.first['slug']}');
-          }
+        // Desk lists are data-bound — ensure() preloads the payloads
+        // (also mirrors _notes/_tasks via the fetcher) and the
+        // post-render bind refresh paints them without a shell
+        // rerender.
+        await _bind.ensure({'notes', 'tasks'});
+        if (_note == null && _notes.isNotEmpty) {
+          await _loadNote('${_notes.first['slug']}');
         }
-        await _loadTasks();
       } else if (_view == 'meetings') {
-        await _loadMeetings();
+        // Bound list — ensure() preloads (mirrors _meetings) and the
+        // post-render refresh paints rows without a shell rerender.
+        await _bind.ensure({'meetings'});
         if (_meeting == null && _meetings.isNotEmpty) {
           await _loadMeeting('${_meetings.first['slug']}');
         }
       } else if (_view == 'ledger') {
         await _loadLedger();
       } else if (_view == 'shipments') {
+        // _loadShipments also fetches ledger stock for the form —
+        // the bound list refetches via the post-render refresh.
         await _loadShipments();
         if (_shipment == null && _shipments.isNotEmpty) {
           await _loadShipment('${_shipments.first['slug']}');
         }
       } else if (_view == 'subscribers') {
-        await _loadSubscribers();
+        // Bound list + counts scalar — ensure() preloads (mirrors
+        // _subscribers for the form) and the post-render refresh
+        // paints without a shell rerender.
+        await _bind.ensure({'subscribers', 'sub_counts'});
       } else if (_view == 'projects') {
-        await _loadProjects();
+        await _bind.ensure({'projects'});
         if (_project == null && _projects.isNotEmpty) {
           await _loadProject('${_projects.first['slug']}');
         }
       } else if (_view == 'events') {
         if (_eventSection == 'venues') {
-          await _loadVenues();
+          await _bind.ensure({'venues'});
           if (_venue == null && _venues.isNotEmpty) {
             await _loadVenue('${_venues.first['slug']}');
           }
         } else {
-          await _loadEvents();
-          await _loadVenues();
+          // The event form's venue dropdown reads _venues — the
+          // fetcher mirrors it from the same bind payload.
+          await _bind.ensure({'events', 'venues'});
           if (_event == null && _events.isNotEmpty) {
             await _loadEvent('${_events.first['slug']}');
           }
@@ -1211,9 +2288,9 @@ class OfficeApp {
       ..style.cssText =
           'display:flex;gap:0.4rem;padding:0.55rem 1rem 0;';
     for (final t in [
-      ('notes', 'Notes'),
       ('calendar', 'Calendar'),
       ('tasks', 'Tasks'),
+      ('notes', 'Notes'),
     ]) {
       final active = _deskTab == t.$1;
       final b = _el('button',
@@ -1222,9 +2299,8 @@ class OfficeApp {
             'font-size:0.78rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
       b.onClick.listen((_) {
         _deskTab = t.$1;
-        if (t.$1 == 'calendar' && !_calLoaded && !_calLoading) {
-          _guard(_loadCalendar);
-        }
+        // No imperative loads here — the post-render bind refresh
+        // fetches whichever [data-bind] keys the new tab exposes.
         _rerender(document.getElementById('app') as HTMLElement,
             _lastUser!);
       });
@@ -1247,30 +2323,22 @@ class OfficeApp {
     final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);overflow-y:auto;padding:0.5rem;';
-    final newBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Note')
-          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
-    newBtn.onClick.listen((_) => _guard(() async {
-          // Notes require a non-empty body (PUT can't empty one
-          // either) — seed the blank rich-text paragraph.
-          final data = await _api.postJson('/studio/notes', body: {
-            'title': '',
-            'body': '<p><br></p>',
-          });
-          final slug = '${(data['note'] as Map?)?['slug'] ?? ''}';
-          await _loadNotes();
-          if (slug.isNotEmpty) await _loadNote(slug);
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    list.append(newBtn);
-    for (final n in _notes) {
-      list.append(_noteRow(n));
+    // Manifest-driven module actions (Workstream M).
+    final newNoteBar = officeActionBar(_moduleManifests['desk'],
+        user: _lastUser!, scope: 'module');
+    if (newNoteBar != null) {
+      newNoteBar.style.width = '100%';
+      newNoteBar.style.marginBottom = '0.5rem';
+      list.append(newNoteBar);
     }
-    if (_notes.isEmpty) {
-      list.append(_el('p', text: 'No notes yet — start a scratch pad.')
-        ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
-    }
+    // Bound list — BindService writes rows on data diff only.
+    list.append(_el('div')
+      ..setAttribute('data-bind', 'notes')
+      ..className = 'office-bind-list');
+    list.append(_el('p',
+            text: 'No notes yet — start a scratch pad.',
+            className: 'office-bind-empty')
+      ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
     pane.append(list);
 
     // Note editor
@@ -1290,7 +2358,7 @@ class OfficeApp {
       ..value = '${n['title'] ?? ''}'
       ..placeholder = 'Title (optional)'
       ..style.cssText =
-          '${_inputStyle()}font-size:1.05rem;font-weight:600;width:100%;margin-bottom:0.5rem;';
+          'font-size:1.05rem;font-weight:600;width:100%;margin-bottom:0.5rem;';
     editor.append(titleInput);
 
     final meta = _el('div')
@@ -1337,7 +2405,7 @@ class OfficeApp {
         'body': noteBody,
         'pinned': pinBox.checked,
       });
-      await _loadNotes();
+      await _bind.refresh(force: true);
       await _loadNote(slug);
       _status('Note saved.');
       _rerender(document.getElementById('app') as HTMLElement,
@@ -1347,7 +2415,7 @@ class OfficeApp {
       if (!window.confirm('Delete this note? Its contents are gone for good.')) return;
       await _api.delete('/studio/notes/$slug');
       _note = null;
-      await _loadNotes();
+      await _bind.refresh(force: true);
       if (_notes.isNotEmpty) await _loadNote('${_notes.first['slug']}');
       _status('Note deleted.');
       _rerender(document.getElementById('app') as HTMLElement,
@@ -1358,61 +2426,42 @@ class OfficeApp {
     return pane;
   }
 
-  HTMLElement _noteRow(Map<String, dynamic> n) {
-    final slug = '${n['slug']}';
-    final selected = slug == '${_note?['slug']}';
-    final preview = ('${n['body'] ?? ''}')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    final label = ('${n['title'] ?? ''}').isNotEmpty
-        ? '${n['title']}'
-        : (preview.isEmpty ? '(empty note)' : preview);
-    final row = _el('button')
-      ..style.cssText =
-          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(0,0,0,0.08);' : ''}${n['pinned'] == true ? 'border-left:3px solid currentColor;' : ''}';
-    row.onClick.listen((_) {
-      _guard(() async {
-        await _loadNote(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    });
-    row
-      ..append(_el('div',
-              text: '${n['pinned'] == true ? '📌 ' : ''}$label')
-        ..style.cssText =
-            'font-size:0.85rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
-      ..append(_el('div', text: _fmtStamp('${n['updated_at']}'))
-        ..style.cssText = 'font-size:0.7rem;opacity:0.55;margin-top:2px;');
-    return row;
-  }
-
+  /// Shared pick-list row — markup lives in the `office_pick_row`
+  /// template (meetings, events, shipments, venues, projects).
   // ---------- desk calendar ----------
 
-  Future<void> _loadCalendar() async {
-    _calLoading = true;
-    _calError = null;
-    try {
-      final data = await _api.getJson('/studio/calendar');
-      _calEvents = ((data['events'] as List?) ?? const [])
-          .whereType<Map>()
-          .map((e) => e.cast<String, dynamic>())
-          .toList();
-      _calFeeds = ((data['feeds'] as List?) ?? const [])
-          .map((e) => '$e')
-          .toList();
-      _calLoaded = true;
-    } catch (e) {
-      _calError = '$e';
-      _status('Calendar load failed: $e', true);
-    }
-    _calLoading = false;
-    // Re-render so the pane leaves the "Loading…" state — success shows
-    // the grid, failure shows the error + retry instead of spinning.
-    final host = document.getElementById('app') as HTMLElement?;
-    if (host != null && _view == 'desk') {
-      _rerender(host, _lastUser!);
-    }
+  /// Bind payload handler for the `calendar` key — the pane is a
+  /// `[data-bind]` target so the key is fetched only while the
+  /// calendar tab is on screen. Signature-compares the payload and
+  /// repaints the pane in place when it actually changes; quiet
+  /// polls produce zero DOM writes.
+  void _onCalendarPayload(Map<String, dynamic> payload) {
+    final events = ((payload['events'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    final feeds = ((payload['feeds'] as List?) ?? const [])
+        .map((e) => '$e')
+        .toList();
+    final sig = jsonEncode([events, feeds]);
+    if (sig == _calSig) return;
+    _calSig = sig;
+    _calEvents = events;
+    _calFeeds = feeds;
+    _calLoaded = true;
+    _repaintCalendarPane();
+  }
+
+  /// Swap the calendar pane for a freshly built one — scoped to the
+  /// pane element, not the whole shell. Month/selection state lives
+  /// in fields so it survives the swap.
+  void _repaintCalendarPane() {
+    final old = document.getElementById('office-cal-pane');
+    if (old == null) return;
+    old.replaceWith(_deskCalendar());
+    // The new pane carries a fresh [data-bind] element — re-glean so
+    // the registry points at it (prune drops the detached original).
+    _bind.glean();
   }
 
   /// Day key 'YYYY-M-D' in local time for grouping events.
@@ -1466,15 +2515,16 @@ class OfficeApp {
   };
 
   HTMLElement _deskCalendar() {
+    // data-bind="calendar" makes this pane the fetch trigger — the
+    // key is only requested while this element is on screen, and the
+    // map handler (_onCalendarPayload) owns repaints.
     final pane = _el('div')
+      ..id = 'office-cal-pane'
+      ..setAttribute('data-bind', 'calendar')
       ..style.cssText =
           'flex:1;overflow-y:auto;padding:1.25rem;display:flex;flex-direction:column;align-items:center;';
     final col = _el('div')
       ..style.cssText = 'width:100%;max-width:880px;';
-
-    if (!_calLoaded && !_calLoading && _calError == null) {
-      _guard(_loadCalendar);
-    }
 
     // Toolbar: month nav + today + feed subscribe
     final bar = _el('div')
@@ -1534,9 +2584,9 @@ class OfficeApp {
           await _api.putJson('/studio/calendar/feeds',
               body: {'add': url});
           _status('Calendar added.');
-          await _loadCalendar();
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
+          // Bind refresh repaints the pane when the feeds payload
+          // changes — no shell rerender.
+          await _bind.refresh(force: true);
         }));
     bar.append(addFeed);
     col.append(bar);
@@ -1560,9 +2610,7 @@ class OfficeApp {
         rm.onClick.listen((_) => _guard(() async {
               await _api.putJson('/studio/calendar/feeds',
                   body: {'remove': f});
-              await _loadCalendar();
-              _rerender(document.getElementById('app') as HTMLElement,
-                  _lastUser!);
+              await _bind.refresh(force: true);
             }));
         chip.append(rm);
         feeds.append(chip);
@@ -1570,24 +2618,9 @@ class OfficeApp {
       col.append(feeds);
     }
 
-    if (_calLoading) {
+    if (!_calLoaded) {
       col.append(_el('p', text: 'Loading calendar…')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
-      pane.append(col);
-      return pane;
-    }
-    if (!_calLoaded && _calError != null) {
-      final err = _el('div')
-        ..style.cssText =
-            'display:flex;align-items:center;gap:0.6rem;margin-top:1rem;';
-      err.append(_el('span', text: 'Calendar failed to load: $_calError')
-        ..style.cssText = 'font-size:0.82rem;color:crimson;');
-      final retry = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Retry')
-        ..style.cssText = 'font-size:0.78rem;';
-      retry.onClick.listen((_) => _guard(_loadCalendar));
-      err.append(retry);
-      col.append(err);
       pane.append(col);
       return pane;
     }
@@ -1774,10 +2807,9 @@ class OfficeApp {
       ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.75rem;';
     final textInput = document.createElement('input') as HTMLInputElement
       ..placeholder = 'Add a task…'
-      ..style.cssText = '${_inputStyle()}flex:1;';
+      ..style.cssText = 'flex:1;';
     final dueInput = document.createElement('input') as HTMLInputElement
-      ..type = 'date'
-      ..style.cssText = _inputStyle();
+      ..type = 'date';
     final addBtn =
         _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Add')
           ..style.cssText = 'font-size:0.82rem;';
@@ -1790,7 +2822,7 @@ class OfficeApp {
       });
       textInput.value = '';
       dueInput.value = '';
-      await _loadTasks();
+      await _bind.refresh(force: true);
       _rerender(document.getElementById('app') as HTMLElement,
           _lastUser!);
     }
@@ -1817,7 +2849,7 @@ class OfficeApp {
             'font-size:0.78rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
       chip.onClick.listen((_) => _guard(() async {
             _taskScope = s.$1;
-            await _loadTasks();
+            await _bind.refresh(force: true);
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
           }));
@@ -1825,73 +2857,18 @@ class OfficeApp {
     }
     col.append(chips);
 
-    // Task rows
-    if (_tasks.isEmpty) {
-      col.append(_el('p',
-              text: _taskScope == 'done'
-                  ? 'Nothing done yet.'
-                  : 'No tasks here — add one above.')
+    // Bound task list — BindService writes rows on data diff only.
+    col.append(_el('div')
+      ..setAttribute('data-bind', 'tasks')
+      ..className = 'office-bind-list');
+    col.append(_el('p',
+            text: _taskScope == 'done'
+                ? 'Nothing done yet.'
+                : 'No tasks here — add one above.',
+            className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
-    }
-    for (final t in _tasks) {
-      col.append(_taskRow(t));
-    }
     pane.append(col);
     return pane;
-  }
-
-  HTMLElement _taskRow(Map<String, dynamic> t) {
-    final slug = '${t['slug']}';
-    final done = t['done'] == true;
-    final row = _el('div')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.6rem;padding:0.55rem 0.65rem;border-radius:8px;margin-bottom:2px;${done ? 'opacity:0.55;' : ''}';
-
-    final box = document.createElement('input') as HTMLInputElement
-      ..type = 'checkbox';
-    box.checked = done;
-    box.onChange.listen((_) => _guard(() async {
-          await _api.putJson('/studio/tasks/$slug',
-              body: {'done': box.checked});
-          await _loadTasks();
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    row.append(box);
-
-    final label = _el('span', text: '${t['text']}')
-      ..style.cssText =
-          'flex:1;font-size:0.9rem;${done ? 'text-decoration:line-through;' : ''}';
-    row.append(label);
-
-    final due = '${t['due'] ?? ''}';
-    if (due.isNotEmpty) {
-      final isToday = due == _todayStr();
-      final isOverdue = !done && due.compareTo(_todayStr()) < 0;
-      row.append(_el('span',
-              text: isToday ? 'today' : _fmtDueDate(due))
-        ..style.cssText =
-            'font-size:0.72rem;${isOverdue ? 'color:crimson;font-weight:600;' : 'opacity:0.6;'}');
-    }
-    final list = '${t['list'] ?? ''}';
-    if (list.isNotEmpty) {
-      row.append(_el('span', text: list)
-        ..style.cssText =
-            'font-size:0.7rem;opacity:0.5;border:1px solid rgba(0,0,0,0.18);border-radius:10px;padding:0.05rem 0.5rem;');
-    }
-
-    final del = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '✕')
-      ..style.cssText = 'font-size:0.7rem;opacity:0.6;';
-    del.onClick.listen((_) => _guard(() async {
-          if (!window.confirm('Delete this task?')) return;
-          await _api.delete('/studio/tasks/$slug');
-          await _loadTasks();
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    row.append(del);
-    return row;
   }
 
   static String _todayStr() {
@@ -1939,13 +2916,6 @@ class OfficeApp {
 
   int _myUid() => (_lastUser?['id'] as num?)?.toInt() ?? 0;
 
-  bool _canDeleteMeeting(Map<String, dynamic> m) {
-    final role = '${_lastUser?['role'] ?? ''}';
-    return '${m['created_by']}' == '$_myUid' ||
-        role == 'admin' ||
-        role == 'superAdmin';
-  }
-
   HTMLElement _meetingsPane() {
     final pane = _el('div', className: 'office-split')
       ..style.cssText = 'flex:1;display:flex;min-height:0;';
@@ -1954,16 +2924,14 @@ class OfficeApp {
     final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);overflow-y:auto;padding:0.5rem;';
-    final newBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Meeting')
-          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
-    newBtn.onClick.listen((_) => _guard(() async {
-          _meetingFormOpen = true;
-          _meeting = null;
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    list.append(newBtn);
+    // Manifest-driven module actions (Workstream M) — "+ Meeting" and
+    // any site-def-declared module actions render here.
+    final moduleBar = officeActionBar(_moduleManifests['meetings'],
+        user: _lastUser!, scope: 'module');
+    if (moduleBar != null) {
+      moduleBar.style.marginBottom = '0.5rem';
+      list.append(moduleBar);
+    }
     // Scope chips
     final chips = _el('div')
       ..style.cssText =
@@ -1976,23 +2944,25 @@ class OfficeApp {
             'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       chip.onClick.listen((_) => _guard(() async {
             _meetScope = s.$1;
-            await _loadMeetings();
+            // Refresh bind first so the post-render refresh serves
+            // the new scope's payload from cache (freshWindow).
+            await _bind.refresh(force: true);
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
           }));
       chips.append(chip);
     }
     list.append(chips);
-    for (final m in _meetings) {
-      list.append(_meetingRow(m));
-    }
-    if (_meetings.isEmpty) {
-      list.append(_el('p',
-              text: _meetScope == 'past'
-                  ? 'No past meetings.'
-                  : 'No meetings scheduled — plan the next one.')
+    // Bound list — BindService writes rows on data diff only.
+    list.append(_el('div')
+      ..setAttribute('data-bind', 'meetings')
+      ..className = 'office-bind-list');
+    list.append(_el('p',
+            text: _meetScope == 'past'
+                ? 'No past meetings.'
+                : 'No meetings scheduled — plan the next one.',
+            className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
-    }
     pane.append(list);
 
     // Detail / create form
@@ -2008,37 +2978,6 @@ class OfficeApp {
     return pane;
   }
 
-  HTMLElement _meetingRow(Map<String, dynamic> m) {
-    final slug = '${m['slug']}';
-    final selected = slug == '${_meeting?['slug']}' && !_meetingFormOpen;
-    final status = '${m['status'] ?? 'planning'}';
-    final when = '${m['scheduled_start'] ?? ''}';
-    final subtitle = status == 'planning' && when.isEmpty
-        ? 'polling for a time · ${((m['slots'] as List?) ?? const []).length} slots'
-        : when.isNotEmpty
-            ? _fmtSlot(when)
-            : status;
-    final row = _el('button')
-      ..style.cssText =
-          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(0,0,0,0.08);' : ''}';
-    row.onClick.listen((_) {
-      _guard(() async {
-        _meetingFormOpen = false;
-        await _loadMeeting(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    });
-    row
-      ..append(_el('div', text: '${m['title'] ?? '(untitled)'}')
-        ..style.cssText =
-            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
-      ..append(_el('div',
-              text: '$subtitle · ${_meetStatusName(status)}')
-        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
-    return row;
-  }
-
   String _meetStatusName(String s) => switch (s) {
         'scheduled' => 'scheduled',
         'held' => 'held',
@@ -2051,94 +2990,73 @@ class OfficeApp {
   bool _meetingFormOpen = false;
 
   HTMLElement _meetingForm() {
-    final form = _el('div')
-      ..style.cssText = 'max-width:560px;';
-    form.append(_el('h3', text: 'New meeting')
-      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+    final html = TemplateService.renderFragmentCached('office_meeting_form',
+        const {});
+    final form = (html != null
+            ? OpaDom.html(html)
+            : _el('div', className: 'office-form'))
+        as HTMLElement;
+    final titleInput =
+        form.querySelector('[data-field="title"]') as HTMLInputElement?;
+    final exactInput =
+        form.querySelector('[data-field="exact"]') as HTMLInputElement?;
+    final slotRows =
+        form.querySelector('[data-slot-rows]') as HTMLElement?;
 
-    final titleInput = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Meeting title (e.g. Weekly sync)'
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.75rem;';
-    form.append(titleInput);
-
-    form.append(_el('div', text: 'Proposed times — members vote yes / maybe / no:')
-      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin-bottom:0.4rem;');
-    final slotRows = _el('div')
-      ..style.cssText = 'display:flex;flex-direction:column;gap:0.4rem;margin-bottom:0.4rem;';
     final slotInputs = <HTMLInputElement>[];
 
     void addSlotRow() {
-      final row = _el('div')
-        ..style.cssText = 'display:flex;gap:0.4rem;align-items:center;';
-      final inp = document.createElement('input') as HTMLInputElement
-        ..type = 'datetime-local'
-        ..style.cssText = _inputStyle();
+      final rowHtml =
+          TemplateService.renderFragmentCached('office_slot_input_row',
+              const {});
+      final row = (rowHtml != null
+              ? OpaDom.html(rowHtml)
+              : _el('div', className: 'office-form-slot-row'))
+          as HTMLElement;
+      final inp = row.querySelector('input') as HTMLInputElement?;
+      if (inp == null) return;
       slotInputs.add(inp);
-      final rm = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '✕')
-        ..style.cssText = 'font-size:0.7rem;opacity:0.6;';
-      rm.onClick.listen((_) {
-        slotInputs.remove(inp);
-        row.remove();
-      });
-      row
-        ..append(inp)
-        ..append(rm);
-      slotRows.append(row);
+      row.querySelector('[data-slot-rm]')?.addEventListener('click',
+          ((Event _) {
+            slotInputs.remove(inp);
+            row.remove();
+          }).toJS);
+      slotRows?.append(row);
     }
 
     addSlotRow();
     addSlotRow();
     addSlotRow();
-    form.append(slotRows);
-    final addSlotBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Add a time')
-          ..style.cssText = 'font-size:0.78rem;margin-bottom:0.9rem;';
-    addSlotBtn.onClick.listen((_) => addSlotRow());
-    form.append(addSlotBtn);
+    form.querySelector('[data-add-slot]')?.addEventListener('click',
+        ((Event _) => addSlotRow()).toJS);
 
-    form.append(_el('div',
-            text: '—or schedule for an exact time (no poll):')
-        ..style.cssText = 'font-size:0.82rem;font-weight:600;margin-bottom:0.4rem;');
-    final exactInput = document.createElement('input') as HTMLInputElement
-      ..type = 'datetime-local'
-      ..style.cssText = _inputStyle();
-    form.append(exactInput);
-    form.append(_el('p',
-            text: 'If an exact time is set it wins; otherwise the meeting '
-                'opens as a poll over the proposed times.')
-        ..style.cssText = 'font-size:0.75rem;opacity:0.55;margin:0.4rem 0 0.9rem;');
-
-    final createBtn =
-        _el('button', className: 'trellis-btn', text: 'Create meeting')
-          ..style.cssText = 'font-size:0.85rem;';
-    createBtn.onClick.listen((_) => _guard(() async {
-          final title = titleInput.value.trim();
-          if (title.isEmpty) {
-            _status('Give the meeting a title.', true);
-            return;
-          }
-          final slots = slotInputs
-              .map((i) => i.value)
-              .where((v) => v.isNotEmpty)
-              .toList();
-          final body = <String, dynamic>{'title': title};
-          if (exactInput.value.isNotEmpty) {
-            body['scheduled_start'] = exactInput.value;
-          }
-          if (slots.isNotEmpty) body['slots'] = slots;
-          // Title-only is fine — opens as a planning meeting; times
-          // can be proposed or scheduled later from the detail view.
-          final data = await _api.postJson('/studio/meetings', body: body);
-          final slug = '${(data['meeting'] as Map?)?['slug'] ?? ''}';
-          _meetingFormOpen = false;
-          await _loadMeetings();
-          if (slug.isNotEmpty) await _loadMeeting(slug);
-          _status('Meeting created.');
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    form.append(createBtn);
+    form.querySelector('[data-submit]')?.addEventListener('click',
+        ((Event _) { _guard(() async {
+              final title = titleInput?.value.trim() ?? '';
+              if (title.isEmpty) {
+                _status('Give the meeting a title.', true);
+                return;
+              }
+              final slots = slotInputs
+                  .map((i) => i.value)
+                  .where((v) => v.isNotEmpty)
+                  .toList();
+              final body = <String, dynamic>{'title': title};
+              if ((exactInput?.value ?? '').isNotEmpty) {
+                body['scheduled_start'] = exactInput!.value;
+              }
+              if (slots.isNotEmpty) body['slots'] = slots;
+              // Title-only is fine — opens as a planning meeting; times
+              // can be proposed or scheduled later from the detail view.
+              final data = await _api.postJson('/studio/meetings', body: body);
+              final slug = '${(data['meeting'] as Map?)?['slug'] ?? ''}';
+              _meetingFormOpen = false;
+              await _loadMeetings();
+              if (slug.isNotEmpty) await _loadMeeting(slug);
+              _status('Meeting created.');
+              _rerender(document.getElementById('app') as HTMLElement,
+                  _lastUser!);
+            }); }).toJS);
     return form;
   }
 
@@ -2193,8 +3111,7 @@ class OfficeApp {
         ..style.cssText =
             'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;';
       final dtInput = document.createElement('input') as HTMLInputElement
-        ..type = 'datetime-local'
-        ..style.cssText = _inputStyle();
+        ..type = 'datetime-local';
       final setBtn =
           _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Set time')
             ..style.cssText = 'font-size:0.8rem;';
@@ -2304,61 +3221,16 @@ class OfficeApp {
         }));
     detail.append(saveBtn);
 
-    // Lifecycle actions
-    final actions = _el('div')
-      ..style.cssText =
-          'display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.9rem;';
-    void act(String label, Future<void> Function() fn,
-        {bool danger = false}) {
-      final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
-        ..style.cssText =
-            'font-size:0.8rem;${danger ? 'color:crimson;' : ''}';
-      b.onClick.listen((_) => _guard(fn));
-      actions.append(b);
+    // Lifecycle actions — manifest-driven (Workstream M). Status
+    // visibility comes from `record_where` requirements; delete is
+    // creator-or-admin via `any_of`.
+    final actions = officeActionBar(_moduleManifests['meetings'],
+        user: _lastUser!, record: m, scope: 'record');
+    if (actions != null) {
+      actions.style.marginTop = '0.9rem';
+      actions.style.gap = '0.5rem';
+      detail.append(actions);
     }
-
-    if (status != 'held') {
-      act('Mark held', () async {
-        await _api.putJson('/studio/meetings/$slug',
-            body: {'status': 'held'});
-        await _loadMeetings();
-        await _loadMeeting(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    }
-    if (status == 'cancelled') {
-      act('Reopen', () async {
-        await _api.putJson('/studio/meetings/$slug',
-            body: {'status': 'planning'});
-        await _loadMeetings();
-        await _loadMeeting(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    } else {
-      act('Cancel meeting', () async {
-        await _api.putJson('/studio/meetings/$slug',
-            body: {'status': 'cancelled'});
-        await _loadMeetings();
-        await _loadMeeting(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      }, danger: true);
-    }
-    if (_canDeleteMeeting(m)) {
-      act('Delete', () async {
-        if (!window.confirm('Delete this meeting?')) return;
-        await _api.delete('/studio/meetings/$slug');
-        _meeting = null;
-        await _loadMeetings();
-        _status('Meeting deleted.');
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      }, danger: true);
-    }
-    detail.append(actions);
     return detail;
   }
 
@@ -2429,49 +3301,49 @@ class OfficeApp {
       if ('${entry.key}' == '$_myUid') myResponse = r;
     }
 
-    final row = _el('div')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border:1px solid rgba(0,0,0,0.12);border-radius:8px;margin-bottom:0.4rem;flex-wrap:wrap;';
-    row.append(_el('span', text: _fmtSlot('${slot['start']}'))
-      ..style.cssText = 'font-size:0.88rem;font-weight:600;min-width:130px;');
-    row.append(_el('span',
-            text: '✓$yes   ?$maybe   ✗$no')
-        ..style.cssText = 'font-size:0.78rem;opacity:0.7;');
+    final votes = [
+      for (final v in [('yes', 'Yes'), ('maybe', 'Maybe'), ('no', 'No')])
+        {'value': v.$1, 'label': v.$2, 'active': myResponse == v.$1},
+    ];
+    final html = TemplateService.renderFragmentCached('office_slot_row', {
+      'when': _fmtSlot('${slot['start']}'),
+      'counts': '✓$yes   ?$maybe   ✗$no',
+      'votes': votes,
+    });
+    final row = (html != null
+            ? OpaDom.html(html)
+            : _el('div',
+                className: 'office-line-row office-line-row--boxed'))
+        as HTMLElement;
 
     // My vote buttons — tapping the active one clears it (server toggles).
-    for (final v in [('yes', 'Yes'), ('maybe', 'Maybe'), ('no', 'No')]) {
-      final active = myResponse == v.$1;
-      final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: v.$2)
-        ..style.cssText =
-            'font-size:0.75rem;padding:0.15rem 0.55rem;${active ? 'outline:2px solid currentColor;font-weight:700;' : 'opacity:0.6;'}';
-      b.onClick.listen((_) => _guard(() async {
+    final voteBtns = row.querySelectorAll('[data-slot-vote]');
+    for (var i = 0; i < voteBtns.length; i++) {
+      final b = voteBtns.item(i);
+      if (b is! HTMLElement) continue;
+      final v = b.getAttribute('data-slot-vote') ?? '';
+      b.addEventListener('click', ((Event _) { _guard(() async {
             await _api.postJson('/studio/meetings/$slug/respond',
-                body: {'slot': index, 'response': v.$1});
+                body: {'slot': index, 'response': v});
             await _loadMeeting(slug);
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
-          }));
-      row.append(b);
+          }); }).toJS);
     }
 
     // Pick this slot as the meeting time
-    final pick = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Pick')
-      ..style.cssText = 'font-size:0.75rem;margin-left:auto;';
-    pick.title = 'Schedule the meeting for this time';
-    pick.onClick.listen((_) => _guard(() async {
-          await _api.putJson('/studio/meetings/$slug', body: {
-            'scheduled_start': '${slot['start']}',
-            'status': 'scheduled',
-          });
-          await _loadMeeting(slug);
-          await _loadMeetings();
-          _status('Meeting scheduled.');
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    row.append(pick);
+    row.querySelector('[data-slot-pick]')?.addEventListener('click',
+        ((Event _) { _guard(() async {
+              await _api.putJson('/studio/meetings/$slug', body: {
+                'scheduled_start': '${slot['start']}',
+                'status': 'scheduled',
+              });
+              await _loadMeeting(slug);
+              await _loadMeetings();
+              _status('Meeting scheduled.');
+              _rerender(document.getElementById('app') as HTMLElement,
+                  _lastUser!);
+            }); }).toJS);
     return row;
   }
 
@@ -2535,7 +3407,12 @@ class OfficeApp {
       };
 
   HTMLElement _ledgerPane() {
+    // data-bind="ledger_summary" gates fetching to this view — the
+    // map handler owns repaints (cards/streams/inventory derive from
+    // the summary payload). Entries bind separately on the list div.
     final pane = _el('div')
+      ..id = 'office-ledger-pane'
+      ..setAttribute('data-bind', 'ledger_summary')
       ..style.cssText =
           'flex:1;overflow-y:auto;padding:1.25rem;display:flex;flex-direction:column;align-items:center;';
     final col = _el('div')
@@ -2587,7 +3464,7 @@ class OfficeApp {
             'font-size:0.75rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
       chip.onClick.listen((_) => _guard(() async {
             _ledgerKindFilter = f.$1;
-            await _loadLedger();
+            await _bind.refresh(force: true);
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
           }));
@@ -2604,10 +3481,10 @@ class OfficeApp {
     final fromInput = document.createElement('input') as HTMLInputElement
       ..type = 'date'
       ..value = _ledgerFrom
-      ..style.cssText = '${_inputStyle()}width:140px;font-size:0.78rem;';
+      ..style.cssText = 'width:140px;font-size:0.78rem;';
     fromInput.onChange.listen((_) => _guard(() async {
           _ledgerFrom = fromInput.value;
-          await _loadLedger();
+          await _bind.refresh(force: true);
           _rerender(document.getElementById('app') as HTMLElement,
               _lastUser!);
         }));
@@ -2617,54 +3494,38 @@ class OfficeApp {
     final toInput = document.createElement('input') as HTMLInputElement
       ..type = 'date'
       ..value = _ledgerTo
-      ..style.cssText = '${_inputStyle()}width:140px;font-size:0.78rem;';
+      ..style.cssText = 'width:140px;font-size:0.78rem;';
     toInput.onChange.listen((_) => _guard(() async {
           _ledgerTo = toInput.value;
-          await _loadLedger();
+          await _bind.refresh(force: true);
           _rerender(document.getElementById('app') as HTMLElement,
               _lastUser!);
         }));
     range.append(toInput);
-    final csvBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Export CSV')
-      ..style.cssText = 'font-size:0.75rem;margin-left:auto;';
-    csvBtn.title = 'Download the listed entries as CSV';
-    csvBtn.onClick.listen((_) => _ledgerExportCsv());
-    range.append(csvBtn);
-    final impBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Import CSV…')
-      ..style.cssText = 'font-size:0.75rem;';
-    impBtn.title = 'Import entries from a CSV (e.g. Stripe or Sheets export)';
-    impBtn.onClick.listen((_) => _ledgerPickCsv());
-    range.append(impBtn);
     col.append(range);
+
+    // Manifest-driven module actions (Workstream M) — CSV export/import.
+    final ledgerBar = officeActionBar(_moduleManifests['ledger'],
+        user: _lastUser!, scope: 'module');
+    if (ledgerBar != null) {
+      ledgerBar.style.marginBottom = '0.75rem';
+      col.append(ledgerBar);
+    }
 
     // Entries + side column
     final split = _el('div')
       ..style.cssText = 'display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;';
 
-    // Entries list
+    // Entries list — bound; running balance is injected per-row by
+    // the fetcher (_prepareBindPayload).
     final list = _el('div')
       ..style.cssText = 'flex:1;min-width:320px;';
-    if (_ledgerEntries.isEmpty) {
-      list.append(_el('p', text: 'No entries yet — record the first one.')
+    list.append(_el('div')
+      ..setAttribute('data-bind', 'ledger')
+      ..className = 'office-bind-list');
+    list.append(_el('p', text: 'No entries yet — record the first one.',
+            className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
-    }
-    // Running net balance over the displayed entries, oldest → newest.
-    final balances = <String, int>{};
-    var run = 0;
-    for (final e in _ledgerEntries.reversed) {
-      final amt = (e['amount_cents'] as num?)?.toInt() ?? 0;
-      run += switch ('${e['kind']}') {
-        'income' || 'contribution' => amt,
-        'expense' || 'inventory_in' => -amt,
-        _ => 0,
-      };
-      balances['${e['slug']}'] = run;
-    }
-    for (final e in _ledgerEntries) {
-      list.append(_ledgerRow(e, balances['${e['slug']}'] ?? 0));
-    }
     split.append(list);
 
     // Right column: add form + inventory
@@ -2680,76 +3541,6 @@ class OfficeApp {
     col.append(split);
     pane.append(col);
     return pane;
-  }
-
-  HTMLElement _ledgerRow(Map<String, dynamic> e, int balanceCents) {
-    final slug = '${e['slug']}';
-    final kind = '${e['kind']}';
-    final isMoney = _moneyKinds.contains(kind);
-    final cents = (e['amount_cents'] as num?)?.toInt() ?? 0;
-    final amountLabel = switch (kind) {
-      'expense' => '-${_fmtMoney(cents)}',
-      'inventory_in' => cents > 0 ? '-${_fmtMoney(cents)}' : '',
-      _ => _fmtMoney(cents, sign: true),
-    };
-    final desc = isMoney
-        ? ('${e['category'] ?? ''}'.isEmpty ? '—' : '${e['category']}')
-        : '${e['item'] ?? ''}${e['qty'] != null ? ' · ${_fmtQty(e['qty'])} ${e['unit'] ?? ''}'.trim() : ''}';
-
-    final row = _el('div')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(0,0,0,0.07);font-size:0.85rem;';
-    row.append(_el('span', text: _fmtDate('${e['entry_date']}'))
-      ..style.cssText = 'font-size:0.75rem;opacity:0.6;min-width:64px;');
-    row.append(_el('span', text: _ledgerKindLabel(kind))
-      ..style.cssText =
-          'font-size:0.7rem;font-weight:600;border:1px solid rgba(0,0,0,0.20);border-radius:9px;padding:0.05rem 0.45rem;min-width:58px;text-align:center;');
-    final flag = '${e['flag'] ?? ''}';
-    if (flag.isNotEmpty) {
-      row.append(_el('span', text: flag)
-        ..style.cssText =
-            'font-size:0.65rem;font-weight:700;color:crimson;border:1px solid crimson;border-radius:9px;padding:0.05rem 0.4rem;');
-    }
-    row
-      ..append(_el('span', text: desc)
-        ..style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
-      ..append(_el('span',
-              text: '${e['note'] ?? ''}'.isEmpty ? '' : '· ${e['note']}')
-        ..style.cssText = 'font-size:0.75rem;opacity:0.55;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
-      ..append(_el('span',
-              text: amountLabel.isEmpty ? '' : amountLabel)
-        ..style.cssText =
-            'font-size:0.85rem;font-weight:600;min-width:70px;text-align:right;${kind == 'expense' || kind == 'inventory_in' ? 'color:crimson;' : ''}')
-      ..append(_el('span', text: 'bal ${_fmtMoney(balanceCents)}')
-        ..style.cssText =
-            'font-size:0.68rem;opacity:0.5;min-width:76px;text-align:right;')
-      ..append(_el('span', text: '${e['created_by_name'] ?? ''}')
-        ..style.cssText = 'font-size:0.7rem;opacity:0.5;min-width:56px;');
-    if (_canModerateEntry(e)) {
-      final edit = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '✎')
-        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
-      edit.title = 'Edit entry';
-      edit.onClick.listen((_) {
-        _ledgerEditing = slug;
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-      row.append(edit);
-      final del = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '✕')
-        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
-      del.onClick.listen((_) => _guard(() async {
-            if (!window.confirm('Delete this ledger entry?')) return;
-            await _api.delete('/studio/ledger/entries/$slug');
-            await _loadLedger();
-            _status('Entry deleted.');
-            _rerender(document.getElementById('app') as HTMLElement,
-                _lastUser!);
-          }));
-      row.append(del);
-    }
-    return row;
   }
 
   /// CSV export of the currently listed entries (oldest → newest).
@@ -2855,14 +3646,11 @@ class OfficeApp {
   /// Column-mapping import dialog: pick date/amount/note columns and
   /// the kind rule, preview, then POST the batch to /ledger/import.
   void _ledgerImportModal(List<String> header, List<List<String>> rows) {
-    final overlay = _el('div')
-      ..style.cssText =
-          'position:fixed;inset:0;background:rgba(30,20,12,0.45);display:flex;align-items:center;justify-content:center;z-index:60;';
-    final card = _el('div')
-      ..style.cssText =
-          'background:#f4f4f4;color:#262626;border-radius:12px;padding:1.1rem 1.25rem;width:min(560px,92vw);max-height:84vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.3);';
-    card.append(_el('div', text: 'Import CSV — ${rows.length} rows')
-      ..style.cssText = 'font-size:1rem;font-weight:700;margin-bottom:0.7rem;');
+    final overlay = _el('div', className: 'office-import-overlay');
+    final card = _el('div', className: 'office-import-card');
+    card.append(_el('div',
+            className: 'office-import-title',
+            text: 'Import CSV — ${rows.length} rows'));
 
     int guess(List<String> cols, List<String> needles, {int fallback = 0}) {
       for (var i = 0; i < cols.length; i++) {
@@ -2879,7 +3667,7 @@ class OfficeApp {
     final noteSel = _mapSelect(header, guess(header,
         ['description', 'note', 'memo', 'name', 'statement', 'detail']));
     final kindSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+      ..className = 'office-import-select office-import-kind';
     for (final o in [
       ('auto', 'Kind: auto by sign (+income / −expense)'),
       ('income', 'Kind: all income'),
@@ -2891,8 +3679,7 @@ class OfficeApp {
         ..selected = o.$1 == 'auto';
       kindSel.append(opt);
     }
-    final centsLbl = _el('label')
-      ..style.cssText = 'display:flex;gap:0.45rem;align-items:center;font-size:0.8rem;margin-bottom:0.6rem;';
+    final centsLbl = _el('label', className: 'office-import-check');
     final centsChk = document.createElement('input') as HTMLInputElement
       ..type = 'checkbox';
     centsLbl
@@ -2900,11 +3687,8 @@ class OfficeApp {
       ..append(_el('span',
           text: 'Amounts are in cents (e.g. Stripe) — otherwise dollars'));
 
-    final preview = _el('div')
-      ..style.cssText =
-          'font-size:0.75rem;opacity:0.7;margin-bottom:0.7rem;max-height:110px;overflow-y:auto;border:1px solid rgba(0,0,0,0.12);border-radius:8px;padding:0.5rem;';
-    final statusEl = _el('div')
-      ..style.cssText = 'font-size:0.8rem;min-height:1.1em;margin-bottom:0.5rem;';
+    final preview = _el('div', className: 'office-import-preview');
+    final statusEl = _el('div', className: 'office-import-status');
 
     void showPreview() {
       preview.innerHTML = ''.toJS;
@@ -2920,9 +3704,9 @@ class OfficeApp {
         }
         shown++;
         preview.append(_el('div',
-                text:
-                    '${e['entry_date']} · ${e['kind']} · \$${((e['amount_cents'] as int) / 100).toStringAsFixed(2)} · ${e['note']}')
-          ..style.cssText = 'padding:0.1rem 0;');
+            className: 'office-import-line',
+            text:
+                '${e['entry_date']} · ${e['kind']} · \$${((e['amount_cents'] as int) / 100).toStringAsFixed(2)} · ${e['note']}'));
       }
       statusEl.textContent =
           'Preview: $shown of first rows mappable${skipped > 0 ? ' ($skipped skipped)' : ''} — ${rows.length} total rows.';
@@ -2934,14 +3718,13 @@ class OfficeApp {
     centsChk.onChange.listen((_) => showPreview());
     showPreview();
 
-    final btnRow = _el('div')
-      ..style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;';
+    final btnRow = _el('div', className: 'office-import-btnrow');
     final cancel = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
-      ..style.cssText = 'font-size:0.8rem;';
+        className: 'trellis-btn trellis-btn-sm office-btn-compact',
+        text: 'Cancel');
     cancel.onClick.listen((_) => overlay.remove());
-    final go = _el('button', className: 'trellis-btn', text: 'Import')
-      ..style.cssText = 'font-size:0.85rem;';
+    final go = _el('button',
+        className: 'trellis-btn office-btn-modal', text: 'Import');
     go.onClick.listen((_) => _guard(() async {
           go.setAttribute('disabled', '');
           final entries = <Map<String, dynamic>>[];
@@ -2983,14 +3766,15 @@ class OfficeApp {
       ..append(go);
 
     card
-      ..append(_el('div', text: 'Date column')
-        ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin:0.4rem 0 0.15rem;')
+      ..append(_el('div',
+          className: 'office-import-label', text: 'Date column'))
       ..append(dateSel)
-      ..append(_el('div', text: 'Amount column')
-        ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin:0.4rem 0 0.15rem;')
+      ..append(_el('div',
+          className: 'office-import-label', text: 'Amount column'))
       ..append(amtSel)
-      ..append(_el('div', text: 'Note / description column')
-        ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin:0.4rem 0 0.15rem;')
+      ..append(_el('div',
+          className: 'office-import-label',
+          text: 'Note / description column'))
       ..append(noteSel)
       ..append(kindSel)
       ..append(centsLbl)
@@ -3003,7 +3787,7 @@ class OfficeApp {
 
   HTMLSelectElement _mapSelect(List<String> header, int selected) {
     final sel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.15rem;';
+      ..className = 'office-import-select';
     for (var i = 0; i < header.length; i++) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = '$i'
@@ -3072,7 +3856,12 @@ class OfficeApp {
   // ---------- ledger add form ----------
 
   HTMLElement _ledgerForm() {
-    final form = _el('div');
+    final html = TemplateService.renderFragmentCached('office_ledger_form',
+        const {});
+    final form = (html != null
+            ? OpaDom.html(html)
+            : _el('div', className: 'office-form-fields'))
+        as HTMLElement;
     Map<String, dynamic>? editingEntry;
     if (_ledgerEditing != null) {
       for (final e in _ledgerEntries) {
@@ -3082,39 +3871,30 @@ class OfficeApp {
         }
       }
     }
-    form.append(_el('div',
-            text: editingEntry == null ? 'Record entry' : 'Edit entry')
-      ..style.cssText = 'font-size:0.9rem;font-weight:700;margin-bottom:0.6rem;');
+    (form.querySelector('[data-form-title]') as HTMLElement?)
+        ?.textContent =
+        editingEntry == null ? 'Record entry' : 'Edit entry';
 
-    final kindSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    HTMLInputElement field(String name) =>
+        form.querySelector('[data-field="$name"]') as HTMLInputElement;
+    final kindSel = form.querySelector('[data-field="kind"]')
+        as HTMLSelectElement;
     for (final k in _ledgerKinds) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = k.$1
         ..text = k.$2;
       kindSel.append(opt);
     }
-    form.append(kindSel);
 
     // Money fields (hidden for pure-inventory kinds)
-    final moneyWrap = _el('div');
-    final amountInput = document.createElement('input') as HTMLInputElement
-      ..type = 'number'
-      ..min = '0'
-      ..step = '0.01'
-      ..placeholder = 'Amount (\$)'
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
-    final catInput = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Category (e.g. subscriptions, printing)'
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
-    moneyWrap
-      ..append(amountInput)
-      ..append(catInput);
-    form.append(moneyWrap);
+    final moneyWrap =
+        form.querySelector('[data-money-wrap]') as HTMLElement;
+    final amountInput = field('amount');
+    final catInput = field('category');
 
     // Reconciliation flag (money kinds only)
-    final flagSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;display:none;';
+    final flagSel = form.querySelector('[data-field="flag"]')
+        as HTMLSelectElement;
     for (final o in [
       ('', 'Flag: none'),
       ('failed', 'Flag: failed'),
@@ -3126,11 +3906,10 @@ class OfficeApp {
         ..text = o.$2;
       flagSel.append(opt);
     }
-    form.append(flagSel);
 
     // Subscriber link (money kinds) — marks them paid/lapsed.
-    final subSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;display:none;';
+    final subSel = form.querySelector('[data-field="subscriber"]')
+        as HTMLSelectElement;
     final subNone = document.createElement('option') as HTMLOptionElement
       ..value = ''
       ..text = 'Subscriber: none'
@@ -3142,31 +3921,13 @@ class OfficeApp {
         ..text = '${s['name']}${'${s['sub_status']}' == 'lapsed' || s['expired'] == true ? ' (lapsed)' : ''}';
       subSel.append(opt);
     }
-    subSel.title = 'Link this payment to a subscriber — updates their status';
-    form.append(subSel);
 
     // Inventory fields (hidden for money kinds)
-    final invWrap = _el('div')..style.display = 'none';
-    final itemInput = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Item (e.g. Envelopes, Stamps)'
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
-    final qtyRow = _el('div')
-      ..style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.5rem;';
-    final qtyInput = document.createElement('input') as HTMLInputElement
-      ..type = 'number'
-      ..step = 'any'
-      ..placeholder = 'Qty'
-      ..style.cssText = '${_inputStyle()}width:90px;';
-    final unitInput = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Unit (count, sheet…)'
-      ..style.cssText = '${_inputStyle()}flex:1;';
-    qtyRow
-      ..append(qtyInput)
-      ..append(unitInput);
-    invWrap
-      ..append(itemInput)
-      ..append(qtyRow);
-    form.append(invWrap);
+    final invWrap =
+        form.querySelector('[data-inv-wrap]') as HTMLElement;
+    final itemInput = field('item');
+    final qtyInput = field('qty');
+    final unitInput = field('unit');
 
     void syncKind() {
       final k = kindSel.value;
@@ -3185,16 +3946,9 @@ class OfficeApp {
     kindSel.onChange.listen((_) => syncKind());
     syncKind();
 
-    final noteInput = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Note (optional)'
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
-    final dateInput = document.createElement('input') as HTMLInputElement
-      ..type = 'date'
-      ..value = _todayStr()
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.6rem;';
-    form
-      ..append(noteInput)
-      ..append(dateInput);
+    final noteInput = field('note');
+    final dateInput = field('date')
+      ..value = _todayStr();
 
     if (editingEntry != null) {
       kindSel.value = '${editingEntry['kind']}';
@@ -3212,15 +3966,30 @@ class OfficeApp {
       if (sub.isNotEmpty) subSel.value = sub;
     }
 
-    final btnRow = _el('div')
-      ..style.cssText = 'display:flex;gap:0.4rem;';
+    final btnRow = form.querySelector('[data-actions]') as HTMLElement? ??
+        _el('div', className: 'office-form-actions office-form-actions--tight');
     final submit =
         _el('button',
-            className: 'trellis-btn',
+            className: 'trellis-btn office-btn-grow',
             text: editingEntry == null ? 'Record' : 'Save')
-          ..style.cssText = 'font-size:0.85rem;flex:1;';
+          ..style.cssText = 'font-size:0.85rem;';
     submit.onClick.listen((_) => _guard(() async {
           final kind = kindSel.value;
+          // Spec-driven validation (Workstream N) — advisory; the
+          // server re-validates authoritatively.
+          final specErrors = officeFormValidate(
+              _formSpecs['ledger_entry'], {
+            'kind': kind,
+            'amount': amountInput.value,
+            'qty': qtyInput.value,
+            'item': itemInput.value,
+            'date': dateInput.value,
+            'note': noteInput.value,
+          });
+          if (specErrors.isNotEmpty) {
+            _status(specErrors.values.first, true);
+            return;
+          }
           final body = <String, dynamic>{
             'kind': kind,
             'note': noteInput.value.trim(),
@@ -3416,18 +4185,16 @@ class OfficeApp {
     final col = _el('div')
       ..style.cssText = 'width:100%;max-width:980px;';
 
-    final active = _subscribers
-        .where((s) =>
-            '${s['sub_status']}' != 'lapsed' && s['expired'] != true)
-        .length;
-    final lapsed = _subscribers.length - active;
     final counts = _el('div')
       ..style.cssText =
           'display:flex;gap:1.25rem;font-size:0.85rem;margin-bottom:0.75rem;';
+    // Bound scalar — the fetcher computes this from the mirrored
+    // subscriber list; BindService diff-writes it on change only.
     counts
-      ..append(_el('span',
-          text: '${_subscribers.length} shown · $active active · $lapsed lapsed')
-        ..style.cssText = 'opacity:0.7;')
+      ..append(_el('span')
+        ..setAttribute('data-bind', 'sub_counts')
+        ..style.cssText = 'opacity:0.7;'
+        ..textContent = _subCountsLabel())
       ..append(_el('span', text: '· list is shared — anyone can edit')
         ..style.cssText = 'opacity:0.45;font-size:0.78rem;')
       ..append(_el('span')..style.cssText = 'flex:1;')
@@ -3450,35 +4217,37 @@ class OfficeApp {
             'font-size:0.75rem;${isActive ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
       chip.onClick.listen((_) => _guard(() async {
             _subStatusFilter = f.$1;
-            await _loadSubscribers();
+            await _bind.refresh(force: true);
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
           }));
       chips.append(chip);
     }
-    final impBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Import CSV…')
-      ..style.cssText = 'font-size:0.75rem;';
-    impBtn.title = 'Import subscribers from a CSV';
-    impBtn.onClick.listen((_) => _subPickCsv());
-    chips.append(impBtn);
     col.append(chips);
+
+    // Manifest-driven module actions (Workstream M) — CSV import.
+    final subBar = officeActionBar(_moduleManifests['subscribers'],
+        user: _lastUser!, scope: 'module');
+    if (subBar != null) {
+      subBar.style.marginBottom = '0.75rem';
+      col.append(subBar);
+    }
 
     // List + side form
     final split = _el('div')
       ..style.cssText = 'display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;';
     final list = _el('div')
       ..style.cssText = 'flex:1;min-width:340px;';
-    if (_subscribers.isEmpty) {
-      list.append(_el('p',
-              text: _subStatusFilter.isEmpty
-                  ? 'No subscribers yet — add the first one.'
-                  : 'No $_subStatusFilter subscribers.')
+    // Bound list — BindService writes rows on data diff only.
+    list.append(_el('div')
+      ..setAttribute('data-bind', 'subscribers')
+      ..className = 'office-bind-list');
+    list.append(_el('p',
+            text: _subStatusFilter.isEmpty
+                ? 'No subscribers yet — add the first one.'
+                : 'No $_subStatusFilter subscribers.',
+            className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
-    }
-    for (final s in _subscribers) {
-      list.append(_subscriberRow(s));
-    }
     split.append(list);
 
     final side = _el('div')
@@ -3491,65 +4260,13 @@ class OfficeApp {
     return pane;
   }
 
-  HTMLElement _subscriberRow(Map<String, dynamic> s) {
-    final slug = '${s['slug']}';
-    final expired = s['expired'] == true;
-    final lapsed = '${s['sub_status']}' == 'lapsed' || expired;
-    final addr = _subAddressLine(s);
-    final row = _el('div')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.6rem;padding:0.55rem 0.65rem;border-bottom:1px solid rgba(0,0,0,0.07);font-size:0.85rem;';
-    row.append(_el('div')
-      ..style.cssText = 'flex:1;min-width:0;'
-      ..append(_el('div',
-              text: '${s['name']}${lapsed ? '  (lapsed)' : ''}')
-            ..style.cssText =
-                'font-weight:600;${lapsed ? 'opacity:0.55;' : ''}')
-      ..append(_el('div',
-              text: [
-                addr,
-                '${s['email'] ?? ''}',
-                '${s['since'] ?? ''}'.isNotEmpty ? 'since ${s['since']}' : '',
-                '${s['expires'] ?? ''}'.isNotEmpty
-                    ? (expired ? 'ended ${s['expires']}' : 'ends ${s['expires']}')
-                    : '',
-                '${s['last_payment'] ?? ''}'.isNotEmpty
-                    ? 'last paid ${s['last_payment']}'
-                    : '',
-              ].where((e) => e.isNotEmpty).join(' · '))
-            ..style.cssText =
-                'font-size:0.75rem;opacity:0.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'));
-    if (_canModerateEntry(s)) {
-      final edit = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '✎')
-        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
-      edit.title = 'Edit subscriber';
-      edit.onClick.listen((_) {
-        _subEditing = slug;
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-      row.append(edit);
-      final del = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '✕')
-        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
-      del.onClick.listen((_) => _guard(() async {
-            if (!window.confirm(
-                'Remove ${s['name']} from the subscriber list?')) return;
-            await _api.delete('/studio/subscribers/$slug');
-            if (_subEditing == slug) _subEditing = null;
-            await _loadSubscribers();
-            _status('Subscriber removed.');
-            _rerender(document.getElementById('app') as HTMLElement,
-                _lastUser!);
-          }));
-      row.append(del);
-    }
-    return row;
-  }
-
   HTMLElement _subscriberForm() {
-    final form = _el('div');
+    final html = TemplateService.renderFragmentCached(
+        'office_subscriber_form', const {});
+    final form = (html != null
+            ? OpaDom.html(html)
+            : _el('div'))
+        as HTMLElement;
     Map<String, dynamic>? editing;
     if (_subEditing != null) {
       for (final s in _subscribers) {
@@ -3559,64 +4276,35 @@ class OfficeApp {
         }
       }
     }
-    form.append(_el('div',
-            text: editing == null ? 'Add subscriber' : 'Edit subscriber')
-      ..style.cssText = 'font-size:0.9rem;font-weight:700;margin-bottom:0.6rem;');
+    (form.querySelector('[data-form-title]') as HTMLElement?)
+        ?.textContent =
+        editing == null ? 'Add subscriber' : 'Edit subscriber';
 
-    HTMLElement field(String label, HTMLInputElement input,
-        {bool last = false}) {
-      final wrap = _el('div')
-        ..style.cssText = 'margin-bottom:${last ? '0' : '0.5rem'};';
-      wrap
-        ..append(_el('div', text: label)
-          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
-        ..append(input);
-      return wrap;
-    }
+    HTMLInputElement field(String name) =>
+        form.querySelector('[data-field="$name"]') as HTMLInputElement;
+    final nameI = field('name');
+    final emailI = field('email');
+    final addr1I = field('addr1');
+    final addr2I = field('addr2');
+    final cityI = field('city');
+    final stateI = field('state');
+    final zipI = field('zip');
+    final sinceI = field('since');
+    final expiresI = field('expires');
+    final noteI = field('note');
 
-    final nameI = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Full name *'
-      ..style.cssText = '${_inputStyle()}width:100%;';
-    final emailI = document.createElement('input') as HTMLInputElement
-      ..type = 'email'
-      ..placeholder = 'Email (optional)'
-      ..style.cssText = '${_inputStyle()}width:100%;';
-    final addr1I = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Street address'
-      ..style.cssText = '${_inputStyle()}width:100%;';
-    final addr2I = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Apt / line 2'
-      ..style.cssText = '${_inputStyle()}width:100%;';
-    final cityRow = _el('div')
-      ..style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.5rem;';
-    final cityI = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'City'
-      ..style.cssText = '${_inputStyle()}flex:2;min-width:0;';
-    final stateI = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'ST'
-      ..style.cssText = '${_inputStyle()}width:52px;';
-    final zipI = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Zip'
-      ..style.cssText = '${_inputStyle()}width:80px;';
-    cityRow
-      ..append(cityI)
-      ..append(stateI)
-      ..append(zipI);
-    final statusSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    final statusSel = form.querySelector('[data-field="status"]')
+        as HTMLSelectElement;
     for (final o in [('active', 'Status: active'), ('lapsed', 'Status: lapsed')]) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = o.$1
         ..text = o.$2;
       statusSel.append(opt);
     }
-    final sinceI = document.createElement('input') as HTMLInputElement
-      ..type = 'date'
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
     // Term presets compute the end date from "member since" (or today);
     // the date field stays editable for odd terms like 18 months.
-    final termSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    final termSel = form.querySelector('[data-field="term"]')
+        as HTMLSelectElement;
     for (final o in [
       ('', 'Term: ongoing'),
       ('3', 'Term: 3 months'),
@@ -3631,9 +4319,6 @@ class OfficeApp {
         ..text = o.$2;
       termSel.append(opt);
     }
-    final expiresI = document.createElement('input') as HTMLInputElement
-      ..type = 'date'
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
     termSel.onChange.listen((_) {
       final m = int.tryParse(termSel.value);
       if (m == null) return; // ongoing/custom — leave the date alone
@@ -3642,31 +4327,7 @@ class OfficeApp {
       expiresI.value =
           '${end.year.toString().padLeft(4, '0')}-${end.month.toString().padLeft(2, '0')}-${end.day.toString().padLeft(2, '0')}';
     });
-    final noteI = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Note (optional)'
-      ..style.cssText = '${_inputStyle()}width:100%;';
-
-    form
-      ..append(field('Name', nameI))
-      ..append(field('Email', emailI))
-      ..append(field('Address', addr1I))
-      ..append(field('', addr2I))
-      ..append(_el('div', text: 'City / State / Zip')
-        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
-      ..append(cityRow)
-      ..append(_el('div', text: 'Subscription')
-        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
-      ..append(statusSel)
-      ..append(field('Member since', sinceI))
-      ..append(_el('div')
-        ..style.cssText =
-            'display:flex;align-items:center;gap:0.4rem;margin-bottom:0.15rem;'
-        ..append(_el('span', text: 'Subscription term')
-          ..style.cssText = 'font-size:0.72rem;opacity:0.6;')
-        ..append(_helpBtn('subscriber-term')))
-      ..append(termSel)
-      ..append(field('Sub ends (blank = ongoing)', expiresI))
-      ..append(field('Note', noteI, last: true));
+    form.querySelector('[data-term-help]')?.append(_helpBtn('subscriber-term'));
 
     if (editing != null) {
       nameI.value = '${editing['name'] ?? ''}';
@@ -3698,11 +4359,28 @@ class OfficeApp {
       noteI.value = '${editing['note'] ?? ''}';
     }
 
-    final btnRow = _el('div')
-      ..style.cssText = 'display:flex;gap:0.5rem;margin-top:0.7rem;';
+    final btnRow = form.querySelector('[data-actions]') as HTMLElement? ??
+        _el('div', className: 'office-form-actions');
     final save = _el('button', className: 'trellis-btn', text: 'Save')
       ..style.cssText = 'font-size:0.85rem;';
     save.onClick.listen((_) => _guard(() async {
+          final specErrors = officeFormValidate(
+              _formSpecs['subscriber'], {
+            'name': nameI.value,
+            'email': emailI.value,
+            'addr1': addr1I.value,
+            'addr2': addr2I.value,
+            'city': cityI.value,
+            'state': stateI.value,
+            'zip': zipI.value,
+            'since': sinceI.value,
+            'expires': expiresI.value,
+            'note': noteI.value,
+          });
+          if (specErrors.isNotEmpty) {
+            _status(specErrors.values.first, true);
+            return;
+          }
           final name = nameI.value.trim();
           if (name.isEmpty) {
             _status('Name is required.', true);
@@ -3808,14 +4486,11 @@ class OfficeApp {
       return key == 'name' ? 0 : -1;
     }
 
-    final overlay = _el('div')
-      ..style.cssText =
-          'position:fixed;inset:0;background:rgba(30,20,12,0.45);display:flex;align-items:center;justify-content:center;z-index:60;';
-    final card = _el('div')
-      ..style.cssText =
-          'background:#f4f4f4;color:#262626;border-radius:12px;padding:1.1rem 1.25rem;width:min(560px,92vw);max-height:84vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.3);';
-    card.append(_el('div', text: 'Import subscribers — ${rows.length} rows')
-      ..style.cssText = 'font-size:1rem;font-weight:700;margin-bottom:0.7rem;');
+    final overlay = _el('div', className: 'office-import-overlay');
+    final card = _el('div', className: 'office-import-card');
+    card.append(_el('div',
+            className: 'office-import-title',
+            text: 'Import subscribers — ${rows.length} rows'));
 
     final sels = <String, HTMLSelectElement>{};
     for (final e in fields.entries) {
@@ -3828,14 +4503,12 @@ class OfficeApp {
       sel.insertBefore(skip, sel.firstChild);
       sels[e.key] = sel;
       card
-        ..append(_el('div', text: e.value)
-          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin:0.4rem 0 0.1rem;')
+        ..append(_el('div',
+            className: 'office-import-label', text: e.value))
         ..append(sel);
     }
 
-    final preview = _el('div')
-      ..style.cssText =
-          'font-size:0.75rem;opacity:0.7;margin:0.7rem 0;max-height:100px;overflow-y:auto;border:1px solid rgba(0,0,0,0.12);border-radius:8px;padding:0.5rem;';
+    final preview = _el('div', className: 'office-import-preview');
     void showPreview() {
       preview.innerHTML = ''.toJS;
       var shown = 0;
@@ -3845,9 +4518,9 @@ class OfficeApp {
         if (entry == null) continue;
         shown++;
         preview.append(_el('div',
-                text:
-                    '${entry['name']} — ${_subAddressLine(entry).isEmpty ? '(no address)' : _subAddressLine(entry)}')
-          ..style.cssText = 'padding:0.1rem 0;');
+            className: 'office-import-line',
+            text:
+                '${entry['name']} — ${_subAddressLine(entry).isEmpty ? '(no address)' : _subAddressLine(entry)}'));
       }
     }
 
@@ -3856,14 +4529,13 @@ class OfficeApp {
     }
     showPreview();
 
-    final btnRow = _el('div')
-      ..style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;';
+    final btnRow = _el('div', className: 'office-import-btnrow');
     final cancel = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
-      ..style.cssText = 'font-size:0.8rem;';
+        className: 'trellis-btn trellis-btn-sm office-btn-compact',
+        text: 'Cancel');
     cancel.onClick.listen((_) => overlay.remove());
-    final go = _el('button', className: 'trellis-btn', text: 'Import')
-      ..style.cssText = 'font-size:0.85rem;';
+    final go = _el('button',
+        className: 'trellis-btn office-btn-modal', text: 'Import');
     go.onClick.listen((_) => _guard(() async {
           go.setAttribute('disabled', '');
           final entries = <Map<String, dynamic>>[];
@@ -3946,20 +4618,16 @@ class OfficeApp {
     final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);overflow-y:auto;padding:0.5rem;';
-    final newBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Shipment')
-          ..style.cssText = 'flex:1;font-size:0.78rem;';
-    newBtn.onClick.listen((_) => _guard(() async {
-          _shipFormOpen = true;
-          _shipment = null;
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
+    // Manifest-driven module actions (Workstream M) — "+ Shipment".
     final newRow = _el('div')
       ..style.cssText = 'display:flex;gap:0.35rem;margin-bottom:0.5rem;';
-    newRow
-      ..append(newBtn)
-      ..append(_helpBtn('shipments'));
+    final shipBar = officeActionBar(_moduleManifests['shipments'],
+        user: _lastUser!, scope: 'module');
+    if (shipBar != null) {
+      shipBar.style.flex = '1';
+      newRow.append(shipBar);
+    }
+    newRow.append(_helpBtn('shipments'));
     list.append(newRow);
     final chips = _el('div')
       ..style.cssText = 'display:flex;gap:0.3rem;margin-bottom:0.5rem;';
@@ -3971,23 +4639,23 @@ class OfficeApp {
             'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       chip.onClick.listen((_) => _guard(() async {
             _shipScope = s.$1;
-            await _loadShipments();
+            await _bind.refresh(force: true);
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
           }));
       chips.append(chip);
     }
     list.append(chips);
-    for (final s in _shipments) {
-      list.append(_shipmentRow(s));
-    }
-    if (_shipments.isEmpty) {
-      list.append(_el('p',
-              text: _shipScope == 'done'
-                  ? 'No completed shipments.'
-                  : 'No shipments yet — create a fulfillment batch.')
+    // Bound list — BindService writes rows on data diff only.
+    list.append(_el('div')
+      ..setAttribute('data-bind', 'shipments')
+      ..className = 'office-bind-list');
+    list.append(_el('p',
+            text: _shipScope == 'done'
+                ? 'No completed shipments.'
+                : 'No shipments yet — create a fulfillment batch.',
+            className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
-    }
     pane.append(list);
 
     final detail = _el('div')
@@ -4001,36 +4669,6 @@ class OfficeApp {
     return pane;
   }
 
-  HTMLElement _shipmentRow(Map<String, dynamic> s) {
-    final slug = '${s['slug']}';
-    final selected = slug == '${_shipment?['slug']}' && !_shipFormOpen;
-    final p = (s['progress'] as Map?) ?? const {};
-    final total = (p['total'] as num?)?.toInt() ?? 0;
-    final shipped = (p['shipped'] as num?)?.toInt() ?? 0;
-    final status = '${s['status'] ?? 'open'}';
-    final row = _el('button')
-      ..style.cssText =
-          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(0,0,0,0.08);' : ''}';
-    row.onClick.listen((_) {
-      _guard(() async {
-        _shipFormOpen = false;
-        await _loadShipment(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    });
-    row
-      ..append(_el('div',
-              text: '${s['title'] ?? '(untitled)'}',
-            )
-        ..style.cssText =
-            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
-      ..append(_el('div',
-              text: '$shipped/$total shipped · ${_shipStatusName(status)}')
-        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
-    return row;
-  }
-
   String _shipStatusName(String s) => switch (s) {
         'done' => 'done',
         'cancelled' => 'cancelled',
@@ -4040,143 +4678,119 @@ class OfficeApp {
   // ---------- shipment create form ----------
 
   HTMLElement _shipmentForm() {
-    final form = _el('div')
-      ..style.cssText = 'max-width:580px;';
-    form.append(_el('h3', text: 'New shipment batch')
-      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+    final html = TemplateService.renderFragmentCached('office_shipment_form',
+        const {});
+    final form = (html != null
+            ? OpaDom.html(html)
+            : _el('div',
+                className: 'office-form office-form--wide'))
+        as HTMLElement;
 
-    final titleInput = document.createElement('input') as HTMLInputElement
-      ..placeholder = 'Title (e.g. Issue 12 mailing)'
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.75rem;';
-    form.append(titleInput);
+    final titleInput = form.querySelector('[data-field="title"]')
+        as HTMLInputElement;
+    final ordersArea = form.querySelector('[data-field="orders"]')
+        as HTMLTextAreaElement;
+    final subBox = form.querySelector('[data-field="include-subs"]')
+        as HTMLInputElement;
+    final consRows =
+        form.querySelector('[data-cons-rows]') as HTMLElement;
 
-    form.append(_el('div', text: 'Orders — one per line (name + address, or whatever identifies the package):')
-      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin-bottom:0.4rem;');
-    final ordersArea = document.createElement('textarea') as HTMLTextAreaElement
-      ..placeholder = 'Jane D. — 12 Pine St\nBob R. — 44 Oak Ave'
-      ..style.cssText =
-          '${_inputStyle()}width:100%;min-height:110px;font-family:inherit;font-size:0.85rem;';
-    form.append(ordersArea);
-
-    final subBox = document.createElement('input') as HTMLInputElement
-      ..type = 'checkbox'
-      ..id = 'ship-include-subs';
-    final subLabel = document.createElement('label') as HTMLLabelElement
-      ..htmlFor = 'ship-include-subs'
-      ..style.cssText =
-          'font-size:0.82rem;display:flex;gap:0.4rem;align-items:center;margin:0.4rem 0;cursor:pointer;';
-    subLabel.append(subBox);
-    subLabel.append(_el('span',
-        text: 'Also enroll all active subscribers as orders'));
-    form.append(subLabel);
-
-    form.append(_el('div',
-            text: 'Consumables used per package (packing auto-logs these to the ledger):')
-        ..style.cssText =
-            'font-size:0.82rem;font-weight:600;margin:0.9rem 0 0.4rem;');
-    final consRows = _el('div')
-      ..style.cssText = 'display:flex;flex-direction:column;gap:0.4rem;';
     // Consumable picker — suggestions come from ledger stock levels.
-    final consList = document.createElement('datalist') as HTMLDataListElement
-      ..id = 'ship-consumables';
-    for (final name in _shipStock.keys) {
-      final stock = _shipStock[name]!;
-      final onHand = stock['on_hand'];
-      consList.append((document.createElement('option') as HTMLOptionElement)
-        ..value = name
-        ..label = onHand == null ? name : '$name — $onHand ${stock['unit'] ?? ''} on hand');
+    final consList =
+        form.querySelector('[data-cons-datalist]') as HTMLDataListElement?;
+    if (consList != null) {
+      for (final name in _shipStock.keys) {
+        final stock = _shipStock[name]!;
+        final onHand = stock['on_hand'];
+        consList.append(
+            (document.createElement('option') as HTMLOptionElement)
+              ..value = name
+              ..label = onHand == null
+                  ? name
+                  : '$name — $onHand ${stock['unit'] ?? ''} on hand');
+      }
     }
-    form.append(consList);
     void addConsRow([String item = '', String qty = '1', String unit = 'count']) {
-      final row = _el('div')
-        ..style.cssText = 'display:flex;gap:0.4rem;align-items:center;';
-      final itemInp = document.createElement('input') as HTMLInputElement
-        ..placeholder = 'Item'
-        ..value = item
-        ..setAttribute('list', 'ship-consumables')
-        ..style.cssText = '${_inputStyle()}flex:1;';
-      final qtyInp = document.createElement('input') as HTMLInputElement
-        ..type = 'number'
-        ..step = 'any'
-        ..min = '0'
-        ..value = qty
-        ..style.cssText = '${_inputStyle()}width:70px;';
-      final unitInp = document.createElement('input') as HTMLInputElement
-        ..placeholder = 'unit'
-        ..value = unit
-        ..style.cssText = '${_inputStyle()}width:90px;';
+      final rowHtml =
+          TemplateService.renderFragmentCached('office_cons_row', const {});
+      final row = (rowHtml != null
+              ? OpaDom.html(rowHtml)
+              : _el('div', className: 'office-form-slot-row'))
+          as HTMLElement;
+      final itemInp = row.querySelector('[data-cons-item]')
+          as HTMLInputElement?;
+      final qtyInp =
+          row.querySelector('[data-cons-qty]') as HTMLInputElement?;
+      final unitInp =
+          row.querySelector('[data-cons-unit]') as HTMLInputElement?;
+      if (itemInp == null || qtyInp == null || unitInp == null) return;
+      itemInp.value = item;
+      qtyInp.value = qty;
+      unitInp.value = unit;
       // Picking a stocked item fills its ledger unit automatically.
       itemInp.onChange.listen((_) {
         final stock = _shipStock[itemInp.value.trim()];
         final u = '${stock?['unit'] ?? ''}';
         if (u.isNotEmpty) unitInp.value = u;
       });
-      final rm = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '✕')
-        ..style.cssText = 'font-size:0.7rem;opacity:0.6;';
-      rm.onClick.listen((_) => row.remove());
-      row
-        ..append(itemInp)
-        ..append(qtyInp)
-        ..append(unitInp)
-        ..append(rm);
+      row.querySelector('[data-cons-rm]')?.addEventListener('click',
+          ((Event _) => row.remove()).toJS);
       consRows.append(row);
     }
 
     addConsRow('Envelopes');
     addConsRow('Stamps');
-    form.append(consRows);
-    final addConsBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Consumable')
-          ..style.cssText = 'font-size:0.75rem;margin:0.4rem 0 0.9rem;';
-    addConsBtn.onClick.listen((_) => addConsRow());
-    form.append(addConsBtn);
+    form.querySelector('[data-add-cons]')?.addEventListener('click',
+        ((Event _) => addConsRow()).toJS);
 
-    final createBtn =
-        _el('button', className: 'trellis-btn', text: 'Create shipment')
-          ..style.cssText = 'font-size:0.85rem;';
-    createBtn.onClick.listen((_) => _guard(() async {
-          final title = titleInput.value.trim();
-          if (title.isEmpty) {
-            _status('Give the shipment a title.', true);
-            return;
-          }
-          final orderLines = ordersArea.value
-              .split('\n')
-              .map((l) => l.trim())
-              .where((l) => l.isNotEmpty)
-              .toList();
-          final consumables = <Map<String, dynamic>>[];
-          for (var ri = 0; ri < consRows.children.length; ri++) {
-            final row = consRows.children.item(ri);
-            if (row == null || !row.isA<HTMLElement>()) continue;
-            final rowEl = row as HTMLElement;
-            final inputs = rowEl.querySelectorAll('input');
-            if (inputs.length < 3) continue;
-            final item = (formFieldValue(inputs.item(0)) ?? '').trim();
-            final qty =
-                double.tryParse(formFieldValue(inputs.item(1)) ?? '') ?? 0;
-            final unit = (formFieldValue(inputs.item(2)) ?? '').trim();
-            if (item.isNotEmpty && qty > 0) {
-              consumables.add({'item': item, 'qty': qty, 'unit': unit});
-            }
-          }
-          final body = <String, dynamic>{
-            'title': title,
-            'orders': orderLines,
-            'consumables': consumables,
-            'include_subscribers': subBox.checked,
-          };
-          final data = await _api.postJson('/studio/shipments', body: body);
-          final slug = '${(data['shipment'] as Map?)?['slug'] ?? ''}';
-          _shipFormOpen = false;
-          await _loadShipments();
-          if (slug.isNotEmpty) await _loadShipment(slug);
-          _status('Shipment created.');
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    form.append(createBtn);
+    form.querySelector('[data-submit]')?.addEventListener('click',
+        ((Event _) { _guard(() async {
+              final title = titleInput.value.trim();
+              if (title.isEmpty) {
+                _status('Give the shipment a title.', true);
+                return;
+              }
+              final orderLines = ordersArea.value
+                  .split('\n')
+                  .map((l) => l.trim())
+                  .where((l) => l.isNotEmpty)
+                  .toList();
+              final consumables = <Map<String, dynamic>>[];
+              for (var ri = 0; ri < consRows.children.length; ri++) {
+                final row = consRows.children.item(ri);
+                if (row == null || !row.isA<HTMLElement>()) continue;
+                final rowEl = row as HTMLElement;
+                final itemInp = rowEl
+                    .querySelector('[data-cons-item]') as HTMLInputElement?;
+                final qtyInp = rowEl
+                    .querySelector('[data-cons-qty]') as HTMLInputElement?;
+                final unitInp = rowEl
+                    .querySelector('[data-cons-unit]') as HTMLInputElement?;
+                if (itemInp == null || qtyInp == null || unitInp == null) {
+                  continue;
+                }
+                final item = itemInp.value.trim();
+                final qty = double.tryParse(qtyInp.value) ?? 0;
+                final unit = unitInp.value.trim();
+                if (item.isNotEmpty && qty > 0) {
+                  consumables.add({'item': item, 'qty': qty, 'unit': unit});
+                }
+              }
+              final body = <String, dynamic>{
+                'title': title,
+                'orders': orderLines,
+                'consumables': consumables,
+                'include_subscribers': subBox.checked,
+              };
+              final data = await _api.postJson('/studio/shipments', body: body);
+              final slug = '${(data['shipment'] as Map?)?['slug'] ?? ''}';
+              _shipFormOpen = false;
+              await _loadShipments();
+              if (slug.isNotEmpty) await _loadShipment(slug);
+              _status('Shipment created.');
+              _rerender(document.getElementById('app') as HTMLElement,
+                  _lastUser!);
+            }); }).toJS);
     return form;
   }
 
@@ -4259,7 +4873,7 @@ class OfficeApp {
         ..style.cssText = 'display:flex;gap:0.4rem;margin:0.6rem 0 1rem;';
       final labelInput = document.createElement('input') as HTMLInputElement
         ..placeholder = 'Add an order (name + address…)'
-        ..style.cssText = '${_inputStyle()}flex:1;';
+        ..style.cssText = 'flex:1;';
       final addBtn =
           _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Add')
             ..style.cssText = 'font-size:0.8rem;';
@@ -4283,104 +4897,51 @@ class OfficeApp {
         ..append(labelInput)
         ..append(addBtn);
       detail.append(addRow);
-
-      // Bulk-fill orders from the subscriber list (active only).
-      final subBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm',
-          text: ' subscribers…')
-        ..style.cssText = 'font-size:0.78rem;margin:0 0 1rem;opacity:0.85;';
-      subBtn.title =
-          'Add every active subscriber as an order (name + mailing address)';
-      subBtn.onClick.listen((_) =>
-          _guard(_fillShipmentFromSubscribers));
-      detail.append(subBtn);
     }
 
-    // Batch actions
-    final actions = _el('div')
-      ..style.cssText =
-          'display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;';
-    void act(String label, Future<void> Function() fn,
-        {bool danger = false}) {
-      final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
-        ..style.cssText =
-            'font-size:0.8rem;${danger ? 'color:crimson;' : ''}';
-      b.onClick.listen((_) => _guard(fn));
-      actions.append(b);
+    // Batch + record actions — manifest-driven (Workstream M).
+    // "Fill from subscribers" visibility comes from record_where.
+    final actions = officeActionBar(_moduleManifests['shipments'],
+        user: _lastUser!, record: s, scope: 'record');
+    if (actions != null) {
+      actions.style.marginTop = '0.5rem';
+      actions.style.gap = '0.5rem';
+      detail.append(actions);
     }
-
-    if (status == 'open') {
-      act('Mark done', () async {
-        await _api.putJson('/studio/shipments/$slug',
-            body: {'status': 'done'});
-        await _loadShipments();
-        await _loadShipment(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-      act('Cancel shipment', () async {
-        await _api.putJson('/studio/shipments/$slug',
-            body: {'status': 'cancelled'});
-        await _loadShipments();
-        await _loadShipment(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      }, danger: true);
-    }
-    if (status == 'done' || status == 'cancelled') {
-      act('Reopen', () async {
-        await _api.putJson('/studio/shipments/$slug',
-            body: {'status': 'open'});
-        await _loadShipments();
-        await _loadShipment(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    }
-    final role = '${_lastUser?['role'] ?? ''}';
-    if ('${s['created_by']}' == '$_myUid' ||
-        role == 'admin' ||
-        role == 'superAdmin') {
-      act('Delete', () async {
-        await _api.delete('/studio/shipments/$slug');
-        _shipment = null;
-        await _loadShipments();
-        _status('Shipment deleted.');
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      }, danger: true);
-    }
-    detail.append(actions);
     return detail;
   }
 
   HTMLElement _orderRow(String slug, Map<String, dynamic> o) {
     final oid = '${o['id']}';
     final status = '${o['status'] ?? 'pending'}';
-    final row = _el('div')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.65rem;border:1px solid rgba(0,0,0,0.12);border-radius:8px;margin-bottom:0.4rem;flex-wrap:wrap;';
-
-    final chip = _el('span', text: status)
-      ..style.cssText =
-          'font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;border:1px solid rgba(0,0,0,0.25);border-radius:9px;padding:0.08rem 0.5rem;min-width:56px;text-align:center;${status == 'shipped' ? 'opacity:0.55;' : ''}';
-    row.append(chip);
-    row.append(_el('span', text: '${o['label']}')
-      ..style.cssText =
-          'flex:1;min-width:140px;font-size:0.88rem;${status == 'shipped' ? 'opacity:0.55;text-decoration:line-through;' : ''}');
-
-    // Who/when stamps
-    if (status == 'packed' || status == 'shipped') {
-      row.append(_el('span',
-              text: 'packed by ${o['packed_by_name'] ?? '—'}')
-        ..style.cssText = 'font-size:0.7rem;opacity:0.55;');
-    }
-    if (status == 'shipped') {
-      row.append(_el('span',
-              text: 'shipped by ${o['shipped_by_name'] ?? '—'}')
-        ..style.cssText = 'font-size:0.7rem;opacity:0.55;');
-    }
+    final shipped = status == 'shipped';
+    final canDelete = status == 'pending' ||
+        '${_shipment?['created_by']}' == '$_myUid' ||
+        ['admin', 'superAdmin'].contains('${_lastUser?['role'] ?? ''}');
+    final actions = <Map<String, dynamic>>[
+      if (status == 'pending')
+        {'label': 'Pack', 'to': 'packed', 'primary': true}
+      else if (status == 'packed') ...[
+        {'label': 'Mark shipped', 'to': 'shipped', 'primary': true},
+        {'label': 'Reopen', 'to': 'pending'},
+      ] else
+        {'label': 'Reopen', 'to': 'pending'},
+    ];
+    final html = TemplateService.renderFragmentCached('office_order_row', {
+      'status': status,
+      'label': '${o['label']}',
+      'packed_stamp': status == 'packed' || shipped,
+      'packed_by_name': '${o['packed_by_name'] ?? '—'}',
+      'shipped_stamp': shipped,
+      'shipped_by_name': '${o['shipped_by_name'] ?? '—'}',
+      'actions': actions,
+      'can_delete': canDelete,
+    });
+    final row = (html != null
+            ? OpaDom.html(html)
+            : _el('div',
+                className: 'office-line-row office-line-row--boxed'))
+        as HTMLElement;
 
     Future<void> transition(String to) async {
       await _api.postJson(
@@ -4392,42 +4953,25 @@ class OfficeApp {
           _lastUser!);
     }
 
-    void tbtn(String label, String to, {bool primary = false}) {
-      final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
-        ..style.cssText =
-            'font-size:0.75rem;${primary ? 'font-weight:700;' : 'opacity:0.75;'}';
-      b.onClick.listen((_) => _guard(() => transition(to)));
-      row.append(b);
+    final actionBtns = row.querySelectorAll('[data-order-action]');
+    for (var i = 0; i < actionBtns.length; i++) {
+      final b = actionBtns.item(i);
+      if (b is! HTMLElement) continue;
+      final to = b.getAttribute('data-order-action') ?? '';
+      b.addEventListener('click', ((Event _) {
+        _guard(() => transition(to));
+      }).toJS);
     }
-
-    if (status == 'pending') {
-      tbtn('Pack', 'packed', primary: true);
-    } else if (status == 'packed') {
-      tbtn('Mark shipped', 'shipped', primary: true);
-      tbtn('Reopen', 'pending');
-    } else {
-      tbtn('Reopen', 'pending');
-    }
-
-    // Delete — pending orders anyone; packed/shipped creator/admin
-    // (server enforces; hide for non-privileged on packed+).
-    final canDelete = status == 'pending' ||
-        '${_shipment?['created_by']}' == '$_myUid' ||
-        ['admin', 'superAdmin'].contains('${_lastUser?['role'] ?? ''}');
-    if (canDelete) {
-      final del = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '✕')
-        ..style.cssText = 'font-size:0.65rem;opacity:0.55;padding:0.1rem 0.4rem;';
-      del.onClick.listen((_) => _guard(() async {
+    final del = row.querySelector('[data-order-del]');
+    if (del != null) {
+      del.addEventListener('click', ((Event _) { _guard(() async {
             if (!window.confirm('Remove this order from the batch?')) return;
             await _api.delete('/studio/shipments/$slug/orders/$oid');
             await _loadShipment(slug);
             await _loadShipments();
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
-          }));
-      row.append(del);
+          }); }).toJS);
     }
     return row;
   }
@@ -4501,16 +5045,14 @@ class OfficeApp {
       sectionRow.append(b);
     }
     list.append(sectionRow);
-    final newBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Event')
-          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
-    newBtn.onClick.listen((_) => _guard(() async {
-          _eventFormOpen = true;
-          _event = null;
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    list.append(newBtn);
+    // Manifest-driven module actions (Workstream M) — "+ Event".
+    final eventBar = officeActionBar(_moduleManifests['events'],
+        user: _lastUser!, scope: 'module');
+    if (eventBar != null) {
+      eventBar.style.width = '100%';
+      eventBar.style.marginBottom = '0.5rem';
+      list.append(eventBar);
+    }
     final chips = _el('div')
       ..style.cssText = 'display:flex;gap:0.3rem;margin-bottom:0.5rem;';
     for (final s in _eventScopes) {
@@ -4521,23 +5063,23 @@ class OfficeApp {
             'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       chip.onClick.listen((_) => _guard(() async {
             _eventScope = s.$1;
-            await _loadEvents();
+            await _bind.refresh(force: true);
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
           }));
       chips.append(chip);
     }
     list.append(chips);
-    for (final e in _events) {
-      list.append(_eventRow(e));
-    }
-    if (_events.isEmpty) {
-      list.append(_el('p',
-              text: _eventScope == 'past'
-                  ? 'No past events.'
-                  : 'No events — plan a concert, gig, or fair.')
+    // Bound list — BindService writes rows on data diff only.
+    list.append(_el('div')
+      ..setAttribute('data-bind', 'events')
+      ..className = 'office-bind-list');
+    list.append(_el('p',
+            text: _eventScope == 'past'
+                ? 'No past events.'
+                : 'No events — plan a concert, gig, or fair.',
+            className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
-    }
     pane.append(list);
 
     final detail = _el('div')
@@ -4551,63 +5093,28 @@ class OfficeApp {
     return pane;
   }
 
-  HTMLElement _eventRow(Map<String, dynamic> e) {
-    final slug = '${e['slug']}';
-    final selected = slug == '${_event?['slug']}' && !_eventFormOpen;
-    final expected = (e['expected_cents'] as num?)?.toInt();
-    final row = _el('button')
-      ..style.cssText =
-          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(0,0,0,0.08);' : ''}';
-    row.onClick.listen((_) {
-      _guard(() async {
-        _eventFormOpen = false;
-        await _loadEvent(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    });
-    row
-      ..append(_el('div',
-              text: '${e['title'] ?? '(untitled)'}',
-            )
-        ..style.cssText =
-            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
-      ..append(_el('div',
-              text:
-                  '${_eventWhen(e)}${expected != null && expected > 0 ? ' · est. ${_fmtMoney(expected)}' : ''} · ${_eventStatusName('${e['status']}')}')
-        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
-    return row;
-  }
-
   // ---------- event create/edit form ----------
 
   /// Shared form for create (blank) — detail edits fields inline.
   HTMLElement _eventForm() {
-    final form = _el('div')
-      ..style.cssText = 'max-width:560px;';
-    form.append(_el('h3', text: 'New event')
-      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+    final html = TemplateService.renderFragmentCached('office_event_form',
+        const {});
+    final form = (html != null
+            ? OpaDom.html(html)
+            : _el('div', className: 'office-form'))
+        as HTMLElement;
 
-    HTMLInputElement input(String placeholder, {String type = 'text', String value = ''}) =>
-        (document.createElement('input') as HTMLInputElement)
-          ..type = type
-          ..placeholder = placeholder
-          ..value = value
-          ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    HTMLInputElement field(String name) =>
+        form.querySelector('[data-field="$name"]') as HTMLInputElement;
+    final titleInput = field('title');
+    final dateInput = field('date');
+    final startInput = field('start');
+    final endInput = field('end');
+    final locInput = field('location');
+    final expInput = field('expected');
 
-    final titleInput = input('Title (e.g. Winter benefit concert)');
-    final dateInput = input('Date', type: 'date');
-    final timeRow = _el('div')
-      ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.5rem;';
-    final startInput = input('Start', type: 'time')
-      ..style.cssText = '${_inputStyle()}flex:1;margin-bottom:0;';
-    final endInput = input('End', type: 'time')
-      ..style.cssText = '${_inputStyle()}flex:1;margin-bottom:0;';
-    timeRow
-      ..append(startInput)
-      ..append(endInput);
-    final venueSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
+    final venueSel = form.querySelector('[data-field="venue"]')
+        as HTMLSelectElement;
     venueSel.append((document.createElement('option') as HTMLOptionElement)
       ..value = ''
       ..text = 'Venue — none / other location');
@@ -4616,52 +5123,40 @@ class OfficeApp {
         ..value = '${v['slug']}'
         ..text = '${v['name']}${(v['rating_avg'] as num?) != null ? ' ★${v['rating_avg']}' : ''}');
     }
-    final locInput = input('Location detail (room, address…)');
-    final expInput = input('Expected income (\$ — fundraising events)', type: 'number');
     form
-      ..append(titleInput)
-      ..append(dateInput)
-      ..append(timeRow)
-      ..append(venueSel)
-      ..append(_venueAddRow(venueSel))
-      ..append(locInput)
-      ..append(expInput);
+        .querySelector('[data-venue-add]')
+        ?.append(_venueAddRow(venueSel));
+    final notesWrap =
+        _richEditor('notes', 'Notes', '', 120, format: 'md');
+    form.querySelector('[data-notes]')?.append(notesWrap);
 
-    form.append(_el('div', text: 'Notes')
-      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin:0.4rem 0 0.35rem;');
-    final notesWrap = _richEditor('notes', 'Notes', '', 120, format: 'md');
-    form.append(notesWrap);
-
-    final createBtn =
-        _el('button', className: 'trellis-btn', text: 'Create event')
-          ..style.cssText = 'font-size:0.85rem;margin-top:0.8rem;';
-    createBtn.onClick.listen((_) => _guard(() async {
-          final title = titleInput.value.trim();
-          final date = dateInput.value;
-          if (title.isEmpty || date.isEmpty) {
-            _status('Title and date are required.', true);
-            return;
-          }
-          final dollars = double.tryParse(expInput.value);
-          final data = await _api.postJson('/studio/events', body: {
-            'title': title,
-            'event_date': date,
-            'start_time': startInput.value.isEmpty ? null : startInput.value,
-            'end_time': endInput.value.isEmpty ? null : endInput.value,
-            'location': locInput.value.trim(),
-            'venue_slug': venueSel.value.isEmpty ? null : venueSel.value,
-            'expected_cents': dollars == null ? null : (dollars * 100).round(),
-            'notes': _richValue(notesWrap, 'notes'),
-          });
-          final slug = '${(data['event'] as Map?)?['slug'] ?? ''}';
-          _eventFormOpen = false;
-          await _loadEvents();
-          if (slug.isNotEmpty) await _loadEvent(slug);
-          _status('Event created.');
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    form.append(createBtn);
+    form.querySelector('[data-submit]')?.addEventListener('click',
+        ((Event _) { _guard(() async {
+              final title = titleInput.value.trim();
+              final date = dateInput.value;
+              if (title.isEmpty || date.isEmpty) {
+                _status('Title and date are required.', true);
+                return;
+              }
+              final dollars = double.tryParse(expInput.value);
+              final data = await _api.postJson('/studio/events', body: {
+                'title': title,
+                'event_date': date,
+                'start_time': startInput.value.isEmpty ? null : startInput.value,
+                'end_time': endInput.value.isEmpty ? null : endInput.value,
+                'location': locInput.value.trim(),
+                'venue_slug': venueSel.value.isEmpty ? null : venueSel.value,
+                'expected_cents': dollars == null ? null : (dollars * 100).round(),
+                'notes': _richValue(notesWrap, 'notes'),
+              });
+              final slug = '${(data['event'] as Map?)?['slug'] ?? ''}';
+              _eventFormOpen = false;
+              await _loadEvents();
+              if (slug.isNotEmpty) await _loadEvent(slug);
+              _status('Event created.');
+              _rerender(document.getElementById('app') as HTMLElement,
+                  _lastUser!);
+            }); }).toJS);
     return form;
   }
 
@@ -4731,13 +5226,11 @@ class OfficeApp {
     HTMLInputElement mkInput(String type, String value) =>
         (document.createElement('input') as HTMLInputElement)
           ..type = type
-          ..value = value
-          ..style.cssText = _inputStyle();
+          ..value = value;
     final dateI = mkInput('date', '${e['event_date']}');
     final startI = mkInput('time', '${e['start_time'] ?? ''}');
     final endI = mkInput('time', '${e['end_time'] ?? ''}');
-    final venueSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = _inputStyle();
+    final venueSel = document.createElement('select') as HTMLSelectElement;
     venueSel.append((document.createElement('option') as HTMLOptionElement)
       ..value = ''
       ..text = 'No venue');
@@ -4791,52 +5284,15 @@ class OfficeApp {
         }));
     detail.append(saveBtn);
 
-    // Lifecycle actions
-    final actions = _el('div')
-      ..style.cssText =
-          'display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.9rem;';
-    void act(String label, String to, {bool danger = false}) {
-      final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
-        ..style.cssText =
-            'font-size:0.8rem;${danger ? 'color:crimson;' : ''}';
-      b.onClick.listen((_) => _guard(() async {
-            await _api.putJson('/studio/events/$slug', body: {'status': to});
-            await _loadEvent(slug);
-            await _loadEvents();
-            _rerender(document.getElementById('app') as HTMLElement,
-                _lastUser!);
-          }));
-      actions.append(b);
+    // Lifecycle actions — manifest-driven (Workstream M). Status
+    // visibility comes from record_where; delete is creator-or-admin.
+    final actions = officeActionBar(_moduleManifests['events'],
+        user: _lastUser!, record: e, scope: 'record');
+    if (actions != null) {
+      actions.style.marginTop = '0.9rem';
+      actions.style.gap = '0.5rem';
+      detail.append(actions);
     }
-
-    if (status == 'planning') {
-      act('Confirm', 'confirmed');
-    }
-    if (status == 'confirmed') {
-      act('Mark done', 'done');
-      act('Cancel event', 'cancelled', danger: true);
-    }
-    if (status == 'done' || status == 'cancelled') {
-      act('Reopen', 'planning');
-    }
-    if (['admin', 'superAdmin'].contains('${_lastUser?['role'] ?? ''}') ||
-        '${e['created_by']}' == '$_myUid') {
-      final del = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Delete')
-        ..style.cssText = 'font-size:0.8rem;color:crimson;';
-      del.onClick.listen((_) => _guard(() async {
-            if (!window.confirm('Delete this event?')) return;
-            await _api.delete('/studio/events/$slug');
-            _event = null;
-            await _loadEvents();
-            _status('Event deleted.');
-            _rerender(document.getElementById('app') as HTMLElement,
-                _lastUser!);
-          }));
-      actions.append(del);
-    }
-    detail.append(actions);
     return detail;
   }
 
@@ -4876,28 +5332,24 @@ class OfficeApp {
       sectionRow.append(b);
     }
     list.append(sectionRow);
-    if (_isAdmin) {
-      final newBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '+ Venue')
-        ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
-      newBtn.onClick.listen((_) => _guard(() async {
-            _venueFormOpen = true;
-            _venue = null;
-            _rerender(document.getElementById('app') as HTMLElement,
-                _lastUser!);
-          }));
-      list.append(newBtn);
-    }
-    for (final v in _venues) {
-      list.append(_venueRow(v));
-    }
-    if (_venues.isEmpty) {
-      list.append(_el('p',
-              text: _isAdmin
-                  ? 'No venues yet — add the first one.'
-                  : 'No venues yet.')
+    final newBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '+ Venue')
+      ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
+    newBtn.onClick.listen((_) => _guard(() async {
+          _venueFormOpen = true;
+          _venue = null;
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    list.append(newBtn);
+    // Bound list — BindService writes rows on data diff only.
+    list.append(_el('div')
+      ..setAttribute('data-bind', 'venues')
+      ..className = 'office-bind-list');
+    list.append(_el('p',
+            text: 'No venues yet — add the first one.',
+            className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
-    }
     pane.append(list);
 
     final detail = _el('div')
@@ -4909,35 +5361,6 @@ class OfficeApp {
     }
     pane.append(detail);
     return pane;
-  }
-
-  HTMLElement _venueRow(Map<String, dynamic> v) {
-    final slug = '${v['slug']}';
-    final selected = slug == '${_venue?['slug']}' && !_venueFormOpen;
-    final row = _el('button')
-      ..style.cssText =
-          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(0,0,0,0.08);' : ''}';
-    row.onClick.listen((_) {
-      _guard(() async {
-        _venueFormOpen = false;
-        await _loadVenue(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    });
-    final avg = v['rating_avg'] as num?;
-    final count = (v['rating_count'] as num?)?.toInt() ?? 0;
-    row
-      ..append(_el('div',
-              text: '${v['name'] ?? '(unnamed)'}',
-            )
-        ..style.cssText =
-            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
-      ..append(_el('div',
-              text: '${v['location'] ?? ''}'
-                  '${avg != null ? ' · ${_stars(avg)} ($count)' : ''}')
-        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
-    return row;
   }
 
   HTMLElement _venueDetail() {
@@ -5077,7 +5500,7 @@ class OfficeApp {
     final rateRow = _el('div')
       ..style.cssText = 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;';
     final starsSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = '${_inputStyle()}width:auto;';
+      ..style.cssText = 'width:auto;';
     for (var i = 1; i <= 5; i++) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = '$i'
@@ -5087,7 +5510,7 @@ class OfficeApp {
     }
     final noteI = (document.createElement('input') as HTMLInputElement)
       ..placeholder = 'What was it like? (optional)'
-      ..style.cssText = '${_inputStyle()}flex:1;min-width:180px;';
+      ..style.cssText = 'flex:1;min-width:180px;';
     final rateBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Rate')
       ..style.cssText = 'font-size:0.8rem;';
@@ -5127,21 +5550,21 @@ class OfficeApp {
       }
     }
 
-    // Admin: edit/archive venue record (community ratings stay).
-    if (_isAdmin) {
-      final adminRow = _el('div')
-        ..style.cssText =
-            'display:flex;gap:0.5rem;margin-top:1.25rem;flex-wrap:wrap;';
-      final editBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Edit venue')
-        ..style.cssText = 'font-size:0.8rem;';
-      editBtn.onClick.listen((_) => _guard(() async {
-            _venueFormOpen = true;
-            _rerender(document.getElementById('app') as HTMLElement,
-                _lastUser!);
-          }));
-      adminRow.append(editBtn);
-      if ('${v['status']}' != 'archived') {
+    // Members edit venue details; archiving stays admin-only
+    // (community ratings are untouched either way).
+    final adminRow = _el('div')
+      ..style.cssText =
+          'display:flex;gap:0.5rem;margin-top:1.25rem;flex-wrap:wrap;';
+    final editBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: 'Edit venue')
+      ..style.cssText = 'font-size:0.8rem;';
+    editBtn.onClick.listen((_) => _guard(() async {
+          _venueFormOpen = true;
+          _rerender(document.getElementById('app') as HTMLElement,
+              _lastUser!);
+        }));
+    adminRow.append(editBtn);
+    if (_isAdmin && '${v['status']}' != 'archived') {
         final archBtn = _el('button',
             className: 'trellis-btn trellis-btn-sm', text: 'Archive')
           ..style.cssText = 'font-size:0.8rem;color:crimson;';
@@ -5158,19 +5581,17 @@ class OfficeApp {
                   _lastUser!);
             }));
         adminRow.append(archBtn);
-      }
-      detail.append(adminRow);
     }
+    detail.append(adminRow);
     return detail;
   }
 
   /// "+ New venue" button for event forms — opens a modal to create a
   /// venue without leaving the form; the new slug is selected on the
-  /// picker automatically. Non-admins get an empty wrapper.
+  /// picker automatically.
   HTMLElement _venueAddRow(HTMLSelectElement sel) {
     final wrap = _el('div')
       ..style.cssText = 'margin:-0.3rem 0 0.5rem;';
-    if (!_isAdmin) return wrap;
 
     final btn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: '+ New venue')
@@ -5183,19 +5604,18 @@ class OfficeApp {
 
       // Image field: URL input + upload button filling it.
       HTMLElement imageField(String key, String label) {
-        final group = _el('div')
-          ..style.cssText = 'margin-bottom:0.6rem;font-size:0.85rem;';
+        final group = _el('div', className: 'office-field');
         group.append(document.createTextNode('$label '));
-        final row = _el('div')
-          ..style.cssText = 'display:flex;gap:0.4rem;margin-top:0.2rem;';
+        final row = _el('div', className: 'office-img-row');
         final inp = (document.createElement('input') as HTMLInputElement)
           ..type = 'text'
           ..setAttribute('data-field', key)
           ..placeholder = 'Image URL'
-          ..style.cssText = '${_inputStyle()}flex:1;';
+          ..className = 'office-img-input';
         final up = _el('button',
-            className: 'trellis-btn trellis-btn-sm', text: 'Upload')
-          ..style.cssText = 'font-size:0.78rem;white-space:nowrap;';
+            className:
+                'trellis-btn trellis-btn-sm office-btn-compact office-img-upload',
+            text: 'Upload');
         up.onClick.listen((_) => _guard(() async {
               final url = await _pickRichImage();
               if (url != null) inp.value = url;
@@ -5210,18 +5630,16 @@ class OfficeApp {
       // Multi-image field: textarea (one URL per line) + upload button
       // that appends each picked file as a new line.
       HTMLElement imagesField(String key, String label) {
-        final group = _el('div')
-          ..style.cssText = 'margin-bottom:0.6rem;font-size:0.85rem;';
+        final group = _el('div', className: 'office-field');
         group.append(document.createTextNode('$label '));
         final ta = (document.createElement('textarea') as HTMLTextAreaElement)
           ..rows = 3
           ..setAttribute('data-field', key)
-          ..placeholder = 'One image URL per line'
-          ..style.cssText =
-              'display:block;width:100%;margin-top:0.2rem;${_inputStyle()}font-size:0.85rem;box-sizing:border-box;';
+          ..placeholder = 'One image URL per line';
         final up = _el('button',
-            className: 'trellis-btn trellis-btn-sm', text: 'Upload images')
-          ..style.cssText = 'font-size:0.78rem;margin-top:0.3rem;';
+            className:
+                'trellis-btn trellis-btn-sm office-btn-compact office-img-upload office-img-upload--block',
+            text: 'Upload images');
         up.onClick.listen((_) => _guard(() async {
               final input = document.createElement('input') as HTMLInputElement
                 ..type = 'file'
@@ -5264,12 +5682,9 @@ class OfficeApp {
 
       // Amenity checkboxes — read by id in the submit action.
       HTMLElement amenitiesField() {
-        final wrap = _el('div')
-          ..style.cssText = 'margin-bottom:0.6rem;font-size:0.85rem;';
+        final wrap = _el('div', className: 'office-field');
         wrap.append(document.createTextNode('Amenities '));
-        final row = _el('div')
-          ..style.cssText =
-              'display:flex;gap:0.9rem;flex-wrap:wrap;margin-top:0.25rem;';
+        final row = _el('div', className: 'office-amenity-row');
         for (final a in [
           ('vn-bar', 'Bar'),
           ('vn-kitchen', 'Kitchen'),
@@ -5281,7 +5696,7 @@ class OfficeApp {
             ..id = a.$1;
           final lab = document.createElement('label') as HTMLLabelElement
             ..htmlFor = a.$1
-            ..style.cssText = 'display:flex;gap:0.3rem;align-items:center;cursor:pointer;';
+            ..className = 'office-amenity-label';
           lab
             ..append(cb)
             ..append(document.createTextNode(a.$2));
@@ -5326,7 +5741,7 @@ class OfficeApp {
                   ?.checked ==
               true;
           final cap = int.tryParse((vals['capacity'] ?? '').trim());
-          final res = await _api.postJson('/admin/venues', body: {
+          final res = await _api.postJson('/studio/venues', body: {
             'name': name,
             'address': (vals['address'] ?? '').trim(),
             'location': (vals['location'] ?? '').trim(),
@@ -5364,212 +5779,182 @@ class OfficeApp {
   }
 
   HTMLElement _venueForm() {
-    final form = _el('div')
-      ..style.cssText = 'max-width:560px;';
+    final html = TemplateService.renderFragmentCached('office_venue_form',
+        const {});
+    final form = (html != null
+            ? OpaDom.html(html)
+            : _el('div', className: 'office-form'))
+        as HTMLElement;
     final v = _venue;
-    form.append(_el('h3',
-            text: v == null ? 'New venue' : 'Edit venue')
-      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+    (form.querySelector('[data-form-title]') as HTMLElement?)
+        ?.textContent = v == null ? 'New venue' : 'Edit venue';
 
-    HTMLInputElement input(String placeholder, {String value = ''}) =>
-        (document.createElement('input') as HTMLInputElement)
-          ..placeholder = placeholder
-          ..value = value
-          ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
-
-    final nameI = input('Name (e.g. The Rusty Nail)', value: '${v?['name'] ?? ''}');
-    final locI = input('Location / town', value: '${v?['location'] ?? ''}');
-    final addrI = input('Street address', value: '${v?['address'] ?? ''}');
-    final contactNameI = input('Contact name', value: '${v?['contact_name'] ?? ''}');
-    final contactEmailI = input('Contact email', value: '${v?['contact_email'] ?? ''}');
-    final contactPhoneI = input('Contact phone', value: '${v?['contact_phone'] ?? ''}');
-    final capI = input('Capacity', value: v?['capacity'] == null ? '' : '${v?['capacity']}')
-      ..type = 'number';
-    final websiteI = input('Website', value: '${v?['website'] ?? ''}');
-    final notesI = input('Notes', value: '${v?['notes'] ?? ''}');
-    final setupI = input('Load-in / setup notes', value: '${v?['setup_notes'] ?? ''}');
-    final accI = input('Accessibility notes', value: '${v?['accessibility_notes'] ?? ''}');
+    HTMLInputElement field(String name) =>
+        form.querySelector('[data-field="$name"]') as HTMLInputElement;
+    final nameI = field('name');
+    final locI = field('location');
+    final addrI = field('address');
+    final contactNameI = field('contact_name');
+    final contactEmailI = field('contact_email');
+    final contactPhoneI = field('contact_phone');
+    final capI = field('capacity');
+    final websiteI = field('website');
+    final notesI = field('notes');
+    final setupI = field('setup_notes');
+    final accI = field('accessibility_notes');
+    final floorUrlI = field('floor_plan');
+    final coverUrlI = field('cover_image');
+    final socialI =
+        form.querySelector('[data-field="social_media"]')
+            as HTMLTextAreaElement;
+    final interiorsI =
+        form.querySelector('[data-field="interior_images"]')
+            as HTMLTextAreaElement;
 
     // Amenity checkboxes
-    final amenRow = _el('div')
-      ..style.cssText =
-          'display:flex;gap:0.9rem;flex-wrap:wrap;margin:0.2rem 0 0.6rem;font-size:0.85rem;';
     final amenBoxes = <String, HTMLInputElement>{};
-    for (final a in [
-      ('has_bar', 'Bar'),
-      ('has_kitchen', 'Kitchen'),
-      ('has_stage', 'Stage'),
-      ('has_pa', 'PA / sound'),
-    ]) {
-      final cb = document.createElement('input') as HTMLInputElement
-        ..type = 'checkbox'
-        ..id = 'vf-${a.$1}';
-      if (v?[a.$1] == true) cb.checked = true;
-      final lab = document.createElement('label') as HTMLLabelElement
-        ..htmlFor = 'vf-${a.$1}'
-        ..style.cssText = 'display:flex;gap:0.3rem;align-items:center;cursor:pointer;';
-      lab
-        ..append(cb)
-        ..append(document.createTextNode(a.$2));
-      amenRow.append(lab);
-      amenBoxes[a.$1] = cb;
+    final amenNodes = form.querySelectorAll('[data-amen]');
+    for (var i = 0; i < amenNodes.length; i++) {
+      final cb = amenNodes.item(i);
+      if (cb is! HTMLInputElement) continue;
+      amenBoxes[cb.getAttribute('data-amen') ?? ''] = cb;
     }
 
-    // Social media — one URL per line
+    // Social media / interior images — one URL per line
     String listToText(dynamic raw) => raw is List
         ? raw.map((e) => '$e').join('\n')
         : '';
-    final socialI = (document.createElement('textarea') as HTMLTextAreaElement)
-      ..rows = 3
-      ..value = listToText(v?['social_media'])
-      ..placeholder = 'One URL per line'
-      ..style.cssText =
-          '${_inputStyle()}width:100%;margin-bottom:0.5rem;font-size:0.85rem;';
-    final interiorsI = (document.createElement('textarea') as HTMLTextAreaElement)
-      ..rows = 3
-      ..value = listToText(v?['interior_images'])
-      ..placeholder = 'One image URL per line'
-      ..style.cssText =
-          '${_inputStyle()}width:100%;margin-bottom:0.5rem;font-size:0.85rem;';
 
-    // Single-image URL field with upload button
-    (HTMLElement, HTMLInputElement) imgRow(String placeholder, String value) {
-      final row = _el('div')
-        ..style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.5rem;';
-      final inp = (document.createElement('input') as HTMLInputElement)
-        ..type = 'text'
-        ..placeholder = placeholder
-        ..value = value
-        ..style.cssText = '${_inputStyle()}flex:1;';
-      final up = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Upload')
-        ..style.cssText = 'font-size:0.78rem;white-space:nowrap;';
-      up.onClick.listen((_) => _guard(() async {
-            final url = await _pickRichImage();
-            if (url != null) inp.value = url;
-          }));
-      row
-        ..append(inp)
-        ..append(up);
-      return (row, inp);
+    // Single-image upload buttons fill their sibling URL input.
+    Future<void> pickInto(HTMLInputElement inp) async {
+      final url = await _pickRichImage();
+      if (url != null) inp.value = url;
     }
 
-    final (floorRow, floorUrlI) =
-        imgRow('Floor plan image URL', '${v?['floor_plan'] ?? ''}');
-    final (coverRow, coverUrlI) =
-        imgRow('Cover image URL', '${v?['cover_image'] ?? ''}');
-    // Interior upload appends a URL line to the textarea
-    final intUp = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Upload images')
-      ..style.cssText = 'font-size:0.78rem;margin:0.2rem 0 0.6rem;';
-    intUp.onClick.listen((_) => _guard(() async {
-          final input = document.createElement('input') as HTMLInputElement
-            ..type = 'file'
-            ..accept = 'image/*'
-            ..multiple = true;
-          final completer = Completer<List<String>>();
-          input.onChange.listen((_) async {
-            final files = input.files;
-            input.remove();
-            final urls = <String>[];
-            if (files != null) {
-              for (var i = 0; i < files.length; i++) {
-                final f = files.item(i);
-                if (f == null) continue;
-                try {
-                  final raw = await _api.uploadFile('/assets/user', f, 'file');
-                  final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
-                  final url = '${data['url'] ?? ''}';
-                  if (url.isNotEmpty) urls.add(url);
-                } catch (_) {/* skip failed file */}
+    final singleUps = form.querySelectorAll('[data-upload-single]');
+    for (var i = 0; i < singleUps.length; i++) {
+      final b = singleUps.item(i);
+      if (b is! HTMLElement) continue;
+      final target = b.getAttribute('data-upload-single') ?? '';
+      final inp = form.querySelector('[data-field="$target"]');
+      if (inp is! HTMLInputElement) continue;
+      b.addEventListener('click', ((Event _) {
+        _guard(() => pickInto(inp));
+      }).toJS);
+    }
+
+    // Interior upload appends URL lines to the textarea.
+    form.querySelector('[data-upload-interiors]')?.addEventListener('click',
+        ((Event _) { _guard(() async {
+              final input = document.createElement('input') as HTMLInputElement
+                ..type = 'file'
+                ..accept = 'image/*'
+                ..multiple = true;
+              final completer = Completer<List<String>>();
+              input.onChange.listen((_) async {
+                final files = input.files;
+                input.remove();
+                final urls = <String>[];
+                if (files != null) {
+                  for (var i = 0; i < files.length; i++) {
+                    final f = files.item(i);
+                    if (f == null) continue;
+                    try {
+                      final raw = await _api.uploadFile('/assets/user', f, 'file');
+                      final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
+                      final url = '${data['url'] ?? ''}';
+                      if (url.isNotEmpty) urls.add(url);
+                    } catch (_) {/* skip failed file */}
+                  }
+                }
+                completer.complete(urls);
+              });
+              document.body?.append(input);
+              input.click();
+              final urls = await completer.future;
+              if (urls.isNotEmpty) {
+                final existing = interiorsI.value.trim();
+                interiorsI.value = existing.isEmpty
+                    ? urls.join('\n')
+                    : '$existing\n${urls.join('\n')}';
               }
+            }); }).toJS);
+
+    // Prefill for edit mode.
+    if (v != null) {
+      nameI.value = '${v['name'] ?? ''}';
+      locI.value = '${v['location'] ?? ''}';
+      addrI.value = '${v['address'] ?? ''}';
+      contactNameI.value = '${v['contact_name'] ?? ''}';
+      contactEmailI.value = '${v['contact_email'] ?? ''}';
+      contactPhoneI.value = '${v['contact_phone'] ?? ''}';
+      capI.value = v['capacity'] == null ? '' : '${v['capacity']}';
+      websiteI.value = '${v['website'] ?? ''}';
+      notesI.value = '${v['notes'] ?? ''}';
+      setupI.value = '${v['setup_notes'] ?? ''}';
+      accI.value = '${v['accessibility_notes'] ?? ''}';
+      floorUrlI.value = '${v['floor_plan'] ?? ''}';
+      coverUrlI.value = '${v['cover_image'] ?? ''}';
+      socialI.value = listToText(v['social_media']);
+      interiorsI.value = listToText(v['interior_images']);
+      for (final e in amenBoxes.entries) {
+        e.value.checked = v[e.key] == true;
+      }
+    }
+
+    final submit = form.querySelector('[data-submit]') as HTMLElement?;
+    if (submit != null) {
+      submit.textContent = v == null ? 'Create venue' : 'Save venue';
+      submit.addEventListener('click', ((Event _) { _guard(() async {
+            final name = nameI.value.trim();
+            if (name.isEmpty) {
+              _status('Name is required.', true);
+              return;
             }
-            completer.complete(urls);
-          });
-          document.body?.append(input);
-          input.click();
-          final urls = await completer.future;
-          if (urls.isNotEmpty) {
-            final existing = interiorsI.value.trim();
-            interiorsI.value = existing.isEmpty
-                ? urls.join('\n')
-                : '$existing\n${urls.join('\n')}';
-          }
-        }));
-
-    form
-      ..append(nameI)
-      ..append(locI)
-      ..append(addrI)
-      ..append(contactNameI)
-      ..append(contactEmailI)
-      ..append(contactPhoneI)
-      ..append(capI)
-      ..append(amenRow)
-      ..append(websiteI)
-      ..append(socialI)
-      ..append(floorRow)
-      ..append(coverRow)
-      ..append(interiorsI)
-      ..append(intUp)
-      ..append(notesI)
-      ..append(setupI)
-      ..append(accI);
-
-    final saveBtn = _el('button',
-        className: 'trellis-btn',
-        text: v == null ? 'Create venue' : 'Save venue')
-      ..style.cssText = 'font-size:0.85rem;margin-top:0.4rem;';
-    saveBtn.onClick.listen((_) => _guard(() async {
-          final name = nameI.value.trim();
-          if (name.isEmpty) {
-            _status('Name is required.', true);
-            return;
-          }
-          List<String> lines(String raw) => raw
-              .split('\n')
-              .map((l) => l.trim())
-              .where((l) => l.isNotEmpty)
-              .toList();
-          final body = {
-            'name': name,
-            'location': locI.value.trim(),
-            'address': addrI.value.trim(),
-            'contact_name': contactNameI.value.trim(),
-            'contact_email': contactEmailI.value.trim(),
-            'contact_phone': contactPhoneI.value.trim(),
-            'capacity': int.tryParse(capI.value.trim()),
-            'has_bar': amenBoxes['has_bar']?.checked == true,
-            'has_kitchen': amenBoxes['has_kitchen']?.checked == true,
-            'has_stage': amenBoxes['has_stage']?.checked == true,
-            'has_pa': amenBoxes['has_pa']?.checked == true,
-            'website': websiteI.value.trim(),
-            'social_media': lines(socialI.value),
-            'floor_plan': floorUrlI.value.trim(),
-            'cover_image': coverUrlI.value.trim(),
-            'interior_images': lines(interiorsI.value),
-            'notes': notesI.value.trim(),
-            'setup_notes': setupI.value.trim(),
-            'accessibility_notes': accI.value.trim(),
-          };
-          if (v == null) {
-            final res = await _api.postJson('/admin/venues', body: body);
-            final slug = '${(res['venue'] as Map?)?['slug'] ?? ''}';
-            _venueFormOpen = false;
-            await _loadVenues();
-            if (slug.isNotEmpty) await _loadVenue(slug);
-            _status('Venue created.');
-          } else {
-            await _api.putJson('/admin/venues/${v['id']}', body: body);
-            _venueFormOpen = false;
-            await _loadVenue('${v['slug']}');
-            await _loadVenues();
-            _status('Venue saved.');
-          }
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    form.append(saveBtn);
+            List<String> lines(String raw) => raw
+                .split('\n')
+                .map((l) => l.trim())
+                .where((l) => l.isNotEmpty)
+                .toList();
+            final body = {
+              'name': name,
+              'location': locI.value.trim(),
+              'address': addrI.value.trim(),
+              'contact_name': contactNameI.value.trim(),
+              'contact_email': contactEmailI.value.trim(),
+              'contact_phone': contactPhoneI.value.trim(),
+              'capacity': int.tryParse(capI.value.trim()),
+              'has_bar': amenBoxes['has_bar']?.checked == true,
+              'has_kitchen': amenBoxes['has_kitchen']?.checked == true,
+              'has_stage': amenBoxes['has_stage']?.checked == true,
+              'has_pa': amenBoxes['has_pa']?.checked == true,
+              'website': websiteI.value.trim(),
+              'social_media': lines(socialI.value),
+              'floor_plan': floorUrlI.value.trim(),
+              'cover_image': coverUrlI.value.trim(),
+              'interior_images': lines(interiorsI.value),
+              'notes': notesI.value.trim(),
+              'setup_notes': setupI.value.trim(),
+              'accessibility_notes': accI.value.trim(),
+            };
+            if (v == null) {
+              final res = await _api.postJson('/studio/venues', body: body);
+              final slug = '${(res['venue'] as Map?)?['slug'] ?? ''}';
+              _venueFormOpen = false;
+              await _loadVenues();
+              if (slug.isNotEmpty) await _loadVenue(slug);
+              _status('Venue created.');
+            } else {
+              await _api.putJson('/studio/venues/${v['slug']}', body: body);
+              _venueFormOpen = false;
+              await _loadVenue('${v['slug']}');
+              await _loadVenues();
+              _status('Venue saved.');
+            }
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }); }).toJS);
+    }
     if (v != null) {
       final cancel = _el('button',
           className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
@@ -5602,16 +5987,14 @@ class OfficeApp {
     final list = _el('div', className: 'office-list-col')
       ..style.cssText =
           'width:280px;flex-shrink:0;border-right:1px solid rgba(0,0,0,0.12);overflow-y:auto;padding:0.5rem;';
-    final newBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Project')
-          ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
-    newBtn.onClick.listen((_) => _guard(() async {
-          _projFormOpen = true;
-          _project = null;
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    list.append(newBtn);
+    // Manifest-driven module actions (Workstream M) — "+ Project".
+    final projBar = officeActionBar(_moduleManifests['projects'],
+        user: _lastUser!, scope: 'module');
+    if (projBar != null) {
+      projBar.style.width = '100%';
+      projBar.style.marginBottom = '0.5rem';
+      list.append(projBar);
+    }
     final chips = _el('div')
       ..style.cssText = 'display:flex;gap:0.3rem;flex-wrap:wrap;margin-bottom:0.5rem;';
     for (final s in _projScopes) {
@@ -5622,21 +6005,21 @@ class OfficeApp {
             'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       chip.onClick.listen((_) => _guard(() async {
             _projScope = s.$1;
-            await _loadProjects();
+            await _bind.refresh(force: true);
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
           }));
       chips.append(chip);
     }
     list.append(chips);
-    for (final p in _projects) {
-      list.append(_projectRow(p));
-    }
-    if (_projects.isEmpty) {
-      list.append(_el('p',
-              text: 'No projects — group related tasks, notes, and articles.')
+    // Bound list — BindService writes rows on data diff only.
+    list.append(_el('div')
+      ..setAttribute('data-bind', 'projects')
+      ..className = 'office-bind-list');
+    list.append(_el('p',
+            text: 'No projects — group related tasks, notes, and articles.',
+            className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
-    }
     pane.append(list);
 
     final detail = _el('div')
@@ -5650,95 +6033,45 @@ class OfficeApp {
     return pane;
   }
 
-  HTMLElement _projectRow(Map<String, dynamic> p) {
-    final slug = '${p['slug']}';
-    final selected = slug == '${_project?['slug']}' && !_projFormOpen;
-    final links = (p['links'] as List?) ?? const [];
-    final series = '${p['series'] ?? ''}';
-    final due = p['due_date'] != null ? '${p['due_date']}' : '';
-    final row = _el('button')
-      ..style.cssText =
-          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(0,0,0,0.08);' : ''}';
-    row.onClick.listen((_) {
-      _guard(() async {
-        _projFormOpen = false;
-        await _loadProject(slug);
-        _rerender(document.getElementById('app') as HTMLElement,
-            _lastUser!);
-      });
-    });
-    row
-      ..append(_el('div',
-              text: '${p['title'] ?? '(untitled)'}',
-            )
-        ..style.cssText =
-            'font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
-      ..append(_el('div',
-              text:
-                  '${series.isNotEmpty ? '$series · ' : ''}${due.isNotEmpty ? 'due $due · ' : ''}${'${p['stage'] ?? 'active'}'} · ${links.length} link${links.length == 1 ? '' : 's'}')
-        ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-top:2px;');
-    return row;
-  }
-
   // ---------- project create form ----------
 
   HTMLElement _projectForm() {
-    final form = _el('div')
-      ..style.cssText = 'max-width:560px;';
-    form.append(_el('h3', text: 'New project')
-      ..style.cssText = 'margin:0 0 0.75rem;font-size:1rem;');
+    final html = TemplateService.renderFragmentCached('office_project_form',
+        const {});
+    final form = (html != null
+            ? OpaDom.html(html)
+            : _el('div', className: 'office-form'))
+        as HTMLElement;
 
-    HTMLInputElement input(String placeholder, {String value = ''}) =>
-        (document.createElement('input') as HTMLInputElement)
-          ..type = 'text'
-          ..placeholder = placeholder
-          ..value = value
-          ..style.cssText = '${_inputStyle()}width:100%;margin-bottom:0.5rem;';
-
-    final titleInput = input('Title (e.g. Issue 12 coverage)');
-    final row = _el('div')
-      ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.5rem;';
-    final seriesInput = input('Series (optional, e.g. Monthly issues)')
-      ..style.cssText = '${_inputStyle()}flex:1;margin-bottom:0;';
-    final dueInput = (document.createElement('input') as HTMLInputElement)
-      ..type = 'date'
-      ..style.cssText = '${_inputStyle()}flex:1;margin-bottom:0;';
-    row
-      ..append(seriesInput)
-      ..append(dueInput);
-    form
-      ..append(titleInput)
-      ..append(row);
-
-    form.append(_el('div', text: 'Notes')
-      ..style.cssText = 'font-size:0.82rem;font-weight:600;margin:0.4rem 0 0.35rem;');
+    HTMLInputElement field(String name) =>
+        form.querySelector('[data-field="$name"]') as HTMLInputElement;
+    final titleInput = field('title');
+    final seriesInput = field('series');
+    final dueInput = field('due');
     final bodyWrap = _richEditor('body', 'Notes', '', 120, format: 'md');
-    form.append(bodyWrap);
+    form.querySelector('[data-notes]')?.append(bodyWrap);
 
-    final createBtn =
-        _el('button', className: 'trellis-btn', text: 'Create project')
-          ..style.cssText = 'font-size:0.85rem;margin-top:0.8rem;';
-    createBtn.onClick.listen((_) => _guard(() async {
-          final title = titleInput.value.trim();
-          if (title.isEmpty) {
-            _status('Title is required.', true);
-            return;
-          }
-          final data = await _api.postJson('/studio/projects', body: {
-            'title': title,
-            'series': seriesInput.value.trim(),
-            'due_date': dueInput.value.isEmpty ? null : dueInput.value,
-            'body': _richValue(bodyWrap, 'body'),
-          });
-          final slug = '${(data['project'] as Map?)?['slug'] ?? ''}';
-          _projFormOpen = false;
-          await _loadProjects();
-          if (slug.isNotEmpty) await _loadProject(slug);
-          _status('Project created.');
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    form.append(createBtn);
+    form.querySelector('[data-submit]')?.addEventListener('click',
+        ((Event _) { _guard(() async {
+              final title = titleInput.value.trim();
+              if (title.isEmpty) {
+                _status('Title is required.', true);
+                return;
+              }
+              final data = await _api.postJson('/studio/projects', body: {
+                'title': title,
+                'series': seriesInput.value.trim(),
+                'due_date': dueInput.value.isEmpty ? null : dueInput.value,
+                'body': _richValue(bodyWrap, 'body'),
+              });
+              final slug = '${(data['project'] as Map?)?['slug'] ?? ''}';
+              _projFormOpen = false;
+              await _loadProjects();
+              if (slug.isNotEmpty) await _loadProject(slug);
+              _status('Project created.');
+              _rerender(document.getElementById('app') as HTMLElement,
+                  _lastUser!);
+            }); }).toJS);
     return form;
   }
 
@@ -5780,13 +6113,11 @@ class OfficeApp {
         (document.createElement('input') as HTMLInputElement)
           ..type = type
           ..value = value
-          ..placeholder = ph
-          ..style.cssText = _inputStyle();
+          ..placeholder = ph;
     final titleI = mkInput('text', '${p['title'] ?? ''}', 'Title');
     final seriesI = mkInput('text', '${p['series'] ?? ''}', 'Series');
     final dueI = mkInput('date', '${p['due_date'] ?? ''}');
-    final stageSel = (document.createElement('select') as HTMLSelectElement)
-      ..style.cssText = _inputStyle();
+    final stageSel = (document.createElement('select') as HTMLSelectElement);
     for (final s in _projStages) {
       stageSel.append((document.createElement('option') as HTMLOptionElement)
         ..value = s
@@ -5880,16 +6211,14 @@ class OfficeApp {
     final picker = _el('div')
       ..style.cssText =
           'display:flex;gap:0.4rem;align-items:center;margin-top:0.6rem;flex-wrap:wrap;';
-    final typeSel = (document.createElement('select') as HTMLSelectElement)
-      ..style.cssText = _inputStyle();
+    final typeSel = (document.createElement('select') as HTMLSelectElement);
     for (final t in _linkTypes) {
       typeSel.append((document.createElement('option') as HTMLOptionElement)
         ..value = t
         ..text = t
         ..selected = t == _linkPickerType);
     }
-    final itemSel = (document.createElement('select') as HTMLSelectElement)
-      ..style.cssText = _inputStyle();
+    final itemSel = (document.createElement('select') as HTMLSelectElement);
     void fillItems() {
       final type = _linkPickerType;
       final cands = _linkCandidates[type] ?? const [];
@@ -5962,23 +6291,13 @@ class OfficeApp {
       fillItems();
     }
 
-    // Delete (owner or admin — API enforces)
-    final actions = _el('div')
-      ..style.cssText = 'margin-top:1rem;';
-    final del = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Delete project')
-      ..style.cssText = 'font-size:0.8rem;color:crimson;';
-    del.onClick.listen((_) => _guard(() async {
-          if (!window.confirm('Delete this project and its links?')) return;
-          await _api.delete('/studio/projects/$slug');
-          _project = null;
-          await _loadProjects();
-          _status('Project deleted.');
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    actions.append(del);
-    detail.append(actions);
+    // Delete (owner or admin) — manifest-driven (Workstream M).
+    final actions = officeActionBar(_moduleManifests['projects'],
+        user: _lastUser!, record: p, scope: 'record');
+    if (actions != null) {
+      actions.style.marginTop = '1rem';
+      detail.append(actions);
+    }
     return detail;
   }
 
@@ -5986,54 +6305,40 @@ class OfficeApp {
 
   /// Kind · status meta line for a doc row, with the status color-coded:
   /// amber = needs review, green = approved, graphite = published, grey = draft.
-  HTMLElement _docMeta(String kind, String status) {
-    final color = switch (status) {
-      'in_review' => '#b45309',
-      'approved' => '#15803d',
-      'published' => '#3f3f46',
-      _ => 'rgba(0,0,0,0.45)',
-    };
-    final meta = _el('div')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.35rem;font-size:0.72rem;opacity:0.85;margin-top:2px;';
-    meta.append(_el('span')
-      ..style.cssText =
-          'width:7px;height:7px;border-radius:50%;background:$color;flex-shrink:0;');
-    meta.append(_el('span', text: Flatplan.kindLabel(kind))
-      ..style.cssText = 'opacity:0.75;');
-    meta.append(_el('span', text: '·')..style.cssText = 'opacity:0.5;');
-    meta.append(_el('span', text: Flatplan.statusName(status))
-      ..style.cssText = 'color:$color;font-weight:600;');
-    return meta;
-  }
+  /// Status → accent color for doc rows (mirrors _docMeta's old map).
+  static String _docStatusColor(String status) => switch (status) {
+        'in_review' => '#b45309',
+        'approved' => '#15803d',
+        'published' => '#3f3f46',
+        _ => 'rgba(0,0,0,0.45)',
+      };
 
+  /// One pencraft document row — markup lives in the `office_doc_row`
+  /// template (server-overridable); this method supplies data + wiring.
   HTMLElement _docRow(Map<String, dynamic> d) {
     final slug = '${d['slug']}';
-    final selected = slug == '${_doc?['slug']}';
-    final row = _el('button')
-      ..style.cssText =
-          'display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:none;padding:0.55rem 0.65rem;border-radius:8px;cursor:pointer;margin-bottom:2px;${selected ? 'background:rgba(0,0,0,0.08);' : ''}';
-    row.onClick.listen((_) {
+    final docKind = '${d['kind'] ?? 'other'}';
+    final docStatus = '${d['status'] ?? 'draft'}';
+    final tags = (d['tags'] as List?)?.whereType<String>().toList() ??
+        const <String>[];
+    final html = TemplateService.renderFragmentCached('office_doc_row', {
+      'title': '${d['title'] ?? '(untitled)'}',
+      'kind_label': Flatplan.kindLabel(docKind),
+      'status_label': Flatplan.statusName(docStatus),
+      'status_color': _docStatusColor(docStatus),
+      'tags': tags.isEmpty ? '' : tags.take(3).join(' · '),
+      'selected': slug == '${_doc?['slug']}',
+    });
+    final row =
+        (html != null ? OpaDom.html(html) : _el('div')) as HTMLElement;
+    row.addEventListener('click', ((Event _) {
       _guard(() async {
         await _loadDoc(slug);
         _rightTab = 'editor';
         _rerender(document.getElementById('app') as HTMLElement,
             _lastUser!);
       });
-    });
-    final docKind = '${d['kind'] ?? 'other'}';
-    final docStatus = '${d['status'] ?? 'draft'}';
-    row
-      ..append(_el('div', text: '${d['title'] ?? '(untitled)'}')
-        ..style.cssText = 'font-size:0.88rem;font-weight:600;')
-      ..append(_docMeta(docKind, docStatus));
-    final tags = (d['tags'] as List?)?.whereType<String>().toList() ??
-        const <String>[];
-    if (tags.isNotEmpty) {
-      row.append(_el('div', text: tags.take(3).join(' · '))
-        ..style.cssText =
-            'font-size:0.68rem;opacity:0.5;margin-top:2px;');
-    }
+    }).toJS);
     return row;
   }
 
@@ -6103,7 +6408,7 @@ class OfficeApp {
       ..placeholder = 'Title'
       ..disabled = published
       ..style.cssText =
-          '${_inputStyle()}font-size:1.05rem;font-weight:600;width:100%;margin-bottom:0.5rem;';
+          'font-size:1.05rem;font-weight:600;width:100%;margin-bottom:0.5rem;';
     pane.append(titleInput);
 
     final meta = _el('div')
@@ -6122,8 +6427,7 @@ class OfficeApp {
     pane.append(meta);
 
     // Kind + assignee
-    final kindSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = _inputStyle();
+    final kindSel = document.createElement('select') as HTMLSelectElement;
     for (final k in _kinds) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = k
@@ -6136,14 +6440,14 @@ class OfficeApp {
       ..value = '${d['assigned_to'] ?? ''}'
       ..placeholder = 'Assign to (name/email)'
       ..disabled = published
-      ..style.cssText = _inputStyle() + 'flex:1;min-width:160px;';
+      ..style.cssText = 'flex:1;min-width:160px;';
     final tagsInput = document.createElement('input') as HTMLInputElement
       ..value = ((d['tags'] as List?) ?? const [])
           .whereType<String>()
           .join(', ')
       ..placeholder = 'Tags (comma-separated — song, recipe, poem…)'
       ..disabled = published
-      ..style.cssText = _inputStyle() + 'flex:1;min-width:160px;';
+      ..style.cssText = 'flex:1;min-width:160px;';
     final metaRow = _el('div')
       ..style.cssText = 'display:flex;gap:0.5rem;margin-bottom:0.75rem;';
     metaRow
@@ -6172,26 +6476,16 @@ class OfficeApp {
     final mediaList = <String>[
       for (final m in (d['media'] as List?) ?? const []) '${m}',
     ];
-    final mediaGrid = _el('div')
-      ..style.cssText =
-          'display:flex;gap:0.4rem;flex-wrap:wrap;margin:0.25rem 0 0.75rem;';
+    final mediaGrid = _el('div', className: 'office-media-grid');
     void renderMedia() {
       mediaGrid.textContent = '';
       for (var i = 0; i < mediaList.length; i++) {
-        final thumb = _el('div')
-          ..style.cssText =
-              'position:relative;width:64px;height:64px;border:1px solid rgba(0,0,0,0.25);border-radius:4px;overflow:hidden;';
-        final img = _el('img')
-          ..setAttribute('src', mediaList[i])
-          ..style.cssText =
-              'width:100%;height:100%;object-fit:cover;display:block;';
-        thumb.append(img);
+        final thumb = _el('div', className: 'office-media-thumb');
+        thumb.append(_el('img')
+          ..setAttribute('src', mediaList[i]));
         if (!published) {
-          final rm = _el('button', text: '✕')
-            ..style.cssText =
-                'position:absolute;top:1px;right:1px;width:16px;height:16px;padding:0;'
-                'font-size:0.65rem;line-height:16px;border:none;border-radius:50%;'
-                'background:rgba(0,0,0,0.7);color:#f4f4f4;cursor:pointer;';
+          final rm = _el('button',
+              className: 'office-media-thumb-remove', text: '✕');
           rm.onClick.listen((_) {
             mediaList.removeAt(i);
             renderMedia();
@@ -6202,8 +6496,8 @@ class OfficeApp {
       }
       if (mediaList.isEmpty) {
         mediaGrid.append(_el('span',
-                text: 'No media attached — images are placed in the flatplan')
-            ..style.cssText = 'font-size:0.75rem;opacity:0.6;align-self:center;');
+                className: 'office-media-empty',
+                text: 'No media attached — images are placed in the flatplan'));
       }
     }
 
@@ -6341,7 +6635,7 @@ class OfficeApp {
       ..style.cssText = 'display:flex;gap:0.4rem;margin-top:0.5rem;';
     final noteI = document.createElement('input') as HTMLInputElement
       ..placeholder = 'Add a review note…'
-      ..style.cssText = '${_inputStyle()}flex:1;';
+      ..style.cssText = 'flex:1;';
     final noteBtn = _el('button',
         className: 'trellis-btn trellis-btn-sm', text: 'Add note')
       ..style.cssText = 'font-size:0.78rem;';
@@ -6384,8 +6678,7 @@ class OfficeApp {
     late final HTMLElement overlay;
     overlay = _modal(title, [
       _field(noteLabel, 'note', '', area: true, hint: hint),
-      _el('p', text: footnote)
-        ..style.cssText = 'font-size:0.78rem;opacity:0.6;margin:0 0 0.4rem;',
+      _el('p', text: footnote, className: 'office-footnote'),
     ], [
       (button, () async {
         final note = _modalValues(overlay)['note'] ?? '';
@@ -6459,7 +6752,7 @@ class OfficeApp {
         .toList();
     if (avail.isNotEmpty) {
       final sel = document.createElement('select') as HTMLSelectElement
-        ..style.cssText = _inputStyle() + 'width:100%;margin-bottom:0.75rem;';
+        ..style.cssText = 'width:100%;margin-bottom:0.75rem;';
       final opt0 = document.createElement('option') as HTMLOptionElement
         ..value = ''
         ..text = '+ Add document to issue…';
@@ -6490,8 +6783,7 @@ class OfficeApp {
     final foot = _el('div')
       ..style.cssText = 'display:flex;gap:0.5rem;align-items:center;';
 
-    final statusSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = _inputStyle();
+    final statusSel = document.createElement('select') as HTMLSelectElement;
     for (final s in _issueStatuses) {
       final opt = document.createElement('option') as HTMLOptionElement
         ..value = s
@@ -6540,19 +6832,19 @@ class OfficeApp {
       Map<String, dynamic> doc, int index) {
     final issueSlug = '${issue['slug']}';
     final docSlug = '${doc['slug']}';
-    final row = _el('div')
-      ..setAttribute('data-sort-item', docSlug)
-      ..setAttribute('draggable', 'true')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.5rem;padding:0.5rem 0.65rem;border-bottom:1px solid rgba(0,0,0,0.07);font-size:0.85rem;cursor:grab;';
-    row.append(_el('span', text: '${index + 1}.')
-      ..style.cssText = 'opacity:0.5;min-width:1.4em;');
     final asmKind = '${doc['kind'] ?? 'other'}';
     final asmStatus = '${doc['status'] ?? 'draft'}';
-    row.append(_el('span',
-            text:
-                '${doc['title'] ?? '(untitled)'} · ${Flatplan.kindLabel(asmKind)} · ${Flatplan.statusName(asmStatus)}')
-        ..style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+    final html = TemplateService.renderFragmentCached('office_assembly_row', {
+      'doc_slug': docSlug,
+      'index': '${index + 1}.',
+      'title':
+          '${doc['title'] ?? '(untitled)'} · ${Flatplan.kindLabel(asmKind)} · ${Flatplan.statusName(asmStatus)}',
+    });
+    final row = (html != null
+            ? OpaDom.html(html)
+            : _el('div', className: 'office-assembly-row'))
+        as HTMLElement;
+    row.setAttribute('draggable', 'true');
 
     void move(int dir) {
       _guard(() async {
@@ -6571,25 +6863,25 @@ class OfficeApp {
       });
     }
 
-    for (final (label, dir) in [('\u2191', -1), ('\u2193', 1)]) {
-      final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
-        ..style.cssText = 'font-size:0.75rem;padding:0.15rem 0.4rem;';
-      b.onClick.listen((_) => move(dir));
-      row.append(b);
+    final moveBtns = row.querySelectorAll('[data-asm-move]');
+    for (var i = 0; i < moveBtns.length; i++) {
+      final b = moveBtns.item(i);
+      if (b is! HTMLElement) continue;
+      final dir = int.tryParse(b.getAttribute('data-asm-move') ?? '') ?? 0;
+      b.addEventListener('click', ((Event _) => move(dir)).toJS);
     }
-    final rm = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '\u2715')
-      ..style.cssText = 'font-size:0.75rem;padding:0.15rem 0.4rem;color:crimson;';
-    rm.onClick.listen((_) => _guard(() async {
-          await _api.delete(
-              '/pencraft/issues/$issueSlug/items/$docSlug');
-          await _loadIssueDetail();
-          _status('Removed from issue.');
-          _rerender(document.getElementById('app') as HTMLElement,
-              _lastUser!);
-        }));
-    row.append(rm);
+    row
+        .querySelector('[data-asm-remove]')
+        ?.addEventListener('click', ((Event _) {
+              _guard(() async {
+                await _api.delete(
+                    '/pencraft/issues/$issueSlug/items/$docSlug');
+                await _loadIssueDetail();
+                _status('Removed from issue.');
+                _rerender(document.getElementById('app') as HTMLElement,
+                    _lastUser!);
+              });
+            }).toJS);
 
     // HTML5 drag reorder — persists immediately on drop.
     row.addEventListener('dragstart', ((DragEvent e) {
@@ -6871,6 +7163,235 @@ class OfficeApp {
 
 
 
+  // ---------- chat E2EE ----------
+
+  /// Lazily create the E2EE session (seed in localStorage — web has no
+  /// secure enclave; XSS is the residual risk, same as the auth token).
+  E2eeSession _ensureE2ee(Map<String, dynamic> user) {
+    final existing = _e2ee;
+    if (existing != null) return existing;
+    final s = E2eeSession(
+      loadState: () async =>
+          window.localStorage.getItem('trellis.e2ee'),
+      saveState: (state) async =>
+          window.localStorage.setItem('trellis.e2ee', state),
+    );
+    _e2ee = s;
+    final uid = (user['id'] as num?)?.toInt() ?? 0;
+    if (uid > 0) {
+      s.bind(uid);
+      unawaited(() async {
+        try {
+          await s.ensureReady(_OfficeE2eeApi(_api));
+        } catch (_) {/* retried on next chat visit */}
+      }());
+    }
+    return s;
+  }
+
+  /// Resolve + cache the conversation key and decrypt all message
+  /// bodies/poll labels for the current thread detail.
+  Future<void> _chatDecryptDetail(Map<String, dynamic> detail) async {
+    _chatE2eeOn = false;
+    _chatPlain.clear();
+    _chatPlainPoll.clear();
+    final session = _e2ee;
+    if (detail['e2ee'] != true || session == null || _chatConvId == null) {
+      return;
+    }
+    try {
+      await session.keyForConversation(_OfficeE2eeApi(_api), detail);
+    } catch (e) {
+      TrellisLogger.debug('E2EE key unlock failed: $e');
+      return;
+    }
+    _chatE2eeOn = true;
+    _e2eeReadyConvs.add(_chatConvId!);
+    final convId = _chatConvId!;
+    final messages = ((detail['messages'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    for (final m in messages) {
+      final mid = (m['id'] as num?)?.toInt() ?? 0;
+      final body = '${m['body'] ?? ''}';
+      if (isE2eeBody(body)) {
+        try {
+          _chatPlain[mid] = await session.decryptBody(
+              convId: convId,
+              senderId: (m['sender_id'] as num?)?.toInt() ?? 0,
+              body: body);
+        } catch (_) {
+          _chatPlain[mid] = {'v': 1, 'text': '🔒 Unable to decrypt'};
+        }
+      }
+      if ('${m['message_type']}' == 'poll' && m['poll'] is Map) {
+        final poll = Map<String, dynamic>.from(
+            (m['poll'] as Map).cast<String, dynamic>());
+        final options = ((poll['options'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        for (final o in options) {
+          final label = '${o['label'] ?? ''}';
+          if (isE2eeBody(label)) {
+            try {
+              final p = await session.decryptBody(
+                  convId: convId,
+                  senderId: (m['sender_id'] as num?)?.toInt() ?? 0,
+                  body: label);
+              o['label'] = '${p['text'] ?? ''}';
+            } catch (_) {
+              o['label'] = '🔒';
+            }
+          }
+        }
+        poll['options'] = options;
+        _chatPlainPoll[mid] = poll;
+      }
+    }
+  }
+
+  /// True when [convId] can be encrypted to right now — fast path for
+  /// the open thread (key already unwrapped by [_chatDecryptDetail]),
+  /// otherwise resolves the conversation key on demand so queued
+  /// sends don't have to wait for a thread visit.
+  Future<bool> _ensureConvE2ee(int convId) async {
+    if (_e2eeReadyConvs.contains(convId)) return true;
+    final session = _e2ee;
+    if (session == null) return false;
+    try {
+      final detail = convId == _chatConvId && _chatDetail != null
+          ? _chatDetail!
+          : await _api.getJson('/conversations/$convId');
+      final key =
+          await session.keyForConversation(_OfficeE2eeApi(_api), detail);
+      if (key == null) return false;
+      _e2eeReadyConvs.add(convId);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Drain [_chatQueue] in order. Items stay queued while their
+  /// conversation's encryption isn't ready; server rejections drop
+  /// with a notice rather than poisoning the queue.
+  Future<void> _flushChatQueue() async {
+    if (_chatFlushing) return;
+    _chatFlushing = true;
+    try {
+      var sent = false;
+      while (_chatQueue.isNotEmpty) {
+        final item = _chatQueue.first;
+        var wireBody = item.body;
+        if (item.e2ee) {
+          if (!await _ensureConvE2ee(item.convId)) {
+            _status('Message queued — encryption keys not ready.', false);
+            return;
+          }
+          try {
+            wireBody = await _e2ee!.encryptBody(
+                convId: item.convId,
+                senderId: _chatUserId,
+                payload: {'v': 1, 'text': item.body});
+          } catch (_) {
+            // Cached-ready went stale — forget it and wait for the
+            // next key resolution instead of dropping the message.
+            _e2eeReadyConvs.remove(item.convId);
+            _status('Message queued — re-resolving encryption keys.',
+                false);
+            return;
+          }
+        }
+        try {
+          await _api.postJson('/conversations/${item.convId}/messages',
+              body: {
+                'body': wireBody,
+                'reply_to_id': item.replyTo?['id'],
+              });
+        } catch (e) {
+          _chatQueue.removeAt(0);
+          _status('Message failed to send: $e', true);
+          continue;
+        }
+        _chatQueue.removeAt(0);
+        sent = true;
+      }
+      if (sent) await _chatRefresh();
+    } finally {
+      _chatFlushing = false;
+    }
+  }
+
+  /// Display body for a message — decrypted payload text when e2ee.
+  String _chatBodyText(Map<String, dynamic> m) {
+    final mid = (m['id'] as num?)?.toInt() ?? 0;
+    final p = _chatPlain[mid];
+    if (p != null) {
+      final t = '${p['text'] ?? ''}';
+      return t.isEmpty ? '🔒' : t;
+    }
+    final body = '${m['body'] ?? ''}';
+    return isE2eeBody(body) ? '🔒 Encrypted message' : body;
+  }
+
+  Map<String, dynamic>? _chatPollFor(Map<String, dynamic> m) =>
+      _chatPlainPoll[(m['id'] as num?)?.toInt() ?? 0];
+
+  /// Binary GET for user-assets (ApiClient.get is text-only).
+  Future<Uint8List?> _fetchBytes(String url) {
+    final completer = Completer<Uint8List?>();
+    final xhr = XMLHttpRequest();
+    xhr.open('GET', url);
+    xhr.responseType = 'arraybuffer';
+    if (_api.token != null) {
+      xhr.setRequestHeader('Authorization', 'Bearer ${_api.token}');
+    }
+    xhr.onload = ((Event _) {
+      final buf = xhr.response;
+      if (buf == null) {
+        completer.complete(null);
+        return;
+      }
+      completer.complete(
+          Uint8List.view((buf as JSArrayBuffer).toDart));
+    }).toJS;
+    xhr.onerror = ((Event _) => completer.complete(null)).toJS;
+    xhr.send();
+    return completer.future;
+  }
+
+  /// Decrypted attachment as a blob: URL (cached per attachment URL).
+  /// Returns null while decrypting or on failure; triggers a repaint
+  /// once the blob URL is ready.
+  String? _e2eeAttachmentBlobUrl(String attUrl) {
+    final cached = _attBlobCache[attUrl];
+    if (cached != null) return cached;
+    final session = _e2ee;
+    final convId = _chatConvId;
+    if (session == null || convId == null) return null;
+    if (!_attBlobCache.containsKey('$attUrl::loading')) {
+      _attBlobCache['$attUrl::loading'] = '';
+      unawaited(() async {
+        try {
+          final resp = await _fetchBytes(attUrl);
+          if (resp == null) return;
+          final blobStr = utf8.decode(resp, allowMalformed: true);
+          final plain =
+              await session.decryptAttachmentBytes(convId, blobStr);
+          _attBlobCache.remove('$attUrl::loading');
+          _attBlobCache[attUrl] = URL.createObjectURL(
+              Blob(<BlobPart>[plain.toJS].toJS));
+          _paintChat();
+        } catch (_) {
+          _attBlobCache.remove('$attUrl::loading');
+        }
+      }());
+    }
+    return null;
+  }
+
   // ---------- chat (MessagingApi) ----------
 
   /// Chat tab: conversation list + thread + composer, same data flow the
@@ -6880,6 +7401,7 @@ class OfficeApp {
     _resetChatDom();
     _chatUserId = (user['id'] as num?)?.toInt() ?? 0;
     _chatUser = user;
+    _ensureE2ee(user);
 
     final pane = _el('div')
       ..style.cssText =
@@ -6912,7 +7434,7 @@ class OfficeApp {
           'flex:1;overflow-y:auto;padding:0.75rem 1.25rem;';
     final threadBox = _el('div')
       ..style.cssText =
-          'flex:1;overflow-y:auto;padding:0.75rem 1.25rem;display:none;flex-direction:column;gap:6px;';
+          'flex:1;display:none;flex-direction:column;min-height:0;';
     box.append(listBox);
     box.append(threadBox);
 
@@ -6949,7 +7471,34 @@ class OfficeApp {
       _guard(() async {
         _status('Uploading…');
         try {
-          final raw = await _api.uploadFile('/assets/user', file, 'file');
+          var uploadFile = file;
+          String? wireBody;
+          if (_chatE2eeOn) {
+            // Encrypt the media bytes client-side; the node stores an
+            // opaque blob. Name/mime/size ride inside the encrypted
+            // message payload.
+            final buf = await file.arrayBuffer().toDart;
+            final rawBytes = Uint8List.view(buf.toDart);
+            final plain =
+                await _e2ee!.encryptAttachmentBytes(convId, rawBytes);
+            final encBytes = Uint8List.fromList(utf8.encode(plain));
+            uploadFile = File(
+                <BlobPart>[encBytes.toJS].toJS, 'attachment.bin',
+                FilePropertyBag(type: 'application/octet-stream'));
+            wireBody = await _e2ee!.encryptBody(
+                convId: convId,
+                senderId: _chatUserId,
+                payload: {
+                  'v': 1,
+                  'text': caption,
+                  'att': {
+                    'name': file.name,
+                    'mime': file.type,
+                    'size': rawBytes.length,
+                  },
+                });
+          }
+          final raw = await _api.uploadFile('/assets/user', uploadFile, 'file');
           final data = (jsonDecode(raw) as Map).cast<String, dynamic>();
           final url = '${data['url'] ?? ''}';
           if (url.isEmpty) {
@@ -6960,7 +7509,7 @@ class OfficeApp {
           await _api.postJson('/conversations/$convId/messages', body: {
             'message_type': '${file.type}'.startsWith('video/') ? 'video' : 'image',
             'attachment_url': url,
-            'body': caption.isEmpty ? null : caption,
+            'body': wireBody ?? (caption.isEmpty ? null : caption),
             'reply_to_id': _chatReplyTo?['id'],
           });
           _chatReplyTo = null;
@@ -6983,6 +7532,15 @@ class OfficeApp {
     pollBtn.title = 'Start a poll';
     pollBtn.onClick.listen((_) => _showPollComposer());
 
+    // Per-conversation call — lives in the composer bar (was the thread
+    // header button, which scrolled away). Shown only inside a thread.
+    final convCallBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm', text: '📞')
+      ..style.cssText = 'font-size:0.85rem;display:none;';
+    convCallBtn.title = 'Start a call';
+    convCallBtn.onClick.listen((_) => _startConvCall());
+    _chatCallBtn = convCallBtn;
+
     final sendBtn = _el('button', className: 'trellis-btn', text: 'Send')
       ..style.cssText = 'font-size:0.85rem;';
     void send() {
@@ -6990,14 +7548,17 @@ class OfficeApp {
       final convId = _chatConvId;
       if (bodyText.isEmpty || convId == null) return;
       input.value = '';
-      _guard(() async {
-        await _api.postJson('/conversations/$convId/messages', body: {
-          'body': bodyText,
-          'reply_to_id': _chatReplyTo?['id'],
-        });
-        _chatReplyTo = null;
-        await _chatRefresh();
-      });
+      // Enqueue-then-flush: an e2ee conversation whose keys aren't
+      // unlocked yet queues the message instead of sending it as
+      // plaintext (or dropping it on a crypto exception).
+      _chatQueue.add((
+        convId: convId,
+        body: bodyText,
+        replyTo: _chatReplyTo,
+        e2ee: _chatDetail?['e2ee'] == true,
+      ));
+      _chatReplyTo = null;
+      unawaited(_guard(_flushChatQueue));
     }
 
     sendBtn.onClick.listen((_) => send());
@@ -7010,6 +7571,7 @@ class OfficeApp {
     inputRow
       ..append(attachBtn)
       ..append(pollBtn)
+      ..append(convCallBtn)
       ..append(fileInput)
       ..append(input)
       ..append(sendBtn);
@@ -7039,7 +7601,14 @@ class OfficeApp {
     _chatListBox = null;
     _chatThreadBox = null;
     _chatInputRow = null;
+    _chatCallBtn = null;
     _chatReplyBar = null;
+    // DOM is gone — the next refresh must repaint even if the data
+    // signature is unchanged.
+    _chatSig = '';
+    _chatMsgNodes.clear();
+    _chatMsgSigs.clear();
+    _chatConvKey = '';
   }
 
   void _chatLiveOn() {
@@ -7077,6 +7646,13 @@ class OfficeApp {
     if (ws == null || _siteDomain.isEmpty) return;
     final channel = 'social-updates.$_siteDomain';
     ws.subscribe(channel);
+    // Chat header status indicator — repaint only the header row on
+    // connect/drop (rare); message rows are untouched.
+    _wsStateSub ??= ws.connectionState.listen((live) {
+      if (_wsLive == live) return;
+      _wsLive = live;
+      if (_chatPanel != null) _paintChat();
+    });
     _liveSub ??= ws.configUpdates.listen((ev) {
       if ('${ev['channel']}' != channel) return;
       final raw = ev['data'];
@@ -7136,44 +7712,110 @@ class OfficeApp {
         if (d != null) await _loadDoc('${d['slug']}');
         views.add('publication');
       } else if (path.startsWith('/api/studio/notes')) {
+        if (_view == 'desk') {
+          // Bound lists repaint in place — no shell rerender. The
+          // fetcher mirrors _notes for detail/calendar logic.
+          await _bind.refresh(force: true);
+          return;
+        }
         await _loadNotes();
         final n = _note;
         if (n != null) await _loadNote('${n['slug']}');
         views.add('desk');
       } else if (path.startsWith('/api/studio/tasks')) {
-        await _loadTasks();
-        views.add('desk');
+        if (_view == 'desk') {
+          await _bind.refresh(force: true);
+          return;
+        }
+        // Off-desk task events need no preload — bind ensure()
+        // fetches fresh on the next desk render.
       } else if (path.startsWith('/api/studio/meetings')) {
-        await _loadMeetings();
-        final m = _meeting;
-        if (m != null) await _loadMeeting('${m['slug']}');
-        views.add('meetings');
+        if (_view == 'meetings') {
+          // Bound list repaints in place; only an open detail pane
+          // still needs the imperative reload + rerender.
+          await _bind.refresh(force: true);
+          final m = _meeting;
+          if (m != null) {
+            await _loadMeeting('${m['slug']}');
+            _liveRerender();
+          }
+          return;
+        }
+        // Off-view: next visit's bind ensure() fetches fresh.
       } else if (path.startsWith('/api/studio/ledger')) {
+        if (_view == 'ledger') {
+          // Bound rows + summary-handler pane repaint cover the view.
+          await _bind.refresh(force: true);
+          return;
+        }
         await _loadLedger();
         views.add('ledger');
       } else if (path.startsWith('/api/studio/subscribers')) {
+        if (_view == 'ledger') {
+          // The ledger form embeds subscriber choices — refresh the
+          // fields, then repaint (the select is shell-rendered).
+          await _loadLedger();
+          await _bind.refresh(force: true);
+          _liveRerender();
+          return;
+        }
+        if (_view == 'subscribers') {
+          // Bound rows + counts repaint in place; an open edit form
+          // is shell-rendered so it still needs the rerender.
+          await _bind.refresh(force: true);
+          if (_subEditing != null) _liveRerender();
+          return;
+        }
         await _loadSubscribers();
         await _loadLedger(); // the ledger pane embeds subscriber data
         views.add('subscribers');
         views.add('ledger');
       } else if (path.startsWith('/api/studio/shipments')) {
-        await _loadShipments();
-        final s = _shipment;
-        if (s != null) await _loadShipment('${s['slug']}');
-        views.add('shipments');
+        if (_view == 'shipments') {
+          await _bind.refresh(force: true);
+          final s = _shipment;
+          if (s != null) {
+            await _loadShipment('${s['slug']}');
+            _liveRerender();
+          }
+          return;
+        }
       } else if (path.startsWith('/api/studio/events')) {
-        await _loadEvents();
-        final e = _event;
-        if (e != null) await _loadEvent('${e['slug']}');
-        views.add('events');
+        if (_view == 'events') {
+          await _bind.refresh(force: true);
+          if (_eventSection == 'events' && _event != null) {
+            await _loadEvent('${_event!['slug']}');
+            _liveRerender();
+          }
+          return;
+        }
+      } else if (path.startsWith('/api/studio/venues')) {
+        if (_view == 'events' && _eventSection == 'venues') {
+          await _bind.refresh(force: true);
+          if (_venue != null) {
+            await _loadVenue('${_venue!['slug']}');
+            _liveRerender();
+          }
+          return;
+        }
       } else if (path.startsWith('/api/studio/projects')) {
-        await _loadProjects();
-        final p = _project;
-        if (p != null) await _loadProject('${p['slug']}');
-        views.add('projects');
+        if (_view == 'projects') {
+          await _bind.refresh(force: true);
+          final p = _project;
+          if (p != null) {
+            await _loadProject('${p['slug']}');
+            _liveRerender();
+          }
+          return;
+        }
       } else if (path.startsWith('/api/studio/calendar')) {
-        await _loadCalendar();
-        views.add('desk');
+        if (_view == 'desk' && _deskTab == 'calendar') {
+          // Bound pane repaints in place via the map handler.
+          await _bind.refresh(force: true);
+          return;
+        }
+        // Off-calendar: the next calendar-tab render's bind refresh
+        // fetches fresh (calendar is heavy — iCal feeds).
       } else {
         return;
       }
@@ -7197,6 +7839,9 @@ class OfficeApp {
   void _liveRerender() {
     if (_lastUser == null) return;
     if (document.querySelector('[role="dialog"]') != null) return;
+    // A full repaint mid-drag detaches the frame under the pointer —
+    // the editor repaints itself on mouseup with fresh state anyway.
+    if (_fpEditor.editing && _fpEditor.isDragging) return;
     final ae = document.activeElement;
     if (ae != null && ae.isA<HTMLElement>()) {
       final h = ae as HTMLElement;
@@ -7224,6 +7869,14 @@ class OfficeApp {
     if (from == me) return; // own ring echo
     final slug = '${data['room'] ?? ''}';
     if (slug.isEmpty) return;
+    // Conversation-linked calls only prompt participants — the node
+    // broadcasts call.incoming to every client on the site channel.
+    final convId = (data['conversation_id'] as num?)?.toInt();
+    if (convId != null && _chatConvos.isNotEmpty) {
+      final member = _chatConvos.any(
+          (c) => (c['id'] as num?)?.toInt() == convId);
+      if (!member) return;
+    }
 
     final name = '${user['name'] ?? 'Someone'}';
     final roomName = '${data['room_name'] ?? ''}';
@@ -7298,6 +7951,7 @@ class OfficeApp {
       if (convId != null) {
         final detail = await _api.getJson('/conversations/$convId');
         _chatDetail = detail;
+        await _chatDecryptDetail(detail);
         // Mark read so the badge clears.
         unawaited(() async {
           try {
@@ -7305,18 +7959,180 @@ class OfficeApp {
           } catch (_) {}
         }());
       }
+      // Skip the repaint entirely when nothing changed — _paintChat
+      // rebuilds the whole thread DOM, which flickers scroll even with
+      // position restore. The 4s poll only paints on real changes.
+      // Volatile timestamps are stripped first: last_read_at moves on
+      // every /read POST and last_seen on every presence ping, neither
+      // of which the UI renders.
+      final sig = jsonEncode([
+        _chatSigStrip(_chatConvos),
+        _chatSigStrip(_chatDetail),
+        _chatE2eeOn,
+        _wsLive,
+      ]);
+      if (sig == _chatSig) {
+        // Keys may have resolved since the last flush attempt — retry
+        // queued sends even when the visible data didn't change.
+        if (_chatQueue.isNotEmpty) {
+          unawaited(_guard(_flushChatQueue));
+        }
+        return;
+      }
+      _chatSig = sig;
       _paintChat();
+      // Decryption may have just unlocked keys — flush anything queued.
+      if (_chatQueue.isNotEmpty) {
+        unawaited(_guard(_flushChatQueue));
+      }
     } catch (e) {
       TrellisLogger.debug('Office chat refresh failed: $e');
     }
+  }
+
+  /// Deep-copies chat payload data with volatile timestamp fields
+  /// removed, for change-detection signatures.
+  Object? _chatSigStrip(Object? v) {
+    if (v is Map) {
+      return {
+        for (final e in v.entries)
+          if (e.key != 'last_read_at' && e.key != 'last_seen')
+            e.key: _chatSigStrip(e.value),
+      };
+    }
+    if (v is List) return v.map(_chatSigStrip).toList();
+    return v;
   }
 
   String _convTitle(Map<String, dynamic> c) {
     final peer = '${c['peer_name'] ?? ''}';
     if (peer.isNotEmpty) return peer;
     final subject = '${c['subject'] ?? ''}';
-    if (subject.isNotEmpty) return subject;
-    return 'Conversation #${c['id']}';
+    // 'Group chat' is the auto-assigned placeholder — member names
+    // are more informative, so only honor real subjects.
+    if (subject.isNotEmpty && subject != 'Group chat') return subject;
+    final names = _otherMemberNames(c['members']);
+    if (names.isNotEmpty) {
+      final joined = names.join(', ');
+      return joined.length > 48 ? '${joined.substring(0, 48)}…' : joined;
+    }
+    return subject.isNotEmpty ? subject : 'Conversation #${c['id']}';
+  }
+
+  /// Member names minus the viewer — shared by list titles and the
+  /// thread header. Accepts the list payload's `members` roster.
+  List<String> _otherMemberNames(Object? members) {
+    return ((members as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .where((m) => (m['user_id'] as num?)?.toInt() != _chatUserId)
+        .map((m) => '${m['name'] ?? ''}')
+        .where((n) => n.isNotEmpty)
+        .toList();
+  }
+
+  /// Thread-header title from the detail payload (participants, not
+  /// the list roster).
+  String _threadTitle(Map<String, dynamic> detail) {
+    final subject = '${detail['subject'] ?? ''}';
+    if (subject.isNotEmpty && subject != 'Group chat') return subject;
+    final names = ((detail['participants'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .where((p) => (p['user_id'] as num?)?.toInt() != _chatUserId)
+        .map((p) => '${p['name'] ?? ''}')
+        .where((n) => n.isNotEmpty)
+        .toList();
+    if (names.isNotEmpty) {
+      final joined = names.join(', ');
+      return joined.length > 60 ? '${joined.substring(0, 60)}…' : joined;
+    }
+    return subject.isNotEmpty ? subject : 'Chat';
+  }
+
+  /// "now"/"5m"/"3h"/"Yesterday"/"Mar 4" — compact chat timestamps.
+  String _relTime(String iso) {
+    final t = DateTime.tryParse(iso);
+    if (t == null) return '';
+    final local = t.toLocal();
+    final diff = DateTime.now().difference(local);
+    if (diff.inMinutes < 1) return 'now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m';
+    if (diff.inHours < 24) return '${diff.inHours}h';
+    if (diff.inDays == 1) return 'Yesterday';
+    if (diff.inDays < 7) return '${diff.inDays}d';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${months[local.month - 1]} ${local.day}';
+  }
+
+  /// Avatar-stack HTML for a conversation row: overlapping member
+  /// avatars (self excluded) with names on hover; single peer avatar
+  /// for direct threads.
+  String _convAvatarsHtml(Map<String, dynamic> c) {
+    final members = ((c['members'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .where((m) => (m['user_id'] as num?)?.toInt() != _chatUserId)
+        .toList();
+    String avHtml(Map<String, dynamic> m, {bool first = false}) {
+      final url = '${m['avatar_url'] ?? ''}';
+      final name = '${m['name'] ?? '?'}';
+      final inner = url.isNotEmpty
+          ? '<img src="${escapeHtml(url)}" alt="" loading="lazy">'
+          : '<span class="office-conv-av-init">${escapeHtml(name.isEmpty ? '?' : name[0].toUpperCase())}</span>';
+      return '<span class="office-conv-av${first ? ' office-conv-av-first' : ''}" title="${escapeHtml(name)}">$inner</span>';
+    }
+
+    if (members.isNotEmpty) {
+      final shown = members.take(4).toList();
+      final extra = members.length - shown.length;
+      final names = members
+          .map((m) => '${m['name'] ?? ''}')
+          .where((n) => n.isNotEmpty)
+          .join(', ');
+      var html = '<span class="office-conv-avatars" title="${escapeHtml(names)}">';
+      for (var i = 0; i < shown.length; i++) {
+        html += avHtml(shown[i], first: i == 0);
+      }
+      if (extra > 0) {
+        html += '<span class="office-conv-av office-conv-av-more">${extra > 9 ? '9+' : '+$extra'}</span>';
+      }
+      return '$html</span>';
+    }
+    // Direct thread — single peer avatar (or title initial).
+    final peerAv = '${c['peer_avatar'] ?? ''}';
+    final title = _convTitle(c);
+    final inner = peerAv.isNotEmpty
+        ? '<img src="${escapeHtml(peerAv)}" alt="" loading="lazy">'
+        : '<span class="office-conv-av-init">${escapeHtml(title.isEmpty ? '?' : title[0].toUpperCase())}</span>';
+    return '<span class="office-conv-avatars"><span class="office-conv-av office-conv-av-first">$inner</span></span>';
+  }
+
+  /// Rename the open conversation — PUTs the subject; empty restores
+  /// the member-derived title.
+  void _renameConv() {
+    final convId = _chatConvId;
+    final detail = _chatDetail;
+    if (convId == null || detail == null) return;
+    final subject = '${detail['subject'] ?? ''}';
+    late final HTMLElement overlay;
+    overlay = _modal('Rename conversation', [
+      _field('Name', 'subject', subject == 'Group chat' ? '' : subject,
+          hint: 'Leave blank to use member names.'),
+    ], [
+      ('Save', () async {
+        final vals = _modalValues(overlay);
+        overlay.remove();
+        await _api.putJson('/conversations/$convId',
+            body: {'subject': vals['subject'] ?? ''});
+        await _chatRefresh();
+        _status('Conversation renamed.');
+      }),
+    ]);
+    (document.getElementById('app') as HTMLElement).append(overlay);
   }
 
   void _paintChat() {
@@ -7329,32 +8145,26 @@ class OfficeApp {
     listBox.textContent = '';
     for (final c in _chatConvos) {
       final id = (c['id'] as num?)?.toInt() ?? 0;
-      final row = _el('button',
-          className: 'office-conv-row'
-              '${id == _chatConvId ? ' office-conv-row-active' : ''}')
-        ..style.cssText =
-            'display:block;width:100%;text-align:left;font:inherit;padding:0.55rem 0.6rem;border:none;border-radius:8px;cursor:pointer;margin-bottom:2px;background:transparent;color:inherit;${id == _chatConvId ? 'background:rgba(0,0,0,0.09);' : ''}';
       final unread = (c['unread_count'] as num?)?.toInt() ?? 0;
-      row.onClick.listen((_) {
+      var preview =
+          '${c['e2ee'] == true ? '🔒 Encrypted conversation' : (c['last_message'] ?? '')}';
+      if (preview.length > 60) preview = '${preview.substring(0, 60)}…';
+      final html = TemplateService.renderFragmentCached('office_conv_row', {
+        'title': _convTitle(c),
+        'avatars': _convAvatarsHtml(c),
+        'time': _relTime('${c['last_message_at'] ?? ''}'),
+        'unread': unread > 0 ? '$unread' : '',
+        'preview': preview,
+        'active': id == _chatConvId,
+      });
+      final row = (html != null
+              ? OpaDom.html(html)
+              : _el('button', className: 'office-conv-row'))
+          as HTMLElement;
+      row.addEventListener('click', ((Event _) {
         _chatConvId = id;
         _chatRefresh();
-      });
-      final top = _el('div')
-        ..style.cssText = 'display:flex;justify-content:space-between;gap:0.5rem;';
-      top.append(_el('span', text: _convTitle(c))
-        ..style.cssText = 'font-weight:600;font-size:0.88rem;');
-      if (unread > 0) {
-        top.append(_el('span', text: '$unread')
-          ..style.cssText =
-              'font-size:0.7rem;background:#c0392b;color:#fff;border-radius:9px;padding:0 6px;line-height:18px;');
-      }
-      row.append(top);
-      final preview = '${c['last_message'] ?? ''}';
-      if (preview.isNotEmpty) {
-        row.append(_el('div',
-                text: preview.length > 60 ? '${preview.substring(0, 60)}…' : preview)
-            ..style.cssText = 'font-size:0.75rem;opacity:0.6;margin-top:2px;');
-      }
+      }).toJS);
       listBox.append(row);
     }
     if (_chatConvos.isEmpty) {
@@ -7367,7 +8177,6 @@ class OfficeApp {
     final threadBox = _chatThreadBox;
     if (threadBox == null) return;
     threadBox.style.display = inThread ? 'flex' : 'none';
-    threadBox.textContent = '';
 
     // Composer row — stored ref, toggled directly (the old panel-scan
     // approach could never match since the row starts display:none).
@@ -7375,8 +8184,49 @@ class OfficeApp {
     if (inputRow != null) {
       inputRow.style.display = inThread ? 'flex' : 'none';
     }
+    final callBtn = _chatCallBtn;
+    if (callBtn != null) {
+      callBtn.style.display = inThread ? '' : 'none';
+    }
 
-    if (!inThread) return;
+    if (!inThread) {
+      _chatMsgNodes.clear();
+      _chatMsgSigs.clear();
+      _chatConvKey = '';
+      return;
+    }
+
+    // Conversation switch — message ids are only unique per conv, so
+    // cached rows must be dropped; the containers themselves persist.
+    final convKey = '$_chatConvId';
+    if (convKey != _chatConvKey) {
+      _chatConvKey = convKey;
+      _chatMsgNodes.clear();
+      _chatMsgSigs.clear();
+    }
+
+    // The header and scroll container persist across paints — message
+    // rows are patched in place below, so scrollTop and media state
+    // survive the 4s poll. querySelector (not stored refs) so a
+    // rebuilt panel self-heals.
+    var top = threadBox.querySelector('.office-chat-top') as HTMLElement?;
+    var msgs = threadBox.querySelector('.office-chat-msgs') as HTMLElement?;
+    if (top == null || msgs == null) {
+      threadBox.textContent = '';
+      top = _el('div', className: 'office-chat-top')
+        ..style.cssText =
+            'flex-shrink:0;padding:0.6rem 1.25rem 0;display:flex;flex-direction:column;gap:6px;';
+      msgs = _el('div', className: 'office-chat-msgs')
+        ..style.cssText =
+            // Extra bottom padding leaves room for the quick-react
+            // bar under the last message.
+            'flex:1;overflow-y:auto;padding:0.5rem 1.25rem 3rem;display:flex;flex-direction:column;gap:6px;min-height:0;';
+      threadBox.append(top);
+      threadBox.append(msgs);
+    }
+    // Rebuild the (cheap) header contents each paint — back button +
+    // member strip reflect live presence.
+    top.textContent = '';
 
     // Back button row
     final header = _el('div')
@@ -7390,12 +8240,51 @@ class OfficeApp {
       _paintChat();
     });
     header.append(back);
-    final callBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '📞 Call')
-      ..style.cssText = 'font-size:0.78rem;';
-    callBtn.onClick.listen((_) => _startConvCall());
-    header.append(callBtn);
-    threadBox.append(header);
+
+    // Conversation title + rename (groups/support only — direct
+    // threads title themselves by the peer).
+    final headDetail = _chatDetail;
+    if (headDetail != null) {
+      header.append(_el('span', text: _threadTitle(headDetail))
+        ..style.cssText =
+            'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.85rem;font-weight:600;');
+      if ('${headDetail['type']}' != 'direct') {
+        final rename = _el('button',
+            className: 'trellis-btn trellis-btn-sm', text: '✎')
+          ..style.cssText = 'font-size:0.72rem;padding:0.05rem 0.4rem;'
+              ..title = 'Rename chat';
+        rename.onClick.listen((_) => _renameConv());
+        header.append(rename);
+      }
+    }
+
+    // Connection + encryption status (prototype's persistent header
+    // icons) — members on phones need to see degraded state at a
+    // glance: live socket, e2ee unlocked, or keys still pending.
+    final status = _el('span')
+      ..style.cssText =
+          'margin-left:auto;font-size:0.72rem;letter-spacing:0.02em;white-space:nowrap;';
+    final wsText = _wsUrl.isEmpty
+        ? '⚪ polling'
+        : (_wsLive ? '🟢 live' : '🟠 reconnecting');
+    final e2eeText = _chatE2eeOn
+        ? '🔒 e2ee'
+        : (_chatDetail?['e2ee'] == true ? '⚠ e2ee pending' : '');
+    status.textContent = e2eeText.isEmpty
+        ? wsText
+        : '$wsText · $e2eeText';
+    status.title = _wsUrl.isEmpty
+        ? 'No live channel — updates poll every 4s'
+        : (_wsLive
+            ? 'Live updates connected'
+            : 'Live channel down — retrying; polling continues') +
+            (_chatE2eeOn
+                ? ' · end-to-end encryption unlocked'
+                : (_chatDetail?['e2ee'] == true
+                    ? ' · encrypted conversation, keys not ready'
+                    : ''));
+    header.append(status);
+    top.append(header);
 
     final detail = _chatDetail;
 
@@ -7421,8 +8310,13 @@ class OfficeApp {
     }
 
     if (detail == null) {
-      threadBox.append(_el('p', text: 'Loading…')
-        ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+      // Keep any rendered rows; only show a placeholder on a blank
+      // thread so a refetch doesn't flash the whole history away.
+      if (msgs.querySelector('[data-msg-id]') == null
+          && msgs.querySelector('p') == null) {
+        msgs.append(_el('p', text: 'Loading…')
+          ..style.cssText = 'opacity:0.6;font-size:0.85rem;');
+      }
       return;
     }
 
@@ -7454,24 +8348,77 @@ class OfficeApp {
               'font-size:0.68rem;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${online ? 'font-weight:600;' : 'opacity:0.65;'}');
         strip.append(chip);
       }
-      threadBox.append(strip);
+      top.append(strip);
     }
 
     final messages = ((detail['messages'] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    // Patch rows incrementally — messages are append-only, so new
+    // rows get appended, rows whose signature changed (reactions,
+    // poll votes, late e2ee decrypts) get rebuilt in place, and
+    // removed messages drop out.
+    final seenIds = <int>{};
+    final desired = <({int id, HTMLElement node})>[];
     for (final m in messages) {
-      threadBox.append(_chatMsgRow(m));
+      final id = (m['id'] as num?)?.toInt();
+      if (id == null) continue;
+      seenIds.add(id);
+      // Decrypted plaintext/poll payloads live outside the message
+      // map — fold them into the signature so a late decrypt or
+      // successful retry still rebuilds the row.
+      final sig = jsonEncode([m, _chatPlain[id], _chatPlainPoll[id]]);
+      var node = _chatMsgNodes[id];
+      if (node == null || _chatMsgSigs[id] != sig) {
+        node = _chatMsgRow(m);
+        node.setAttribute('data-msg-id', '$id');
+        _chatMsgNodes[id] = node;
+        _chatMsgSigs[id] = sig;
+      }
+      desired.add((id: id, node: node));
     }
-    if (messages.isEmpty) {
-      threadBox.append(_el('p', text: 'No messages yet — say hello.')
+    for (final id in _chatMsgNodes.keys.toList()) {
+      if (!seenIds.contains(id)) {
+        _chatMsgNodes.remove(id)?.remove();
+        _chatMsgSigs.remove(id);
+      }
+    }
+
+    if (desired.isEmpty) {
+      msgs.textContent = '';
+      msgs.append(_el('p', text: 'No messages yet — say hello.')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;margin:auto;');
+    } else {
+      // Drop placeholder children (Loading…/empty states).
+      for (var i = msgs.children.length - 1; i >= 0; i--) {
+        final c = msgs.children.item(i);
+        if (c != null && c.getAttribute('data-msg-id') == null) c.remove();
+      }
+      // Reconcile order — a no-op for the common append-only case.
+      for (var i = 0; i < desired.length; i++) {
+        final d = desired[i];
+        final cur =
+            msgs.children.length > i ? msgs.children.item(i) : null;
+        if (cur == null || cur.getAttribute('data-msg-id') != '${d.id}') {
+          msgs.insertBefore(d.node, cur);
+        }
+      }
     }
-    // Scroll to bottom on next frame.
-    Timer.run(() {
-      threadBox.scrollTop = threadBox.scrollHeight.toDouble();
-    });
+
+    // Scroll to bottom only when the newest message changed — the
+    // container persists now, so scrollTop survives quiet polls.
+    final lastId = messages.isEmpty
+        ? ''
+        : '${messages.last['id'] ?? ''}';
+    final scrollKey = '$_chatConvId:$lastId';
+    if (scrollKey != _chatScrollKey) {
+      _chatScrollKey = scrollKey;
+      final sm = msgs;
+      Timer.run(() {
+        sm.scrollTop = sm.scrollHeight.toDouble();
+      });
+    }
   }
 
   /// Avatar: image when avatar_url is set, otherwise an initial disc.
@@ -7489,7 +8436,9 @@ class OfficeApp {
   }
 
   /// One chat message: avatar + sender meta + typed content (text bubble,
-  /// image/video attachment, poll card) + reply action.
+  /// image/video attachment, poll card) + reply action. Column chrome
+  /// renders from the `office_chat_msg` template; Dart fills the
+  /// [data-msg-extra] slot with the poll card or attachment.
   HTMLElement _chatMsgRow(Map<String, dynamic> m) {
     final mine = (m['sender_id'] as num?)?.toInt() == _chatUserId;
     final senderName = '${m['sender_name'] ?? ''}';
@@ -7497,106 +8446,108 @@ class OfficeApp {
 
     final row = _el('div')
       ..style.cssText =
-          'display:flex;gap:0.55rem;align-items:flex-start;${mine ? '' : ''}';
+          'display:flex;gap:0.55rem;align-items:flex-start;';
     row.append(_avatarEl('${m['sender_avatar'] ?? ''}', senderName, 30));
 
-    final col = _el('div')
-      ..style.cssText = 'flex:1;min-width:0;';
-
-    // Meta line: name · time · reply action
-    final meta = _el('div')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.45rem;font-size:0.72rem;margin-bottom:2px;';
-    meta.append(_el('span', text: senderName)
-      ..style.cssText = 'font-weight:600;${mine ? 'opacity:0.85;' : ''}');
-    meta.append(_el('span', text: _fmtTime('${m['created_at']}'))
-      ..style.cssText = 'opacity:0.5;');
-    final replyBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '↩')
-      ..style.cssText = 'font-size:0.65rem;padding:0 0.35rem;opacity:0.55;';
-    replyBtn.title = 'Reply';
-    replyBtn.onClick.listen((_) {
-      _chatReplyTo = m;
-      _paintChat();
-    });
-    meta.append(replyBtn);
-    final reactBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '☺')
-      ..style.cssText = 'font-size:0.65rem;padding:0 0.35rem;opacity:0.55;';
-    reactBtn.title = 'React';
-    reactBtn.onClick.listen((_) => _toggleChatReactBar(col, m));
-    meta.append(reactBtn);
-    col.append(meta);
-
-    // Reply quote
+    // Reply quote — e2ee previews are truncated ciphertext; mask them.
+    var replyQuote = '';
     final rt = m['reply_to'];
     if (rt is Map) {
       final rtm = rt.cast<String, dynamic>();
-      col.append(_el('div',
-              text: '↳ ${rtm['sender_name'] ?? ''}: ${rtm['body'] ?? ''}')
-        ..style.cssText =
-            'font-size:0.75rem;opacity:0.65;border-left:2px solid rgba(0,0,0,0.25);padding:0.1rem 0.5rem;margin-bottom:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+      var rtBody = '${rtm['body'] ?? ''}';
+      if (isE2eeBody(rtBody)) rtBody = 'Encrypted message';
+      replyQuote = '↳ ${rtm['sender_name'] ?? ''}: $rtBody';
     }
 
-    // Typed content
-    if (type == 'poll') {
-      col.append(_chatPollCard(m));
-    } else {
-      final attUrl = '${m['attachment_url'] ?? ''}';
-      if (attUrl.isNotEmpty) {
-        if ('${m['attachment_type']}' == 'video') {
-          col.append((document.createElement('video') as HTMLVideoElement)
-            ..src = attUrl
-            ..controls = true
-            ..style.cssText =
-                'max-width:280px;max-height:320px;border-radius:10px;display:block;margin-bottom:4px;');
-        } else {
-          final img = (document.createElement('img') as HTMLImageElement)
-            ..src = attUrl
-            ..style.cssText =
-                'max-width:280px;max-height:320px;border-radius:10px;display:block;margin-bottom:4px;cursor:pointer;';
-          img.onClick.listen((_) => window.open(attUrl, '_blank'));
-          col.append(img);
-        }
-      }
-      final body = '${m['body'] ?? ''}';
-      if (body.isNotEmpty) {
-        col.append(_el('div', text: body)
-          ..style.cssText =
-              'max-width:82%;padding:0.45rem 0.65rem;border-radius:10px;font-size:0.85rem;line-height:1.4;${mine ? 'background:rgba(70,110,200,0.35);' : 'background:rgba(0,0,0,0.08);'}');
-      }
-    }
-    // Reaction chips — one pill per emoji, highlighted when mine.
     final reactions = ((m['reactions'] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
-    if (reactions.isNotEmpty) {
-      final chips = _el('div')
-        ..style.cssText =
-            'display:flex;flex-wrap:wrap;gap:0.25rem;margin-top:0.25rem;';
-      for (final r in reactions) {
-        final count = (r['count'] as num?)?.toInt() ?? 0;
-        final mineRx = r['reacted_by_me'] == true;
-        final chip = _el('button',
-            text: '${r['emoji']}${count > 1 ? ' $count' : ''}')
-          ..style.cssText =
-              'font-size:0.78rem;padding:0.05rem 0.45rem;border-radius:999px;cursor:pointer;border:1px solid ${mineRx ? 'rgba(70,110,200,0.8)' : 'rgba(0,0,0,0.20)'};background:${mineRx ? 'rgba(70,110,200,0.18)' : 'rgba(0,0,0,0.05)'};';
-        chip.title = 'Toggle reaction';
-        chip.onClick.listen((_) => _guard(() async {
-              final cid = _chatConvId;
-              final mid = (m['id'] as num?)?.toInt();
-              final emoji = '${r['emoji'] ?? ''}';
-              if (cid == null || mid == null || emoji.isEmpty) return;
-              await _api.postJson(
-                  '/conversations/$cid/messages/$mid/react',
-                  body: {'emoji': emoji});
-              await _chatRefresh();
-            }));
-        chips.append(chip);
+    final html = TemplateService.renderFragmentCached('office_chat_msg', {
+      'mine': mine,
+      'sender': senderName,
+      'time': _fmtTime('${m['created_at']}'),
+      'reply_quote': replyQuote,
+      'body': type == 'poll' ? '' : _chatBodyText(m),
+      'has_reactions': reactions.isNotEmpty,
+      'reactions': [
+        for (final r in reactions)
+          {
+            'emoji': '${r['emoji'] ?? ''}',
+            'label':
+                '${r['emoji']}${((r['count'] as num?)?.toInt() ?? 0) > 1 ? ' ${(r['count'] as num).toInt()}' : ''}',
+            'mine_rx': r['reacted_by_me'] == true,
+          },
+      ],
+    });
+    final col = (html != null
+            ? OpaDom.html(html)
+            : _el('div', className: 'office-chat-msg'))
+        as HTMLElement;
+
+    col
+        .querySelector('[data-msg-reply]')
+        ?.addEventListener('click', ((Event _) {
+              _chatReplyTo = m;
+              _paintChat();
+            }).toJS);
+    col
+        .querySelector('[data-msg-react]')
+        ?.addEventListener('click', ((Event _) {
+              _toggleChatReactBar(col, m);
+            }).toJS);
+
+    // Typed content slot — poll card, or attachment media for media msgs.
+    final extra = col.querySelector('[data-msg-extra]');
+    if (extra != null) {
+      if (type == 'poll') {
+        extra.append(_chatPollCard(m));
+      } else {
+        final attUrl = '${m['attachment_url'] ?? ''}';
+        if (attUrl.isNotEmpty) {
+          // E2EE attachments are ciphertext blobs — decrypt to a blob:
+          // URL, then render. Until ready, show a lock placeholder.
+          final src = _chatE2eeOn ? _e2eeAttachmentBlobUrl(attUrl) : attUrl;
+          if (src == null) {
+            extra.append(_el('div',
+                    className: 'office-chat-attach-pending',
+                    text: '🔒 Encrypted attachment…'));
+          } else if ('${m['attachment_type']}' == 'video') {
+            extra.append((document.createElement('video')
+                    as HTMLVideoElement)
+              ..src = src
+              ..controls = true
+              ..className = 'office-chat-attach-video');
+          } else {
+            final img = (document.createElement('img') as HTMLImageElement)
+              ..src = src
+              ..className = 'office-chat-attach-img';
+            img.onClick.listen((_) => window.open(src, '_blank'));
+            extra.append(img);
+          }
+        }
       }
-      col.append(chips);
     }
+
+    // Reaction chips — one pill per emoji, highlighted when mine.
+    final rxBtns = col.querySelectorAll('[data-react-emoji]');
+    for (var i = 0; i < rxBtns.length; i++) {
+      final chip = rxBtns.item(i);
+      if (chip is! HTMLElement) continue;
+      final emoji = chip.getAttribute('data-react-emoji') ?? '';
+      chip.addEventListener('click', ((Event _) {
+        _guard(() async {
+          final cid = _chatConvId;
+          final mid = (m['id'] as num?)?.toInt();
+          if (cid == null || mid == null || emoji.isEmpty) return;
+          await _api.postJson(
+              '/conversations/$cid/messages/$mid/react',
+              body: {'emoji': emoji});
+          await _chatRefresh();
+        });
+      }).toJS);
+    }
+
     row.append(col);
     return row;
   }
@@ -7636,34 +8587,46 @@ class OfficeApp {
   /// Clicking an option casts/changes the vote (same option again does
   /// nothing server-side beyond refresh; retract isn't exposed in UI yet).
   HTMLElement _chatPollCard(Map<String, dynamic> m) {
-    final card = _el('div')
-      ..style.cssText =
-          'border:1px solid rgba(0,0,0,0.20);border-radius:10px;padding:0.6rem 0.75rem;max-width:340px;background:rgba(0,0,0,0.06);';
-    card.append(_el('div', text: '${m['body'] ?? 'Poll'}')
-      ..style.cssText = 'font-size:0.85rem;font-weight:700;margin-bottom:0.45rem;');
-    final poll = (m['poll'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final question = _chatBodyText(m);
+    final poll = _chatPollFor(m) ??
+        (m['poll'] as Map?)?.cast<String, dynamic>() ??
+        const {};
     final options = ((poll['options'] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    final html = TemplateService.renderFragmentCached('office_poll_card', {
+      'question': question.isEmpty ? 'Poll' : question,
+      'options': [
+        for (final o in options)
+          {
+            'id': '${(o['id'] as num?)?.toInt() ?? 0}',
+            'label': '${o['label'] ?? ''}',
+            'votes': '${(o['votes'] as num?)?.toInt() ?? 0}',
+            'voted': o['voted_by_me'] == true,
+          },
+      ],
+    });
+    final card = (html != null
+            ? OpaDom.html(html)
+            : _el('div', className: 'office-poll-card'))
+        as HTMLElement;
+
     final convId = _chatConvId;
-    for (final o in options) {
-      final oid = (o['id'] as num?)?.toInt() ?? 0;
-      final mine = o['voted_by_me'] == true;
-      final votes = (o['votes'] as num?)?.toInt() ?? 0;
-      final btn = _el('button',
-          className: 'trellis-btn trellis-btn-sm',
-          text: '${o['label']}  ·  $votes')
-        ..style.cssText =
-            'display:flex;justify-content:space-between;width:100%;font-size:0.8rem;margin-bottom:0.3rem;text-align:left;${mine ? 'outline:2px solid #2e9e5b;' : ''}';
-      btn.onClick.listen((_) => _guard(() async {
-            if (convId == null) return;
-            await _api.postJson(
-                '/conversations/$convId/messages/${m['id']}/vote',
-                body: {'option_id': oid});
-            await _chatRefresh();
-          }));
-      card.append(btn);
+    final optBtns = card.querySelectorAll('[data-poll-opt]');
+    for (var i = 0; i < optBtns.length; i++) {
+      final b = optBtns.item(i);
+      if (b is! HTMLElement) continue;
+      final oid = int.tryParse(b.getAttribute('data-poll-opt') ?? '') ?? 0;
+      b.addEventListener('click', ((Event _) {
+        _guard(() async {
+          if (convId == null) return;
+          await _api.postJson(
+              '/conversations/$convId/messages/${m['id']}/vote',
+              body: {'option_id': oid});
+          await _chatRefresh();
+        });
+      }).toJS);
     }
     return card;
   }
@@ -7675,20 +8638,84 @@ class OfficeApp {
     HTMLInputElement mkInput(String placeholder) =>
         (document.createElement('input') as HTMLInputElement)
           ..placeholder = placeholder
-          ..style.cssText = _inputStyle() + 'width:100%;margin-bottom:0.45rem;';
+          ..className = 'office-poll-input';
     final q = mkInput('Question (e.g. When should we meet?)');
-    final opts = [mkInput('Option 1'), mkInput('Option 2'), mkInput('Option 3 (optional)')];
+
+    // Variable option rows — start with two, add up to ten, remove any
+    // beyond the two-option minimum.
+    final optsBox = _el('div');
+    final opts = <HTMLInputElement>[];
+
+    void syncOptRows() {
+      final rows = optsBox.querySelectorAll('.office-poll-opt-row');
+      for (var i = 0; i < rows.length; i++) {
+        final row = rows.item(i);
+        if (row == null || !row.isA<Element>()) continue;
+        final del = (row as Element).querySelector('.office-poll-opt-del');
+        if (del != null && del.isA<HTMLElement>()) {
+          (del as HTMLElement).style.display =
+              opts.length > 2 ? '' : 'none';
+        }
+      }
+    }
+
+    void addOpt({bool focus = false}) {
+      if (opts.length >= 10) return;
+      final row = _el('div', className: 'office-poll-opt-row');
+      final inp = (document.createElement('input') as HTMLInputElement)
+        ..className = 'office-poll-opt-input'
+        ..placeholder = 'Option ${opts.length + 1}';
+      final del = _el('button',
+          className:
+              'trellis-btn trellis-btn-sm office-poll-opt-del',
+          text: '✕')
+        ..title = 'Remove option';
+      del.onClick.listen((_) {
+        final idx = opts.indexOf(inp);
+        if (idx >= 0) opts.removeAt(idx);
+        row.remove();
+        syncOptRows();
+      });
+      row
+        ..append(inp)
+        ..append(del);
+      optsBox.append(row);
+      opts.add(inp);
+      syncOptRows();
+      if (focus) inp.focus();
+    }
+
+    addOpt();
+    addOpt();
+    final addBtn = _el('button',
+        className: 'trellis-btn trellis-btn-sm office-poll-add',
+        text: '＋ Add option');
+    addBtn.onClick.listen((_) => addOpt(focus: true));
+
     late final HTMLElement overlay;
-    overlay = _modal('New poll', [q, ...opts], [
+    overlay = _modal('New poll', [q, optsBox, addBtn], [
       ('Post poll', () async {
-        final question = q.value.trim();
-        final labels = opts
+        var question = q.value.trim();
+        var labels = opts
             .map((o) => o.value.trim())
             .where((s) => s.isNotEmpty)
             .toList();
         if (question.isEmpty || labels.length < 2) {
           _status('Question and at least 2 options are required.', true);
           return;
+        }
+        if (_chatE2eeOn) {
+          question = await _e2ee!.encryptBody(
+              convId: convId,
+              senderId: _chatUserId,
+              payload: {'v': 1, 'text': question});
+          labels = [
+            for (final l in labels)
+              await _e2ee!.encryptBody(
+                  convId: convId,
+                  senderId: _chatUserId,
+                  payload: {'v': 1, 'text': l}),
+          ];
         }
         await _api.postJson('/conversations/$convId/messages', body: {
           'message_type': 'poll',
@@ -7712,17 +8739,15 @@ class OfficeApp {
     // Avatar preview + change/remove
     final avatarPrev = _avatarEl('${user['avatar_path'] ?? ''}',
         '${user['name'] ?? '?'}', 56);
-    final avatarRow = _el('div')
-      ..style.cssText =
-          'display:flex;align-items:center;gap:0.9rem;margin-bottom:0.9rem;';
+    final avatarRow = _el('div', className: 'office-avatar-row');
     avatarRow.append(avatarPrev);
     final avatarI = document.createElement('input') as HTMLInputElement
       ..type = 'file'
       ..accept = 'image/*'
       ..style.display = 'none';
     final changeBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Change photo')
-      ..style.cssText = 'font-size:0.8rem;';
+        className: 'trellis-btn trellis-btn-sm office-btn-compact',
+        text: 'Change photo');
     changeBtn.onClick.listen((_) => avatarI.click());
     avatarI.onChange.listen((_) {
       final files = avatarI.files;
@@ -7742,8 +8767,9 @@ class OfficeApp {
       });
     });
     final removeBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Remove')
-      ..style.cssText = 'font-size:0.8rem;opacity:0.7;';
+        className:
+            'trellis-btn trellis-btn-sm office-btn-compact office-muted',
+        text: 'Remove');
     removeBtn.onClick.listen((_) => _guard(() async {
           await _api.delete('/profile/avatar');
           avatarPrev.replaceWith(
@@ -7755,65 +8781,31 @@ class OfficeApp {
       ..append(removeBtn)
       ..append(avatarI);
 
-    HTMLElement field(String label, HTMLInputElement input) {
-      final wrap = _el('div')
-        ..style.cssText = 'margin-bottom:0.6rem;';
-      wrap
-        ..append(_el('div', text: label)
-          ..style.cssText = 'font-size:0.72rem;opacity:0.6;margin-bottom:0.15rem;')
-        ..append(input);
-      return wrap;
-    }
-
-    final nameI = document.createElement('input') as HTMLInputElement
-      ..value = '${user['name'] ?? ''}'
-      ..placeholder = 'Display name'
-      ..style.cssText = _inputStyle() + 'width:100%;';
-    final nickI = document.createElement('input') as HTMLInputElement
-      ..value = '${prefs['chat_name'] ?? ''}'
-      ..placeholder = 'Chat nickname (blank = display name)'
-      ..style.cssText = _inputStyle() + 'width:100%;';
-    final bioI = document.createElement('input') as HTMLInputElement
-      ..value = '${user['bio'] ?? ''}'
-      ..placeholder = 'Bio (optional)'
-      ..style.cssText = _inputStyle() + 'width:100%;';
-    final emailI = document.createElement('input') as HTMLInputElement
-      ..type = 'email'
-      ..value = '${user['email'] ?? ''}'
-      ..placeholder = 'Email'
-      ..style.cssText = _inputStyle() + 'width:100%;';
-    final passI = document.createElement('input') as HTMLInputElement
-      ..type = 'password'
-      ..placeholder = 'New password (blank = keep current)'
-      ..style.cssText = _inputStyle() + 'width:100%;';
-    // new-password tells password managers this is a fresh credential —
-    // without it the browser autofills your login password and every
-    // save would change it (and sign out other sessions).
-    passI.setAttribute('autocomplete', 'new-password');
-    passI.setAttribute('data-1p-ignore', '');
-    final passHint = _el('p',
-            text: 'Changing your password signs out every other session.')
-        ..style.cssText =
-            'font-size:0.72rem;opacity:0.55;margin:-0.3rem 0 0.6rem;';
-
     late final HTMLElement overlay;
     overlay = _modal('Profile', [
       avatarRow,
-      field('Display name', nameI),
-      field('Chat nickname', nickI),
-      field('Bio', bioI),
-      field('Email', emailI),
-      passI,
-      passHint,
+      _field('Display name', 'name', '${user['name'] ?? ''}'),
+      _field('Chat nickname', 'chat_name', '${prefs['chat_name'] ?? ''}',
+          hint: 'Blank = display name'),
+      _field('Bio', 'bio', '${user['bio'] ?? ''}'),
+      _field('Email', 'email', '${user['email'] ?? ''}', type: 'email'),
+      // new-password tells password managers this is a fresh credential —
+      // without it the browser autofills your login password and every
+      // save would change it (and sign out other sessions).
+      _field('New password', 'password', '', type: 'password',
+          hint: 'Blank = keep current. Changing it signs out every other session.'),
     ], [
       ('Save', () async {
+        final vals = _modalValues(overlay);
+        String v(String k) => (vals[k] ?? '').trim();
         final body = <String, dynamic>{
-          'name': nameI.value.trim(),
-          'email': emailI.value.trim(),
-          'bio': bioI.value.trim(),
-          'preferences': {'chat_name': nickI.value.trim()},
+          'name': v('name'),
+          'email': v('email'),
+          'bio': v('bio'),
+          'preferences': {'chat_name': v('chat_name')},
         };
-        if (passI.value.isNotEmpty) body['password'] = passI.value;
+        final pw = v('password');
+        if (pw.isNotEmpty) body['password'] = pw;
         await _api.putJson('/auth/profile', body: body);
         overlay.remove();
         _lastUser = await _auth.getCurrentUser();
@@ -7821,6 +8813,9 @@ class OfficeApp {
         _rerender(document.getElementById('app') as HTMLElement, _lastUser!);
       }),
     ]);
+    final pwInput = overlay.querySelector('[data-field="password"]');
+    pwInput?.setAttribute('autocomplete', 'new-password');
+    pwInput?.setAttribute('data-1p-ignore', '');
     (document.getElementById('app') as HTMLElement).append(overlay);
   }
 
@@ -7866,8 +8861,9 @@ class OfficeApp {
   void _showMemberPicker() {
     late final HTMLElement overlay;
     overlay = _modal('New conversation', [
-      _el('p', text: 'Pick one person for a direct chat, or several for a group.')
-        ..style.cssText = 'font-size:0.85rem;opacity:0.7;margin:0 0 0.5rem;',
+      _el('p',
+          className: 'office-modal-intro',
+          text: 'Pick one person for a direct chat, or several for a group.'),
     ], []);
     final listBox = _el('div');
     // overlay > card > [h2, intro, bar]; insert the picker before the bar.
@@ -7883,9 +8879,7 @@ class OfficeApp {
           .where((m) => (m['id'] as num?)?.toInt() != _chatUserId)
           .toList();
       for (final m in members) {
-        final label = _el('label')
-          ..style.cssText =
-              'display:flex;align-items:center;gap:0.5rem;padding:0.3rem 0;font-size:0.9rem;cursor:pointer;';
+        final label = _el('label', className: 'office-member-pick');
         final cb = document.createElement('input') as HTMLInputElement
           ..type = 'checkbox';
         cb.dataset['uid'] = '${m['id']}';
@@ -7898,8 +8892,8 @@ class OfficeApp {
     });
 
     // Inject a create button into the modal's action bar.
-    final createBtn = _el('button', className: 'trellis-btn', text: 'Start')
-      ..style.cssText = 'font-size:0.85rem;';
+    final createBtn = _el('button',
+        className: 'trellis-btn office-btn-modal', text: 'Start');
     createBtn.onClick.listen((_) => _guard(() async {
           final ids = <int>[];
           for (final cb in queryAllElements(listBox, 'input[type="checkbox"]')) {
@@ -7911,18 +8905,21 @@ class OfficeApp {
             }
           }
           if (ids.isEmpty) return;
-          final data = await _api.postJson('/conversations', body: {
-            'type': ids.length > 1 ? 'group' : 'direct',
-            'participant_ids': ids,
-            'subject': ids.length > 1 ? 'Group chat' : null,
-          });
-          final conv = (data['conversation'] as Map?)?.cast<String, dynamic>();
-          final id = (conv?['id'] as num?)?.toInt();
-          overlay.remove();
-          if (id != null) {
-            _chatConvId = id;
-            await _chatRefresh();
+          // All new conversations are E2EE — falls back with an error
+          // status if a participant has no keys registered yet.
+          final session = _e2ee ?? _ensureE2ee(_chatUser ?? const {});
+          int? id;
+          try {
+            id = await session.createE2eeConversation(
+                _OfficeE2eeApi(_api), ids,
+                subject: ids.length > 1 ? 'Group chat' : null);
+          } catch (e) {
+            _status('Could not create encrypted chat: $e', true);
+            return;
           }
+          overlay.remove();
+          _chatConvId = id;
+          await _chatRefresh();
         }));
     bar.insertBefore(createBtn, bar.children.length > 0 ? bar.children.item(0) : null);
     (document.getElementById('app') as HTMLElement).append(overlay);
@@ -7942,23 +8939,20 @@ class OfficeApp {
   }
 
   void _showCallPanel(HTMLElement host, Map<String, dynamic> user) {
-    final overlay = _el('div')
-      ..style.cssText =
-          'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:50;';
-    final card = _el('div')
-      ..style.cssText =
-          'background:var(--surface,#fff);color:inherit;border-radius:12px;padding:1.25rem 1.5rem;width:min(480px,92vw);max-height:85vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.3);';
-    card.append(_el('h2', text: 'Video calls')
-      ..style.cssText = 'font-size:1rem;margin:0 0 0.75rem;');
-    card.append(_el('p',
-            text: 'Small-group calls run peer-to-peer between board '
-                'members — nothing is recorded or routed through the server.')
-        ..style.cssText = 'font-size:0.82rem;opacity:0.65;margin:0 0 0.75rem;');
+    final panelHtml =
+        TemplateService.renderFragmentCached('office_call_panel', const {});
+    final overlay = (panelHtml != null
+            ? OpaDom.html(panelHtml)
+            : _el('div', className: 'office-call-overlay'))
+        as HTMLElement;
+    overlay.addEventListener('click', ((MouseEvent e) {
+      if (e.target == overlay) overlay.remove();
+    }).toJS);
 
-    final roomsBox = _el('div');
-    card.append(roomsBox);
+    final roomsBox = overlay.querySelector('[data-call-rooms]');
 
     void loadRooms() {
+      if (roomsBox == null) return;
       roomsBox.textContent = '';
       _guard(() async {
         try {
@@ -7969,62 +8963,57 @@ class OfficeApp {
               .toList();
           roomsBox.textContent = '';
           if (rooms.isEmpty) {
-            roomsBox.append(_el('p', text: 'No rooms yet — start one below.')
-              ..style.cssText = 'font-size:0.85rem;opacity:0.6;');
+            roomsBox.append(_el('p',
+                    className: 'office-call-empty',
+                    text: 'No rooms yet — start one below.'));
           }
           for (final r in rooms) {
-            final row = _el('div')
-              ..style.cssText =
-                  'display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.25rem;border-bottom:1px solid rgba(0,0,0,0.09);';
-            row.append(_el('span',
-                    text: '${r['name']} · ${r['member_count']} in call')
-                ..style.cssText = 'flex:1;font-size:0.9rem;');
-            final join = _el('button',
-                className: 'trellis-btn trellis-btn-sm', text: 'Join')
-              ..style.cssText = 'font-size:0.8rem;';
-            join.onClick.listen((_) {
-              overlay.remove();
-              _joinCall('${r['slug']}', user);
+            final slug = '${r['slug']}';
+            final rowHtml = TemplateService.renderFragmentCached(
+                'office_call_room_row', {
+              'label': '${r['name']} · ${r['member_count']} in call',
+              'slug': slug,
             });
-            row.append(join);
+            final row = (rowHtml != null
+                    ? OpaDom.html(rowHtml)
+                    : _el('div', className: 'office-call-room-row'))
+                as HTMLElement;
+            row
+                .querySelector('[data-call-join]')
+                ?.addEventListener('click', ((Event _) {
+                      overlay.remove();
+                      _joinCall(slug, user);
+                    }).toJS);
             roomsBox.append(row);
           }
         } catch (e) {
           roomsBox.textContent = '';
-          roomsBox.append(_el('p', text: 'Could not load rooms: $e')
-            ..style.cssText = 'font-size:0.85rem;color:crimson;');
+          roomsBox.append(_el('p',
+                  className: 'office-call-error',
+                  text: 'Could not load rooms: $e'));
         }
       });
     }
 
     loadRooms();
 
-    final bar = _el('div')
-      ..style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;';
-    final newBtn =
-        _el('button', className: 'trellis-btn', text: 'Start a call')
-          ..style.cssText = 'font-size:0.85rem;';
-    newBtn.onClick.listen((_) => _guard(() async {
-          final data = await _api.postJson('/video/rooms',
-              body: {'name': 'Board call', 'ref': 'board'});
-          final slug = '${(data['room'] as Map?)?['slug'] ?? ''}';
-          overlay.remove();
-          if (slug.isNotEmpty && await _joinCall(slug, user)) {
-            unawaited(
-                _api.postJson('/video/rooms/$slug/ring', body: const {}));
-          }
-        }));
-    bar.append(newBtn);
-    final cancel =
-        _el('button', className: 'trellis-btn', text: 'Close')
-          ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
-    cancel.onClick.listen((_) => overlay.remove());
-    bar.append(cancel);
-    card.append(bar);
-    overlay.append(card);
-    overlay.addEventListener('click', ((MouseEvent e) {
-      if (e.target == overlay) overlay.remove();
-    }).toJS);
+    overlay
+        .querySelector('[data-call-new]')
+        ?.addEventListener('click', ((Event _) {
+              _guard(() async {
+                final data = await _api.postJson('/video/rooms',
+                    body: {'name': 'Board call', 'ref': 'board'});
+                final slug = '${(data['room'] as Map?)?['slug'] ?? ''}';
+                overlay.remove();
+                if (slug.isNotEmpty && await _joinCall(slug, user)) {
+                  unawaited(_api.postJson('/video/rooms/$slug/ring',
+                      body: const {}));
+                }
+              });
+            }).toJS);
+    overlay
+        .querySelector('[data-call-close]')
+        ?.addEventListener('click', ((Event _) => overlay.remove()).toJS);
     host.append(overlay);
   }
 
@@ -8066,6 +9055,8 @@ class OfficeApp {
   }
 
   void _teardownCall() {
+    _callSasTimer?.cancel();
+    _callSasTimer = null;
     _videoSub?.cancel();
     _videoSub = null;
     _callOverlay?.remove();
@@ -8130,6 +9121,28 @@ class OfficeApp {
       }
     }
     overlay.append(grid);
+
+    // DTLS safety codes — participants verify these match out-of-band.
+    // Codes arrive asynchronously with remote SDP, so refresh on a timer.
+    final sasBox = _el('div')
+      ..style.cssText =
+          'padding:0.35rem 0.75rem;color:#bbb;font-size:0.78rem;';
+    void refreshSas() {
+      final codes = room.peerSafetyCodes;
+      final text = codes.isEmpty
+          ? ''
+          : 'Safety codes — verify these match on both sides: ' +
+              codes.entries
+                  .map((e) => '${nameFor(e.key)} ${e.value}')
+                  .join('   ·   ');
+      if (sasBox.textContent != text) sasBox.textContent = text;
+    }
+
+    refreshSas();
+    _callSasTimer?.cancel();
+    _callSasTimer =
+        Timer.periodic(const Duration(seconds: 2), (_) => refreshSas());
+    overlay.append(sasBox);
 
     // Controls
     final ctr = _el('div')
@@ -8209,13 +9222,10 @@ class OfficeApp {
 
     HTMLElement selectField(String label, String key, Map<String, String> options,
         String initial) {
-      final group = _el('label')
-        ..style.cssText = 'display:block;margin-bottom:0.6rem;font-size:0.85rem;';
+      final group = _el('label', className: 'office-field');
       group.append(document.createTextNode('$label '));
       final sel = document.createElement('select') as HTMLSelectElement
-        ..setAttribute('data-field', key)
-        ..style.cssText =
-            'display:block;margin-top:0.2rem;${_inputStyle()}width:100%;';
+        ..setAttribute('data-field', key);
       for (final e in options.entries) {
         final opt = document.createElement('option') as HTMLOptionElement
           ..value = e.key
@@ -8261,16 +9271,12 @@ class OfficeApp {
   }
 
   void _showHelp(HTMLElement host, [String? topic]) {
-    final body = _el('div')
-      ..style.cssText = 'font-size:0.88rem;line-height:1.55;';
+    final body = _el('div', className: 'office-help-body');
 
     void section(String title, List<String> lines) {
-      body.append(_el('h3', text: title)
-        ..style.cssText =
-            'font-size:0.8rem;text-transform:uppercase;letter-spacing:0.05em;opacity:0.65;margin:1rem 0 0.3rem;');
+      body.append(_el('h3', text: title, className: 'office-help-h3'));
       for (final line in lines) {
-        body.append(_el('p', text: line)
-          ..style.cssText = 'margin:0.2rem 0;');
+        body.append(_el('p', text: line, className: 'office-help-p'));
       }
     }
 
@@ -8454,31 +9460,132 @@ class OfficeApp {
     host.append(overlay);
   }
 
-  void _showDocForm(HTMLElement host, {bool isSubmission = false}) {
+  /// Submission kinds whose content is a visual object, not copy —
+  /// the create form swaps the rich-text body for an upload picker.
+  static const _mediaKinds = {'artwork', 'photo', 'doodle'};
+
+  /// Submission/document create form. Field chrome lives in the
+  /// `office_doc_form` template (server-overridable via
+  /// /api/templates/office_doc_form → storage/templates/) so copy and
+  /// layout changes don't need a WASM rebuild; the kind-conditional
+  /// body slot and submit wiring stay in Dart.
+  Future<void> _showDocForm(HTMLElement host,
+      {bool isSubmission = false}) async {
     late final HTMLElement overlay;
-    // Rich-text body — same WYSIWYG editor as the doc pane. The hidden
-    // input carries data-field so _modalValues picks it up on submit.
-    final bodyWrap = _richEditor('body', 'Body', '', 240, images: false);
-    bodyWrap
-        .querySelector('input[type="hidden"]')
-        ?.setAttribute('data-field', 'body');
+    final mediaList = <String>[];
+    late final HTMLElement bodyHost;
+
+    void renderMediaGrid(HTMLElement grid) {
+      grid.textContent = '';
+      for (var i = 0; i < mediaList.length; i++) {
+        final thumb = _el('div', className: 'office-media-thumb');
+        thumb.append(_el('img')
+          ..setAttribute('src', mediaList[i]));
+        final rm = _el('button',
+            className: 'office-media-thumb-remove', text: '✕');
+        rm.onClick.listen((_) {
+          mediaList.removeAt(i);
+          renderMediaGrid(grid);
+        });
+        thumb.append(rm);
+        grid.append(thumb);
+      }
+      if (mediaList.isEmpty) {
+        grid.append(_el('span',
+                className: 'office-media-empty',
+                text: 'No files attached yet — add the artwork, photo, or scan.'));
+      }
+    }
+
+    /// The body slot follows the submission kind: visual kinds attach
+    /// files (media picker) with an optional caption; everything else
+    /// gets the rich-text editor. Both write `data-field="body"` so
+    /// _modalValues picks up whichever is mounted.
+    void renderBody(String kind) {
+      bodyHost.textContent = '';
+      if (_mediaKinds.contains(kind)) {
+        final grid = _el('div', className: 'office-media-grid');
+        renderMediaGrid(grid);
+        final add = _el('button',
+            className: 'trellis-btn trellis-btn-sm', text: '🖼 Add file…')
+          ..style.cssText = 'font-size:0.78rem;margin-bottom:0.6rem;';
+        add.onClick.listen((_) {
+          OpaImagePicker.open(assetType: 'image', onSelect: (url) {
+            if (!mediaList.contains(url)) {
+              mediaList.add(url);
+              renderMediaGrid(grid);
+            }
+          });
+        });
+        final head = _el('div')
+          ..style.cssText =
+              'display:flex;align-items:center;justify-content:space-between;'
+              'margin-bottom:0.4rem;font-size:0.85rem;';
+        head.append(document.createTextNode('Attached files '));
+        head.append(add);
+        bodyHost
+          ..append(head)
+          ..append(grid)
+          ..append(_field('Caption / note (optional)', 'body', '', area: true));
+      } else {
+        // Rich-text body — same WYSIWYG editor as the doc pane. The hidden
+        // input carries data-field so _modalValues picks it up on submit.
+        final bodyWrap = _richEditor('body', 'Body', '', 240, images: false);
+        bodyWrap
+            .querySelector('input[type="hidden"]')
+            ?.setAttribute('data-field', 'body');
+        bodyHost.append(bodyWrap);
+      }
+    }
+
+    // Render the form chrome from the office_doc_form template. The
+    // kind <select> swaps the [data-doc-body] slot between the media
+    // picker (visual kinds) and the rich-text editor.
+    String? formHtml;
+    HTMLElement? form;
+    try {
+      formHtml = await TemplateService().renderFragment('office_doc_form', {
+        'kinds': [
+          for (final k in _kinds)
+            {'value': k, 'label': Flatplan.kindLabel(k)},
+        ],
+      });
+      if (formHtml != null) {
+        form = OpaDom.html(formHtml) as HTMLElement;
+      }
+    } catch (e) {
+      TrellisLogger.warn('office_doc_form template render failed: $e');
+    }
+    if (form == null) {
+      _status('Form template unavailable.', true);
+      return;
+    }
+    final kindSel = form.querySelector('[data-doc-kind]');
+    bodyHost = form.querySelector('[data-doc-body]') as HTMLElement? ??
+        _el('div');
+    renderBody('article');
+    if (kindSel != null) {
+      kindSel.addEventListener('change', ((Event e) {
+        renderBody(formFieldValue(kindSel) ?? 'article');
+      }).toJS);
+    }
     overlay = _modal(isSubmission ? 'New submission' : 'New document', [
-      _field('Title', 'title', ''),
-      _kindField(),
-      _field('Tags', 'tags', '',
-          hint: 'Comma-separated — song, recipe, poem, series…'),
-      _field('Assign to', 'assigned_to', '',
-          hint: 'Who should pick this up (optional)'),
-      bodyWrap,
+      form,
     ], [
       ('Create draft', () async {
         final vals = _modalValues(overlay);
+        final kind = vals['kind'] ?? 'article';
+        if (_mediaKinds.contains(kind) && mediaList.isEmpty) {
+          _status('Attach at least one file for $kind submissions.', true);
+          return;
+        }
         await _api.postJson('/pencraft/docs', body: {
           'title': vals['title'],
-          'kind': vals['kind'],
+          'kind': kind,
           'tags': vals['tags'],
           'assigned_to': vals['assigned_to'],
           'body': vals['body'],
+          'media': mediaList,
         });
         await _loadDocs();
         _status('Draft created.');
@@ -8489,48 +9596,27 @@ class OfficeApp {
     host.append(overlay);
   }
 
-  HTMLElement _kindField() {
-    final label = _el('label')
-      ..style.cssText = 'display:block;margin-bottom:0.6rem;font-size:0.85rem;';
-    label.append(document.createTextNode('Kind '));
-    final sel = document.createElement('select') as HTMLSelectElement
-      ..setAttribute('data-field', 'kind')
-      ..style.cssText =
-          'display:block;margin-top:0.2rem;${_inputStyle()}width:100%;';
-    for (final k in _kinds) {
-      final opt = document.createElement('option') as HTMLOptionElement
-        ..value = k
-        ..text = Flatplan.kindLabel(k);
-      sel.append(opt);
-    }
-    label.append(sel);
-    return label;
-  }
-
   HTMLElement _field(String label, String key, String initial,
       {String type = 'text', String hint = '', bool area = false}) {
-    final group = _el('label')
-      ..style.cssText = 'display:block;margin-bottom:0.6rem;font-size:0.85rem;';
+    final group = _el('label', className: 'office-field');
     group.append(document.createTextNode('$label '));
     late HTMLElement input;
     if (area) {
       final ta = document.createElement('textarea') as HTMLTextAreaElement
         ..rows = 6
+        ..value = initial
         ..style.cssText =
-            'display:block;width:100%;margin-top:0.2rem;${_inputStyle()}font-family:Georgia,serif;resize:vertical;box-sizing:border-box;';
+            'font-family:Georgia,serif;resize:vertical;';
       input = ta;
     } else {
       input = document.createElement('input') as HTMLInputElement
         ..type = type
-        ..style.cssText =
-            'display:block;width:100%;margin-top:0.2rem;${_inputStyle()}box-sizing:border-box;';
+        ..value = initial;
     }
     input.setAttribute('data-field', key);
     group.append(input);
     if (hint.isNotEmpty) {
-      group.append(_el('span', text: hint)
-        ..style.cssText =
-            'display:block;font-size:0.75rem;opacity:0.55;margin-top:0.15rem;');
+      group.append(_el('span', text: hint, className: 'office-field-hint'));
     }
     return group;
   }
@@ -8538,29 +9624,21 @@ class OfficeApp {
   HTMLElement _modal(String title, List<HTMLElement> fields,
       List<(String, Future<void> Function())> actions,
       {bool showCancel = true}) {
-    final overlay = _el('div')
-      ..style.cssText =
-          'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:50;';
-    final card = _el('div')
-      ..style.cssText =
-          'background:var(--surface,#fff);color:inherit;border-radius:12px;padding:1.25rem 1.5rem;width:min(560px,92vw);max-height:85vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.3);';
-    card.append(_el('h2', text: title)
-      ..style.cssText = 'font-size:1rem;margin:0 0 0.75rem;');
+    final overlay = _el('div', className: 'office-modal-overlay');
+    final card = _el('div', className: 'office-modal-card');
+    card.append(_el('h2', text: title, className: 'office-modal-title'));
     for (final f in fields) {
       card.append(f);
     }
-    final bar = _el('div')
-      ..style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;';
+    final bar = _el('div', className: 'office-modal-actions');
     for (final (label, fn) in actions) {
-      final b = _el('button', className: 'trellis-btn', text: label)
-        ..style.cssText = 'font-size:0.85rem;';
+      final b = _el('button', className: 'trellis-btn', text: label);
       b.onClick.listen((_) => _guard(fn));
       bar.append(b);
     }
     if (showCancel) {
-      final cancel =
-          _el('button', className: 'trellis-btn', text: 'Cancel')
-            ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
+      final cancel = _el('button',
+          className: 'trellis-btn office-modal-cancel', text: 'Cancel');
       cancel.onClick.listen((_) => overlay.remove());
       bar.append(cancel);
     }
@@ -8669,4 +9747,58 @@ class OfficeApp {
     final end = iso.length < 16 ? iso.length : 16;
     return iso.substring(0, end).replaceAll('T', ' ');
   }
+}
+
+/// [E2eeApi] over the web-only [ApiClient] (XHTMLRequest transport —
+/// can't use the pure-Dart TrellisApi on WASM).
+class _OfficeE2eeApi implements E2eeApi {
+  _OfficeE2eeApi(this._api);
+  final ApiClient _api;
+
+  @override
+  Future<void> registerE2eeKey(String deviceId, String publicKeyB64) async {
+    await _api.putJson('/e2ee/key', body: {
+      'device_id': deviceId,
+      'public_key': publicKeyB64,
+    });
+  }
+
+  @override
+  Future<List<E2eeDeviceKey>> e2eeKeys(List<int> userIds) async {
+    if (userIds.isEmpty) return const [];
+    final data = await _api.getJson('/e2ee/keys?user_ids=${userIds.join(',')}');
+    return ((data['keys'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => E2eeDeviceKey.fromJson(e.cast<String, dynamic>()))
+        .toList();
+  }
+
+  @override
+  Future<int> createE2eeConversation(List<int> participantIds,
+      {String? subject, required String deviceId}) async {
+    final data = await _api.postJson('/conversations', body: {
+      'type': participantIds.length > 1 ? 'group' : 'direct',
+      'participant_ids': participantIds,
+      'subject': participantIds.length > 1 ? (subject ?? 'Group chat') : subject,
+      'e2ee': true,
+      'e2ee_device_id': deviceId,
+    });
+    final conv = (data['conversation'] as Map?)?.cast<String, dynamic>();
+    return (conv?['id'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
+  Future<void> putKeyEnvelopes(int conversationId,
+      Map<String, String> keyEnvelopes, String deviceId,
+      {int epoch = 0}) async {
+    await _api.putJson('/conversations/$conversationId/key-envelopes', body: {
+      'key_envelopes': keyEnvelopes,
+      'e2ee_device_id': deviceId,
+      'epoch': epoch,
+    });
+  }
+
+  @override
+  Future<Map<String, dynamic>> conversationDetail(int conversationId) =>
+      _api.getJson('/conversations/$conversationId');
 }

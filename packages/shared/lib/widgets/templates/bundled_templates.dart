@@ -7,72 +7,7 @@
 /// the canonical copies shipped in `trellis-node/storage/templates/`.
 library;
 
-const Map<String, String> bundledTemplates = {
-  'village_social': '''
-<div class="tpl-village-social">
-  {{#if me.user}}
-    <div class="tpl-vs-identity">
-      <span class="tpl-vs-name">{{me.user.name}}</span>
-      <span class="tpl-vs-meta">{{me.friend_count}} friends · {{me.villages.length}} villages</span>
-    
-  {{#if me.is_admin}}
-    <div class="tpl-vs-reports" style="margin-top:10px;border-top:1px solid var(--border,#333);padding-top:8px;">
-      <div class="tpl-vs-meta" style="margin-bottom:4px;">Reports ({{reports.open_count}} open)</div>
-      {{#each reports.reports}}
-        <div class="tpl-vs-post" style="flex-direction:column;align-items:stretch;">
-          <span class="tpl-vs-body">{{post_body}}</span>
-          <span class="tpl-vs-meta">by {{author_name}} · reported by {{reporter_name}}{{#if reason}} · {{reason}}{{/if}}{{#if post_deleted}} · post deleted{{/if}}</span>
-          <span>
-            {{#ifeq reviewed false}}<button type="button" data-post="/social/admin/reports/{{id}}/resolve">Resolve</button>{{else}}<button type="button" data-post="/social/admin/reports/{{id}}/reopen">Reopen</button>{{/ifeq}}
-          </span>
-        </div>
-      {{else}}
-        <div class="tpl-vs-meta">No open reports.</div>
-      {{/each}}
-    </div>
-  {{/if}}
-</div>
-  {{/if}}
-  <div class="tpl-vs-stats">
-    <span>{{feed.counts.friends}} friends</span>
-    <span>{{feed.counts.reachable}} reachable</span>
-    {{#if notifications.unread}}
-      <a class="tpl-vs-unread" href="/social/chat">{{notifications.unread}} unread</a>
-    {{/if}}
-  </div>
-  {{#if feed.posts}}
-    <ul class="tpl-vs-feed">
-      {{#each feed.posts}}
-        <li class="tpl-vs-post">
-          <span class="tpl-vs-author">{{author.name}}</span>
-          <span class="tpl-vs-body">{{body}}</span>
-        </li>
-      {{/each}}
-    </ul>
-    <a class="tpl-vs-more" href="/social">Open /social →</a>
-  {{else}}
-    <p class="tpl-vs-empty">No posts yet — <a href="/social">say hello</a>.</p>
-  {{/if}}
-
-  {{#if me.is_admin}}
-    <div class="tpl-vs-reports" style="margin-top:10px;border-top:1px solid var(--border,#333);padding-top:8px;">
-      <div class="tpl-vs-meta" style="margin-bottom:4px;">Reports ({{reports.open_count}} open)</div>
-      {{#each reports.reports}}
-        <div class="tpl-vs-post" style="flex-direction:column;align-items:stretch;">
-          <span class="tpl-vs-body">{{post_body}}</span>
-          <span class="tpl-vs-meta">by {{author_name}} · reported by {{reporter_name}}{{#if reason}} · {{reason}}{{/if}}{{#if post_deleted}} · post deleted{{/if}}</span>
-          <span>
-            {{#ifeq reviewed false}}<button type="button" data-post="/social/admin/reports/{{id}}/resolve">Resolve</button>{{else}}<button type="button" data-post="/social/admin/reports/{{id}}/reopen">Reopen</button>{{/ifeq}}
-          </span>
-        </div>
-      {{else}}
-        <div class="tpl-vs-meta">No open reports.</div>
-      {{/each}}
-    </div>
-  {{/if}}
-</div>
-''',
-  'node_monitor': '''
+const Map<String, String> bundledTemplates = {  'node_monitor': '''
 <div class="tab-container" style="display:flex;gap:4px;margin-bottom:12px;">
   <button type="button" class="tab-button active" data-tab="nodes">Nodes</button>
   <button type="button" class="tab-button" data-tab="summary">Summary</button>
@@ -468,6 +403,7 @@ const Map<String, String> bundledTemplates = {
       <tr style="text-align:left;opacity:0.7;">
         <th style="padding:4px 6px;">ID</th><th style="padding:4px 6px;">Name</th>
         <th style="padding:4px 6px;">Email</th><th style="padding:4px 6px;">Role</th>
+        <th style="padding:4px 6px;">Org tier</th>
         <th style="padding:4px 6px;">Actions</th>
       </tr>
     </thead>
@@ -484,6 +420,15 @@ const Map<String, String> bundledTemplates = {
             </select>
             <button type="button" class="trellis-btn trellis-btn-sm"
               data-method="PUT" data-collect data-post="/users/{{id}}/role">Set</button>
+          </div>
+        </td>
+        <td style="padding:6px;" data-form>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <select name="org_tier" style="padding:3px 6px;font-size:0.8rem;">
+              {{#each tier_options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+            <button type="button" class="trellis-btn trellis-btn-sm"
+              data-method="PUT" data-collect data-post="/users/{{id}}/tier">Set</button>
           </div>
         </td>
         <td style="padding:6px;">
@@ -503,7 +448,7 @@ const Map<String, String> bundledTemplates = {
             data-confirm="Delete user {{email}}?">Delete</button>
         </td>
       </tr>
-      {{else}}<tr><td colspan="5" style="padding:12px;opacity:0.7;">No users match the current filters.</td></tr>{{/each}}
+      {{else}}<tr><td colspan="6" style="padding:12px;opacity:0.7;">No users match the current filters.</td></tr>{{/each}}
     </tbody>
   </table>
 
@@ -1717,9 +1662,7 @@ const Map<String, String> bundledTemplates = {
     <button type="button" class="tab-button" data-tab="search">Search</button>
     <button type="button" class="tab-button" data-tab="trending">Trending</button>
     <button type="button" class="tab-button" data-tab="upload">Upload</button>
-    <button type="button" class="tab-button" data-tab="guilds">Guilds</button>
     <button type="button" class="tab-button" data-tab="groups">Groups</button>
-    <button type="button" class="tab-button" data-tab="market">Market</button>
   </div>
   <div style="flex:1;overflow-y:auto;padding:16px;">
 
@@ -1813,25 +1756,6 @@ const Map<String, String> bundledTemplates = {
       </form>
     </div>
 
-    <div data-tab-pane="guilds" style="display:none;">
-      {{#each guilds.guilds}}
-      <div class="content-item" style="margin-bottom:10px;">
-        <div class="content-item-title">🛡 {{name}}</div>
-        <div class="content-item-meta">{{#if member_roll}}{{member_roll}}{{else}}No members{{/if}}</div>
-        {{#if rules}}<div class="content-item-meta" style="white-space:pre-wrap;">📜 {{rules}}</div>{{/if}}
-        {{#if post_0_show}}<div class="content-item-meta">💬 {{post_0}}</div>{{/if}}
-        {{#if post_1_show}}<div class="content-item-meta">💬 {{post_1}}</div>{{/if}}
-        {{#if post_2_show}}<div class="content-item-meta">💬 {{post_2}}</div>{{/if}}
-        {{#if ad_0_show}}<div class="content-item-meta">📌 {{ad_0}}</div>{{/if}}
-        {{#if ad_1_show}}<div class="content-item-meta">📌 {{ad_1}}</div>{{/if}}
-        {{#if ad_2_show}}<div class="content-item-meta">📌 {{ad_2}}</div>{{/if}}
-      </div>
-      {{else}}
-      <p class="content-item-meta">No guilds in this village yet.</p>
-      {{/each}}
-      <p class="content-item-meta">Manage guilds, funds and quests from the Village widget.</p>
-    </div>
-
     <div data-tab-pane="groups" style="display:none;">
       <form data-form data-collect data-post="/digital-commons/groups" style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
         <input name="name" placeholder="New group name *" required style="flex:2;min-width:160px;padding:6px 8px;font-size:0.85rem;">
@@ -1849,48 +1773,6 @@ const Map<String, String> bundledTemplates = {
       </div>
       {{else}}
       <p class="content-item-meta">No commons groups yet.</p>
-      {{/each}}
-    </div>
-
-    <div data-tab-pane="market" style="display:none;">
-      {{#if market.viewer_is_member}}
-      <form data-form style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
-        <input name="title" placeholder="Title *" required style="flex:2;min-width:140px;padding:6px 8px;font-size:0.85rem;">
-        <input name="business" placeholder="Business / stall name" style="flex:2;min-width:140px;padding:6px 8px;font-size:0.85rem;">
-        <select name="category" style="padding:6px 8px;font-size:0.85rem;">
-          <option value="general">general</option><option value="goods">goods</option><option value="services">services</option>
-          <option value="food">food</option><option value="health">health</option><option value="art">art</option><option value="other">other</option>
-        </select>
-        <input name="price" placeholder="Price (e.g. \$20/hr, free, trade)" style="flex:1;min-width:120px;padding:6px 8px;font-size:0.85rem;">
-        <input name="url" placeholder="Link (optional)" style="flex:1;min-width:140px;padding:6px 8px;font-size:0.85rem;">
-        <input name="description" placeholder="Description (optional)" style="flex:2;min-width:160px;padding:6px 8px;font-size:0.85rem;">
-        <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/village/market">Post to The Market</button>
-      </form>
-      {{/if}}
-      {{#each market.listings}}
-      <div class="content-item" style="margin-bottom:10px;">
-        <div class="content-item-title">🏪 {{title}}{{#if price}} — {{price}}{{/if}}</div>
-        <div class="content-item-meta">{{business}} · {{category}}{{#if author_name}} · by {{author_name}}{{/if}}{{#if origin}} · via {{origin}}{{/if}}</div>
-        {{#if description}}<div class="content-item-meta">{{description}}</div>{{/if}}
-        <div style="display:flex;gap:8px;margin-top:6px;align-items:center;">
-          {{#if url}}<a class="trellis-btn trellis-btn-sm" href="{{url}}" target="_blank" rel="noopener">Visit →</a>{{/if}}
-          {{#if can_delete}}<button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/village/market/{{id}}" data-confirm="Remove this listing?">Remove</button>{{/if}}
-        </div>
-        {{#if can_inquire}}
-        <form data-form style="display:flex;gap:6px;margin-top:6px;">
-          <input name="message" placeholder="Interested? Ask the seller…" style="flex:1;padding:5px 8px;font-size:0.8rem;">
-          <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/village/market/{{id}}/inquire">Send</button>
-        </form>
-        {{/if}}
-        {{#if inquiries}}
-        <div class="content-item-meta" style="margin-top:6px;">
-          <div>💬 {{inquiries.length}} inquir{{#if inquiries}}ies{{/if}}</div>
-          {{#each inquiries}}<div style="padding-left:10px;">{{from_name}}: {{message}}</div>{{/each}}
-        </div>
-        {{/if}}
-      </div>
-      {{else}}
-      <p class="content-item-meta">{{#if market.viewer_is_member}}The Market is empty — be the first to advertise a service or product.{{else}}The Market is empty — villagers can advertise services and products here.{{/if}}</p>
       {{/each}}
     </div>
 
@@ -2499,10 +2381,15 @@ const Map<String, String> bundledTemplates = {
         <option value="letter">Letter</option>
         <option value="photo">Photo</option>
         <option value="column">Column</option>
+        <option value="want_ad">Want ad</option>
+        <option value="crossword">Crossword</option>
+        <option value="doodle">Doodle</option>
+        <option value="retraction">Retraction</option>
         <option value="other">Other</option>
       </select>
       <input type="text" name="assigned_to" placeholder="Assign to (name/email, optional)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
-      <textarea name="body" placeholder="Draft text…" rows="5" style="width:100%;margin-bottom:8px;box-sizing:border-box;"></textarea>
+      <input type="text" name="media" placeholder="Media URLs, comma-separated (artwork/photo/doodle)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
+      <textarea name="body" placeholder="Draft text or caption…" rows="5" style="width:100%;margin-bottom:8px;box-sizing:border-box;"></textarea>
       <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/pencraft/docs">Create draft</button>
     </div>
   </details>
@@ -2671,60 +2558,7 @@ const Map<String, String> bundledTemplates = {
   <button type="button" class="trellis-btn" data-post="/store/checkout" data-collect data-confirm="Place this order?">Checkout</button>
 </form>
 </div>
-''',
-  'social_reports': '''
-<div class="sr-wrap" style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
-  <div class="sr-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px 10px;border-bottom:1px solid var(--border,rgba(128,128,128,0.2));flex-wrap:wrap;">
-    <div style="display:flex;align-items:center;gap:8px;">
-      <strong style="font-size:0.95rem;">Social Reports</strong>
-      {{#if reports.open_count}}
-        <span class="sr-badge" style="background:#c0392b;color:#fff;border-radius:999px;padding:1px 9px;font-size:0.72rem;font-weight:600;">{{reports.open_count}} open</span>
-      {{else}}
-        <span class="sr-badge sr-badge-clear" style="background:rgba(80,160,80,0.15);color:#4a9;color:inherit;border-radius:999px;padding:1px 9px;font-size:0.72rem;">queue clear</span>
-      {{/if}}
-    </div>
-    <select data-set="rall" data-refresh style="padding:4px 8px;font-size:0.78rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
-      <option value="">Open only</option>
-      <option value="1">All reports</option>
-    </select>
-  </div>
-
-  <div class="sr-list" style="flex:1;overflow-y:auto;padding:12px 16px;">
-    {{#each reports.reports}}
-      <div class="sr-card" style="border:1px solid var(--border,rgba(128,128,128,0.2));border-radius:10px;padding:12px 14px;margin-bottom:10px;{{#if reviewed}}opacity:0.65;{{/if}}">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
-          <div style="min-width:0;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              {{#if reason}}<span class="sr-reason" style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;background:rgba(192,57,43,0.12);color:#d0604f;border-radius:5px;padding:2px 7px;">{{reason}}</span>{{/if}}
-              {{#if reviewed}}<span style="font-size:0.72rem;color:inherit;opacity:0.7;">reviewed</span>{{/if}}
-              {{#if post_deleted}}<span style="font-size:0.72rem;color:inherit;opacity:0.7;">post deleted</span>{{/if}}
-            </div>
-            <div style="margin-top:6px;font-size:0.8rem;opacity:0.85;">
-              post by <strong>{{author_name}}</strong> · reported by {{reporter_name}} · {{date_label}}
-            </div>
-          </div>
-          <div style="flex-shrink:0;">
-            {{#ifeq reviewed false}}
-              <button type="button" class="trellis-btn trellis-btn-sm" data-post="/social/admin/reports/{{id}}/resolve" data-confirm="Mark this report as reviewed?">Resolve</button>
-            {{else}}
-              <button type="button" class="trellis-btn trellis-btn-sm" data-post="/social/admin/reports/{{id}}/reopen">Reopen</button>
-            {{/ifeq}}
-          </div>
-        </div>
-        {{#if post_excerpt}}
-          <p class="sr-excerpt" style="margin:8px 0 0;white-space:pre-wrap;line-height:1.45;opacity:0.9;">{{post_excerpt}}</p>
-        {{/if}}
-      </div>
-    {{else}}
-      <div style="text-align:center;padding:32px 16px;opacity:0.6;">
-        <div style="font-size:1.6rem;margin-bottom:6px;">&#10003;</div>
-        <div>No {{#if reports.reports}}reports{{else}}open reports{{/if}} to review.</div>
-      </div>
-    {{/each}}
-  </div>
-</div>
-''',
-  'node_console': '''
+''',  'node_console': '''
 <div class="nc-wrap" style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
   <div class="nc-head" style="display:flex;align-items:center;gap:10px;padding:12px 16px 10px;border-bottom:1px solid var(--border,rgba(128,128,128,0.2));flex-wrap:wrap;">
     <strong style="font-size:0.95rem;">Node Console</strong>
@@ -3148,46 +2982,377 @@ const Map<String, String> bundledTemplates = {
 
   </div>
 </div>
-''',
-  // Mini-template: one village journal row. Rendered per item by
-  // services (village_journal_section) via TemplateService.renderFragment
-  // and inserted into the existing list — never a full re-render.
-  'village_journal_row': '''
-<div class="village-journal-row">
-  <span class="village-journal-icon">{{icon}}</span>
-  <span class="village-journal-text">{{text}}</span>
-  <span class="village-journal-when">{{when}}</span>
-</div>
-''',
-  // Mini-template: one village stat card. Values update in place —
-  // village_stats_section only touches .village-stat-value on refresh.
-  'village_stat_card': '''
-<div class="village-stat">
-  <div class="village-stat-value">{{value}}</div>
-  <div class="village-stat-label">{{label}}</div>
-</div>
-''',
-  // Mini-template: one live network stat card — values update in place.
+''',  // Mini-template: one village stat card. Values update in place —  // Mini-template: one live network stat card — values update in place.
   'network_stat_card': '''
 <div class="network-stat">
   <div class="network-stat-value">{{value}}</div>
   <div class="network-stat-label">{{label}}</div>
 </div>
+''',  // Office — pencraft submission/document create form. The kind
+  // <select> carries data-doc-kind so the app can swap the body slot
+  // ([data-doc-body]) between the rich editor and the media picker.
+  // Editable per-node via storage/templates/office_doc_form.html.
+  'office_doc_form': '''
+<div>
+  <label class="office-field">Title <input type="text" data-field="title"></label>
+  <label class="office-field">Kind
+    <select data-field="kind" data-doc-kind>
+      {{#each kinds}}
+      <option value="{{value}}">{{label}}</option>
+      {{/each}}
+    </select>
+  </label>
+  <label class="office-field">Tags <input type="text" data-field="tags"><span class="office-field-hint">Comma-separated — song, recipe, poem, series…</span></label>
+  <label class="office-field">Assign to <input type="text" data-field="assigned_to"><span class="office-field-hint">Who should pick this up (optional)</span></label>
+  <div data-doc-body></div>
+</div>
 ''',
-  // Mini-template: the village first-person satchel (character sheet).
-  // village_first_person renders it via renderFragmentCached on data
-  // change; the interactive Pack block stays DOM-built below it.
-  'village_satchel': '''
-<div class="village-fp-satchel-name">{{name}}</div>
-<div class="village-fp-satchel-role">{{role}}</div>
-<div class="village-fp-satchel-row">Charted {{charted}} cells</div>
-<div class="village-fp-satchel-row">Field notes {{notes}}</div>
-<div class="village-fp-satchel-row">{{here}}</div>
-{{#each who}}
-{{#if href}}<a class="village-fp-satchel-row village-fp-satchel-link" href="{{href}}">{{heart}}{{name}}</a>{{else}}<div class="village-fp-satchel-row">{{heart}}{{name}}</div>{{/if}}
-{{/each}}
-{{#if whoMore}}<div class="village-fp-satchel-row">…and {{whoMore}} more</div>{{/if}}
-<div class="village-fp-satchel-row">Location: {{location}}</div>
-{{#if vitals}}<div class="village-fp-satchel-vitals">Village — food {{vitals.food}} · water {{vitals.water}} · morale {{vitals.morale}}</div>{{/if}}
+  // Office — pencraft document list row. Rendered per doc via
+  // TemplateService.renderFragmentCached; status_color is computed
+  // by the app (status → accent). Editable per-node via
+  // storage/templates/office_doc_row.html.
+  'office_doc_row': '''
+<button type="button" class="office-row-btn{{#if selected}} office-row-btn--active{{/if}}">
+  <div class="office-row-title">{{title}}</div>
+  <div class="office-row-meta">
+    <span class="office-row-dot" style="background:{{status_color}}"></span>
+    <span class="office-meta-kind">{{kind_label}}</span>
+    <span class="office-meta-sep">·</span>
+    <span class="office-meta-status" style="color:{{status_color}}">{{status_label}}</span>
+  </div>
+  {{#if tags}}<div class="office-row-tags">{{tags}}</div>{{/if}}
+</button>
+''',
+  // Office — desk note list row (pinned marker + timestamp).
+  'office_note_row': '''
+<button type="button" class="office-row-btn{{#if selected}} office-row-btn--active{{/if}}{{#if pinned}} office-row-pin{{/if}}" data-action="note-open" data-slug="{{slug}}">
+  <div class="office-row-title office-row-title--ellipsis">{{pin}}{{label}}</div>
+  <div class="office-row-time">{{updated}}</div>
+</button>
+''',
+  // Office — task line (checkbox + label + due + list chip + delete).
+  // Interactive children use data-action for BindService delegation.
+  'office_task_row': '''
+<div class="office-line-row{{#if done}} office-line-row--done{{/if}}">
+  <input type="checkbox" data-action="task-toggle" data-slug="{{slug}}"{{#if done}} checked{{/if}}>
+  <span class="office-line-label{{#if done}} office-line-label--done{{/if}}">{{text}}</span>
+  {{#if due}}<span class="office-due{{#if due_overdue}} office-due--overdue{{else}}{{#if due_today}} office-due--today{{/if}}{{/if}}">{{due_label}}</span>{{/if}}
+  {{#if list}}<span class="office-chip">{{list}}</span>{{/if}}
+  <span class="office-row-actions"><button type="button" class="trellis-btn trellis-btn-sm office-btn-danger-ghost" data-action="task-del" data-slug="{{slug}}">✕</button></span>
+</div>
+''',
+  // Office — generic pick-list row (meetings, events, shipments,
+  // venues, projects): title + one subtitle line, click to open.
+  'office_pick_row': '''
+<button type="button" class="office-row-btn{{#if selected}} office-row-btn--active{{/if}}">
+  <div class="office-row-title office-row-title--ellipsis">{{title}}</div>
+  <div class="office-row-sub">{{subtitle}}</div>
+</button>
+''',
+  // Office — pick-list row for BindService-bound lists (meetings,
+  // shipments, events, venues, projects): same chrome as
+  // office_pick_row plus data-action/data-slug for delegated clicks.
+  'office_pick_bind_row': '''
+<button type="button" class="office-row-btn{{#if selected}} office-row-btn--active{{/if}}" data-action="{{action}}" data-slug="{{slug}}">
+  <div class="office-row-title office-row-title--ellipsis">{{title}}</div>
+  <div class="office-row-sub">{{subtitle}}</div>
+</button>
+''',
+  // Office — shipment order row: status chip, label, stamps, action
+  // buttons (data-order-action / data-order-del wired in Dart).
+  'office_order_row': '''
+<div class="office-line-row office-line-row--boxed">
+  <span class="office-status-chip{{#ifeq status shipped}} office-status-chip--muted{{/ifeq}}">{{status}}</span>
+  <span class="office-order-label{{#ifeq status shipped}} office-order-label--shipped{{/ifeq}}">{{label}}</span>
+  {{#if packed_stamp}}<span class="office-stamp">packed by {{packed_by_name}}</span>{{/if}}
+  {{#if shipped_stamp}}<span class="office-stamp">shipped by {{shipped_by_name}}</span>{{/if}}
+  {{#each actions}}<button type="button" class="trellis-btn trellis-btn-sm office-action{{#if primary}} office-action--primary{{else}} office-action--ghost{{/if}}" data-order-action="{{to}}">{{label}}</button>{{/each}}
+  {{#if can_delete}}<button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-order-del title="Remove order">✕</button>{{/if}}
+</div>
+''',
+  // Office — meeting time-slot poll row (data-slot-vote / data-slot-pick).
+  'office_slot_row': '''
+<div class="office-line-row office-line-row--boxed">
+  <span class="office-slot-when">{{when}}</span>
+  <span class="office-slot-counts">{{counts}}</span>
+  {{#each votes}}<button type="button" class="trellis-btn trellis-btn-sm office-action{{#if active}} office-action--active{{else}} office-action--ghost{{/if}}" data-slot-vote="{{value}}">{{label}}</button>{{/each}}
+  <button type="button" class="trellis-btn trellis-btn-sm office-action office-action--pick" data-slot-pick title="Schedule the meeting for this time">Pick</button>
+</div>
+''',
+  // Office — ledger entry row (data-ledger-edit / data-ledger-del).
+  'office_ledger_row': '''
+<div class="office-line-row office-line-row--flat">
+  <span class="office-ledger-date">{{date}}</span>
+  <span class="office-ledger-kind">{{kind_label}}</span>
+  {{#if flag}}<span class="office-ledger-flag">{{flag}}</span>{{/if}}
+  <span class="office-ledger-desc">{{desc}}</span>
+  {{#if note}}<span class="office-ledger-note">· {{note}}</span>{{/if}}
+  {{#if amount}}<span class="office-ledger-amount{{#if neg}} office-ledger-amount--neg{{/if}}">{{amount}}</span>{{/if}}
+  <span class="office-ledger-bal">bal {{balance}}</span>
+  <span class="office-ledger-by">{{created_by}}</span>
+  {{#if can_moderate}}<button type="button" class="trellis-btn trellis-btn-sm office-icon-ghost" data-ledger-edit data-slug="{{slug}}" title="Edit entry">✎</button>
+  <button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-ledger-del data-slug="{{slug}}">✕</button>{{/if}}
+</div>
+''',
+  // Office — subscriber list row (data-sub-edit / data-sub-del).
+  'office_subscriber_row': '''
+<div class="office-line-row office-line-row--flat">
+  <div class="office-sub-main">
+    <div class="office-sub-name{{#if lapsed}} office-sub-name--lapsed{{/if}}">{{name}}</div>
+    <div class="office-sub-meta">{{meta}}</div>
+  </div>
+  {{#if can_moderate}}<button type="button" class="trellis-btn trellis-btn-sm office-icon-ghost" data-sub-edit data-slug="{{slug}}" title="Edit subscriber">✎</button>
+  <button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-sub-del data-slug="{{slug}}">✕</button>{{/if}}
+</div>
+''',
+  // Office — chat conversation list row.
+  'office_conv_row': '''
+<button type="button" class="office-conv-row{{#if active}} office-conv-row-active{{/if}}">
+  <span class="office-conv-ava">{{{avatars}}}</span>
+  <span class="office-conv-body">
+    <span class="office-conv-top"><span class="office-conv-title">{{title}}</span><span class="office-conv-meta">{{#if time}}<span class="office-conv-time">{{time}}</span>{{/if}}{{#if unread}}<span class="office-conv-unread">{{unread}}</span>{{/if}}</span></span>
+    {{#if preview}}<span class="office-conv-preview">{{preview}}</span>{{/if}}
+  </span>
+</button>
+''',
+  // Office — meeting create form (fields wired via data-field /
+  // data-slot-rows / data-add-slot / data-submit in Dart).
+  'office_meeting_form': '''
+<div class="office-form">
+  <h3 class="office-form-title">New meeting</h3>
+  <input type="text" class="office-form-input" data-field="title" placeholder="Meeting title (e.g. Weekly sync)">
+  <div class="office-form-label">Proposed times — members vote yes / maybe / no:</div>
+  <div class="office-form-slots" data-slot-rows></div>
+  <button type="button" class="trellis-btn trellis-btn-sm office-form-slot-add" data-add-slot>+ Add a time</button>
+  <div class="office-form-label">—or schedule for an exact time (no poll):</div>
+  <input type="datetime-local" data-field="exact">
+  <p class="office-form-hint">If an exact time is set it wins; otherwise the meeting opens as a poll over the proposed times.</p>
+  <button type="button" class="trellis-btn office-btn-primary" data-submit>Create meeting</button>
+</div>
+''',
+  // Office — one proposed-time row inside office_meeting_form.
+  'office_slot_input_row': '''
+<div class="office-form-slot-row"><input type="datetime-local"><button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-slot-rm>✕</button></div>
+''',
+  // Office — event create form. Venue options, the "+ New venue" row
+  // and the notes rich-editor are injected into the marked containers.
+  'office_event_form': '''
+<div class="office-form">
+  <h3 class="office-form-title">New event</h3>
+  <input type="text" data-field="title" placeholder="Title (e.g. Winter benefit concert)">
+  <input type="date" data-field="date" placeholder="Date">
+  <div class="office-form-time-row">
+    <input type="time" data-field="start" placeholder="Start">
+    <input type="time" data-field="end" placeholder="End">
+  </div>
+  <select data-field="venue"></select>
+  <div data-venue-add></div>
+  <input type="text" data-field="location" placeholder="Location detail (room, address…)">
+  <input type="number" data-field="expected" placeholder="Expected income (\$ — fundraising events)">
+  <div class="office-form-label" style="margin:0.4rem 0 0.35rem;">Notes</div>
+  <div data-notes></div>
+  <button type="button" class="trellis-btn office-btn-primary office-form-submit" data-submit>Create event</button>
+</div>
+''',
+  // Office — shipment batch create form. Consumable rows and the
+  // stock datalist are injected by Dart.
+  'office_shipment_form': '''
+<div class="office-form office-form--wide">
+  <h3 class="office-form-title">New shipment batch</h3>
+  <input type="text" class="office-form-input" data-field="title" placeholder="Title (e.g. Issue 12 mailing)">
+  <div class="office-form-label">Orders — one per line (name + address, or whatever identifies the package):</div>
+  <textarea class="office-form-orders" data-field="orders" placeholder="Jane D. — 12 Pine St&#10;Bob R. — 44 Oak Ave"></textarea>
+  <label class="office-form-check"><input type="checkbox" data-field="include-subs"> <span>Also enroll all active subscribers as orders</span></label>
+  <div class="office-form-label office-form-label--gap">Consumables used per package (packing auto-logs these to the ledger):</div>
+  <div class="office-form-slots" data-cons-rows></div>
+  <datalist id="ship-consumables" data-cons-datalist></datalist>
+  <button type="button" class="trellis-btn trellis-btn-sm office-form-add-gap" data-add-cons>+ Consumable</button>
+  <button type="button" class="trellis-btn office-btn-primary office-form-submit" data-submit>Create shipment</button>
+</div>
+''',
+  // Office — one consumable row inside office_shipment_form.
+  'office_cons_row': '''
+<div class="office-form-slot-row">
+  <input type="text" class="office-form-cons-item" data-cons-item placeholder="Item" list="ship-consumables">
+  <input type="number" step="any" min="0" class="office-form-cons-qty" data-cons-qty value="1">
+  <input type="text" class="office-form-cons-unit" data-cons-unit placeholder="unit" value="count">
+  <button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-cons-rm>✕</button>
+</div>
+''',
+  // Office — subscriber add/edit form. Status/term selects, the term
+  // help button and action buttons are populated by Dart.
+  'office_subscriber_form': '''
+<div>
+  <div class="office-form-title-sm" data-form-title>Add subscriber</div>
+  <div class="office-field"><div class="office-field-label">Name</div><input type="text" data-field="name" placeholder="Full name *"></div>
+  <div class="office-field"><div class="office-field-label">Email</div><input type="email" data-field="email" placeholder="Email (optional)"></div>
+  <div class="office-field"><div class="office-field-label">Address</div><input type="text" data-field="addr1" placeholder="Street address"></div>
+  <div class="office-field"><input type="text" data-field="addr2" placeholder="Apt / line 2"></div>
+  <div class="office-field"><div class="office-field-label">City / State / Zip</div>
+    <div class="office-form-addr-row">
+      <input type="text" data-field="city" placeholder="City" class="office-sub-city">
+      <input type="text" data-field="state" placeholder="ST" class="office-sub-state">
+      <input type="text" data-field="zip" placeholder="Zip" class="office-sub-zip">
+    </div>
+  </div>
+  <div class="office-field"><div class="office-field-label">Subscription</div><select data-field="status"></select></div>
+  <div class="office-field"><div class="office-field-label">Member since</div><input type="date" data-field="since"></div>
+  <div class="office-field"><div class="office-field-label office-field-label--row">Subscription term <span data-term-help></span></div><select data-field="term"></select></div>
+  <div class="office-field"><div class="office-field-label">Sub ends (blank = ongoing)</div><input type="date" data-field="expires"></div>
+  <div class="office-field office-field--last"><div class="office-field-label">Note</div><input type="text" data-field="note" placeholder="Note (optional)"></div>
+  <div class="office-form-actions" data-actions></div>
+</div>
+''',
+  // Office — ledger entry form. Kind/flag/subscriber selects and the
+  // money vs inventory field groups are toggled by Dart.
+  'office_ledger_form': '''
+<div class="office-form-fields">
+  <div class="office-form-title-sm" data-form-title>Record entry</div>
+  <select data-field="kind"></select>
+  <div data-money-wrap>
+    <input type="number" min="0" step="0.01" placeholder="Amount (\$)" data-field="amount">
+    <input type="text" placeholder="Category (e.g. subscriptions, printing)" data-field="category">
+  </div>
+  <select data-field="flag" style="display:none"></select>
+  <select data-field="subscriber" style="display:none" title="Link this payment to a subscriber — updates their status"></select>
+  <div data-inv-wrap style="display:none">
+    <input type="text" placeholder="Item (e.g. Envelopes, Stamps)" data-field="item">
+    <div class="office-form-addr-row">
+      <input type="number" step="any" placeholder="Qty" data-field="qty" class="office-ledger-qty">
+      <input type="text" placeholder="Unit (count, sheet…)" data-field="unit" class="office-ledger-unit">
+    </div>
+  </div>
+  <input type="text" placeholder="Note (optional)" data-field="note">
+  <input type="date" data-field="date">
+  <div class="office-form-actions office-form-actions--tight" data-actions></div>
+</div>
+''',
+  // Office — venue create/edit form. Amenity checkboxes, image upload
+  // rows and submit are wired by Dart via data-* hooks.
+  'office_venue_form': '''
+<div class="office-form">
+  <h3 class="office-form-title" data-form-title>New venue</h3>
+  <input type="text" data-field="name" placeholder="Name (e.g. The Rusty Nail)">
+  <input type="text" data-field="location" placeholder="Location / town">
+  <input type="text" data-field="address" placeholder="Street address">
+  <input type="text" data-field="contact_name" placeholder="Contact name">
+  <input type="email" data-field="contact_email" placeholder="Contact email">
+  <input type="text" data-field="contact_phone" placeholder="Contact phone">
+  <input type="number" data-field="capacity" placeholder="Capacity">
+  <div class="office-amen-row">
+    <label class="office-amen"><input type="checkbox" data-amen="has_bar"> Bar</label>
+    <label class="office-amen"><input type="checkbox" data-amen="has_kitchen"> Kitchen</label>
+    <label class="office-amen"><input type="checkbox" data-amen="has_stage"> Stage</label>
+    <label class="office-amen"><input type="checkbox" data-amen="has_pa"> PA / sound</label>
+  </div>
+  <input type="text" data-field="website" placeholder="Website">
+  <textarea rows="3" data-field="social_media" placeholder="One URL per line"></textarea>
+  <div class="office-img-row"><input type="text" data-field="floor_plan" placeholder="Floor plan image URL"><button type="button" class="trellis-btn trellis-btn-sm office-img-upload" data-upload-single="floor_plan">Upload</button></div>
+  <div class="office-img-row"><input type="text" data-field="cover_image" placeholder="Cover image URL"><button type="button" class="trellis-btn trellis-btn-sm office-img-upload" data-upload-single="cover_image">Upload</button></div>
+  <textarea rows="3" data-field="interior_images" placeholder="One image URL per line"></textarea>
+  <button type="button" class="trellis-btn trellis-btn-sm office-btn-ghost office-form-add-gap" data-upload-interiors>Upload images</button>
+  <input type="text" data-field="notes" placeholder="Notes">
+  <input type="text" data-field="setup_notes" placeholder="Load-in / setup notes">
+  <input type="text" data-field="accessibility_notes" placeholder="Accessibility notes">
+  <button type="button" class="trellis-btn office-btn-primary office-form-submit" data-submit>Create venue</button>
+</div>
+''',
+  // Office — project create form.
+  'office_project_form': '''
+<div class="office-form">
+  <h3 class="office-form-title">New project</h3>
+  <input type="text" data-field="title" placeholder="Title (e.g. Issue 12 coverage)">
+  <div class="office-form-time-row">
+    <input type="text" data-field="series" placeholder="Series (optional, e.g. Monthly issues)">
+    <input type="date" data-field="due">
+  </div>
+  <div class="office-form-label" style="margin:0.4rem 0 0.35rem;">Notes</div>
+  <div data-notes></div>
+  <button type="button" class="trellis-btn office-btn-primary office-form-submit" data-submit>Create project</button>
+</div>
+''',
+  // Office — one chat message column. Avatar is prepended by Dart;
+  // typed content (attachment/poll) is injected into [data-msg-extra].
+  'office_chat_msg': '''
+<div class="office-chat-msg">
+  <div class="office-chat-meta">
+    <span class="office-chat-sender{{#if mine}} office-chat-sender--mine{{/if}}">{{sender}}</span>
+    <span class="office-chat-time">{{time}}</span>
+    <button type="button" class="trellis-btn trellis-btn-sm office-chat-act" data-msg-reply title="Reply">↩</button>
+    <button type="button" class="trellis-btn trellis-btn-sm office-chat-act" data-msg-react title="React">☺</button>
+  </div>
+  {{#if reply_quote}}<div class="office-chat-quote">{{reply_quote}}</div>{{/if}}
+  <div data-msg-extra></div>
+  {{#if body}}<div class="office-chat-bubble{{#if mine}} office-chat-bubble--mine{{/if}}">{{body}}</div>{{/if}}
+  {{#if has_reactions}}<div class="office-chat-reactions">{{#each reactions}}<button type="button" class="office-chat-reaction{{#if mine_rx}} office-chat-reaction--mine{{/if}}" data-react-emoji="{{emoji}}" title="Toggle reaction">{{label}}</button>{{/each}}</div>{{/if}}
+</div>
+''',
+  // Office — assembly (issue items) row. Drag attributes and the
+  // move/remove/drag-drop wiring stay in Dart.
+  'office_assembly_row': '''
+<div class="office-assembly-row" data-sort-item="{{doc_slug}}">
+  <span class="office-assembly-index">{{index}}</span>
+  <span class="office-assembly-title">{{title}}</span>
+  <button type="button" class="trellis-btn trellis-btn-sm office-assembly-btn" data-asm-move="-1" title="Move up">↑</button>
+  <button type="button" class="trellis-btn trellis-btn-sm office-assembly-btn" data-asm-move="1" title="Move down">↓</button>
+  <button type="button" class="trellis-btn trellis-btn-sm office-assembly-btn office-assembly-btn--danger" data-asm-remove title="Remove from issue">✕</button>
+</div>
+''',
+  // Office — chat poll card. Option vote wiring stays in Dart via
+  // [data-poll-opt].
+  'office_poll_card': '''
+<div class="office-poll-card">
+  <div class="office-poll-question">{{question}}</div>
+  {{#each options}}<button type="button" class="trellis-btn trellis-btn-sm office-poll-opt{{#if voted}} office-poll-opt--voted{{/if}}" data-poll-opt="{{id}}">{{label}}  ·  {{votes}}</button>{{/each}}
+</div>
+''',
+  // Office — video-call room picker panel. Rooms list is filled into
+  // [data-call-rooms] by Dart; room rows render from
+  // office_call_room_row.
+  'office_call_panel': '''
+<div class="office-call-overlay">
+  <div class="office-call-card">
+    <h2 class="office-call-title">Video calls</h2>
+    <p class="office-call-sub">Small-group calls run peer-to-peer between board members — nothing is recorded or routed through the server.</p>
+    <div data-call-rooms></div>
+    <div class="office-call-bar">
+      <button type="button" class="trellis-btn office-btn-modal" data-call-new>Start a call</button>
+      <button type="button" class="trellis-btn office-btn-modal office-muted" data-call-close>Close</button>
+    </div>
+  </div>
+</div>
+''',
+  'office_call_room_row': '''
+<div class="office-call-room-row">
+  <span class="office-call-room-name">{{label}}</span>
+  <button type="button" class="trellis-btn trellis-btn-sm office-btn-compact" data-call-join data-call-slug="{{slug}}">Join</button>
+</div>
+''',
+  // Bulletin board — post card row for BindService-bound lists
+  // (Workstream X.2). All display values are precomputed by the
+  // widget's mapRow; action buttons render only when the server
+  // flags allow and carry data-action for delegated clicks.
+  'bulletin_post_row': '''
+<div class="social-post bulletin-post{{#if dimmed}} bulletin-status-{{status}}{{/if}}">
+  <div class="social-post-head">
+    <a class="social-user-chip" href="/social/profile?id={{author_id}}"><span class="social-avatar">{{author_initial}}</span><span class="social-user-chip-text"><span class="social-user-chip-name">{{author_name}}</span></span></a>
+    <span class="social-kind-badge">{{category_label}}</span>
+    {{#if status_badge}}<span class="social-kind-badge">{{status_label}}</span>{{/if}}
+    {{#if org_name}}<span class="social-degree">{{org_name}}</span>{{/if}}
+    {{#if origin}}<span class="social-degree">via {{origin}}</span>{{/if}}
+    {{#if location}}<span class="social-degree">{{location}}</span>{{/if}}
+    <span class="social-post-when">{{when}}</span>
+  </div>
+  <p class="social-post-body">{{body}}</p>
+  {{#if meta}}<p class="bulletin-meta">{{meta}}</p>{{/if}}
+  {{#if has_actions}}<div class="social-post-actions">
+    {{#if can_claim}}<button type="button" class="social-btn social-btn-small social-btn-primary" data-action="bulletin-claim" data-id="{{id}}">Claim</button>{{/if}}
+    {{#if can_edit}}<button type="button" class="social-btn social-btn-small" data-action="bulletin-edit" data-id="{{id}}">Edit</button>
+    <button type="button" class="social-btn social-btn-small social-btn-resolve" data-action="bulletin-resolve" data-id="{{id}}">Resolve</button>
+    <button type="button" class="social-btn social-btn-small" data-action="bulletin-pause" data-id="{{id}}">Pause</button>{{/if}}
+    {{#if can_moderate}}<button type="button" class="social-btn social-btn-small social-btn-danger" data-action="bulletin-remove" data-id="{{id}}">Remove</button>{{/if}}
+    {{#if can_report}}<button type="button" class="social-btn social-btn-small" data-action="bulletin-report" data-id="{{id}}">Report</button>{{/if}}
+  </div>{{/if}}
+</div>
 ''',
 };

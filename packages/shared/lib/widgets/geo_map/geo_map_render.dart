@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:trellis_shared/trellis_shared.dart';
 import 'package:web/web.dart';
 
@@ -69,8 +71,20 @@ HTMLDivElement initializeGeoMapRenderer(Map<String, dynamic> config) {
   status.textContent = 'Loading map…';
   card.appendChild(status);
 
-  Future<void> refresh() =>
-      _load(layer, svgNs, status, collection, colors);
+  // Signature gate: an unchanged feature set means the SVG layer would
+  // be rebuilt identically — skip the wipe/redraw entirely. The status
+  // overlay text is tracked alongside so a recovered poll restores the
+  // right state (hidden / "No geo features." / error) without redraw.
+  String? lastSig;
+  String lastStatusText = '';
+  var lastStatusShown = false;
+  Future<void> refresh() async {
+    final r = await _load(layer, svgNs, status, collection, colors,
+        lastSig, lastStatusText, lastStatusShown);
+    lastSig = r.sig;
+    lastStatusText = r.statusText;
+    lastStatusShown = r.statusShown;
+  }
 
   refresh();
   if (intervalSeconds > 0) {
@@ -82,8 +96,22 @@ HTMLDivElement initializeGeoMapRenderer(Map<String, dynamic> config) {
   return card;
 }
 
-Future<void> _load(SVGGElement layer, String svgNs, HTMLDivElement status,
-    String? collection, Map<String, String> colors) async {
+/// Result of one [_load]: the signature of the rendered feature set
+/// (carried through errors so a later identical payload still skips the
+/// redraw) plus the status overlay state to keep while unchanged.
+typedef _GeoLoadResult = ({String? sig, String statusText, bool statusShown});
+
+Future<_GeoLoadResult> _load(SVGGElement layer, String svgNs,
+    HTMLDivElement status, String? collection, Map<String, String> colors,
+    String? lastSig, String lastStatusText, bool lastStatusShown) async {
+  void applyStatus(String text, bool shown) {
+    final hidden = status.style.display == 'none';
+    if ((status.textContent ?? '') != text || hidden == shown) {
+      status.textContent = text;
+      status.style.display = shown ? 'flex' : 'none';
+    }
+  }
+
   try {
     final client = locator.get<ApiClient>();
     final endpoint = collection != null && collection.isNotEmpty
@@ -92,19 +120,35 @@ Future<void> _load(SVGGElement layer, String svgNs, HTMLDivElement status,
     final body = await client.getJson(endpoint);
     final features = (body['features'] as List? ?? [])
         .cast<Map<String, dynamic>>();
-    while (layer.firstChild != null) {
-      (layer.firstChild as Element).remove();
+    final sig = jsonEncode(features);
+    String statusText;
+    var statusShown = false;
+    if (sig == lastSig) {
+      // Unchanged — the SVG layer already shows this data; just restore
+      // the overlay state (e.g. clear a stale error from a failed poll).
+      statusText = lastStatusText;
+      statusShown = lastStatusShown;
+    } else {
+      while (layer.firstChild != null) {
+        (layer.firstChild as Element).remove();
+      }
+      if (features.isEmpty) {
+        statusText = 'No geo features.';
+        statusShown = true;
+      } else {
+        statusText = '';
+        _draw(layer, svgNs, features, colors);
+      }
     }
-    if (features.isEmpty) {
-      status.textContent = 'No geo features.';
-      status.style.display = 'flex';
-      return;
-    }
-    status.style.display = 'none';
-    _draw(layer, svgNs, features, colors);
+    applyStatus(statusText, statusShown);
+    return (sig: sig, statusText: statusText, statusShown: statusShown);
   } catch (e) {
-    status.textContent = 'Map unavailable.';
-    status.style.display = 'flex';
+    applyStatus('Map unavailable.', true);
+    return (
+      sig: lastSig,
+      statusText: 'Map unavailable.',
+      statusShown: true,
+    );
   }
 }
 

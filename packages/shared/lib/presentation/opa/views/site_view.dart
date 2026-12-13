@@ -63,6 +63,11 @@ class OpaSiteView extends OpaView {
   Map<String, dynamic> _brand = {};
   Map<String, dynamic> _social = {};
 
+  /// Whether this node actually hosts a village — gates the Village
+  /// Market card and the `thevillage` social platform so prototype
+  /// village surfaces only appear where the feature is live.
+  bool _villageHosted = false;
+
   static const List<(String, String, String)> _subs = [
     ('traffic', 'Traffic', '📈'),
     ('content', 'Content', '📄'),
@@ -90,7 +95,19 @@ class OpaSiteView extends OpaView {
         _logs = raw is List ? raw : [];
       }),
       _loadTokens(),
+      _loadVillageHosted(),
     ]);
+  }
+
+  /// Probe `GET /village/host` — 404s on servers without the village
+  /// API, `hosted:false` on nodes that have one but aren't serving it.
+  Future<void> _loadVillageHosted() async {
+    try {
+      final d = await api.getJson('/village/host');
+      _villageHosted = d['hosted'] == true;
+    } catch (_) {
+      _villageHosted = false;
+    }
   }
 
   Future<void> _loadTraffic() async {
@@ -1006,9 +1023,11 @@ class OpaSiteView extends OpaView {
         </div>
       </div>'''));
 
-    // Market
-    final market = _brandSection('market');
-    buf.write(OpaWidgets.card('''
+    // Market — village prototype surface; only offered where the node
+    // actually hosts a village.
+    if (_villageHosted) {
+      final market = _brandSection('market');
+      buf.write(OpaWidgets.card('''
       <h3 class="opa-card-title">Village Market</h3>
       <label class="opa-field opa-field--inline"><input type="checkbox" name="brand-market-enabled"
         ${market['enabled'] == true ? 'checked' : ''}> <span class="opa-field-label">Sell goods or services in the Village Market</span></label>
@@ -1023,12 +1042,16 @@ class OpaSiteView extends OpaView {
         </div>
       </div>
       <p class="opa-hint">When enabled, this business can list products and services in the village Market and have them federate across the mesh.</p>'''));
+    }
 
     // Social presence
     final socialBuf = StringBuffer('''
       <h3 class="opa-card-title">Social Presence</h3>
       <p class="opa-hint">Each platform sets up in its own dialog — display name, handle, profile link, avatar, and whether it shows on the site.</p>''');
     for (final (plat, label, icon) in _socialPlatforms) {
+      // The Village is the node's own village presence — a prototype
+      // surface that only appears where a village is actually hosted.
+      if (plat == 'thevillage' && !_villageHosted) continue;
       final configured = _social[plat] != null;
       socialBuf.write('''
       <div class="opa-social-row">
@@ -1068,7 +1091,7 @@ class OpaSiteView extends OpaView {
           <label class="opa-field opa-field--inline"><input type="checkbox" id="bp-enabled" ${enabled ? 'checked' : ''}>
             <span class="opa-field-label">Show this platform on the site</span></label>
           <div class="opa-field"><label class="opa-field-label">Display name</label>
-            <input type="text" class="opa-input" id="bp-name" value="${v('name')}" placeholder="e.g. Allyson Vollmer"></div>
+            <input type="text" class="opa-input" id="bp-name" value="${v('name')}" placeholder="e.g. Jane Doe"></div>
           <div class="opa-field"><label class="opa-field-label">Handle</label>
             <input type="text" class="opa-input" id="bp-handle" value="${v('handle')}" placeholder="@handle"></div>
           <div class="opa-field"><label class="opa-field-label">Profile URL</label>
@@ -1124,6 +1147,14 @@ class OpaSiteView extends OpaView {
 
     final socialPayload = <String, dynamic>{};
     for (final (plat, _, _) in _socialPlatforms) {
+      // Hidden village surfaces keep their stored value so toggling
+      // hosting off doesn't wipe prior configuration.
+      if (plat == 'thevillage' && !_villageHosted) {
+        if (_social.containsKey('thevillage')) {
+          socialPayload['thevillage'] = _social['thevillage'];
+        }
+        continue;
+      }
       socialPayload[plat] = _social[plat];
     }
 
@@ -1139,11 +1170,15 @@ class OpaSiteView extends OpaView {
               'label': opt(_brandField('brand-cta-label')) ?? 'Book now',
               'url': opt(_brandField('brand-cta-url')) ?? '/book',
             },
-            'market': {
-              'enabled': marketEnabled,
-              'business': opt(_brandField('brand-market-business')),
-              'category': opt(_brandField('brand-market-category')) ?? 'services',
-            },
+            // Preserve the stored market block when the village isn't
+            // hosted — the card is hidden so there is nothing to edit.
+            'market': _villageHosted
+                ? {
+                    'enabled': marketEnabled,
+                    'business': opt(_brandField('brand-market-business')),
+                    'category': opt(_brandField('brand-market-category')) ?? 'services',
+                  }
+                : _brandSection('market'),
           },
           'social': socialPayload,
         },

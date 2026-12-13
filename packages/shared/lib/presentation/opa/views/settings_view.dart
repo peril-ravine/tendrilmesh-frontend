@@ -130,8 +130,11 @@ class OpaSettingsView extends OpaView {
         actions: OpaWidgets.button('↻ Refresh', action: 'refresh')));
 
     buf.write('<div class="opa-subtabs">');
+    // The village is a prototype surface — its admin tab only appears
+    // where a village is actually hosted, so dormant nodes don't offer
+    // to activate it.
     for (final (id, label, icon) in [
-      ('village', 'Village', '🏡'),
+      if (_isHosted) ('village', 'Village', '🏡'),
       ('commons', 'Commons', '🌐'),
     ]) {
       buf.write('''<button type="button" class="opa-subtab ${_sub == id ? 'active' : ''}"
@@ -139,7 +142,7 @@ class OpaSettingsView extends OpaView {
     }
     buf.write('</div>');
 
-    if (_sub == 'commons') {
+    if (_sub == 'commons' || !_isHosted) {
       buf.write(_commonsHtml());
     } else {
       buf.write(_villageHtml());

@@ -8,6 +8,7 @@
       "version": "1.0.0",
       "dependencies": [
         "trellis_shared",
+        "trellis_village",
         "web"
       ],
       "devDependencies": [
@@ -90,9 +91,23 @@
       "dependencies": []
     },
     {
+      "name": "trellis_village",
+      "version": "1.0.0",
+      "dependencies": [
+        "cryptography",
+        "http",
+        "http_parser",
+        "trellis_engine",
+        "trellis_shared",
+        "web",
+        "web_socket_channel"
+      ]
+    },
+    {
       "name": "trellis_shared",
       "version": "1.0.0",
       "dependencies": [
+        "cryptography",
         "http",
         "http_parser",
         "web",
@@ -421,6 +436,17 @@
       "dependencies": []
     },
     {
+      "name": "cryptography",
+      "version": "2.9.0",
+      "dependencies": [
+        "collection",
+        "crypto",
+        "ffi",
+        "meta",
+        "typed_data"
+      ]
+    },
+    {
       "name": "http_parser",
       "version": "4.1.2",
       "dependencies": [
@@ -437,6 +463,13 @@
         "async",
         "http_parser",
         "meta",
+        "web"
+      ]
+    },
+    {
+      "name": "trellis_engine",
+      "version": "0.1.0",
+      "dependencies": [
         "web"
       ]
     },

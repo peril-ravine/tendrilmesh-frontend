@@ -28,7 +28,6 @@ import '../opa/views/series_view.dart';
 import '../opa/views/settings_view.dart';
 import '../opa/views/site_view.dart';
 import '../opa/views/support_view.dart';
-import '../opa/views/village_view.dart';
 import '../opa/views/network_view.dart';
 import '../opa/views/widget_view.dart';
 import '../dom.dart';
@@ -50,7 +49,9 @@ List<OpaFieldDef> _stdFields(String titleField) => [
 /// Cheap endpoint each tab needs to be useful. Probed once when the OPA
 /// stage mounts — tabs whose backend 404s (e.g. node-only APIs on
 /// trellis-control) are hidden so each server shows only what it serves.
-const Map<String, String> opaTabProbes = {
+/// Mutable so optional packages (trellis_village) register their tab
+/// probes/dependencies at install time.
+final Map<String, String> opaTabProbes = {
   'projects': '/content/projects',
   'blogs': '/content/blog',
   'series': '/admin/series?per_page=1',
@@ -63,7 +64,6 @@ const Map<String, String> opaTabProbes = {
   // Served by both trellis-control and the node kernel — the developer
   // view degrades per-section inside (ticket endpoints fall back to
   // node-local /support/tickets).
-  'village': '/village/info',
   'network': '/admin/nodes?per_page=1',
   'developer': '/admin/nodes/metrics/summary',
   'site': '/admin/site-config',
@@ -76,8 +76,7 @@ const Map<String, String> opaTabProbes = {
 /// dependency doesn't hold is hidden exactly like a failed probe, and
 /// reappears when it does. Custom widget tabs can declare `requires`
 /// in their `site.dashboard.opa.views` entry instead.
-const Map<String, Map<String, dynamic>> opaTabDependencies = {
-  'village': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
+final Map<String, Map<String, dynamic>> opaTabDependencies = {
   'commons': {
     'endpoint': '/digital-commons/enabled',
     'path': 'enabled',
@@ -90,7 +89,6 @@ const Map<String, Map<String, dynamic>> opaTabDependencies = {
 final Map<String, OpaView Function()> opaViewFactories = {
   'overview': OpaOverviewView.new,
   'availability': OpaAvailabilityView.new,
-  'village': OpaVillageView.new,
   'network': OpaNetworkView.new,
   // Commons reuses the injected `digital_commons` dashboard app — its
   // template + data endpoints come from _appConfig(); the tab is gated
@@ -178,9 +176,8 @@ final Map<String, OpaView Function()> opaViewFactories = {
 /// should live-refresh each view — shared by the tab stage and the
 /// dashboard widget wrapper via [liveUpdateWidget]. An empty set
 /// refreshes on any `content.updated` broadcast.
-const Map<String, Set<String>> opaViewLivePrefixes = {
+final Map<String, Set<String>> opaViewLivePrefixes = {
   'overview': {},
-  'village': {'/village'},
   'network': {'/admin/nodes', '/village/gaps'},
   'projects': {'/api/content/projects', 'projects'},
   'blogs': {'/api/content/blog', 'blog'},
@@ -267,12 +264,23 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
 
   final loaded = <String>{};
 
+  // Render-on-change (Roadmap K): paint into a detached host, compare
+  // the normalized innerHTML read-back against the last committed
+  // render, and touch the live DOM only when it differs — realtime
+  // repaints of unchanged views cost zero DOM writes. Tab switches
+  // always commit because the tracked HTML belongs to the outgoing
+  // view.
+  String? _lastViewHtml;
+
   void paint(OpaView view) {
-    viewport.innerHTML = ''.toJS;
     final host = document.createElement('div') as HTMLDivElement;
     host.className = 'opa-view-host';
-    viewport.appendChild(host);
     view.paint(host);
+    final html = '${host.innerHTML}';
+    if (html == _lastViewHtml) return;
+    _lastViewHtml = html;
+    viewport.innerHTML = ''.toJS;
+    viewport.appendChild(host);
   }
 
   /// Factory for a tab: built-in view, or a widget-backed custom tab

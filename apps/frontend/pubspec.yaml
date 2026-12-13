@@ -9,6 +9,8 @@ environment:
 dependencies:
   trellis_shared:
     path: ../../packages/shared
+  trellis_village:
+    path: ../../../trellis-village
   web: ^1.1.1
 
 dev_dependencies:

@@ -44,6 +44,16 @@ class OpaOverviewRep {
   final String? target;
   final int refreshSeconds;
 
+  /// Workstream L chart options (site-def `overview` spec):
+  /// `color` tints the sparkline/dial/bars, `format` shapes the value
+  /// readout (number|compact|percent|currency), `aggregate` reduces a
+  /// list value to a scalar (last|sum|avg|min|max), `height` sets the
+  /// viz area height in px (sparkline/dial/bars stretch to fit).
+  final String? color;
+  final String format;
+  final String? aggregate;
+  final int? height;
+
   /// Disambiguates multiple reps from the same app in the DOM.
   int slot = 0;
 
@@ -75,6 +85,10 @@ class OpaOverviewRep {
     required this.icon,
     this.target,
     required this.refreshSeconds,
+    this.color,
+    this.format = 'number',
+    this.aggregate,
+    this.height,
   });
 
   /// Parse an `overview` block (map or list of maps) into reps.
@@ -107,6 +121,12 @@ class OpaOverviewRep {
         refreshSeconds: m['refreshSeconds'] is num
             ? (m['refreshSeconds'] as num).toInt().clamp(5, 3600)
             : 30,
+        color: m['color']?.toString(),
+        format: m['format']?.toString() ?? 'number',
+        aggregate: m['aggregate']?.toString(),
+        height: m['height'] is num
+            ? (m['height'] as num).toInt().clamp(16, 2000)
+            : null,
       ));
     }
     return reps;
@@ -145,16 +165,28 @@ class OpaOverviewRep {
     }
   }
 
+  /// Last HTML written per card region — comparing against the
+  /// last-*written* string (not live innerHTML, which the browser
+  /// normalizes) means a quiet poll produces zero DOM writes.
+  final Map<web.Element, String> _written = {};
+
   /// Re-render just this card's volatile regions inside [root].
   void updateDom(web.Element root) {
+    _written.removeWhere((el, _) => !el.isConnected);
     final card = root.querySelector('[data-rep="${_domKey()}"]');
     if (card == null) return;
     final viz = card.querySelector('.opa-rep-viz');
-    if (viz != null) viz.innerHTML = _vizHtml().toJS;
+    if (viz != null) _writeRegion(viz, _vizHtml());
     final valueEl = card.querySelector('.opa-rep-value');
-    if (valueEl != null) valueEl.innerHTML = _valueHtml().toJS;
+    if (valueEl != null) _writeRegion(valueEl, _valueHtml());
     final sub = card.querySelector('.opa-rep-sub');
-    if (sub != null) sub.innerHTML = _subHtml().toJS;
+    if (sub != null) _writeRegion(sub, _subHtml());
+  }
+
+  void _writeRegion(web.Element el, String html) {
+    if (_written[el] == html) return;
+    el.innerHTML = html.toJS;
+    _written[el] = html;
   }
 
   String _cssEscape(String s) =>
@@ -175,7 +207,7 @@ class OpaOverviewRep {
           <span class="opa-rep-icon">${icon.isEmpty ? '📊' : icon}</span>
           <span class="opa-rep-label">${OpaDom.esc(label)}</span>
         </div>
-        <div class="opa-rep-viz">${_vizHtml()}</div>
+        <div class="opa-rep-viz"${_vizStyleAttr()}>${_vizHtml()}</div>
         <div class="opa-rep-value">${_valueHtml()}</div>
         <div class="opa-rep-sub">${_subHtml()}</div>
       </div>''';
@@ -195,11 +227,67 @@ class OpaOverviewRep {
     }
   }
 
+  /// `chrome.color` cascades through `var(--primary)` — every rep viz
+  /// (sparkline/dial/bars) already reads it, so one inline custom
+  /// property tints the whole card. `height` sets the viz area height.
+  /// Color is sanitized to CSS-safe chars; height is an int clamp.
+  String _vizStyleAttr() {
+    final parts = <String>[];
+    final c = color;
+    if (c != null && RegExp(r'^[#a-zA-Z0-9(),.%\s-]+$').hasMatch(c)) {
+      parts.add('--primary:$c');
+    }
+    if (height != null) parts.add('min-height:${height}px');
+    return parts.isEmpty ? '' : ' style="${parts.join(';')}"';
+  }
+
+  /// Scalar for the value readout: [aggregate] reduces a list value
+  /// (field returning an array), otherwise the raw num.
+  num? _scalarValue() {
+    final v = value;
+    if (v is List && aggregate != null) {
+      final nums = _nums(v);
+      if (nums != null && nums.isNotEmpty) {
+        return switch (aggregate) {
+          'sum' => nums.reduce((a, b) => a + b),
+          'avg' => nums.reduce((a, b) => a + b) / nums.length,
+          'min' => nums.reduce((a, b) => a < b ? a : b),
+          'max' => nums.reduce((a, b) => a > b ? a : b),
+          _ => nums.last, // 'last' and anything unrecognized
+        };
+      }
+      return null;
+    }
+    return v is num ? v : null;
+  }
+
+  /// Value readout honoring the spec's `format` option.
+  String _fmtDisplay(num v) {
+    return switch (format) {
+      'compact' => _fmtCompact(v),
+      'percent' => '${_fmtNum(v)}%',
+      'currency' => '\$${v.toStringAsFixed(2)}',
+      _ => _fmtNum(v),
+    };
+  }
+
+  static String _fmtCompact(num v) {
+    final abs = v.abs();
+    if (abs >= 1000000) {
+      return '${(v / 1000000).toStringAsPrecision(3)}M';
+    }
+    if (abs >= 1000) {
+      return '${(v / 1000).toStringAsPrecision(3)}k';
+    }
+    return _fmtNum(v);
+  }
+
   String _valueHtml() {
     if (error != null) return '—';
     if (type == 'bars') return '';
+    final scalar = _scalarValue();
+    if (scalar != null) return _fmtDisplay(scalar);
     final v = value;
-    if (v is num) return _fmtNum(v);
     if (v is Map) {
       // e.g. {"active":1,"total":3} — surface a compact summary.
       final parts = v.entries
@@ -246,7 +334,8 @@ class OpaOverviewRep {
     }
     final line = coords.join(' ');
     final area = '$pad,${h - pad} $line ${w - pad},${h - pad}';
-    return '''<svg class="opa-spark" viewBox="0 0 $w $h" preserveAspectRatio="none">
+    final hpx = height != null ? ' style="height:${height}px"' : '';
+    return '''<svg class="opa-spark"$hpx viewBox="0 0 $w $h" preserveAspectRatio="none">
       <polygon points="$area" class="opa-spark-area"/>
       <polyline points="$line" class="opa-spark-line"/>
     </svg>''';

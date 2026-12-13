@@ -62,6 +62,11 @@ class TemplateService {
 
   static final Map<String, _CachedTemplate> _memory = {};
   static final Map<String, DateTime> _lastRevalidate = {};
+
+  /// Extra bundled templates registered by optional packages
+  /// (e.g. trellis_village) — merged over [bundledTemplates] so server
+  /// fetches still win and package templates fill gaps.
+  static final Map<String, String> extraBundled = {};
   static final StreamController<String> _updates =
       StreamController<String>.broadcast();
 
@@ -136,7 +141,7 @@ class TemplateService {
     } catch (_) {
       // Node unreachable or template unknown — try the bundle.
     }
-    final bundled = bundledTemplates[key];
+    final bundled = bundledTemplates[key] ?? extraBundled[key];
     if (bundled != null) {
       // Cache the fallback too — revalidation upgrades it to the server
       // copy (and notifies listeners) when the node is reachable.

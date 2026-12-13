@@ -177,13 +177,24 @@ class OpaMarkdown {
         (m) => '\u0001${m.group(1)!.codeUnitAt(0)}\u0002');
     // 3. HTML-escape, then soft line breaks → <br>.
     s = _escHtml(s).replaceAll('\n', '<br>');
-    // 3. Markdown tokens (images before links so ![..] wins).
+    // 3. Markdown tokens (images before links so ![..] wins). URLs are
+    // scheme-allowlisted — the output lands in innerHTML, so a
+    // javascript:/data: href would be stored XSS.
     s = s.replaceAllMapped(
         RegExp(r'!\[([^\]]*)\]\(([^)\s]+)\)'),
-        (m) => '<img src="${m.group(2)}" alt="${m.group(1)}">');
+        (m) {
+      final url = _safeUrl(m.group(2)!);
+      if (url == null) return m.group(0)!;
+      // group(2) is already HTML-escaped (step 3 ran _escHtml first).
+      return '<img src="$url" alt="${m.group(1)}">';
+    });
     s = s.replaceAllMapped(
         RegExp(r'\[([^\]]+)\]\(([^)\s]+)\)'),
-        (m) => '<a href="${m.group(2)}">${m.group(1)}</a>');
+        (m) {
+      final url = _safeUrl(m.group(2)!);
+      if (url == null) return m.group(1)!;
+      return '<a href="$url">${m.group(1)}</a>';
+    });
     s = s.replaceAllMapped(RegExp(r'`([^`\n]+)`'),
         (m) => '<code>${m.group(1)}</code>');
     s = s.replaceAllMapped(RegExp(r'\*\*([^*]+)\*\*'),
@@ -205,6 +216,27 @@ class OpaMarkdown {
     s = s.replaceAllMapped(RegExp('\u0003(\\d+)\u0004'),
         (m) => tags[int.parse(m.group(1)!)]);
     return s;
+  }
+
+  /// URL schemes allowed in rendered markdown links/images. Anything
+  /// else (javascript:, data:, vbscript:, file:, …) is dropped so the
+  /// markup can't become stored XSS when injected via innerHTML.
+  static final _urlScheme = RegExp(r'^([a-zA-Z][a-zA-Z0-9+.-]*):');
+  static const _allowedSchemes = {'http', 'https', 'mailto', 'tel'};
+
+  /// Returns [url] when its scheme is allowed (or it's a relative /
+  /// anchor / protocol-relative reference), null otherwise.
+  static String? _safeUrl(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return null;
+    final m = _urlScheme.firstMatch(trimmed);
+    if (m == null) {
+      // No scheme — relative path, anchor, or protocol-relative //host.
+      return trimmed;
+    }
+    return _allowedSchemes.contains(m.group(1)!.toLowerCase())
+        ? trimmed
+        : null;
   }
 
   static String _escHtml(String s) => s

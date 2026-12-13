@@ -1,5 +1,6 @@
 library trellis_shared.infrastructure.api_client;
 
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:async';
 import 'package:web/web.dart';
@@ -38,6 +39,18 @@ class ApiClient {
   /// Guards against concurrent refreshes — the first 401 owns the refresh,
   /// subsequent requests await the same future.
   Completer<bool>? _refreshInFlight;
+
+  /// Outbound request shaping (Workstream X.1): cheap lamp hosts
+  /// blacklist aggressive pollers, so XHR bursts are capped — at most
+  /// [_maxInFlight] concurrent requests and at least [_minInterval]
+  /// between dispatches. Steady-state polls are unaffected; mount-time
+  /// bursts queue instead of hammering.
+  static const int _maxInFlight = 4;
+  static const Duration _minInterval = Duration(milliseconds: 40);
+
+  int _inFlight = 0;
+  DateTime _lastDispatch = DateTime.fromMillisecondsSinceEpoch(0);
+  final Queue<Completer<void>> _dispatchWaiters = Queue();
 
   ApiClient({required String baseUrl}) : _baseUrl = baseUrl;
 
@@ -109,7 +122,49 @@ class ApiClient {
   }
 
   /// The bare XHR round-trip. Throws [_HttpStatusException] on non-2xx.
-  Future<String> _rawRequest(String method, String url, {dynamic body}) {
+  /// Dispatches pass through the [_maxInFlight]/[_minInterval] gate.
+  Future<String> _rawRequest(String method, String url, {dynamic body}) =>
+      _throttled(() => _rawRequestNow(method, url, body: body));
+
+  /// Grant a dispatch slot: concurrency cap + minimum spacing between
+  /// request starts. Waiters are served in FIFO order by [_pumpDispatch].
+  Future<void> _acquireDispatch() {
+    final completer = Completer<void>();
+    _dispatchWaiters.add(completer);
+    _pumpDispatch();
+
+    return completer.future;
+  }
+
+  void _pumpDispatch() {
+    while (_dispatchWaiters.isNotEmpty && _inFlight < _maxInFlight) {
+      final elapsed = DateTime.now().difference(_lastDispatch);
+      if (elapsed < _minInterval) {
+        Timer(_minInterval - elapsed, _pumpDispatch);
+        return;
+      }
+      _inFlight++;
+      _lastDispatch = DateTime.now();
+      _dispatchWaiters.removeFirst().complete();
+    }
+  }
+
+  void _releaseDispatch() {
+    _inFlight--;
+    _pumpDispatch();
+  }
+
+  Future<T> _throttled<T>(Future<T> Function() fn) async {
+    await _acquireDispatch();
+    try {
+      return await fn();
+    } finally {
+      _releaseDispatch();
+    }
+  }
+
+  /// The actual XHR round-trip once a dispatch slot is held.
+  Future<String> _rawRequestNow(String method, String url, {dynamic body}) {
     final completer = Completer<String>();
     final xhr = XMLHttpRequest();
 

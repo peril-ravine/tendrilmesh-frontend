@@ -1044,6 +1044,14 @@ body {
   color: var(--text, #2b2924);
 }
 
+.trellis-widget-subtitle {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--text-muted, #8a867c);
+}
+
 .trellis-widget-content {
   flex: 1;
   overflow-y: auto;

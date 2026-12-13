@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import '../e2ee/e2ee.dart';
 import 'models.dart';
 
 /// Minimal REST client for a Trellis node — same JSON contract the WASM
@@ -82,18 +83,79 @@ class TrellisApi {
   }
 
   /// POST /api/conversations — direct (1 id) or group (2+ ids).
+  /// Pass [e2ee] + [keyEnvelopes] + [e2eeDeviceId] for encrypted chats;
+  /// see package:trellis_shared/e2ee/e2ee.dart for the wrap protocol.
   Future<int> createConversation(List<int> participantIds,
-      {String? subject}) async {
+      {String? subject,
+      bool e2ee = false,
+      Map<String, String>? keyEnvelopes,
+      String? e2eeDeviceId}) async {
     final res = await http.post(_u('/api/conversations'),
         headers: _headers,
         body: jsonEncode({
           'type': participantIds.length > 1 ? 'group' : 'direct',
           'participant_ids': participantIds,
           'subject': participantIds.length > 1 ? (subject ?? 'Group chat') : null,
+          if (e2ee) ...{
+            'e2ee': true,
+            'key_envelopes': keyEnvelopes,
+            'e2ee_device_id': e2eeDeviceId,
+          },
         }));
     final body = _decode(res);
     final conv = (body['conversation'] as Map?)?.cast<String, dynamic>();
     return (conv?['id'] as num?)?.toInt() ?? 0;
+  }
+
+  /// PUT /api/conversations/{id} — rename the conversation.
+  /// Empty [subject] clears it back to the member-derived title.
+  Future<void> updateConversationSubject(int conversationId, String subject) async {
+    final res = await http.put(_u('/api/conversations/$conversationId'),
+        headers: _headers,
+        body: jsonEncode({'subject': subject}));
+    _decode(res);
+  }
+
+  // ------------------------------------------------------------------
+  // E2EE key directory
+  // ------------------------------------------------------------------
+
+  /// PUT /api/e2ee/key — register/rotate this device's X25519 public key.
+  Future<void> registerE2eeKey(String deviceId, String publicKeyB64) async {
+    final res = await http.put(_u('/api/e2ee/key'),
+        headers: _headers,
+        body: jsonEncode({'device_id': deviceId, 'public_key': publicKeyB64}));
+    _decode(res);
+  }
+
+  /// PUT /api/conversations/{id}/key-envelopes — upload wrapped
+  /// conversation keys after creation (wrap AAD binds the conv id).
+  /// [keyEnvelopes] maps "{user_id}:{device_id}" => base64url blob.
+  Future<void> putKeyEnvelopes(int conversationId,
+      Map<String, String> keyEnvelopes,
+      {String? e2eeDeviceId, int epoch = 0}) async {
+    final res = await http.put(
+        _u('/api/conversations/$conversationId/key-envelopes'),
+        headers: _headers,
+        body: jsonEncode({
+          'key_envelopes': keyEnvelopes,
+          if (e2eeDeviceId != null) 'e2ee_device_id': e2eeDeviceId,
+          'epoch': epoch,
+        }));
+    _decode(res);
+  }
+
+  /// GET /api/e2ee/keys?user_ids=1,2 — public device keys for users.
+  Future<List<E2eeDeviceKey>> e2eeKeys(List<int> userIds) async {
+    if (userIds.isEmpty) return const [];
+    final res = await http.get(
+        _u('/api/e2ee/keys?user_ids=${userIds.join(',')}'),
+        headers: _headers);
+    final body = _decode(res);
+    return ((body['keys'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => E2eeDeviceKey.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
   /// POST /api/conversations/{id}/messages

@@ -73,12 +73,10 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final String w = widgetDim(config['width'], '560px');
   final String h = widgetDim(config['height'], '420px');
   final String templateKey = config['template']?.toString() ?? '';
-  final String title = config['title']?.toString() ?? templateKey;
-  // Canonical widget emoji keeps headers consistent across nodes.
-  final String headerIcon = widgetMeta(config['_widgetId']?.toString() ??
-              '')?.emoji ??
-          widgetMeta(templateKey)?.emoji ??
-          '📄';
+  // Workstream L: `chrome` block in the app config overrides
+  // title/icon/subtitle — falls back to config title + registry emoji.
+  final String title = widgetChromeTitle(config);
+  final String headerIcon = widgetChromeIcon(config);
   final int intervalSeconds =
       (config['interval'] is num ? (config['interval'] as num).toInt() : 30);
   // interval <= 0 disables auto-refresh entirely (manual ↻ still works).
@@ -97,10 +95,8 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   card.style.display = 'flex';
   card.style.flexDirection = 'column';
 
-  final header = document.createElement('div') as HTMLDivElement
-    ..className = 'trellis-widget-header';
-  header.append(document.createElement('span') as HTMLSpanElement
-    ..innerText = '$headerIcon $title');
+  final header = widgetChromeHeader(config,
+      title: title.isEmpty ? templateKey : title, icon: headerIcon);
   card.append(header);
 
   final pane = document.createElement('div') as HTMLDivElement

@@ -23,7 +23,9 @@ class WidgetMeta {
   final String emoji;
 }
 
-const Map<String, WidgetMeta> widgetRegistry = {
+/// Mutable so optional packages (e.g. trellis_village) can register
+/// their widget metadata at install time.
+final Map<String, WidgetMeta> widgetRegistry = {
   // ── Administration ──────────────────────────────────────────────
   'user_management': WidgetMeta(
       title: 'User Management', icon: 'ph ph-users', emoji: '👥'),
@@ -141,14 +143,12 @@ const Map<String, WidgetMeta> widgetRegistry = {
       title: 'Music', icon: 'ph ph-music-notes', emoji: '🎵'),
 
   // ── Village / network / commons ─────────────────────────────────
-  'village_control': WidgetMeta(
-      title: 'Village', icon: 'ph ph-sliders-horizontal', emoji: '🏡'),
-  'village_widget': WidgetMeta(
-      title: 'Village', icon: 'ph ph-house', emoji: '🏘️'),
-  'village_social': WidgetMeta(
-      title: 'Village Social', icon: 'ph ph-chats-circle', emoji: '💬'),
   'digital_commons': WidgetMeta(
       title: 'Digital Commons', icon: 'ph ph-share-network', emoji: '📚'),
+  'bulletin_board': WidgetMeta(
+      title: 'Bulletin Board', icon: 'ph ph-newspaper', emoji: '📌'),
+  'organizations': WidgetMeta(
+      title: 'Organizations', icon: 'ph ph-buildings', emoji: '🏛️'),
 };
 
 /// Canonical meta for a widget/app/template id, or null when the id

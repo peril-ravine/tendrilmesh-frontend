@@ -35,6 +35,12 @@ HTMLDivElement initializeOpaViewRenderer(Map<String, dynamic> config,
   card.style.flexDirection = 'column';
   card.style.overflow = 'hidden';
 
+  // Workstream L: opt-in chrome header — OPA cards have no header by
+  // default; a site-def `chrome.title` adds the shared header bar.
+  if (widgetChromeSpec(config)?['title'] != null) {
+    card.appendChild(widgetChromeHeader(config));
+  }
+
   final viewport = document.createElement('div') as HTMLDivElement;
   viewport.className = 'opa-view-widget';
   viewport.style.flex = '1';
@@ -52,12 +58,21 @@ HTMLDivElement initializeOpaViewRenderer(Map<String, dynamic> config,
 
   final instance = factory();
 
+  // Render-on-change: paint into a detached host, compare the
+  // normalized innerHTML read-back against the last committed render,
+  // and touch the live DOM only when it actually differs — a quiet
+  // poll produces zero DOM writes (Roadmap K / prototype parity).
+  String? _lastViewHtml;
+
   void paint() {
-    viewport.innerHTML = ''.toJS;
     final host = document.createElement('div') as HTMLDivElement;
     host.className = 'opa-view-host';
-    viewport.appendChild(host);
     instance.paint(host);
+    final html = '${host.innerHTML}';
+    if (html == _lastViewHtml) return;
+    _lastViewHtml = html;
+    viewport.innerHTML = ''.toJS;
+    viewport.appendChild(host);
   }
 
   instance.rerender = paint;

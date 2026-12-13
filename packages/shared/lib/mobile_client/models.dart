@@ -17,6 +17,30 @@ class Member {
       );
 }
 
+/// One member of a group/support conversation, as returned in the
+/// conversation list payload (`members`).
+class ConversationMember {
+  final int userId;
+  final String name;
+  final String? avatarUrl;
+  final bool isOnline;
+
+  const ConversationMember({
+    required this.userId,
+    required this.name,
+    this.avatarUrl,
+    this.isOnline = false,
+  });
+
+  factory ConversationMember.fromJson(Map<String, dynamic> json) =>
+      ConversationMember(
+        userId: (json['user_id'] as num?)?.toInt() ?? 0,
+        name: '${json['name'] ?? ''}',
+        avatarUrl: json['avatar_url'] as String?,
+        isOnline: json['is_online'] == true,
+      );
+}
+
 class Conversation {
   final int id;
   final String? subject;
@@ -30,6 +54,14 @@ class Conversation {
   final String? lastMessageAt;
   final int unreadCount;
 
+  /// Group/support member roster from the list payload (empty for
+  /// direct threads, which use peerName/peerAvatar instead).
+  final List<ConversationMember> members;
+
+  /// True when the conversation is end-to-end encrypted — bodies are
+  /// 'e2ee:' ciphertext blobs only participants can open.
+  final bool e2ee;
+
   const Conversation({
     required this.id,
     this.subject,
@@ -40,14 +72,30 @@ class Conversation {
     this.lastMessage,
     this.lastMessageAt,
     this.unreadCount = 0,
+    this.members = const [],
+    this.e2ee = false,
   });
 
-  String get title {
+  /// Display title: peer name for directs, subject when one was set,
+  /// otherwise the other members' names for groups.
+  /// [excludeUserId] drops the viewer from the member-name fallback.
+  String title({int? excludeUserId}) {
     final peer = peerName ?? '';
     if (peer.isNotEmpty) return peer;
     final subj = subject ?? '';
-    if (subj.isNotEmpty) return subj;
-    return 'Conversation #$id';
+    // 'Group chat' is the auto-assigned placeholder — member names are
+    // more informative, so only honor real subjects.
+    if (subj.isNotEmpty && subj != 'Group chat') return subj;
+    final others = members
+        .where((m) => m.userId != excludeUserId)
+        .map((m) => m.name)
+        .where((n) => n.isNotEmpty)
+        .toList();
+    if (others.isNotEmpty) {
+      final joined = others.join(', ');
+      return joined.length > 48 ? '${joined.substring(0, 48)}…' : joined;
+    }
+    return subj.isNotEmpty ? subj : 'Conversation #$id';
   }
 
   factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
@@ -60,6 +108,11 @@ class Conversation {
         lastMessage: json['last_message'] as String?,
         lastMessageAt: json['last_message_at'] as String?,
         unreadCount: (json['unread_count'] as num?)?.toInt() ?? 0,
+        members: ((json['members'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => ConversationMember.fromJson(e.cast<String, dynamic>()))
+            .toList(),
+        e2ee: json['e2ee'] == true,
       );
 }
 

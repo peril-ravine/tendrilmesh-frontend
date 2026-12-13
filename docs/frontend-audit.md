@@ -163,6 +163,19 @@ Every `innerHTML` use in `lib/` is now classified:
   markup and escaping live in the template; only the interactive
   Pack block (item rows, note input) remains DOM-built.
 
+### BindService (Workstream K) — the office binding layer
+
+`application/services/bind_service.dart` is the prototype-derived
+binding channel now used by all office studio views: `[data-bind]`
+containers, batched `GET /api/studio/bind?keys=…`, diff-write apply
+(last-*written* comparison — never live `innerHTML`), `registerRows`/
+`registerMapHandler` for composite payloads, `onAction` delegation,
+`invalidate()` for CRUD flows, 30s poll that no-ops with no targets
+on screen. New dynamic UI in office should declare bindings rather
+than add `_rerender`-on-poll paths; equivalent signature/last-written
+gates remain the standard everywhere else (see the widget audit
+above).
+
 ## Known removals
 
 - `productConfigurator` section — removed (outdated, unreferenced by any

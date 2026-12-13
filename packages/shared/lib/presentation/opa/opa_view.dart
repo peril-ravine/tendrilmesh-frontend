@@ -64,9 +64,10 @@ class OpaNavItem {
 
 /// OPA navigation — mirrors PerilRavine's dashboard nav ordering, extended
 /// with Merchandise per the Trellis port.
-const List<OpaNavItem> opaAllNavItems = [
+/// Mutable so optional packages (trellis_village) can splice their nav
+/// items in at install time — village inserts at index 1.
+final List<OpaNavItem> opaAllNavItems = [
   OpaNavItem('overview', 'Overview', '📊'),
-  OpaNavItem('village', 'Village', '🏡'),
   OpaNavItem('network', 'Network', '🕸️'),
   OpaNavItem('commons', 'Commons', '📚'),
   OpaNavItem('projects', 'Projects', '🚀'),

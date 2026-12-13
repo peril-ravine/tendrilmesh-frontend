@@ -135,13 +135,15 @@ class _Countdown {
       }
       upcoming.sort((a, b) => a.date.compareTo(b.date));
       _releases = upcoming;
-      _status.textContent = '';
-      _status.style.display = 'none';
+      if (_status.textContent != '') _status.textContent = '';
+      if (_status.style.display != 'none') _status.style.display = 'none';
       _tick();
     } catch (_) {
-      _status.textContent = '';
-      _status.style.display = 'none';
-      _meta.textContent = 'Next issue coming soon.';
+      if (_status.textContent != '') _status.textContent = '';
+      if (_status.style.display != 'none') _status.style.display = 'none';
+      if (_meta.textContent != 'Next issue coming soon.') {
+        _meta.textContent = 'Next issue coming soon.';
+      }
     }
   }
 
@@ -200,13 +202,17 @@ class _Countdown {
       }
     }
     for (var i = 0; i < parts.length; i++) {
-      _valueCells[i].textContent =
-          parts[i].$2.toString().padLeft(2, '0');
+      final s = parts[i].$2.toString().padLeft(2, '0');
+      // Only the seconds cell usually changes — write on diff so the
+      // 1s tick doesn't touch three-quarters of the DOM every second.
+      if (_valueCells[i].textContent != s) {
+        _valueCells[i].textContent = s;
+      }
     }
 
     final label = next.title.isNotEmpty ? next.title : 'Next issue';
-    _meta.textContent =
-        '$label — ${_fmtDate(next.date)}';
+    final meta = '$label — ${_fmtDate(next.date)}';
+    if (_meta.textContent != meta) _meta.textContent = meta;
   }
 
   static String _fmtDate(DateTime d) {

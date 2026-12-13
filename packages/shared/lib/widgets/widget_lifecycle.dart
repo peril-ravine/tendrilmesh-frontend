@@ -85,7 +85,12 @@ void liveUpdateWidget(
   if (!realtime.isLive) return;
 
   final domain = web.window.location.hostname;
-  for (final channel in ['content-updates.$domain', 'site-updates.$domain']) {
+  for (final channel in [
+    'content-updates.$domain',
+    'site-updates.$domain',
+    'social-updates.$domain',
+    'orgs-updates.$domain',
+  ]) {
     if (_liveChannels.add(channel)) {
       realtime.subscribe(channel);
     }
@@ -94,7 +99,9 @@ void liveUpdateWidget(
   Timer? timer;
   final sub = realtime.events.listen((event) {
     final name = (event['event'] ?? event['type'])?.toString() ?? '';
-    final isMutation = name == 'content.updated';
+    final isMutation = name == 'content.updated' ||
+        name == 'social.updated' ||
+        name == 'orgs.updated';
     final isConfig = name == 'config-updated' || name == 'page-changed';
     if (!isMutation && !isConfig) return;
     if (isMutation && !liveEventMatches(event, livePrefixes)) return;
@@ -137,9 +144,14 @@ bool liveEventMatches(Map<String, dynamic> event, Set<String>? prefixes) {
 
   final path = '${data['path'] ?? ''}';
   final collection = '${data['collection'] ?? data['scope'] ?? ''}';
+  // Social broadcasts carry a `kind` (post.created, org.updated, …)
+  // instead of a path — prefix-match it so widgets can subscribe to
+  // e.g. {'post.'} or {'org.'} without listing every event name.
+  final kind = '${data['kind'] ?? ''}';
   for (final prefix in prefixes) {
     if (path.startsWith(prefix)) return true;
     if (collection == prefix) return true;
+    if (kind.isNotEmpty && kind.startsWith(prefix)) return true;
     // A '/api/content/<name>' prefix also matches a bare '<name>'
     // collection — control broadcasts carry the collection, not a path.
     if (prefix.startsWith('/api/content/') &&

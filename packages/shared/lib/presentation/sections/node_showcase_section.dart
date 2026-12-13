@@ -100,7 +100,8 @@ class _NodeShowcase {
           .toList();
       _render(nodes, (data['online'] as num?)?.toInt());
     } catch (_) {
-      _status.textContent = 'Live node data is unavailable right now.';
+      const msg = 'Live node data is unavailable right now.';
+      if (_status.textContent != msg) _status.textContent = msg;
     }
   }
 
@@ -111,18 +112,25 @@ class _NodeShowcase {
         'No Trellis sites are online right now — check back soon.';
 
     final shown = nodes.take(math.min(math.max(maxItems, 1), 6)).toList();
+    final String statusText;
+    final bool statusShown;
     if (shown.isEmpty) {
-      _status.textContent = online != null && online > 0
+      statusText = online != null && online > 0
           ? '$online nodes online — featured sites refresh shortly.'
           : emptyText;
-      _status.style.display = '';
+      statusShown = true;
     } else if (online != null) {
-      _status.textContent = '$online Trellis nodes online';
-      _status.style.display = '';
+      statusText = '$online Trellis nodes online';
+      statusShown = true;
     } else {
-      _status.textContent = '';
-      _status.style.display = 'none';
+      statusText = '';
+      statusShown = false;
     }
+    if ((_status.textContent ?? '') != statusText) {
+      _status.textContent = statusText;
+    }
+    final display = statusShown ? '' : 'none';
+    if (_status.style.display != display) _status.style.display = display;
 
     final wanted = <String>[];
     for (final node in shown) {

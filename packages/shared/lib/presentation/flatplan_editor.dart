@@ -49,6 +49,22 @@ class FlatplanEditor {
   bool _keysBound = false;
   double _zoom = 1.0;
 
+  /// Active pointer drags — rerender requests during a drag are
+  /// dropped, because a rebuild detaches the element under the
+  /// pointer and kills the gesture. Mouseup always repaints, so
+  /// nothing is lost.
+  int _dragDepth = 0;
+
+  /// True while a frame drag/resize gesture is in flight — hosts can
+  /// use this to defer their own full-view repaints too.
+  bool get isDragging => _dragDepth > 0;
+
+  /// rerender(), skipped while a frame drag is in flight.
+  void requestRerender() {
+    if (_dragDepth > 0) return;
+    rerender();
+  }
+
   /// Leave edit mode and discard any unsaved working copy.
   void close() {
     editing = false;
@@ -61,6 +77,7 @@ class FlatplanEditor {
     _prevSig = null;
     _restoring = false;
     _zoom = 1.0;
+    _dragDepth = 0;
   }
 
   /// Snapshot tracking for undo/redo. Called at the top of pane(): the
@@ -85,7 +102,7 @@ class FlatplanEditor {
     selPageIndex = -1;
     selFrameIndex = -1;
     _selIds.clear();
-    rerender();
+    requestRerender();
   }
 
   void _undoStep() {
@@ -169,7 +186,7 @@ class FlatplanEditor {
   void _setZoom(double z) {
     _zoom = z.clamp(0.25, 2.5);
     _zoom = (_zoom * 10).round() / 10;
-    rerender();
+    requestRerender();
   }
 
   /// Keyboard accessibility: arrow keys move the selected frame(s) on
@@ -206,7 +223,7 @@ class FlatplanEditor {
         moved = true;
       }
     }
-    if (moved) rerender();
+    if (moved) requestRerender();
   }
 
   static String _inputStyle() =>
@@ -438,7 +455,7 @@ class FlatplanEditor {
           'label': p['label'],
         };
       }
-      rerender();
+      requestRerender();
     });
     bar.append(sheetSel);
 
@@ -467,7 +484,7 @@ class FlatplanEditor {
           sheet['label'] = 'Custom';
           work['sheet'] = sheet;
           work['size'] = 'custom';
-          rerender();
+          requestRerender();
         });
         bar.append(inp);
       }
@@ -486,7 +503,7 @@ class FlatplanEditor {
         sheet['label'] = 'Custom';
         work['sheet'] = sheet;
         work['size'] = 'custom';
-        rerender();
+        requestRerender();
       });
       bar.append(unitSel);
     }
@@ -523,7 +540,7 @@ class FlatplanEditor {
         page['frames'] = fs;
         selPageIndex = ps.length - 1;
         selFrameIndex = fs.length - 1;
-        rerender();
+        requestRerender();
       });
       bar.append(b);
     }
@@ -539,13 +556,13 @@ class FlatplanEditor {
       } else {
         status('Placed $placed document(s) — Save flatplan to keep.');
       }
-      rerender();
+      requestRerender();
     });
     bar.append(autoBtn);
 
     // ---- templates: apply a saved layout or store the current one ----
     if (_templates == null) {
-      unawaited(_loadTemplates().then((_) => rerender()));
+      unawaited(_loadTemplates().then((_) => requestRerender()));
     }
     final tplSel = document.createElement('select') as HTMLSelectElement
       ..style.cssText = '${_inputStyle()}font-size:0.78rem;max-width:11rem;';
@@ -581,7 +598,7 @@ class FlatplanEditor {
         selFrameIndex = -1;
         status('Template applied — Save flatplan to keep.');
       }
-      rerender();
+      requestRerender();
     });
     bar.append(tplSel);
     final tplSave = _el('button',
@@ -596,7 +613,7 @@ class FlatplanEditor {
             body: {'name': name.trim(), 'flatplan': work});
         _templates = null;
         status('Template saved.');
-        rerender();
+        requestRerender();
       });
     });
     bar.append(tplSave);
@@ -619,7 +636,7 @@ class FlatplanEditor {
         await api.delete('/pencraft/flatplan-templates/$slug');
         _templates = null;
         status('Template deleted.');
-        rerender();
+        requestRerender();
       });
     });
     bar.append(tplDel);
@@ -633,7 +650,7 @@ class FlatplanEditor {
         'frames': <dynamic>[],
       });
       work['pages'] = ps;
-      rerender();
+      requestRerender();
     });
     bar.append(addPage);
 
@@ -680,38 +697,42 @@ class FlatplanEditor {
           close();
           await reloadIssue();
           status('Flatplan saved.');
-          rerender();
+          requestRerender();
         }));
     final cancel = _el('button', className: 'trellis-btn', text: 'Cancel')
       ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
     cancel.onClick.listen((_) {
       close();
-      rerender();
+      requestRerender();
     });
     bar..append(save)..append(cancel);
     pane.append(bar);
 
-    // ---- selected-frame properties ----
-    final sel = selFrame();
-    if (sel != null) {
-      final props = _flatplanProps(sel, docs, workPages(), rerender,
-          pinnedMedia: _flatplanPinnedMedia(
-              issue, workPages(), docs));
-      if (fill) {
-        props.style.maxHeight = '45vh';
-        props.style.overflowY = 'auto';
-        props.style.flexShrink = '0';
-      }
-      pane.append(props);
-    }
-
-    // ---- canvas: zoomed sheet column + layers panel ----
+    // ---- canvas: zoomed sheet + side pane (props + layers) ----
+    // The selected frame's properties used to render as a full-width
+    // strip above the canvas, eating a third of the vertical space.
+    // They now share a side column with the layers panel.
     final ps = workPages();
     if (ps.isEmpty) {
       pane.append(_el('p', text: 'No pages — add one above.')
         ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
       return pane;
     }
+
+    final side = _el('div')
+      ..style.cssText =
+          'width:${fill ? 320 : 270}px;flex-shrink:0;min-height:0;'
+          'display:flex;flex-direction:column;gap:0.9rem;overflow-y:auto;'
+          '${fill ? 'height:100%;' : 'position:sticky;top:0;max-height:75vh;'}';
+    final sel = selFrame();
+    if (sel != null) {
+      final props = _flatplanProps(sel, docs, workPages(), requestRerender,
+          pinnedMedia: _flatplanPinnedMedia(issue, workPages(), docs));
+      props.style.marginBottom = '0';
+      side.append(props);
+    }
+    side.append(_layersPanel(ps, work, requestRerender, fill: fill));
+
     final body = _el('div')
       ..style.cssText =
           'display:flex;gap:0.9rem;align-items:${fill ? 'stretch' : 'flex-start'};'
@@ -727,16 +748,15 @@ class FlatplanEditor {
           'width:${(100 / _zoom).toStringAsFixed(1)}%;';
     for (var pi = 0; pi < ps.length; pi++) {
       scaled.append(_flatplanSheetEdit(
-          ps[pi], docs, work, pi, workPages(), rerender));
+          ps[pi], docs, work, pi, workPages(), requestRerender));
     }
     canvas.append(scaled);
-    final layers = _layersPanel(ps, work, rerender, fill: fill);
     if (toolsLeft) {
-      body.append(layers);
+      body.append(side);
       body.append(canvas);
     } else {
       body.append(canvas);
-      body.append(layers);
+      body.append(side);
     }
     pane.append(body);
     Future.delayed(const Duration(milliseconds: 150),
@@ -756,11 +776,11 @@ class FlatplanEditor {
           'shape' => '◆',
           _ => '·',
         };
+    // Fills its parent side column — scrolling/positioning is handled
+    // by that column, not here.
     final panel = _el('div')
       ..style.cssText =
-          'width:${fill ? 230 : 195}px;flex-shrink:0;'
-          '${fill ? 'height:100%;max-height:none;position:static;' : 'position:sticky;top:0;max-height:70vh;'}'
-          'overflow-y:auto;'
+          'width:100%;flex-shrink:0;'
           'border:1px solid rgba(0,0,0,0.25);border-radius:8px;padding:0.5rem 0.6rem;'
           'font-size:0.78rem;background:rgba(0,0,0,0.04);';
     panel.append(_el('div', text: 'Layers')
@@ -815,7 +835,7 @@ class FlatplanEditor {
           if (i < 0 || i >= arr.length - 1) return;
           arr.insert(i + 1, arr.removeAt(i));
           ps[pi]['frames'] = arr;
-          rerender();
+          requestRerender();
         });
         mini('▼', () {
           if (fi <= 0) return;
@@ -825,7 +845,7 @@ class FlatplanEditor {
           if (i <= 0) return;
           arr.insert(i - 1, arr.removeAt(i));
           ps[pi]['frames'] = arr;
-          rerender();
+          requestRerender();
         });
         mini('✕', () {
           if (!window.confirm('Delete this frame?')) return;
@@ -843,12 +863,12 @@ class FlatplanEditor {
               selFrameIndex--;
             }
           }
-          rerender();
+          requestRerender();
         });
         row.onClick.listen((_) {
           selPageIndex = pi;
           selFrameIndex = fi;
-          rerender();
+          requestRerender();
         });
         panel.append(row);
       }
@@ -871,7 +891,7 @@ class FlatplanEditor {
 
     void commit(void Function() fn) {
       fn();
-      rerender();
+      requestRerender();
     }
 
     double numOf(String k) {
@@ -1231,7 +1251,7 @@ class FlatplanEditor {
 
     // ---- brand kit: apply a saved style preset to this frame ----
     if (_kits == null) {
-      unawaited(_loadKits().then((_) => rerender()));
+      unawaited(_loadKits().then((_) => requestRerender()));
     }
     final kitRow = _el('div')
       ..style.cssText =
@@ -1291,7 +1311,7 @@ class FlatplanEditor {
             body: {'name': name.trim(), 'style': style});
         _kits = null;
         status('Brand kit saved.');
-        rerender();
+        requestRerender();
       });
     });
     kitRow.append(kitSave);
@@ -1516,7 +1536,7 @@ class FlatplanEditor {
         f['y'] = (f['y'] as num).clamp(0.0, 100.0 - h);
       }
     }
-    rerender();
+    requestRerender();
   }
 
   /// Sheet in edit mode: frames are positioned from this.work and
@@ -1548,7 +1568,7 @@ class FlatplanEditor {
         workPages[j] = tmp;
         this.work!['pages'] = workPages;
         selPageIndex = j;
-        rerender();
+        requestRerender();
       });
       head.append(mv);
     }
@@ -1562,7 +1582,7 @@ class FlatplanEditor {
             selPageIndex = workPages.length - 1;
             selFrameIndex = -1;
           }
-          rerender();
+          requestRerender();
         }));
     head.append(delPage);
     sheet.append(head);
@@ -1609,6 +1629,7 @@ class FlatplanEditor {
     void startDrag(MouseEvent e, bool resize) {
       if (e.button != 0) return;
       e.preventDefault();
+      _dragDepth++;
       final sx = e.clientX.toDouble();
       final sy = e.clientY.toDouble();
       final r = sheet.getBoundingClientRect();
@@ -1747,8 +1768,12 @@ class FlatplanEditor {
         document.removeEventListener('mouseup', upJs);
         guideV?.remove();
         guideH?.remove();
+        _dragDepth--;
+        // The unconditional requestRerender() below repaints with
+        // the final geometry — covering anything that tried to
+        // rerender mid-drag.
         if (moved) {
-          rerender();
+          requestRerender();
         } else {
           // Plain click selects one; shift+click toggles in the
           // multi-selection used by align/distribute.
@@ -1766,7 +1791,7 @@ class FlatplanEditor {
           }
           selPageIndex = pi;
           selFrameIndex = fi;
-          rerender();
+          requestRerender();
         }
       }
 

@@ -80,6 +80,7 @@ abstract final class Flatplan {
         'want_ad' => 'Want ad',
         'crossword' => 'Crossword',
         'doodle' => 'Doodle',
+        'retraction' => 'Retraction',
         _ => 'Other',
       };
 
@@ -198,6 +199,7 @@ abstract final class Flatplan {
         if (ref.isNotEmpty) {
           final img = (document.createElement('img') as HTMLImageElement)
             ..src = ref
+            ..draggable = false
             ..style.cssText =
                 'width:100%;height:calc(100% - 12px);object-fit:cover;border-radius:2px;';
           frame.append(img);

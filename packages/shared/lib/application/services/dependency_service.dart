@@ -17,6 +17,13 @@ const Map<String, Map<String, dynamic>> widgetDependencies = {
     'path': 'enabled',
     'expect': true,
   },
+  // Bulletin is a site-def opt-in (`bulletin: true`) or rides the
+  // social flag — the probe 404s on gated nodes so the widget hides.
+  'bulletin_board': {
+    'endpoint': '/social/bulletin/info',
+    'path': 'enabled',
+    'expect': true,
+  },
 };
 
 /// Generic "requires" dependency for dashboard widgets and OPA tabs.
@@ -145,8 +152,13 @@ class DependencyService {
     }
     if (!realtime.isLive) return;
     final domain = Uri.base.host;
-    for (final channel
-        in ['content-updates.$domain', 'site-updates.$domain']) {
+    for (final channel in [
+      'content-updates.$domain',
+      'site-updates.$domain',
+      'social-updates.$domain',
+      'orgs-updates.$domain',
+      'village-updates.$domain',
+    ]) {
       realtime.subscribe(channel);
     }
     realtime.events.listen((event) {
@@ -154,6 +166,8 @@ class DependencyService {
       if (name == 'content.updated' ||
           name == 'config-updated' ||
           name == 'page-changed' ||
+          name == 'social.updated' ||
+          name == 'orgs.updated' ||
           name == 'village-updated') {
         invalidate();
       }

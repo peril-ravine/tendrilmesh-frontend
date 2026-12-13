@@ -28,9 +28,9 @@ enum DashboardLayout {
   /// Short label for the layout switcher.
   String get label => switch (this) {
         DashboardLayout.div3d => '3D',
-        DashboardLayout.div2d => '2D',
+        DashboardLayout.div2d => 'Flat',
         DashboardLayout.cockpit => 'Cockpit',
-        DashboardLayout.opa => 'OPA',
+        DashboardLayout.opa => 'Application',
       };
 
   /// Phosphor icon class for the layout switcher.
@@ -69,6 +69,7 @@ class DashboardLayoutService {
     final allowed = allowedLayouts();
     return allowed.contains(_layout) ? _layout : allowed.first;
   }
+
   Stream<DashboardLayout> get changes => _changes.stream;
 
   /// Load the stored preference, then sync from the user account when
@@ -80,9 +81,8 @@ class DashboardLayoutService {
     try {
       final stored = window.localStorage.getItem(storageKey);
       if (stored != null) {
-        final parsed = DashboardLayout.values
-            .where((l) => l.name == stored)
-            .firstOrNull;
+        final parsed =
+            DashboardLayout.values.where((l) => l.name == stored).firstOrNull;
         if (parsed != null) {
           _layout = parsed;
         }
@@ -110,9 +110,8 @@ class DashboardLayoutService {
           prefs is Map ? prefs.cast<String, dynamic>() : <String, dynamic>{};
 
       final remote = _remotePreferences[preferenceKey]?.toString();
-      final parsed = DashboardLayout.values
-          .where((l) => l.name == remote)
-          .firstOrNull;
+      final parsed =
+          DashboardLayout.values.where((l) => l.name == remote).firstOrNull;
       if (parsed != null && parsed != _layout) {
         _applyLocal(parsed);
       }
@@ -206,8 +205,7 @@ class DashboardLayoutService {
   /// plus the pair belonging to [layout].
   List<Section> visibleSections(List<Section> sections) {
     return sections.where((section) {
-      final affinity =
-          sectionLayoutAffinity(section.type.toString());
+      final affinity = sectionLayoutAffinity(section.type.toString());
       return affinity == null || affinity == layout.name;
     }).toList();
   }

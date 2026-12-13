@@ -1,7 +1,6 @@
 library trellis_shared.video.mesh_video_room;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
@@ -10,6 +9,7 @@ import '../infrastructure/api_client.dart';
 import '../infrastructure/logger.dart';
 import '../infrastructure/websocket_client.dart';
 import 'video_room.dart';
+import 'call_sas.dart';
 
 final _log = TrellisLogger.scope('video');
 
@@ -31,11 +31,16 @@ class MeshVideoRoom implements VideoRoom {
 
   final _events = StreamController<VideoRoomEvent>.broadcast();
   final Map<int, _MeshPeer> _peers = {};
+
+  /// peer userId → DTLS safety code, filled once the remote SDP arrives.
+  /// Shown in-call so participants can verify the channel out-of-band.
+  final Map<int, String> peerSafetyCodes = {};
   StreamSubscription<Map<String, dynamic>>? _wsSub;
 
   VideoRoomInfo? _room;
   web.MediaStream? _local;
   bool _joined = false;
+  bool _sawRemote = false;
   Timer? _pollTimer;
   Timer? _rosterTimer;
   int _lastSeq = 0;
@@ -108,6 +113,7 @@ class MeshVideoRoom implements VideoRoom {
     // Deterministic offerer: lower user id initiates to higher.
     for (final peer in room.members) {
       if (peer.userId == _selfUserId) continue;
+      _sawRemote = true;
       _ensurePeer(peer);
       if (_selfUserId < peer.userId) {
         await _createOffer(peer.userId);
@@ -121,12 +127,14 @@ class MeshVideoRoom implements VideoRoom {
   Future<void> leave() async {
     if (!_joined) return;
     _joined = false;
+    _sawRemote = false;
     final slug = _room?.slug;
 
     for (final peer in _peers.values) {
       peer.pc.close();
     }
     _peers.clear();
+    peerSafetyCodes.clear();
 
     for (final track in _local?.getTracks().toDart ?? <web.MediaStreamTrack>[]) {
       track.stop();
@@ -222,7 +230,16 @@ class MeshVideoRoom implements VideoRoom {
       pc.onicecandidate = ((web.RTCPeerConnectionIceEvent e) {
         final candidate = e.candidate;
         if (candidate == null) return;
-        _sendSignal(peer.userId, 'ice', {'candidate': candidate.toJSON()});
+        // toJSON() returns a JS object that jsonEncode can't serialize —
+        // the signal POST would throw and ICE would never leave the
+        // browser. Send the plain fields the receiver expects instead.
+        _sendSignal(peer.userId, 'ice', {
+          'candidate': {
+            'candidate': candidate.candidate,
+            'sdpMid': candidate.sdpMid,
+            'sdpMLineIndex': candidate.sdpMLineIndex,
+          }
+        });
       }).toJS;
 
       pc.ontrack = ((web.RTCTrackEvent e) {
@@ -278,7 +295,9 @@ class MeshVideoRoom implements VideoRoom {
         'data': data,
       });
     } catch (e) {
-      _log.debug('MeshVideoRoom: signal $type failed: $e');
+      // Signal failures silently kill calls (e.g. unserializable ICE
+      // payloads) — warn, don't debug.
+      _log.warn('MeshVideoRoom: signal $type to $toUserId failed: $e');
     }
   }
 
@@ -288,7 +307,10 @@ class MeshVideoRoom implements VideoRoom {
     final name = '${event['event'] ?? ''}';
 
     if (name == 'video-signal') {
-      _handleSignal(event);
+      // Reverb only carries a seq hint (payloads stay on the
+      // member-gated inbox) — fetching immediately is the fast path;
+      // the 1s poll remains the fallback.
+      unawaited(_pollSignals());
     } else if (name == 'member-joined' || name == 'member-left') {
       _refreshRoster();
     } else if (name == 'room-closed') {
@@ -323,13 +345,27 @@ class MeshVideoRoom implements VideoRoom {
       for (final id in _peers.keys.toList()) {
         if (!seen.contains(id)) {
           _peers.remove(id)?.pc.close();
+          peerSafetyCodes.remove(id);
           _events.add(VideoRoomEvent(VideoRoomEventType.peerLeft,
               peer: VideoPeer(userId: id, name: '')));
         }
       }
+      // Last one standing: once a remote peer has been seen, an empty
+      // remote roster means the call is over — leave rather than sit
+      // alone in a dead room.
+      if (_sawRemote && seen.isEmpty) {
+        unawaited(leave());
+        return;
+      }
+      if (seen.isNotEmpty) _sawRemote = true;
     } catch (e) {
       _log.debug('MeshVideoRoom: roster refresh failed: $e');
     }
+  }
+
+  Future<void> _recordSafetyCode(int peerId, String sdp) async {
+    final code = await callSafetyCode(sdp);
+    if (code != null) peerSafetyCodes[peerId] = code;
   }
 
   /// Inbox poll — the socket may be silently dead (isOpen stays true
@@ -348,7 +384,13 @@ class MeshVideoRoom implements VideoRoom {
       for (final s in signals) {
         final seq = (s['seq'] as num?)?.toInt() ?? 0;
         if (seq > _lastSeq) _lastSeq = seq;
-        await _handlePayload(s);
+        // One malformed/poisoned signal must not abort the batch —
+        // the cursor has already advanced past it.
+        try {
+          await _handlePayload(s);
+        } catch (e) {
+          _log.warn('MeshVideoRoom: signal seq=$seq handling failed: $e');
+        }
       }
       final latest = (data['latest'] as num?)?.toInt() ?? 0;
       if (latest > _lastSeq) _lastSeq = latest;
@@ -357,32 +399,10 @@ class MeshVideoRoom implements VideoRoom {
     }
   }
 
-  Future<void> _handleSignal(Map<String, dynamic> event) async {
-    final raw = event['data'];
-    final Map<String, dynamic> payload;
-    if (raw is String) {
-      try {
-        payload = jsonDecode(raw) as Map<String, dynamic>;
-      } catch (_) {
-        return;
-      }
-    } else if (raw is Map) {
-      payload = raw.cast<String, dynamic>();
-    } else {
-      return;
-    }
-    await _handlePayload(payload);
-  }
-
   Future<void> _handlePayload(Map<String, dynamic> payload) async {
-    // Dedupe across transports: the same signal arrives via the socket
-    // and the inbox poll; seq identifies it.
-    final seq = (payload['seq'] as num?)?.toInt() ?? 0;
-    if (seq > 0) {
-      if (!_seenSignalSeqs.add(seq)) return;
-      if (_seenSignalSeqs.length > 4000) _seenSignalSeqs.clear();
-    }
-
+    // Validate before dedupe: Reverb delivers seq-only hints for every
+    // signal, and routing those through here used to burn the seq in
+    // _seenSignalSeqs so the real payload was dropped as a "duplicate".
     final from = (payload['from'] as Map?)?.cast<String, dynamic>() ?? {};
     final peerId = (from['user_id'] as num?)?.toInt() ?? 0;
     if (peerId == 0 || peerId == _selfUserId) return;
@@ -391,10 +411,20 @@ class MeshVideoRoom implements VideoRoom {
     final to = '${payload['to'] ?? ''}';
     if (to.isNotEmpty && to != 'u$_selfUserId') return;
 
+    final type = '${payload['type'] ?? ''}';
+    if (type.isEmpty) return;
+
+    // Dedupe across transports: the same signal arrives via the socket
+    // hint and the inbox poll; seq identifies it.
+    final seq = (payload['seq'] as num?)?.toInt() ?? 0;
+    if (seq > 0) {
+      if (!_seenSignalSeqs.add(seq)) return;
+      if (_seenSignalSeqs.length > 4000) _seenSignalSeqs.clear();
+    }
+
     final peer = VideoPeer(
         userId: peerId, name: '${from['name'] ?? ''}');
     final mesh = _ensurePeer(peer);
-    final type = '${payload['type'] ?? ''}';
     final data = (payload['data'] as Map?)?.cast<String, dynamic>() ?? {};
 
     try {
@@ -413,6 +443,7 @@ class MeshVideoRoom implements VideoRoom {
             await mesh.pc.setLocalDescription().toDart; // rollback
           }
           await mesh.pc.setRemoteDescription(offer).toDart;
+          unawaited(_recordSafetyCode(peerId, '${sdp['sdp'] ?? ''}'));
           final answer = await mesh.pc.createAnswer().toDart;
           if (answer == null) return;
           await mesh.pc
@@ -427,6 +458,7 @@ class MeshVideoRoom implements VideoRoom {
             type: '${sdp['type'] ?? 'answer'}',
             sdp: '${sdp['sdp'] ?? ''}',
           )).toDart;
+          unawaited(_recordSafetyCode(peerId, '${sdp['sdp'] ?? ''}'));
         case 'ice':
           final c = (data['candidate'] as Map?)?.cast<String, dynamic>();
           if (c == null) return;
@@ -440,6 +472,7 @@ class MeshVideoRoom implements VideoRoom {
         case 'bye':
           mesh.pc.close();
           _peers.remove(peerId);
+          peerSafetyCodes.remove(peerId);
           _events.add(VideoRoomEvent(VideoRoomEventType.peerLeft,
               peer: mesh.peer));
       }

@@ -97,8 +97,9 @@ class _NetworkStats {
       final data = await _client.getJson('/public/stats');
       _render(data);
     } catch (_) {
-      _status.style.display = '';
-      _status.textContent = 'Live stats are unavailable right now.';
+      const msg = 'Live stats are unavailable right now.';
+      if (_status.textContent != msg) _status.textContent = msg;
+      if (_status.style.display != '') _status.style.display = '';
     }
   }
 
@@ -141,8 +142,8 @@ class _NetworkStats {
       _cards[label] = card;
       _grid.appendChild(card);
     }
-    _status.textContent = '';
-    _status.style.display = 'none';
+    if ((_status.textContent ?? '') != '') _status.textContent = '';
+    if (_status.style.display != 'none') _status.style.display = 'none';
   }
 
   static String _num(dynamic value) {

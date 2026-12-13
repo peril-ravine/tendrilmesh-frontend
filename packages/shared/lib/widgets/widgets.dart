@@ -1,14 +1,20 @@
+export 'community/bulletin_service.dart';
+export 'community/bulletin_widget.dart';
+export 'community/orgs_service.dart';
+export 'community/orgs_widget.dart';
 export 'geo_map/geo_map_render.dart';
 export 'log_viewer/ui_log_viewer_render.dart';
 export 'log_viewer/ui_log_viewer_service.dart';
 export 'opa_view/opa_view_render.dart';
-export 'village/village_render.dart';
-export 'social/village_social_widget.dart';
-export 'village/village_service.dart';
+// village/* and social/* moved to the trellis_village package (X.3).
 export 'zoom_viewer/zoom_viewer_render.dart';
 export 'widget_lifecycle.dart';
 export 'widget_sizing.dart';
 export 'templates/template_widget.dart';
 export 'templates/template_service.dart';
 export 'widget_registry.dart';
+export 'builtin_apps.dart';
+export 'widget_chrome.dart';
+export 'office_manifest.dart';
+export 'office_form_spec.dart';
 export 'widget_smoke/widget_smoke_service.dart';

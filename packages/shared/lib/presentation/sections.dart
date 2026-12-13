@@ -52,21 +52,8 @@ export 'sections/series_detail_section.dart';
 export 'sections/series_list_section.dart';
 export 'sections/project_detail_section.dart';
 export 'sections/bio_page_section.dart';
-export 'sections/village_map_section.dart';
-export 'sections/village_scene_section.dart';
-export 'sections/village_journal_section.dart';
-export 'sections/social_feed_section.dart';
-export 'sections/social_onboarding_section.dart';
-export 'sections/social_directory_section.dart';
-export 'sections/social_communities_section.dart';
-export 'sections/social_profile_section.dart';
-export 'sections/social_community_section.dart';
-export 'sections/social_bulletin_section.dart';
-export 'sections/social_market_section.dart';
-export 'sections/social_chat_section.dart';
-export 'sections/village_gateway_section.dart';
-export 'sections/village_stats_section.dart';
-export 'sections/referral_board_section.dart';
+// Village/social/referral sections moved to the trellis_village
+// package (Workstream X.3).
 export 'sections/node_showcase_section.dart';
 export 'sections/network_stats_section.dart';
 export 'sections/booking_picker_section.dart';

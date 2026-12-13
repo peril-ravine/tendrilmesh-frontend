@@ -554,7 +554,9 @@ Element _liveStats(ApiClient client) {
     try {
       final data = await client.getJson('/stats');
       void set(String label, Object? v) {
-        rows[label]?.textContent = '${v ?? 0}';
+        final el = rows[label];
+        final s = '${v ?? 0}';
+        if (el != null && el.textContent != s) el.textContent = s;
       }
 
       set('TOTAL_LOGGED_HITS', data['total_hits']);
@@ -563,7 +565,7 @@ Element _liveStats(ApiClient client) {
     } catch (e) {
       TrellisLogger.error('live stats fetch failed', e);
       for (final v in rows.values) {
-        v.textContent = 'OFFLINE';
+        if (v.textContent != 'OFFLINE') v.textContent = 'OFFLINE';
       }
     }
   }

@@ -32,6 +32,21 @@ class WebSocketClient {
   final StreamController<Map<String, dynamic>> _eventController =
       StreamController.broadcast();
 
+  /// Connection state for status indicators — true once the server
+  /// sends `pusher:connection_established`, false on drop/retry/close.
+  final StreamController<bool> _stateController =
+      StreamController<bool>.broadcast();
+  bool _connected = false;
+
+  Stream<bool> get connectionState => _stateController.stream;
+  bool get isConnected => _connected;
+
+  void _setConnected(bool v) {
+    if (_connected == v) return;
+    _connected = v;
+    _stateController.add(v);
+  }
+
   // Heartbeat tracking
   Timer? _heartbeatTimer;
   static const Duration _pingInterval = Duration(seconds: 25);
@@ -45,6 +60,7 @@ class WebSocketClient {
       _channel = WebSocketChannel.connect(Uri.parse(url));
     } catch (e) {
       _log.warn('WebSocket connect failed: $e');
+      _setConnected(false);
       _scheduleRetry();
       return;
     }
@@ -81,6 +97,7 @@ class WebSocketClient {
       }
 
       if (eventName == 'pusher:connection_established') {
+        _setConnected(true);
         // (Re)subscribe everything — covers initial connect, failover,
         // and reconnect to the same endpoint.
         for (final ch in _subscribed) {
@@ -101,6 +118,7 @@ class WebSocketClient {
   }
 
   void _onDrop() {
+    _setConnected(false);
     _cancelHeartbeat();
     _channel = null;
     _scheduleRetry();
@@ -108,6 +126,7 @@ class WebSocketClient {
 
   void _scheduleRetry() {
     if (_closed || _retryTimer != null) return;
+    _setConnected(false);
     // Rotate to the next candidate — with one URL this is a plain
     // reconnect; with several it fails over to a backup Reverb.
     _urlIndex = (_urlIndex + 1) % _urls.length;
@@ -158,10 +177,12 @@ class WebSocketClient {
   void close() {
     _log.info('Closing WebSocket connection');
     _closed = true;
+    _setConnected(false);
     _retryTimer?.cancel();
     _cancelHeartbeat();
     _channel?.sink.close();
     _channel = null;
     _eventController.close();
+    _stateController.close();
   }
 }

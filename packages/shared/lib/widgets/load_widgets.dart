@@ -64,23 +64,8 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
       return initializeOpaViewRenderer(config, 'support');
     }
   },
-  'village_control': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeVillageRenderer(config);
-    },
-    'requires': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
-  },
-  'village_widget': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeVillageRenderer(config);
-    },
-    'requires': {'endpoint': '/village/info', 'path': 'hosted', 'expect': true},
-  },
-  'village_social': {
-    'renderer': (Map<String, dynamic> config) {
-      return initializeVillageSocialRenderer(config);
-    }
-  },
+  // village_control / village_widget / village_social moved to the
+  // trellis_village package (Workstream X.3).
   'geo_map': {
     'renderer': (Map<String, dynamic> config) {
       return initializeGeoMapRenderer(config);
@@ -90,6 +75,16 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     'renderer': (Map<String, dynamic> config) {
       return initializeZoomViewerRenderer(config);
     }
+  },
+  'bulletin_board': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeBulletinWidget(config);
+    },
+  },
+  'organizations': {
+    'renderer': (Map<String, dynamic> config) {
+      return initializeOrgsWidget(config);
+    },
   },
 };
 
@@ -104,48 +99,55 @@ void loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
 /// widget. Apps must be present before [PermissionService] snapshots
 /// site-config permissions, so hosts call this right after loading the
 /// site config; [loadDashboardWidgets] calls it again as a safety net.
-/// A site-def that declares the `digital_commons` key wins — customize
-/// the entry there, or set a non-map value to opt out.
+/// A site-def that declares one of these keys wins — customize the
+/// entry there, or set a non-map value to opt out.
+///
+/// `bulletin_board` self-gates: its `requires` probe (`/social/bulletin/info`)
+/// 404s on nodes without `bulletin: true` or the social flag, so the app
+/// only mounts where the board exists. `organizations` is a platform
+/// primitive available on every node.
+///
+/// The builtin set lives in [builtinDashboardApps] — packages register
+/// their own defaults there at install time.
 void ensureBuiltinDashboardApps(Map<String, dynamic> dashboardConfig) {
   final apps = dashboardConfig['apps'];
   if (apps is! Map) {
-    dashboardConfig['apps'] = <String, dynamic>{'digital_commons': _defaultCommonsApp()};
+    dashboardConfig['apps'] = <String, dynamic>{
+      for (final e in builtinDashboardApps.entries) e.key: e.value(),
+    };
     return;
   }
-  if (!apps.containsKey('digital_commons')) {
-    apps['digital_commons'] = _defaultCommonsApp();
+  for (final entry in builtinDashboardApps.entries) {
+    if (!apps.containsKey(entry.key)) {
+      apps[entry.key] = entry.value();
+    }
   }
 }
 
-/// Default `digital_commons` app injected into every dashboard — same
-/// shape PerilRavine's site-def declares, so all nodes get the commons
-/// widget without per-site configuration.
-Map<String, dynamic> _defaultCommonsApp() => {
-      'permissions': ['user', 'admin', 'superAdmin'],
-      'category': 'network',
-      'content': {
-        'title': widgetMeta('digital_commons')!.title,
-        'icon': widgetMeta('digital_commons')!.icon,
-        'target': '/dashboard/network',
-      },
-      'config': {
-        'width': 900,
-        'height': 650,
-        'template': 'digital_commons',
-        'interval': 45,
-        'vars': {'sq': '', 'stype': '', 'stags': ''},
-        'data': {
-          'browse': '/digital-commons/resources?per_page=50',
-          'trending': '/digital-commons/trending',
-          'search':
-              '/digital-commons/search?q={{sq}}&type={{stype}}&tags={{stags}}',
-          'tags': '/digital-commons/tags',
-          'groups': '/digital-commons/groups',
-          'guilds': '/village/guilds',
-          'market': '/village/market',
-        },
-      },
-    };
+/// True when an app entry declares a server-driven `template` —
+/// template apps mount even with no registry renderer (G.1).
+bool _appHasTemplate(dynamic value) {
+  if (value is! Map) return false;
+  final cfg = value['config'];
+  final content = value['content'];
+  return (cfg is Map && cfg['template'] != null) ||
+      (content is Map && content['template'] != null);
+}
+
+/// Single resolution path for a widget's renderer: `config.template`
+/// takes precedence over the registry — any app (new or migrated) can
+/// render server-driven chrome — then [availableWidgets] entries.
+/// Returns null when the app has no renderer at all.
+Map<String, dynamic>? resolveWidgetRenderer(
+    String key, Map<String, dynamic> configMap) {
+  if (configMap['template'] != null) {
+    return const {'renderer': _templateWidgetRenderer};
+  }
+  return availableWidgets[key];
+}
+
+HTMLDivElement _templateWidgetRenderer(Map<String, dynamic> c) =>
+    initializeTemplateWidget(c);
 
 /// `requires` spec for an app: site-def `content.requires`/`config.requires`
 /// wins (content overrides config, matching the config merge below), then
@@ -243,12 +245,7 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
   dashAppData.forEach((key, value) {
     // G.1: an app with no dedicated renderer still loads when its config
     // declares a server-driven `template`.
-    final hasTemplate = value is Map &&
-        ((value['config'] is Map &&
-                (value['config'] as Map)['template'] != null) ||
-            (value['content'] is Map &&
-                (value['content'] as Map)['template'] != null));
-    if (availableWidgets.containsKey(key) || hasTemplate) {
+    if (availableWidgets.containsKey(key) || _appHasTemplate(value)) {
       // Check if user has permission for this widget
       try {
         final permissionService = locator.get<PermissionService>();
@@ -329,13 +326,7 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         // any app (new or migrated) can render server-driven chrome.
         // Apps with no renderer at all still load when they declare a
         // template, so new widgets ship as site-def + template alone.
-        final templateEntry = {
-          'renderer': (Map<String, dynamic> c) =>
-              initializeTemplateWidget(c),
-        };
-        final widgetEntry = configMap['template'] != null
-            ? templateEntry
-            : availableWidgets[key];
+        final widgetEntry = resolveWidgetRenderer(key, configMap);
         if (widgetEntry == null) {
           TrellisLogger.warn('No renderer for widget: $key');
           return;
@@ -400,12 +391,7 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
       // Template-driven apps have no registry renderer but still mount a
       // widget element — they must self-register with the canvas stages
       // exactly like imperative widgets, or they orphan at document.body.
-      final hasTemplate = value is Map &&
-          ((value['config'] is Map &&
-                  (value['config'] as Map)['template'] != null) ||
-              (value['content'] is Map &&
-                  (value['content'] as Map)['template'] != null));
-      if ((availableWidgets.containsKey(key) || hasTemplate) &&
+      if ((availableWidgets.containsKey(key) || _appHasTemplate(value)) &&
           !unmetDeps.contains(key) &&
           value is Map) {
         // 1. Build the internal item configuration structure

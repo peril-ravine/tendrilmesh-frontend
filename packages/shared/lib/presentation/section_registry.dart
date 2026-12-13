@@ -151,66 +151,9 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderBioPageSection
   },
-  'villageScene': {
-    'category': 'Frontend',
-    'renderer': renderVillageSceneSection
-  },
-  'villageMap': {
-    'category': 'Frontend',
-    'renderer': renderVillageMapSection
-  },
-  'villageJournal': {
-    'category': 'Frontend',
-    'renderer': renderVillageJournalSection
-  },
-  'socialFeed': {
-    'category': 'Frontend',
-    'renderer': renderSocialFeedSection
-  },
-  'socialOnboarding': {
-    'category': 'Frontend',
-    'renderer': renderSocialOnboardingSection
-  },
-  'socialDirectory': {
-    'category': 'Frontend',
-    'renderer': renderSocialDirectorySection
-  },
-  'socialCommunities': {
-    'category': 'Frontend',
-    'renderer': renderSocialCommunitiesSection
-  },
-  'socialProfile': {
-    'category': 'Frontend',
-    'renderer': renderSocialProfileSection
-  },
-  'socialCommunity': {
-    'category': 'Frontend',
-    'renderer': renderSocialCommunitySection
-  },
-  'socialBulletin': {
-    'category': 'Frontend',
-    'renderer': renderSocialBulletinSection
-  },
-  'socialMarket': {
-    'category': 'Frontend',
-    'renderer': renderSocialMarketSection
-  },
-  'socialChat': {
-    'category': 'Frontend',
-    'renderer': renderSocialChatSection
-  },
-  'villageGateway': {
-    'category': 'Frontend',
-    'renderer': renderVillageGatewaySection
-  },
-  'villageStats': {
-    'category': 'Frontend',
-    'renderer': renderVillageStatsSection
-  },
-  'referralBoard': {
-    'category': 'Frontend',
-    'renderer': renderReferralBoardSection
-  },
+  // Village + social + referral sections live in the trellis_village
+  // package (Workstream X.3) — apps that install it register these
+  // renderers into availableSections at startup.
   'nodeShowcase': {
     'category': 'Frontend',
     'renderer': renderNodeShowcaseSection
