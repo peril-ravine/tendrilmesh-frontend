@@ -1,9 +1,13 @@
 library trellis_shared.presentation.sections.member_common;
 
+import 'dart:js_interop';
+
 import 'package:web/web.dart';
 
 import '../../application/services/domicile_service.dart';
 import 'client_portal_common.dart';
+
+export '../../application/services/domicile_service.dart';
 
 /// Shared plumbing for the member-space sections (Workstream P).
 ///
@@ -56,7 +60,7 @@ void writeText(Element el, String text) {
 
 /// Input write guarded against focus — never clobber typing.
 void writeInput(HTMLInputElement el, String value) {
-  if (el.ownerDocument.activeElement == el) return;
+  if (el.ownerDocument?.activeElement == el) return;
   if (el.value != value) el.value = value;
 }
 
@@ -65,7 +69,7 @@ void writeInput(HTMLInputElement el, String value) {
 /// exists; sections carry one so their key stays live.
 HTMLElement bindAnchor(String key) {
   final el = document.createElement('span') as HTMLElement;
-  el.hidden = true;
+  el.hidden = true.toJS;
   el.setAttribute('data-bind', key);
   return el;
 }

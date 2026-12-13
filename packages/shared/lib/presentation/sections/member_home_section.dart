@@ -2,7 +2,6 @@ library trellis_shared.presentation.sections.member_home;
 
 import 'package:web/web.dart';
 
-import '../../application/services/domicile_service.dart';
 import '../../domain/entities/section.dart';
 import '../../domain/value_objects/design_tokens.dart';
 import 'client_portal_common.dart';

@@ -87,7 +87,7 @@ Element renderAccountProfileSection(
     }
     writeInput(name, (p['name'] ?? '').toString());
     writeInput(email, (p['email'] ?? '').toString());
-    if (body.ownerDocument.activeElement != bio) {
+    if (body.ownerDocument?.activeElement != bio) {
       final text = (p['bio'] ?? '').toString();
       if (bio.value != text) bio.value = text;
     }

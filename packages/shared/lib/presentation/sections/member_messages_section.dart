@@ -1,5 +1,7 @@
 library trellis_shared.presentation.sections.member_messages;
 
+import 'dart:js_interop';
+
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
@@ -20,7 +22,7 @@ Element renderMemberMessagesSection(
   final empty = document.createElement('p') as HTMLElement;
   empty.className = 'trellis-member-empty';
   empty.textContent = 'No conversations yet.';
-  empty.hidden = true;
+  empty.hidden = true.toJS;
   body.appendChild(empty);
 
   final rows = MemberRowList(list, _buildRow);
@@ -40,7 +42,7 @@ Element renderMemberMessagesSection(
               ((c['unread_count'] ?? 0) as num) > 0);
         });
 
-    empty.hidden = rows.length > 0;
+    empty.hidden = (rows.length > 0).toJS;
   });
 
   return card;

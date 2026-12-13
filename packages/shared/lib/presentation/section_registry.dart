@@ -45,6 +45,25 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'renderer': renderMasonryGallerySection
   },
   'memberCards': {'category': 'Frontend', 'renderer': renderMemberCardsSection},
+  // Member-space views (Workstream P) — bind-channel driven; meant for
+  // the /domicile shell and member-gated pages, not public sections.
+  'memberHome': {'category': 'Member', 'renderer': renderMemberHomeSection},
+  'accountProfile': {
+    'category': 'Member',
+    'renderer': renderAccountProfileSection
+  },
+  'memberNotifications': {
+    'category': 'Member',
+    'renderer': renderMemberNotificationsSection
+  },
+  'memberSessions': {
+    'category': 'Member',
+    'renderer': renderMemberSessionsSection
+  },
+  'memberMessages': {
+    'category': 'Member',
+    'renderer': renderMemberMessagesSection
+  },
   'eventTimeline': {
     'category': 'Frontend',
     'renderer': renderEventTimelineSection

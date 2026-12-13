@@ -1,5 +1,7 @@
 library trellis_shared.presentation.sections.member_notifications;
 
+import 'dart:js_interop';
+
 import 'package:web/web.dart';
 
 import '../../domain/entities/section.dart';
@@ -20,14 +22,14 @@ Element renderMemberNotificationsSection(
   final empty = document.createElement('p') as HTMLElement;
   empty.className = 'trellis-member-empty';
   empty.textContent = 'No notifications yet.';
-  empty.hidden = true;
+  empty.hidden = true.toJS;
   body.appendChild(empty);
 
   final readAll = document.createElement('button') as HTMLButtonElement;
   readAll.type = 'button';
   readAll.className = 'trellis-btn trellis-btn--ghost';
   readAll.textContent = 'Mark all read';
-  readAll.hidden = true;
+  readAll.hidden = true.toJS;
   body.appendChild(readAll);
 
   final rows = MemberRowList(list, _buildRow);
@@ -49,8 +51,8 @@ Element renderMemberNotificationsSection(
           el.classList.toggle('is-unread', n['read_at'] == null);
         });
 
-    empty.hidden = rows.length > 0;
-    readAll.hidden = rows.length == 0 || (p['unread'] ?? 0) == 0;
+    empty.hidden = (rows.length > 0).toJS;
+    readAll.hidden = (rows.length == 0 || (p['unread'] ?? 0) == 0).toJS;
   });
 
   readAll.onClick.listen((_) async {
