@@ -161,6 +161,47 @@ class OfficeApp {
   final Map<String, OfficeModuleManifest> _moduleManifests = {};
   final Map<String, OfficeFormSpec> _formSpecs = {};
   Map<String, dynamic> _siteApps = const {};
+
+  /// X.7 lazy app loading: widget-module panes mount on first visit and
+  /// are parked in a hidden stash between views, so re-renders and tab
+  /// switches reuse the live widget (pollers/subscriptions survive —
+  /// moving a connected element never fires onWidgetRemoved) instead of
+  /// remounting it. Cleared when office modules reload.
+  final Map<String, HTMLElement> _widgetPanes = {};
+  HTMLElement? _widgetStashEl;
+
+  HTMLElement get _widgetStash {
+    final el = _widgetStashEl;
+    if (el != null) return el;
+    final stash = document.createElement('div') as HTMLElement;
+    stash.id = 'office-widget-stash';
+    stash.style.display = 'none';
+    (document.body as HTMLElement).append(stash);
+    return _widgetStashEl = stash;
+  }
+
+  /// Move every cached widget pane into the stash before a re-render
+  /// clears the host — keeps them connected so their cleanup hooks
+  /// don't fire. The active view's pane is moved back out by
+  /// [_widgetPane] during the same render pass.
+  void _parkWidgetPanes() {
+    if (_widgetPanes.isEmpty) return;
+    final stash = _widgetStash;
+    for (final pane in _widgetPanes.values) {
+      stash.append(pane);
+    }
+  }
+
+  /// Drop all cached panes (module reload / config change) — removal
+  /// from the document fires each widget's onWidgetRemoved cleanup.
+  void _disposeWidgetPanes() {
+    _widgetPanes.clear();
+    final stash = _widgetStashEl;
+    if (stash == null) return;
+    while (stash.firstChild != null) {
+      (stash.firstChild as HTMLElement).remove();
+    }
+  }
   List<(String, String)> _moduleTabs = [
     for (final d in _viewDefs) (d.$1, d.$2),
   ];
@@ -1834,6 +1875,7 @@ class OfficeApp {
   }
 
   void _rerender(HTMLElement host, Map<String, dynamic> user) {
+    _parkWidgetPanes();
     host.textContent = '';
     try {
       _renderShell(host, user);
@@ -1957,6 +1999,7 @@ class OfficeApp {
       _moduleLabels.clear();
       _moduleConfigs.clear();
       _moduleManifests.clear();
+      _disposeWidgetPanes();
       final mods = <String>{};
       for (final entry in raw.where(allowed)) {
         final id = idOf(entry);
@@ -2738,6 +2781,11 @@ class OfficeApp {
   /// mirrors OpaWidgetView: `availableWidgets` renderer → dashboard
   /// app config (`template` + data endpoints) → bare template key.
   HTMLElement _widgetPane(String widgetId) {
+    // Lazy + persistent: first visit builds the widget; later renders
+    // reuse the parked pane so it never remounts.
+    final cached = _widgetPanes[widgetId];
+    if (cached != null) return cached;
+
     final pane = _el('div')
       ..style.cssText =
           'flex:1;display:flex;flex-direction:column;min-height:0;';
@@ -2785,6 +2833,8 @@ class OfficeApp {
       host.append(_el('p', text: 'Could not load $widgetId: $e')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:1rem;');
     }
+    _widgetPanes[widgetId] = pane;
+    _widgetStash.append(pane);
     return pane;
   }
 
