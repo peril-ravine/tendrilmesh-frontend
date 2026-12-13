@@ -39,7 +39,8 @@ class SceneNode {
     required this.id,
     required this.position,
     this.rotationY = 0,
-    this.scale = 1,
+    this.rotationX = 0,
+    this.scale = const Vec3(1, 1, 1),
     this.drawable,
     this.children = const [],
   });
@@ -47,13 +48,18 @@ class SceneNode {
   final String id;
   Vec3 position;
   double rotationY;
-  double scale;
+
+  /// Pitch for ground planes/ramps; 0 for upright billboards.
+  double rotationX;
+  Vec3 scale;
   Drawable? drawable;
   final List<SceneNode> children;
 
   /// Model matrix for this node (world = parent * local, resolved by
   /// the renderer walk).
-  Float64List16 localModel() => Mat4.trs(position, rotationY, scale);
+  Float64List16 localModel() => rotationX == 0
+      ? Mat4.trs3(position, rotationY, scale.x, scale.y, scale.z)
+      : Mat4.trsEuler(position, rotationX, rotationY, scale.x);
 }
 
 /// A frame of scene state a game hands to the renderer.

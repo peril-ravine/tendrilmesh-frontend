@@ -103,6 +103,33 @@ abstract final class Mat4 {
     ]);
   }
 
+  /// Translation * rotationY * non-uniform scale.
+  static Float64List16 trs3(
+      Vec3 pos, double rotY, double sx, double sy, double sz) {
+    final c = _cos(rotY), s = _sin(rotY);
+    return Float64List16.fromList([
+      c * sx, 0, -s * sx, 0, //
+      0, sy, 0, 0, //
+      s * sz, 0, c * sz, 0, //
+      pos.x, pos.y, pos.z, 1,
+    ]);
+  }
+
+  /// Translation * rotX * rotY * scale — for tilted quads (ground
+  /// planes, ramps). rotX pitches the quad's local +Y toward -Z.
+  static Float64List16 trsEuler(
+      Vec3 pos, double rotX, double rotY, double scale) {
+    final cx = _cos(rotX), sx = _sin(rotX);
+    final cy = _cos(rotY), sy = _sin(rotY);
+    // R = Ry * Rx (yaw then pitch), column-major.
+    return Float64List16.fromList([
+      cy * scale, sy * sx * scale, -sy * cx * scale, 0, //
+      0, cx * scale, sx * scale, 0, //
+      sy * scale, -cy * sx * scale, cy * cx * scale, 0, //
+      pos.x, pos.y, pos.z, 1,
+    ]);
+  }
+
   static double _tan(double v) => _sin(v) / _cos(v);
 
   static double _sin(double v) {
