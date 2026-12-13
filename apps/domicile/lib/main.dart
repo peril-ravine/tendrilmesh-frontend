@@ -25,6 +25,14 @@ class DomicileApp {
   late ApiClient _apiClient;
   late AuthService _auth;
 
+  /// Site metadata from /site-config — drives branding and which
+  /// cross-surface cards/nav links render (village/social are opt-in
+  /// site flags; linking to them on nodes without the surface would
+  /// 404 for the user).
+  String _siteName = 'Trellis';
+  bool _villageOn = false;
+  bool _socialOn = false;
+
   Future<void> init() async {
     final apiUrl = document
             .querySelector('meta[name="api-url"]')
@@ -53,11 +61,34 @@ class DomicileApp {
       }
     }
 
+    await _loadSiteMeta();
+
     if (user == null) {
       _renderGate(host);
     } else {
       _renderShell(host, user);
     }
+  }
+
+  /// Pull the merged site config once — name for branding, `village`/
+  /// `social` flags for surface gating. Non-fatal: defaults keep the
+  /// account/self-service parts working on any node.
+  Future<void> _loadSiteMeta() async {
+    try {
+      final cfg = await _apiClient.getJson('/site-config');
+      final site = cfg['site'] is Map
+          ? (cfg['site'] as Map).cast<String, dynamic>()
+          : const <String, dynamic>{};
+      final name = site['name'] ?? cfg['name'] ?? cfg['title'];
+      if (name is String && name.isNotEmpty) _siteName = name;
+      bool flag(String key) {
+        final v = cfg[key] ?? site[key];
+        return v == true || v == 'true' || v == 1;
+      }
+
+      _villageOn = flag('village');
+      _socialOn = flag('social');
+    } catch (_) {}
   }
 
   HTMLElement _el(String tag, {String? className, String? text}) {
@@ -75,7 +106,7 @@ class DomicileApp {
       ..append(_el('h1', text: 'Domicile')
         ..style.cssText = 'font-size:1.6rem;margin-bottom:0.5rem;')
       ..append(_el('p',
-          text: 'Your personal space in the village. Sign in to continue.')
+          text: 'Your personal space on $_siteName. Sign in to continue.')
         ..style.cssText = 'opacity:0.7;margin-bottom:1.5rem;');
     final btn = _el('button', className: 'trellis-btn', text: 'Sign in');
     btn.onClick.listen((_) => showPortalSignIn());
@@ -100,18 +131,19 @@ class DomicileApp {
     brand
       ..append(_el('strong', text: 'Domicile')
         ..style.cssText = 'font-size:1.25rem;')
-      ..append(_el('span', text: ' thevillage')
+      ..append(_el('span', text: ' $_siteName')
         ..style.cssText = 'opacity:0.6;font-size:0.9rem;');
     final nav = _el('nav')
       ..style.cssText =
           'display:flex;gap:1rem;font-size:0.9rem;flex-wrap:wrap;';
-    for (final entry in [
+    final navLinks = <(String, String)>[
       ('Gateway', '/'),
-      ('Map', '/map'),
-      ('Village', '/village'),
-      ('Journal', '/journal'),
-      ('Social', '/social'),
-    ]) {
+      if (_villageOn) ('Map', '/map'),
+      if (_villageOn) ('Village', '/village'),
+      if (_villageOn) ('Journal', '/journal'),
+      if (_socialOn) ('Social', '/social'),
+    ];
+    for (final entry in navLinks) {
       final a = _el('a', text: entry.$1) as HTMLAnchorElement
         ..href = entry.$2
         ..style.cssText = 'color:inherit;text-decoration:none;opacity:0.85;';
@@ -197,25 +229,29 @@ class DomicileApp {
     wrap.append(site);
     _loadSiteStatus(siteBody);
 
-    // Village card
-    final village = _card('Village');
-    village.append(_row('Standing',
-        'Villages, neighbors, and the market live on the public site.'));
-    final vLink = _el('a', text: 'Open village →') as HTMLAnchorElement
-      ..href = '/village'
-      ..style.cssText = 'font-size:0.9rem;';
-    village.append(vLink);
-    wrap.append(village);
+    // Village card — only on village-hosting nodes.
+    if (_villageOn) {
+      final village = _card('Village');
+      village.append(_row('Standing',
+          'Villages, neighbors, and the market live on the public site.'));
+      final vLink = _el('a', text: 'Open village →') as HTMLAnchorElement
+        ..href = '/village'
+        ..style.cssText = 'font-size:0.9rem;';
+      village.append(vLink);
+      wrap.append(village);
+    }
 
-    // Social card
-    final social = _card('Social');
-    social..append(_row('Feed & circles',
-        'Posts, communities, and direct messages.'));
-    final sLink = _el('a', text: 'Open social →') as HTMLAnchorElement
-      ..href = '/social'
-      ..style.cssText = 'font-size:0.9rem;';
-    social.append(sLink);
-    wrap.append(social);
+    // Social card — only on social-enabled nodes.
+    if (_socialOn) {
+      final social = _card('Social');
+      social..append(_row('Feed & circles',
+          'Posts, communities, and direct messages.'));
+      final sLink = _el('a', text: 'Open social →') as HTMLAnchorElement
+        ..href = '/social'
+        ..style.cssText = 'font-size:0.9rem;';
+      social.append(sLink);
+      wrap.append(social);
+    }
 
     // Session card
     final session = _card('Session');
