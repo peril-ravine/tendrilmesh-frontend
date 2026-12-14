@@ -525,6 +525,88 @@ class OfficeApp {
         {'name': 'note', 'type': 'text', 'max_length': 300},
       ],
     },
+    'meeting': {
+      'fields': [
+        {'name': 'title', 'type': 'text', 'required': true, 'max_length': 200},
+        {
+          'name': 'scheduled_start',
+          'type': 'text',
+          'pattern': '^\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}',
+        },
+        {'name': 'agenda', 'type': 'textarea', 'max_length': 20000},
+        {'name': 'minutes', 'type': 'textarea', 'max_length': 20000},
+      ],
+    },
+    'shipment': {
+      'fields': [
+        {'name': 'title', 'type': 'text', 'required': true, 'max_length': 200},
+      ],
+    },
+    'event': {
+      'fields': [
+        {'name': 'title', 'type': 'text', 'required': true, 'max_length': 200},
+        {
+          'name': 'event_date',
+          'type': 'date',
+          'required': true,
+          'pattern': '^\\d{4}-\\d{2}-\\d{2}\$',
+        },
+        {
+          'name': 'start_time',
+          'type': 'text',
+          'pattern': '^\\d{2}:\\d{2}(:\\d{2})?\$',
+        },
+        {
+          'name': 'end_time',
+          'type': 'text',
+          'pattern': '^\\d{2}:\\d{2}(:\\d{2})?\$',
+        },
+        {'name': 'expected', 'type': 'number', 'min': 0},
+        {'name': 'location', 'type': 'text', 'max_length': 200},
+      ],
+    },
+    'venue': {
+      'fields': [
+        {'name': 'name', 'type': 'text', 'required': true},
+      ],
+    },
+    'project': {
+      'fields': [
+        {'name': 'title', 'type': 'text', 'required': true, 'max_length': 200},
+        {'name': 'series', 'type': 'text', 'max_length': 80},
+        {
+          'name': 'due_date',
+          'type': 'date',
+          'pattern': '^\\d{4}-\\d{2}-\\d{2}\$',
+        },
+        {
+          'name': 'stage',
+          'type': 'select',
+          'enum': ['active', 'paused', 'done', 'archived'],
+        },
+      ],
+    },
+    'task': {
+      'fields': [
+        {'name': 'text', 'type': 'text', 'required': true, 'max_length': 500},
+        {
+          'name': 'due',
+          'type': 'date',
+          'pattern': '^\\d{4}-\\d{2}-\\d{2}\$',
+        },
+        {'name': 'list', 'type': 'text', 'max_length': 100},
+      ],
+    },
+    'note': {
+      'fields': [
+        {'name': 'title', 'type': 'text', 'max_length': 200},
+      ],
+    },
+    'doc': {
+      'fields': [
+        {'name': 'title', 'type': 'text', 'required': true},
+      ],
+    },
   };
   List<Map<String, dynamic>> _notes = [];
   Map<String, dynamic>? _note;
@@ -2439,6 +2521,13 @@ class OfficeApp {
     }
 
     act('Save', () async {
+      final specErrors = officeFormValidate(_formSpecs['note'], {
+        'title': titleInput.value.trim(),
+      });
+      if (specErrors.isNotEmpty) {
+        _status(specErrors.values.first, true);
+        return;
+      }
       // Notes can't be emptied server-side — keep the blank-paragraph
       // floor so clearing the editor doesn't 422.
       var noteBody = _richValue(bodyWrap, 'body');
@@ -2865,6 +2954,14 @@ class OfficeApp {
           ..style.cssText = 'font-size:0.82rem;';
     Future<void> addTask() async {
       final text = textInput.value.trim();
+      final specErrors = officeFormValidate(_formSpecs['task'], {
+        'text': text,
+        'due': dueInput.value,
+      });
+      if (specErrors.isNotEmpty) {
+        _status(specErrors.values.first, true);
+        return;
+      }
       if (text.isEmpty) return;
       await _api.postJson('/studio/tasks', body: {
         'text': text,
@@ -3083,8 +3180,13 @@ class OfficeApp {
     form.querySelector('[data-submit]')?.addEventListener('click',
         ((Event _) { _guard(() async {
               final title = titleInput?.value.trim() ?? '';
-              if (title.isEmpty) {
-                _status('Give the meeting a title.', true);
+              final specErrors = officeFormValidate(
+                  _formSpecs['meeting'], {
+                'title': title,
+                'scheduled_start': exactInput?.value ?? '',
+              });
+              if (specErrors.isNotEmpty) {
+                _status(specErrors.values.first, true);
                 return;
               }
               final slots = slotInputs
@@ -4796,8 +4898,10 @@ class OfficeApp {
     form.querySelector('[data-submit]')?.addEventListener('click',
         ((Event _) { _guard(() async {
               final title = titleInput.value.trim();
-              if (title.isEmpty) {
-                _status('Give the shipment a title.', true);
+              final specErrors = officeFormValidate(
+                  _formSpecs['shipment'], {'title': title});
+              if (specErrors.isNotEmpty) {
+                _status(specErrors.values.first, true);
                 return;
               }
               final orderLines = ordersArea.value
@@ -5184,8 +5288,17 @@ class OfficeApp {
         ((Event _) { _guard(() async {
               final title = titleInput.value.trim();
               final date = dateInput.value;
-              if (title.isEmpty || date.isEmpty) {
-                _status('Title and date are required.', true);
+              final specErrors = officeFormValidate(
+                  _formSpecs['event'], {
+                'title': title,
+                'event_date': date,
+                'start_time': startInput.value,
+                'end_time': endInput.value,
+                'expected': expInput.value,
+                'location': locInput.value.trim(),
+              });
+              if (specErrors.isNotEmpty) {
+                _status(specErrors.values.first, true);
                 return;
               }
               final dollars = double.tryParse(expInput.value);
@@ -5317,6 +5430,19 @@ class OfficeApp {
           ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
     saveBtn.onClick.listen((_) => _guard(() async {
           final dollars = double.tryParse(expI.value);
+          final specErrors = officeFormValidate(
+              _formSpecs['event'], {
+            'title': '${e['title'] ?? ''}',
+            'event_date': dateI.value,
+            'start_time': startI.value,
+            'end_time': endI.value,
+            'expected': expI.value,
+            'location': locI.value.trim(),
+          });
+          if (specErrors.isNotEmpty) {
+            _status(specErrors.values.first, true);
+            return;
+          }
           await _api.putJson('/studio/events/$slug', body: {
             'event_date': dateI.value,
             'start_time': startI.value.isEmpty ? null : startI.value,
@@ -5957,8 +6083,10 @@ class OfficeApp {
       submit.textContent = v == null ? 'Create venue' : 'Save venue';
       submit.addEventListener('click', ((Event _) { _guard(() async {
             final name = nameI.value.trim();
-            if (name.isEmpty) {
-              _status('Name is required.', true);
+            final specErrors = officeFormValidate(
+                _formSpecs['venue'], {'name': name});
+            if (specErrors.isNotEmpty) {
+              _status(specErrors.values.first, true);
               return;
             }
             List<String> lines(String raw) => raw
@@ -6104,8 +6232,14 @@ class OfficeApp {
     form.querySelector('[data-submit]')?.addEventListener('click',
         ((Event _) { _guard(() async {
               final title = titleInput.value.trim();
-              if (title.isEmpty) {
-                _status('Title is required.', true);
+              final specErrors = officeFormValidate(
+                  _formSpecs['project'], {
+                'title': title,
+                'series': seriesInput.value.trim(),
+                'due_date': dueInput.value,
+              });
+              if (specErrors.isNotEmpty) {
+                _status(specErrors.values.first, true);
                 return;
               }
               final data = await _api.postJson('/studio/projects', body: {
@@ -6190,8 +6324,15 @@ class OfficeApp {
           ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
     saveBtn.onClick.listen((_) => _guard(() async {
           final title = titleI.value.trim();
-          if (title.isEmpty) {
-            _status('Title is required.', true);
+          final specErrors = officeFormValidate(
+              _formSpecs['project'], {
+            'title': title,
+            'series': seriesI.value.trim(),
+            'due_date': dueI.value,
+            'stage': stageSel.value,
+          });
+          if (specErrors.isNotEmpty) {
+            _status(specErrors.values.first, true);
             return;
           }
           await _api.putJson('/studio/projects/$slug', body: {
@@ -9624,6 +9765,11 @@ class OfficeApp {
     ], [
       ('Create draft', () async {
         final vals = _modalValues(overlay);
+        final specErrors = officeFormValidate(_formSpecs['doc'], vals);
+        if (specErrors.isNotEmpty) {
+          _status(specErrors.values.first, true);
+          return;
+        }
         final kind = vals['kind'] ?? 'article';
         if (_mediaKinds.contains(kind) && mediaList.isEmpty) {
           _status('Attach at least one file for $kind submissions.', true);
