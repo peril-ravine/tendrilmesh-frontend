@@ -334,7 +334,7 @@ class E2eeSession {
           convId: convId,
           wrapperUserId: e.wrappedByUserId,
           wrapperDeviceId: e.wrappedByDeviceId ?? '',
-          wrapperPublicKeyB64: _b64urlEncode(wrapperKey.publicKey),
+          wrapperPublicKeyB64: wrapperKey.publicKeyWire,
           epoch: e.epoch,
         );
         cached[e.epoch] = key;

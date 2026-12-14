@@ -22,6 +22,10 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
+import 'e2ee_schemes.dart';
+
+export 'e2ee_schemes.dart';
+
 /// Prefix marking an encrypted message/poll-label body on the wire.
 const kE2eePrefix = 'e2ee:';
 
@@ -93,22 +97,35 @@ class E2eeIdentity {
 }
 
 /// One registered device key as returned by GET /api/e2ee/keys.
+///
+/// [scheme] is the KEM suite tag parsed from the wire form — bare
+/// base64url keys are `x25519` (pre-agility canonical), `scheme:…`
+/// keys carry their tag. [publicKey] is always the raw key bytes.
 class E2eeDeviceKey {
   const E2eeDeviceKey({
     required this.userId,
     required this.deviceId,
     required this.publicKey,
+    this.scheme = 'x25519',
   });
 
   final int userId;
   final String deviceId;
   final Uint8List publicKey;
+  final String scheme;
 
-  factory E2eeDeviceKey.fromJson(Map<String, dynamic> json) => E2eeDeviceKey(
-        userId: (json['user_id'] as num?)?.toInt() ?? 0,
-        deviceId: '${json['device_id'] ?? ''}',
-        publicKey: _unb64u('${json['public_key'] ?? ''}'),
-      );
+  /// The wire form to send back to the node, if ever needed.
+  String get publicKeyWire => encodeE2eePublicKey(scheme, publicKey);
+
+  factory E2eeDeviceKey.fromJson(Map<String, dynamic> json) {
+    final parsed = parseE2eePublicKey('${json['public_key'] ?? ''}');
+    return E2eeDeviceKey(
+      userId: (json['user_id'] as num?)?.toInt() ?? 0,
+      deviceId: '${json['device_id'] ?? ''}',
+      publicKey: parsed.bytes,
+      scheme: parsed.scheme,
+    );
+  }
 }
 
 /// AES-256 conversation key (32 random bytes).
@@ -164,7 +181,11 @@ String _attAad(int convId, {int epoch = 0}) =>
     'trellis-e2ee-att:v1:$convId' + (epoch > 0 ? ':e$epoch' : '');
 
 /// Wrap [convKey] for one participant device. Returns the opaque
-/// base64url blob stored in conversation_key_envelopes.
+/// envelope string stored in conversation_key_envelopes.
+///
+/// The target's registered key scheme selects the KEM suite (X.10):
+/// x25519 targets get the legacy ECDH wrap bit-for-bit; other schemes
+/// produce a `scheme:base64url(kemCiphertext || aesGcmBox)` envelope.
 Future<String> wrapConversationKey({
   required E2eeIdentity wrapper,
   required ConversationKey convKey,
@@ -172,12 +193,21 @@ Future<String> wrapConversationKey({
   required E2eeDeviceKey target,
   int epoch = 0,
 }) async {
-  final shared = await wrapper.sharedSecret(target.publicKey);
+  final suite = kemSuiteForTag(target.scheme);
+  final enc = await suite.encapsulate(
+    wrapperPrivateKey: wrapper.privateSeed,
+    targetPublicKey: target.publicKey,
+  );
   final aadStr = _wrapAad(convId, target.userId, target.deviceId, epoch: epoch);
+  // Domain-separate non-x25519 wraps so a future suite can never
+  // collide with the classic KDF output. x25519 keeps the legacy info
+  // string unchanged.
+  final infoStr =
+      suite.tag == 'x25519' ? aadStr : '$aadStr:kem:${suite.tag}';
   final wrapKey = await _hkdf.deriveKey(
-    secretKey: SecretKeyData(shared),
+    secretKey: SecretKeyData(enc.sharedSecret),
     nonce: utf8.encode('trellis-e2ee-salt:v1'),
-    info: utf8.encode(aadStr),
+    info: utf8.encode(infoStr),
   );
   final blob = await _aesGcmCrypt(
     convKey.bytes,
@@ -185,11 +215,21 @@ Future<String> wrapConversationKey({
     aad: utf8.encode(aadStr),
     encrypt: true,
   );
-  return _b64u(blob);
+  final totalLen = enc.ciphertext.length + blob.length;
+  final payload = Uint8List(totalLen)
+    ..setRange(0, enc.ciphertext.length, enc.ciphertext)
+    ..setRange(enc.ciphertext.length, totalLen, blob);
+  final b64 = _b64u(payload);
+  return suite.tag == 'x25519' ? b64 : '${suite.tag}:$b64';
 }
 
 /// Unwrap a conversation key addressed to this device. The AAD context
 /// is the *recipient's* ids (what wrapConversationKey used as target).
+///
+/// The envelope's own `scheme:` tag selects the KEM suite; untagged
+/// envelopes are x25519. [kemPrivateKey] supplies this device's private
+/// key material for non-x25519 suites (x25519 always uses
+/// [recipient]'s seed); it is ignored by DH suites.
 Future<ConversationKey> unwrapEnvelope({
   required E2eeIdentity recipient,
   required int recipientUserId,
@@ -200,16 +240,36 @@ Future<ConversationKey> unwrapEnvelope({
   required String wrapperDeviceId,
   required String wrapperPublicKeyB64,
   int epoch = 0,
+  Uint8List? kemPrivateKey,
 }) async {
-  final shared = await recipient.sharedSecret(_unb64u(wrapperPublicKeyB64));
+  final (tag, payloadB64) = splitE2eeWireTag(wrappedKeyB64.trim());
+  final suite = kemSuiteForTag(tag);
+  final payload = _unb64u(payloadB64);
+  final ctLen = suite.ciphertextLength;
+  if (payload.length < ctLen) {
+    throw const FormatException('e2ee envelope shorter than KEM ciphertext');
+  }
+  final kemCt =
+      ctLen == 0 ? Uint8List(0) : Uint8List.sublistView(payload, 0, ctLen);
+  final box = ctLen == 0
+      ? payload
+      : Uint8List.sublistView(payload, ctLen);
+  final wrapperPub = parseE2eePublicKey(wrapperPublicKeyB64).bytes;
+  final shared = await suite.decapsulate(
+    privateKey: kemPrivateKey ?? recipient.privateSeed,
+    peerPublicKey: wrapperPub,
+    ciphertext: kemCt,
+  );
   final aadStr = _wrapAad(convId, recipientUserId, targetDeviceId, epoch: epoch);
+  final infoStr =
+      suite.tag == 'x25519' ? aadStr : '$aadStr:kem:${suite.tag}';
   final wrapKey = await _hkdf.deriveKey(
     secretKey: SecretKeyData(shared),
     nonce: utf8.encode('trellis-e2ee-salt:v1'),
-    info: utf8.encode(aadStr),
+    info: utf8.encode(infoStr),
   );
   final plain = await _aesGcmCrypt(
-    _unb64u(wrappedKeyB64),
+    box,
     key: wrapKey,
     aad: utf8.encode(aadStr),
     encrypt: false,
