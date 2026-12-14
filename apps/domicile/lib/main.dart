@@ -18,9 +18,11 @@ void main() {
   });
 }
 
-/// Domicile — the member self-service shell (Workstream P.4).
+/// Domicile — the member self-service shell (Workstream P.4, X.9).
 ///
-/// Thin by design: the site definition's `domicile` block declares
+/// Thin by design: chrome renders from the `domicile_gate` /
+/// `domicile_shell` / `domicile_app_links` templates (site-overridable
+/// via /api/templates), the site definition's `domicile` block declares
 /// which member views exist (`views: [{id, label?, requires?}]`), the
 /// shared [DomicileService] bind channel supplies the data, and each
 /// view id maps to a shared member-section renderer. Nothing here is
@@ -28,6 +30,7 @@ void main() {
 class DomicileApp {
   late ApiClient _apiClient;
   late AuthService _auth;
+  late TemplateService _templates;
 
   String _siteName = 'Trellis';
   bool _villageOn = false;
@@ -57,6 +60,15 @@ class DomicileApp {
     locator.register<ApiClient>(_apiClient);
     _auth = AuthService(_apiClient);
     _auth.initializeFromStorage();
+    _templates = TemplateService();
+
+    // Warm the chrome templates up front — renderFragmentCached is
+    // synchronous, so the bind handler can render app links per update.
+    await Future.wait([
+      _templates.fetch('domicile_gate'),
+      _templates.fetch('domicile_shell'),
+      _templates.fetch('domicile_app_links'),
+    ]);
 
     final host =
         (document.getElementById('app') as HTMLElement?) ?? document.body!;
@@ -78,7 +90,7 @@ class DomicileApp {
     await _loadSiteMeta();
 
     if (user == null) {
-      _renderGate(host);
+      await _renderGate(host);
     } else {
       await _renderShell(host, user);
     }
@@ -104,28 +116,24 @@ class DomicileApp {
     } catch (_) {}
   }
 
-  HTMLElement _el(String tag, {String? className, String? text}) {
-    final el = document.createElement(tag) as HTMLElement;
-    if (className != null) el.className = className;
-    if (text != null) el.textContent = text;
-    return el;
+  void _renderTemplate(HTMLElement host, String html) {
+    final tpl = document.createElement('template') as HTMLTemplateElement;
+    tpl.innerHTML = html.toJS;
+    host.append(tpl.content.cloneNode(true));
   }
 
-  void _renderGate(HTMLElement host) {
-    final wrap = _el('div')
-      ..style.cssText =
-          'max-width:520px;margin:12vh auto;padding:0 1.5rem;text-align:center;font-family:system-ui,sans-serif;';
-    wrap
-      ..append(_el('h1', text: _siteName)
-        ..style.cssText = 'font-size:1.6rem;margin-bottom:0.5rem;')
-      ..append(_el('p',
-          text: 'Member space — sign in to manage your account, '
-              'notifications, and bookings.')
-        ..style.cssText = 'opacity:0.7;margin-bottom:1.5rem;');
-    final btn = _el('button', className: 'trellis-btn', text: 'Sign in');
-    btn.onClick.listen((_) => showPortalSignIn());
-    wrap.append(btn);
-    host.append(wrap);
+  Future<void> _renderGate(HTMLElement host) async {
+    final html = await _templates.renderFragment('domicile_gate', {
+      'site_name': _siteName,
+    });
+    if (html == null) {
+      host.textContent = 'Member space unavailable.';
+      return;
+    }
+    _renderTemplate(host, html);
+    (host.querySelector('[data-domicile-signin]') as HTMLElement?)
+        ?.onClick
+        .listen((_) => showPortalSignIn());
   }
 
   Future<void> _renderShell(
@@ -133,93 +141,63 @@ class DomicileApp {
     final name = (user['name'] as String?) ?? 'Member';
     final svc = domicileService();
 
-    final wrap = _el('div', className: 'domicile-wrap')
-      ..style.cssText =
-          'max-width:960px;margin:0 auto;padding:2rem 1.5rem 4rem;font-family:system-ui,sans-serif;';
-
-    // Header — site brand + gated surface nav.
-    final head = _el('header')
-      ..style.cssText =
-          'display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;';
-    final brand = _el('div');
-    brand
-      ..append(_el('strong', text: 'Member space')
-        ..style.cssText = 'font-size:1.25rem;')
-      ..append(_el('span', text: ' $_siteName')
-        ..style.cssText = 'opacity:0.6;font-size:0.9rem;');
-    final nav = _el('nav')
-      ..style.cssText =
-          'display:flex;gap:1rem;font-size:0.9rem;flex-wrap:wrap;';
-    final navLinks = <(String, String)>[
-      ('Home', '/'),
-      if (_villageOn) ('Village', '/village'),
-      if (_socialOn) ('Social', '/social'),
-    ];
-    for (final entry in navLinks) {
-      final a = _el('a', text: entry.$1) as HTMLAnchorElement
-        ..href = entry.$2
-        ..style.cssText = 'color:inherit;text-decoration:none;opacity:0.85;';
-      nav.append(a);
+    final html = await _templates.renderFragment('domicile_shell', {
+      'site_name': _siteName,
+      'user_name': name,
+      'village': _villageOn,
+      'social': _socialOn,
+    });
+    if (html == null) {
+      host.textContent = 'Member space unavailable.';
+      return;
     }
-    head..append(brand)..append(nav);
-    wrap.append(head);
+    _renderTemplate(host, html);
 
-    // Greeting + app-switch row (dashboard/office/site from the `apps`
-    // bind key — the server decides availability per role).
-    final greet = _el('p')
-      ..style.cssText = 'font-size:0.95rem;opacity:0.8;margin:0 0 0.5rem;'
-      ..textContent = 'Signed in as $name.';
-    wrap.append(greet);
+    (host.querySelector('[data-domicile-signout]') as HTMLElement?)
+        ?.onClick
+        .listen((_) async {
+          await _auth.logout();
+          window.location.href = '/';
+        });
 
-    final appRow = _el('div')
-      ..className = 'domicile-apps'
-      ..style.cssText =
-          'display:flex;gap:1.25rem;font-size:0.9rem;margin-bottom:2rem;flex-wrap:wrap;';
-    final appHost = _el('span');
-    appHost.setAttribute('data-bind', 'apps');
-    appHost.hidden = true.toJS;
-    appRow.append(appHost);
-    final appLinks = <HTMLAnchorElement>[];
-    final emptyNote = _el('span', text: 'No workspaces available.')
-      ..style.cssText = 'opacity:0.6;';
+    // App-switch row — the `apps` bind key carries per-role
+    // availability; links re-render the fragment on each update.
+    final appsOut =
+        host.querySelector('[data-domicile-apps-out]') as HTMLElement?;
     svc.bind.registerMapHandler('apps', (p) {
-      for (final a in appLinks) {
-        a.remove();
-      }
-      appLinks.clear();
-      emptyNote.remove();
+      if (appsOut == null) return;
+      final links = <Map<String, String>>[];
       void link(String key, String label) {
         final entry = p[key];
         if (entry is! Map) return;
         if (entry['available'] != true) return;
         final href = (entry['href'] ?? '').toString();
         if (href.isEmpty) return;
-        final a = document.createElement('a') as HTMLAnchorElement
-          ..className = 'domicile-app-link'
-          ..href = href
-          ..textContent = label
-          ..style.cssText =
-              'color:inherit;text-decoration:none;border-bottom:1px solid rgba(128,128,128,0.4);padding-bottom:1px;';
-        appLinks.add(a);
-        appRow.append(a);
+        links.add({'label': label, 'href': href});
       }
 
       link('dashboard', 'Dashboard');
       link('office', 'Office');
       link('site', 'Site');
-      if (appLinks.isEmpty) appRow.append(emptyNote);
+      final frag = TemplateService.renderFragmentCached(
+          'domicile_app_links', {
+        'links': links,
+        'show_empty': links.isEmpty,
+      });
+      if (frag != null) appsOut.innerHTML = frag.toJS;
     });
-    wrap.append(appRow);
 
     // Views from the site definition — requires-gated, in declared
     // order. Each mounts its shared member-section renderer.
+    final viewsHost =
+        host.querySelector('[data-domicile-views]') as HTMLElement?;
     final views = await svc.views();
     final deps = DependencyService.instance;
     var mounted = 0;
     for (final view in views) {
       final id = (view['id'] ?? '').toString();
       final renderer = _viewRenderers[id];
-      if (id.isEmpty || renderer == null) continue;
+      if (id.isEmpty || renderer == null || viewsHost == null) continue;
 
       final requires = view['requires'];
       if (requires is Map &&
@@ -234,30 +212,17 @@ class DomicileApp {
         content: const <String, dynamic>{},
       );
       try {
-        wrap.append(renderer(section, null));
+        viewsHost.append(renderer(section, null));
         mounted++;
       } catch (e) {
         TrellisLogger.error('domicile view "$id" failed to render', e);
       }
     }
-    if (mounted == 0) {
-      wrap.append(_el('p',
-          text: 'No member views are configured for this site yet.')
-        ..style.cssText = 'opacity:0.7;');
+    if (mounted == 0 && viewsHost != null) {
+      viewsHost.innerHTML =
+          '<p style="opacity:0.7;">No member views are configured for this site yet.</p>'
+              .toJS;
     }
-
-    // Sign out
-    final foot = _el('div')
-      ..style.cssText = 'margin-top:2.5rem;text-align:center;';
-    final outBtn = _el('button', className: 'trellis-btn', text: 'Sign out');
-    outBtn.onClick.listen((_) async {
-      await _auth.logout();
-      window.location.href = '/';
-    });
-    foot.append(outBtn);
-    wrap.append(foot);
-
-    host.append(wrap);
 
     // Bind channel: scan mounted anchors, then poll. Sections
     // registered their map handlers during render; the hidden

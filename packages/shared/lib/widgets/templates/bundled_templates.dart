@@ -3355,4 +3355,37 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   </div>{{/if}}
 </div>
 ''',
+  // Domicile member-space chrome (Workstream X.9 / P.4) — mirrors
+  // trellis-node/storage/templates/domicile_*.html. The shell renders
+  // once per sign-in; app links re-render the fragment per bind update.
+  'domicile_gate': '''
+<div class="domicile-gate" style="max-width:520px;margin:12vh auto;padding:0 1.5rem;text-align:center;font-family:system-ui,sans-serif;">
+  <h1 style="font-size:1.6rem;margin-bottom:0.5rem;">{{site_name}}</h1>
+  <p style="opacity:0.7;margin-bottom:1.5rem;">Member space — sign in to manage your account, notifications, and bookings.</p>
+  <button type="button" class="trellis-btn" data-domicile-signin>Sign in</button>
+</div>
+''',
+  'domicile_shell': '''
+<div class="domicile-wrap" style="max-width:960px;margin:0 auto;padding:2rem 1.5rem 4rem;font-family:system-ui,sans-serif;">
+  <header style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;">
+    <div><strong style="font-size:1.25rem;">Member space</strong><span style="opacity:0.6;font-size:0.9rem;"> {{site_name}}</span></div>
+    <nav style="display:flex;gap:1rem;font-size:0.9rem;flex-wrap:wrap;">
+      <a href="/" style="color:inherit;text-decoration:none;opacity:0.85;">Home</a>
+      {{#if village}}<a href="/village" style="color:inherit;text-decoration:none;opacity:0.85;">Village</a>{{/if}}
+      {{#if social}}<a href="/social" style="color:inherit;text-decoration:none;opacity:0.85;">Social</a>{{/if}}
+    </nav>
+  </header>
+  <p style="font-size:0.95rem;opacity:0.8;margin:0 0 0.5rem;">Signed in as {{user_name}}.</p>
+  <div class="domicile-apps" style="display:flex;gap:1.25rem;font-size:0.9rem;margin-bottom:2rem;flex-wrap:wrap;">
+    <span data-bind="apps" hidden></span><span data-domicile-apps-out></span>
+  </div>
+  <div data-domicile-views></div>
+  <div style="margin-top:2.5rem;text-align:center;">
+    <button type="button" class="trellis-btn" data-domicile-signout>Sign out</button>
+  </div>
+</div>
+''',
+  'domicile_app_links': '''
+{{#each links}}<a class="domicile-app-link" href="{{href}}" style="color:inherit;text-decoration:none;border-bottom:1px solid rgba(128,128,128,0.4);padding-bottom:1px;">{{label}}</a>{{/each}}{{#if show_empty}}<span style="opacity:0.6;">No workspaces available.</span>{{/if}}
+''',
 };
