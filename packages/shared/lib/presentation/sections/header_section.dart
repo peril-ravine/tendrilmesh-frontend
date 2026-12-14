@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.header;
+library tendrilmesh_shared.presentation.sections.header;
 
 import 'dart:async';
 import 'dart:convert';
@@ -84,7 +84,7 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
     final navItems = content['navigation'] as List<dynamic>;
 
     // Hamburger toggle — the nav collapses behind it on narrow screens
-    // (see .header-nav-toggle in trellis.css).
+    // (see .header-nav-toggle in tendrilmesh.css).
     final toggle = document.createElement('button') as HTMLButtonElement
       ..type = 'button'
       ..className = 'header-nav-toggle'
@@ -185,7 +185,7 @@ Element renderHeaderSection(Section section, DesignTokens? designTokens) {
     header.append(authDiv);
   }
 
-  TrellisLogger.sectionInteraction('header', 'rendered');
+  TendrilMeshLogger.sectionInteraction('header', 'rendered');
   return header;
 }
 
@@ -271,7 +271,7 @@ String? _currentUserRole() {
 }
 
 void _handleLogout() {
-  TrellisLogger.userAction('header_logout_click');
+  TendrilMeshLogger.userAction('header_logout_click');
   // Revoke the access token server-side, then clear the FULL session —
   // including the refresh token. Leaving refresh_token behind lets the
   // 401 interceptor silently sign the user back in on the next visit.

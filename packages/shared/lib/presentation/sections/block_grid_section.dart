@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.block_grid;
+library tendrilmesh_shared.presentation.sections.block_grid;
 
 import 'dart:js_interop';
 

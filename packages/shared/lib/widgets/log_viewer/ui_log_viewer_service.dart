@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'package:web/web.dart';
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 
 class LogViewerService {
   final List<String> logLines = [];
@@ -15,16 +15,16 @@ class LogViewerService {
   Stream<String> get onNewLog => _logStreamController.stream;
 
   void initialize() {
-    TrellisLogger.info('Starting ui log stream BroadcastChannel listener');
+    TendrilMeshLogger.info('Starting ui log stream BroadcastChannel listener');
 
     // 1. Fetch initial diagnostic backlogs from internal storage cache
-    final logData = TrellisLogger.getLogs();
+    final logData = TendrilMeshLogger.getLogs();
     for (var entry in logData) {
       _processLogMap(entry);
     }
 
     // 2. Attach clean message receiver hook directly into the dedicated port
-    _logChannel = BroadcastChannel('trellis:logger_stream');
+    _logChannel = BroadcastChannel('tendrilmesh:logger_stream');
     _logChannel.onmessage = ((MessageEvent event) {
       final Object? jsData = event.data;
       if (jsData is JSObject) {

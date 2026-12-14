@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.blog_list;
+library tendrilmesh_shared.presentation.sections.blog_list;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

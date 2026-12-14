@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_messages;
+library tendrilmesh_shared.presentation.sections.member_messages;
 
 import 'dart:js_interop';
 
@@ -13,14 +13,14 @@ import 'member_section_common.dart';
 Element renderMemberMessagesSection(
     Section section, DesignTokens? designTokens) {
   final card = memberCard('Messages', id: 'member-messages');
-  final body = card.querySelector('.trellis-member-card-body') as HTMLElement;
+  final body = card.querySelector('.tendrilmesh-member-card-body') as HTMLElement;
 
   final list = document.createElement('div') as HTMLElement;
-  list.className = 'trellis-member-list';
+  list.className = 'tendrilmesh-member-list';
   body.appendChild(list);
 
   final empty = document.createElement('p') as HTMLElement;
-  empty.className = 'trellis-member-empty';
+  empty.className = 'tendrilmesh-member-empty';
   empty.textContent = 'No conversations yet.';
   empty.hidden = true.toJS;
   body.appendChild(empty);
@@ -36,7 +36,7 @@ Element renderMemberMessagesSection(
         sigOf: (c) =>
             '${c['last_message_at'] ?? ''}|${c['unread_count'] ?? 0}',
         update: (el, c) {
-          final value = el.querySelector('.trellis-member-row-value');
+          final value = el.querySelector('.tendrilmesh-member-row-value');
           if (value != null) writeText(value, _label(c));
           el.classList.toggle('is-unread',
               ((c['unread_count'] ?? 0) as num) > 0);
@@ -50,12 +50,12 @@ Element renderMemberMessagesSection(
 
 HTMLElement _buildRow(Map<String, dynamic> c) {
   final el = document.createElement('div') as HTMLElement;
-  el.className = 'trellis-member-row-item';
+  el.className = 'tendrilmesh-member-row-item';
   if (((c['unread_count'] ?? 0) as num) > 0) {
     el.classList.add('is-unread');
   }
   final value = document.createElement('span') as HTMLElement;
-  value.className = 'trellis-member-row-value';
+  value.className = 'tendrilmesh-member-row-value';
   value.textContent = _label(c);
   el.appendChild(value);
   return el;

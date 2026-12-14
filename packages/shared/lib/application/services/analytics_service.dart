@@ -1,4 +1,4 @@
-library trellis_shared.application.analytics_service;
+library tendrilmesh_shared.application.analytics_service;
 
 import 'dart:math';
 import 'package:web/web.dart';
@@ -28,10 +28,10 @@ class AnalyticsService {
   /// no side effects (call [start] to emit session_start).
   String get sessionId {
     final storage = window.localStorage;
-    var id = storage.getItem('trellis_session_id');
+    var id = storage.getItem('tendrilmesh_session_id');
     if (id == null) {
       id = _generateSessionId();
-      storage.setItem('trellis_session_id', id);
+      storage.setItem('tendrilmesh_session_id', id);
     }
     return id;
   }
@@ -40,7 +40,7 @@ class AnalyticsService {
   /// a brand-new session, emits `session_start`. Safe to call on every load.
   void start() {
     final storage = window.localStorage;
-    final isNew = storage.getItem('trellis_session_id') == null;
+    final isNew = storage.getItem('tendrilmesh_session_id') == null;
     // Touch the getter to lazily create the id.
     final _ = sessionId;
     if (isNew) {
@@ -56,7 +56,7 @@ class AnalyticsService {
   /// Emit an analytics event. Unknown types are ignored.
   void track(String eventType, {String? pageSlug, Map<String, dynamic>? metadata}) {
     if (!eventTypes.contains(eventType)) {
-      TrellisLogger.debug('Ignoring unknown analytics event: $eventType');
+      TendrilMeshLogger.debug('Ignoring unknown analytics event: $eventType');
       return;
     }
 
@@ -71,7 +71,7 @@ class AnalyticsService {
 
     // Fire-and-forget; never surface errors to the caller.
     _apiClient.post('/analytics/event', body: body).catchError((e) {
-      TrellisLogger.debug('Analytics event failed (ignored): $e');
+      TendrilMeshLogger.debug('Analytics event failed (ignored): $e');
       return '';
     });
   }

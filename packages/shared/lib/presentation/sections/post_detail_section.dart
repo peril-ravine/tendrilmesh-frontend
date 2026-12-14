@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.post_detail;
+library tendrilmesh_shared.presentation.sections.post_detail;
 
 import 'dart:js_interop';
 
@@ -27,7 +27,7 @@ Element renderPostDetailSection(
     return _renderNoirPostDetail(section);
   }
   final container = document.createElement('article');
-  container.className = 'post-detail trellis-widget-content';
+  container.className = 'post-detail tendrilmesh-widget-content';
 
   final content = section.content is Map
       ? (section.content as Map).cast<String, dynamic>()
@@ -184,7 +184,7 @@ Element _renderNoirPostDetail(Section section) {
       host.textContent = '';
       host.appendChild(_renderNoirPostDetailInner(section, merged));
     }).catchError((Object e) {
-      TrellisLogger.error('detail enrich failed', e);
+      TendrilMeshLogger.error('detail enrich failed', e);
       host.textContent = '';
       host.appendChild(_renderNoirPostDetailInner(section, item));
     });
@@ -452,7 +452,7 @@ void _renderPager(HTMLElement el, Map<String, dynamic> pager,
       ..textContent = '${idx + 1} / ${slugs.length}');
     addLink('next', idx + 1);
   }).catchError((Object e) {
-    TrellisLogger.warn('detail pager fetch failed: $e');
+    TendrilMeshLogger.warn('detail pager fetch failed: $e');
   });
 }
 
@@ -537,6 +537,6 @@ void _renderRelated(
     wrap.appendChild(grid);
     article.appendChild(wrap);
   }).catchError((Object e) {
-    TrellisLogger.error('related items fetch failed', e);
+    TendrilMeshLogger.error('related items fetch failed', e);
   });
 }

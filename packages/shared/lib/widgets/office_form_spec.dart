@@ -1,4 +1,4 @@
-library trellis_shared.widgets.office_form_spec;
+library tendrilmesh_shared.widgets.office_form_spec;
 
 /// Server-driven form specs (Workstream N).
 ///

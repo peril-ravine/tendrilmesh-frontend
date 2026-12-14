@@ -6,7 +6,7 @@
 /// install time, same pattern as [widgetRegistry] and the section
 /// registries. A site-def that declares one of these keys wins —
 /// customize the entry there, or set a non-map value to opt out.
-library trellis_shared.widgets.builtin_apps;
+library tendrilmesh_shared.widgets.builtin_apps;
 
 import 'widget_registry.dart';
 

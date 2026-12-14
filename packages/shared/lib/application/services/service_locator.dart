@@ -1,4 +1,4 @@
-library trellis_shared.application.service_locator;
+library tendrilmesh_shared.application.service_locator;
 
 /// A lightweight, type-safe service locator container
 class ServiceLocator {

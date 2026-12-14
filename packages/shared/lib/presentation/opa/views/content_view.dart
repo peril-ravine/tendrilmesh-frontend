@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:js_interop';
 
@@ -107,7 +107,7 @@ class OpaContentView extends OpaView {
       error = null;
     } catch (e) {
       error = 'Failed to load ${config.collection}: $e';
-      TrellisLogger.warn(error!);
+      TendrilMeshLogger.warn(error!);
     }
   }
 
@@ -256,17 +256,17 @@ class OpaContentView extends OpaView {
         try {
           OpaModal.wire(h);
         } catch (e) {
-          TrellisLogger.warn('modal wire failed: $e');
+          TendrilMeshLogger.warn('modal wire failed: $e');
         }
         try {
           OpaRichEditor.mount(h);
         } catch (e) {
-          TrellisLogger.warn('rich editor mount failed: $e');
+          TendrilMeshLogger.warn('rich editor mount failed: $e');
         }
         try {
           OpaImagePicker.wire(h);
         } catch (e) {
-          TrellisLogger.warn('image picker wire failed: $e');
+          TendrilMeshLogger.warn('image picker wire failed: $e');
         }
         // Live image preview
         h.addEventListener('input', ((web.Event e) {
@@ -317,7 +317,7 @@ class OpaContentView extends OpaView {
       await load();
       rerender();
     } catch (e) {
-      TrellisLogger.warn('Content save failed: $e');
+      TendrilMeshLogger.warn('Content save failed: $e');
       web.window.alert('Save failed: $e');
     }
   }
@@ -329,7 +329,7 @@ class OpaContentView extends OpaView {
       await load();
       rerender();
     } catch (e) {
-      TrellisLogger.warn('Content delete failed: $e');
+      TendrilMeshLogger.warn('Content delete failed: $e');
       web.window.alert('Delete failed: $e');
     }
   }

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:js_interop';
 
@@ -38,7 +38,7 @@ class OpaFanbaseView extends OpaView {
       _error = null;
     } catch (e) {
       _error = 'Failed to load fanbase: $e';
-      TrellisLogger.warn(_error!);
+      TendrilMeshLogger.warn(_error!);
     }
   }
 
@@ -189,7 +189,7 @@ class OpaFanbaseView extends OpaView {
       _groupLoading = false;
       _groupDetail = null;
       _groupId = null;
-      TrellisLogger.warn('Group detail failed: $e');
+      TendrilMeshLogger.warn('Group detail failed: $e');
       web.window.alert('Failed to load group: $e');
       rerender();
     }

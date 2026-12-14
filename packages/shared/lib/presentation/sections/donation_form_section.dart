@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.donation_form;
+library tendrilmesh_shared.presentation.sections.donation_form;
 
 import 'dart:convert';
 import 'dart:js_interop';
@@ -176,12 +176,12 @@ Element renderDonationFormSection(
       status.className = 'donation-form-status donation-form-ok';
       status.style.display = 'block';
       form.reset();
-      TrellisLogger.userAction('donation_submit');
+      TendrilMeshLogger.userAction('donation_submit');
     } catch (e) {
       status.textContent = apiErrorMessage(e);
       status.className = 'donation-form-status donation-form-error';
       status.style.display = 'block';
-      TrellisLogger.error('Donation submit failed', e);
+      TendrilMeshLogger.error('Donation submit failed', e);
     } finally {
       submit.disabled = false;
     }

@@ -1,20 +1,20 @@
-library trellis_domicile;
+library tendrilmesh_domicile;
 
 import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart';
-import 'package:trellis_shared/trellis_shared.dart';
-import 'package:trellis_shared/presentation/sections.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
+import 'package:tendrilmesh_shared/presentation/sections.dart';
 
 void main() {
   final appLogger = AppLogger()
-    ..setLevel(TrellisLogger.INFO)
+    ..setLevel(TendrilMeshLogger.INFO)
     ..addTransport(WebLogTransport());
   locator.register<AppLogger>(appLogger);
-  TrellisLogger.attach(appLogger);
+  TendrilMeshLogger.attach(appLogger);
   DomicileApp().init().catchError((error, stackTrace) {
-    TrellisLogger.error('Failed to initialize Domicile', error, stackTrace);
+    TendrilMeshLogger.error('Failed to initialize Domicile', error, stackTrace);
   });
 }
 
@@ -32,7 +32,7 @@ class DomicileApp {
   late AuthService _auth;
   late TemplateService _templates;
 
-  String _siteName = 'Trellis';
+  String _siteName = 'TendrilMesh';
   bool _villageOn = false;
   bool _socialOn = false;
 
@@ -215,7 +215,7 @@ class DomicileApp {
         viewsHost.append(renderer(section, null));
         mounted++;
       } catch (e) {
-        TrellisLogger.error('domicile view "$id" failed to render', e);
+        TendrilMeshLogger.error('domicile view "$id" failed to render', e);
       }
     }
     if (mounted == 0 && viewsHost != null) {

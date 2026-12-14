@@ -1,4 +1,4 @@
-library trellis_shared.presentation.components.canvas_engines.base;
+library tendrilmesh_shared.presentation.components.canvas_engines.base;
 
 import 'package:web/web.dart';
 import '../../../domain/value_objects/design_tokens.dart';

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.cart_panel;
+library tendrilmesh_shared.presentation.sections.cart_panel;
 
 import 'dart:js_interop';
 
@@ -11,7 +11,7 @@ import '../../infrastructure/logger.dart';
 
 /// Shopping cart + checkout — port of PerilRavine's ShoppingCart.vue and
 /// Checkout.vue, adapted to the node's per-item `/api/commerce/checkout`.
-/// Cart state lives in localStorage via [CartStore] (`trellis.cart`).
+/// Cart state lives in localStorage via [CartStore] (`tendrilmesh.cart`).
 ///
 /// Content options:
 ///   title       — heading (default 'Cart')
@@ -258,7 +258,7 @@ class _CartPanel {
         }
       } catch (e) {
         failures++;
-        TrellisLogger.error('cart checkout failed for ${item['id']}', e);
+        TendrilMeshLogger.error('cart checkout failed for ${item['id']}', e);
       }
     }
 

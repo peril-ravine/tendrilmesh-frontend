@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.sparkline;
+library tendrilmesh_shared.presentation.sections.sparkline;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

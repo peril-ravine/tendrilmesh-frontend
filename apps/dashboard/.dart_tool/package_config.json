@@ -350,6 +350,24 @@
       "languageVersion": "3.1"
     },
     {
+      "name": "tendrilmesh_engine",
+      "rootUri": "../../../packages/engine",
+      "packageUri": "lib/",
+      "languageVersion": "3.4"
+    },
+    {
+      "name": "tendrilmesh_shared",
+      "rootUri": "../../../packages/shared",
+      "packageUri": "lib/",
+      "languageVersion": "3.4"
+    },
+    {
+      "name": "tendrilmesh_village",
+      "rootUri": "../../../../tendrilmesh-village",
+      "packageUri": "lib/",
+      "languageVersion": "3.4"
+    },
+    {
       "name": "term_glyph",
       "rootUri": "file:///home/bruce/.pub-cache/hosted/pub.dev/term_glyph-1.2.2",
       "packageUri": "lib/",
@@ -372,24 +390,6 @@
       "rootUri": "file:///home/bruce/.pub-cache/hosted/pub.dev/test_core-0.6.18",
       "packageUri": "lib/",
       "languageVersion": "3.10"
-    },
-    {
-      "name": "trellis_engine",
-      "rootUri": "../../../packages/engine",
-      "packageUri": "lib/",
-      "languageVersion": "3.4"
-    },
-    {
-      "name": "trellis_shared",
-      "rootUri": "../../../packages/shared",
-      "packageUri": "lib/",
-      "languageVersion": "3.4"
-    },
-    {
-      "name": "trellis_village",
-      "rootUri": "../../../../trellis-village",
-      "packageUri": "lib/",
-      "languageVersion": "3.4"
     },
     {
       "name": "typed_data",
@@ -446,7 +446,7 @@
       "languageVersion": "3.4"
     },
     {
-      "name": "trellis_dashboard",
+      "name": "tendrilmesh_dashboard",
       "rootUri": "../",
       "packageUri": "lib/",
       "languageVersion": "3.4"

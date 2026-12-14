@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:js_interop';
 

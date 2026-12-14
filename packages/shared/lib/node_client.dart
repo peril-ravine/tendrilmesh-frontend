@@ -1,7 +1,7 @@
-/// Pure-Dart Trellis node client — REST API, models, and the Reverb
+/// Pure-Dart TendrilMesh node client — REST API, models, and the Reverb
 /// realtime client. Shared by the WASM frontend and the Flutter apps
-/// (via trellis_flutter_toolkit). No package:web / Flutter imports.
-library trellis_shared.node_client;
+/// (via tendrilmesh_flutter_toolkit). No package:web / Flutter imports.
+library tendrilmesh_shared.node_client;
 
 export 'mobile_client/api.dart';
 export 'mobile_client/models.dart';

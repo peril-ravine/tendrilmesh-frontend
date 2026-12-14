@@ -1,7 +1,7 @@
 /// Plain-Dart models mirroring the node JSON APIs. Kept dependency-free
 /// so they can move into a shared package later (the WASM frontend has
 /// its own DOM-bound equivalents).
-library trellis_shared.node.models;
+library tendrilmesh_shared.node.models;
 
 class Member {
   final int id;

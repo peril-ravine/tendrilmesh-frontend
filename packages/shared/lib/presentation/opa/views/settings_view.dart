@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -56,7 +56,7 @@ class OpaSettingsView extends OpaView {
       _villageError = '$e';
       _villageInfo = null;
       _hostState = null;
-      TrellisLogger.debug('Settings village load failed: $e');
+      TendrilMeshLogger.debug('Settings village load failed: $e');
     }
   }
 
@@ -79,7 +79,7 @@ class OpaSettingsView extends OpaView {
       await _loadVillage();
     } catch (e) {
       _villageError = 'Hosting change failed: $e';
-      TrellisLogger.warn('Village host toggle failed: $e');
+      TendrilMeshLogger.warn('Village host toggle failed: $e');
     } finally {
       _hosting = false;
       rerender();
@@ -94,7 +94,7 @@ class OpaSettingsView extends OpaView {
     } catch (e) {
       _commonsEnabled = null;
       _commonsError = 'Could not load commons state: $e';
-      TrellisLogger.warn('Commons state load failed: $e');
+      TendrilMeshLogger.warn('Commons state load failed: $e');
     }
   }
 
@@ -115,7 +115,7 @@ class OpaSettingsView extends OpaView {
       await _loadCommons();
     } catch (e) {
       _commonsError = 'Update failed: $e';
-      TrellisLogger.warn('Commons toggle failed: $e');
+      TendrilMeshLogger.warn('Commons toggle failed: $e');
     } finally {
       _commonsBusy = false;
       rerender();

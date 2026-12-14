@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.fan_join;
+library tendrilmesh_shared.presentation.sections.fan_join;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -19,7 +19,7 @@ import '../../infrastructure/logger.dart';
 Element renderFanJoinSection(
     Section section, DesignTokens? designTokens) {
   final container = document.createElement('div');
-  container.className = 'fan-join trellis-widget-content';
+  container.className = 'fan-join tendrilmesh-widget-content';
 
   final content = section.content is Map
       ? (section.content as Map).cast<String, dynamic>()
@@ -129,12 +129,12 @@ Element renderFanJoinSection(
       status.style.display = 'block';
       form.reset();
       subCheck.checked = true;
-      TrellisLogger.userAction('fan_join');
+      TendrilMeshLogger.userAction('fan_join');
     } catch (e) {
       status.textContent = apiErrorMessage(e);
       status.className = 'fan-join-status fan-join-error';
       status.style.display = 'block';
-      TrellisLogger.error('Fan join failed', e);
+      TendrilMeshLogger.error('Fan join failed', e);
     } finally {
       submit.disabled = false;
     }

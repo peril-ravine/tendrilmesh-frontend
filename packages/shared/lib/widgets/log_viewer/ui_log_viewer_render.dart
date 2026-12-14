@@ -1,5 +1,5 @@
 import 'package:web/web.dart';
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 
 HTMLDivElement initializeLogViewerRenderer(Map<String, dynamic> config) {
   // Read size strings directly from your localhost.json configuration file
@@ -19,13 +19,13 @@ HTMLDivElement initializeLogViewerRenderer(Map<String, dynamic> config) {
 
   // 1. Main UI Card Element Frame Container
   final card = document.createElement('div') as HTMLDivElement;
-  card.className = 'trellis-widget-card terminal-shell $styleClassName';
+  card.className = 'tendrilmesh-widget-card terminal-shell $styleClassName';
   card.style.width = w;
   card.style.height = h;
 
   // 3. Scrollable Screen Terminal Panel Body
   final logBody = document.createElement('div') as HTMLDivElement;
-  logBody.className = 'trellis-widget-content trellis-widget-content-uilog';
+  logBody.className = 'tendrilmesh-widget-content tendrilmesh-widget-content-uilog';
   logBody.style.padding = resolvedStyles['padding'] ?? '12px';
   logBody.style.fontFamily = 'monospace';
   logBody.style.color = resolvedStyles['textColor'] ?? '#4AF626';

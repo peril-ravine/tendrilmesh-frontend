@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.ui_kit;
+library tendrilmesh_shared.presentation.opa.ui_kit;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -10,7 +10,7 @@ import '../dom.dart';
 
 /// Shared DOM/HTML helpers for OPA dashboard views — consolidated port of
 /// the PerilRavine dashboard's `ui/dom.dart`, `ui/widgets.dart`, `ui/modal.dart`
-/// and `ui/tile.dart`, adapted to package:web and the Trellis design tokens.
+/// and `ui/tile.dart`, adapted to package:web and the TendrilMesh design tokens.
 class OpaDom {
   OpaDom._();
 
@@ -67,7 +67,7 @@ class OpaDom {
   }
 }
 
-/// HTML snippet builders — Tailwind-free; styles come from trellis.css
+/// HTML snippet builders — Tailwind-free; styles come from tendrilmesh.css
 /// `.opa-*` classes so views stay theme-consistent.
 class OpaWidgets {
   OpaWidgets._();

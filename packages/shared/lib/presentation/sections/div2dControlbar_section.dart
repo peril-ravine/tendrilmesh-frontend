@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.div2dControlBar;
+library tendrilmesh_shared.presentation.sections.div2dControlBar;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -11,7 +11,7 @@ import '../layout_switcher.dart';
 /// Render the 2D dashboard control bar.
 ///
 /// Mirrors [renderDiv3DControlBarSection] but uses `div2d` CSS classes. It
-/// listens on the same `trellis:canvas_orchestration` channel: category and
+/// listens on the same `tendrilmesh:canvas_orchestration` channel: category and
 /// widget buttons broadcast `focus` / `focus-item` actions that the paired
 /// `div2d` section consumes, and `notification` actions populate the drawer.
 Element renderDiv2DControlBarSection(
@@ -32,7 +32,7 @@ Element renderDiv2DControlBarSection(
   final notifications =
       ControlBarNotifications.attach(controlBar, prefix: 'div2d');
 
-  final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
+  final orchestratorChannel = BroadcastChannel('tendrilmesh:canvas_orchestration');
   onWidgetRemoved(controlBar, () {
     notifications.dispose();
     orchestratorChannel.close();

@@ -1,4 +1,4 @@
-library trellis_shared.application.dependency_service;
+library tendrilmesh_shared.application.dependency_service;
 
 import 'dart:async';
 import 'dart:convert';
@@ -94,7 +94,7 @@ class DependencyService {
         final body = await api.get(endpoint);
         met = _matches(body, spec);
       } catch (e) {
-        TrellisLogger.debug('Dependency check failed ($endpoint): $e');
+        TendrilMeshLogger.debug('Dependency check failed ($endpoint): $e');
         met = false;
       }
     }

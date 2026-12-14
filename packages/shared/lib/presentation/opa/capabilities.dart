@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.capabilities;
+library tendrilmesh_shared.presentation.opa.capabilities;
 
 import 'dart:async';
 

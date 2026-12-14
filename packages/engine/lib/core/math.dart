@@ -1,6 +1,6 @@
 /// Minimal column-major 4x4 + vec helpers — all the engine needs,
 /// nothing it doesn't. Column-major matches WebGL's default upload.
-library trellis_engine.core.math;
+library tendrilmesh_engine.core.math;
 
 class Vec3 {
   const Vec3(this.x, this.y, this.z);

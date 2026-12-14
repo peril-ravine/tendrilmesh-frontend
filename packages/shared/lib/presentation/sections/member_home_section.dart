@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_home;
+library tendrilmesh_shared.presentation.sections.member_home;
 
 import 'package:web/web.dart';
 
@@ -13,27 +13,27 @@ import 'member_section_common.dart';
 /// channel (map handlers, diff-gated writes).
 Element renderMemberHomeSection(Section section, DesignTokens? designTokens) {
   final card = memberCard('Welcome', id: 'member-home');
-  final body = card.querySelector('.trellis-member-card-body') as HTMLElement;
+  final body = card.querySelector('.tendrilmesh-member-card-body') as HTMLElement;
 
   final hello = document.createElement('p') as HTMLElement;
-  hello.className = 'trellis-member-hello';
+  hello.className = 'tendrilmesh-member-hello';
   body.appendChild(hello);
   writeText(hello, '…');
 
   final grid = document.createElement('div') as HTMLElement;
-  grid.className = 'trellis-member-chips';
+  grid.className = 'tendrilmesh-member-chips';
   body.appendChild(grid);
 
   // A chip per surface; each pairs a hidden bind anchor with a
   // guarded textContent update on its value cell.
   HTMLElement chip(String key, String label) {
     final el = document.createElement('div') as HTMLElement;
-    el.className = 'trellis-member-chip';
+    el.className = 'tendrilmesh-member-chip';
     final v = document.createElement('span') as HTMLElement;
-    v.className = 'trellis-member-chip-value';
+    v.className = 'tendrilmesh-member-chip-value';
     v.textContent = '…';
     final l = document.createElement('span') as HTMLElement;
-    l.className = 'trellis-member-chip-label';
+    l.className = 'tendrilmesh-member-chip-label';
     l.textContent = label;
     el..appendChild(v)..appendChild(l);
     grid.appendChild(el);

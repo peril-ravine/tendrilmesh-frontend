@@ -4,7 +4,7 @@
 /// override → node `storage/templates/` file → trusted mesh peers →
 /// these bundled copies → "template unavailable". Bundled templates
 /// keep first-load and offline rendering working; they should mirror
-/// the canonical copies shipped in `trellis-node/storage/templates/`.
+/// the canonical copies shipped in `tendrilmesh-node/storage/templates/`.
 library;
 
 const Map<String, String> bundledTemplates = {  'node_monitor': '''
@@ -126,7 +126,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <input name="notes" type="text" placeholder="Notes">
     <input type="hidden" name="status" value="active">
     <div>
-      <button type="button" class="trellis-btn trellis-btn-sm"
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
         data-post="/admin/venues" data-collect>Create venue</button>
     </div>
   </div>
@@ -143,16 +143,16 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   </div>
   <div style="display:flex;gap:6px;margin-top:4px;">
     {{#ifeq status active}}
-    <button type="button" class="trellis-btn trellis-btn-sm"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
       data-method="PUT" data-post="/admin/venues/{{id}}"
       data-body='{"status":"archived"}'>Archive</button>
     {{/ifeq}}
     {{#ifeq status archived}}
-    <button type="button" class="trellis-btn trellis-btn-sm"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
       data-method="PUT" data-post="/admin/venues/{{id}}"
       data-body='{"status":"active"}'>Restore</button>
     {{/ifeq}}
-    <button type="button" class="trellis-btn trellis-btn-sm venues-delete"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm venues-delete"
       data-method="DELETE" data-post="/admin/venues/{{id}}"
       data-confirm="Delete this venue?">Delete</button>
   </div>
@@ -183,7 +183,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <span style="font-size:0.7rem;padding:1px 6px;border-radius:8px;border:1px solid rgba(128,128,128,0.4);opacity:0.8;">
       {{#ifeq intake_status submitted}}intake ✓{{else}}{{intake_status}}{{/ifeq}}
     </span>
-    <button type="button" class="trellis-btn trellis-btn-sm"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
       data-detail="/booking/admin/intake?provider_id={{pid}}&client_user_id={{client_user_id}}">Intake</button>
   </div>
   {{else}}
@@ -211,32 +211,32 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <div style="font-size:0.72rem;opacity:0.65;">{{status}}{{#if intake_label}} · {{intake_label}}{{/if}}</div>
   </div>
   {{#ifeq status booked}}
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PATCH" data-post="/booking/admin/appointments/{{id}}"
     data-body='{"status":"confirmed"}'>Confirm</button>
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PATCH" data-post="/booking/admin/appointments/{{id}}"
     data-body='{"status":"completed"}'>Complete</button>
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PATCH" data-post="/booking/admin/appointments/{{id}}"
     data-body='{"status":"no_show"}'>No-show</button>
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PATCH" data-post="/booking/admin/appointments/{{id}}"
     data-body='{"status":"cancelled"}'>Cancel</button>
   {{/ifeq}}
   {{#ifeq status confirmed}}
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PATCH" data-post="/booking/admin/appointments/{{id}}"
     data-body='{"status":"completed"}'>Complete</button>
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PATCH" data-post="/booking/admin/appointments/{{id}}"
     data-body='{"status":"no_show"}'>No-show</button>
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PATCH" data-post="/booking/admin/appointments/{{id}}"
     data-body='{"status":"cancelled"}'>Cancel</button>
   {{/ifeq}}
   {{#ifeq intake_status required}}
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PATCH" data-post="/booking/admin/appointments/{{id}}"
     data-body='{"intake_status":"waived"}'>Waive intake</button>
   {{/ifeq}}
@@ -260,7 +260,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 </div>
 
 <details style="margin-bottom:10px;">
-  <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">+ Upload</summary>
+  <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">+ Upload</summary>
   <div data-form style="margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;">
     <input type="file" name="file" data-file="file" style="width:100%;margin-bottom:6px;">
     <input type="text" name="title" placeholder="Title (defaults to filename)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
@@ -271,7 +271,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <label style="font-size:0.8rem;display:flex;gap:6px;align-items:center;margin-bottom:8px;">
       <input type="checkbox" name="shared_with_client"> Share with client
     </label>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-upload="/booking/admin/documents">Upload</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-upload="/booking/admin/documents">Upload</button>
   </div>
 </details>
 {{else}}
@@ -289,12 +289,12 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <label title="Share with client" style="display:flex;align-items:center;">
     <input type="checkbox" name="shared_with_client" {{#if shared_with_client}}checked{{/if}}>
   </label>
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="PUT" data-collect data-post="/booking/admin/documents/{{id}}">Save</button>
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-download="/booking/documents/{{id}}/download"
     data-download-as="{{filename}}">Download</button>
-  <button type="button" class="trellis-btn trellis-btn-sm"
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
     data-method="DELETE" data-post="/booking/documents/{{id}}"
     data-confirm="Delete this document?">Delete</button>
 </div>
@@ -303,18 +303,18 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 {{/each}}
 ''',
   'music_manager': '''
-<div data-tab="tracks" class="trellis-btn trellis-btn-sm" style="cursor:pointer;">Tracks</div>
-<div data-tab="milestones" class="trellis-btn trellis-btn-sm" style="cursor:pointer;">Milestones</div>
-<div data-tab="links" class="trellis-btn trellis-btn-sm" style="cursor:pointer;">Song ↔ Project</div>
+<div data-tab="tracks" class="tendrilmesh-btn tendrilmesh-btn-sm" style="cursor:pointer;">Tracks</div>
+<div data-tab="milestones" class="tendrilmesh-btn tendrilmesh-btn-sm" style="cursor:pointer;">Milestones</div>
+<div data-tab="links" class="tendrilmesh-btn tendrilmesh-btn-sm" style="cursor:pointer;">Song ↔ Project</div>
 
 <div data-tab-pane="tracks" style="display:none;">
   <div data-form style="display:flex;gap:6px;padding:4px 0 8px;flex-wrap:wrap;">
-    <input name="song_slug" placeholder="song slug *" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <input name="name" placeholder="track name" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <input name="track_type" placeholder="type (master/stem/mixdown/alternate)" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <input name="url" placeholder="file URL / path *" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <input name="meta" placeholder="duration,bpm,key (e.g. 3:45,120,Amin)" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/song-tracks">Add track</button>
+    <input name="song_slug" placeholder="song slug *" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <input name="name" placeholder="track name" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <input name="track_type" placeholder="type (master/stem/mixdown/alternate)" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <input name="url" placeholder="file URL / path *" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <input name="meta" placeholder="duration,bpm,key (e.g. 3:45,120,Amin)" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/song-tracks">Add track</button>
   </div>
   {{#each tracks.data}}
   <div class="music-manager-row" style="padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.12);">
@@ -322,7 +322,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <div style="font-size:0.72rem;opacity:0.65;">
       {{track_type}}{{#if duration}} · {{duration}}{{/if}}{{#if bpm}} · {{bpm}} bpm{{/if}}{{#if key}} · {{key}}{{/if}}{{#if status}} · {{status}}{{/if}}
     </div>
-    <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;"
       data-method="DELETE" data-post="/admin/song-tracks/{{id}}"
       data-confirm="Delete this track?">Delete</button>
   </div>
@@ -331,10 +331,10 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 
 <div data-tab-pane="milestones" style="display:none;">
   <div data-form style="display:flex;gap:6px;padding:4px 0 8px;flex-wrap:wrap;">
-    <input name="project_slug" placeholder="project slug *" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <input name="title" placeholder="title *" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <input name="due_date" placeholder="due date (YYYY-MM-DD)" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <button type="button" class="trellis-btn trellis-btn-sm" data-body='{"status":"pending"}' data-collect data-post="/admin/milestones">Add milestone</button>
+    <input name="project_slug" placeholder="project slug *" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <input name="title" placeholder="title *" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <input name="due_date" placeholder="due date (YYYY-MM-DD)" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-body='{"status":"pending"}' data-collect data-post="/admin/milestones">Add milestone</button>
   </div>
   {{#each milestones.data}}
   <div class="music-manager-row" style="padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.12);">
@@ -344,21 +344,21 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     </div>
     <div style="display:flex;gap:6px;margin-top:4px;">
       {{#ifeq status pending}}
-      <button type="button" class="trellis-btn trellis-btn-sm"
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
         data-method="PUT" data-post="/admin/milestones/{{id}}"
         data-body='{"status":"in_progress"}'>→ in_progress</button>
       {{/ifeq}}
       {{#ifeq status in_progress}}
-      <button type="button" class="trellis-btn trellis-btn-sm"
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
         data-method="PUT" data-post="/admin/milestones/{{id}}"
         data-body='{"status":"complete"}'>→ complete</button>
       {{/ifeq}}
       {{#ifeq status complete}}
-      <button type="button" class="trellis-btn trellis-btn-sm"
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
         data-method="PUT" data-post="/admin/milestones/{{id}}"
         data-body='{"status":"pending"}'>→ pending</button>
       {{/ifeq}}
-      <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;"
         data-method="DELETE" data-post="/admin/milestones/{{id}}"
         data-confirm="Delete this milestone?">Delete</button>
     </div>
@@ -368,10 +368,10 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 
 <div data-tab-pane="links" style="display:none;">
   <div data-form style="display:flex;gap:6px;padding:4px 0 8px;flex-wrap:wrap;">
-    <input name="song_slug" placeholder="song slug *" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <input name="project_slug" placeholder="project slug *" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <input name="role" placeholder="role (single/b-side/demo)" class="trellis-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
-    <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/song-projects">Link</button>
+    <input name="song_slug" placeholder="song slug *" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <input name="project_slug" placeholder="project slug *" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <input name="role" placeholder="role (single/b-side/demo)" class="tendrilmesh-input" style="padding:5px 8px;font-size:0.8rem;min-width:0;">
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/song-projects">Link</button>
   </div>
   {{#each links.data}}
   <div class="music-manager-row" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.12);">
@@ -379,7 +379,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <div style="font-size:0.85rem;font-weight:600;">{{song_slug}} ↔ {{project_slug}}</div>
       {{#if role}}<div style="font-size:0.72rem;opacity:0.65;">{{role}}</div>{{/if}}
     </div>
-    <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;"
       data-method="DELETE" data-confirm="Unlink this song and project?"
       data-post="/admin/song-projects?song_slug={{song_slug}}&project_slug={{project_slug}}">Unlink</button>
   </div>
@@ -418,7 +418,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
             <select name="role" style="padding:3px 6px;font-size:0.8rem;">
               {{#each role_options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{value}}</option>{{/each}}
             </select>
-            <button type="button" class="trellis-btn trellis-btn-sm"
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
               data-method="PUT" data-collect data-post="/users/{{id}}/role">Set</button>
           </div>
         </td>
@@ -427,23 +427,23 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
             <select name="org_tier" style="padding:3px 6px;font-size:0.8rem;">
               {{#each tier_options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
             </select>
-            <button type="button" class="trellis-btn trellis-btn-sm"
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
               data-method="PUT" data-collect data-post="/users/{{id}}/tier">Set</button>
           </div>
         </td>
         <td style="padding:6px;">
-          <button type="button" class="trellis-btn trellis-btn-sm" title="View permissions"
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" title="View permissions"
             data-detail="/users/{{id}}/permissions">🔑</button>
-          <button type="button" class="trellis-btn trellis-btn-sm"
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
             data-method="PUT" data-prompt="Permissions for {{email}} (comma-separated):"
             data-prompt-field="permissions" data-post="/users/{{id}}/permissions">Perms</button>
-          <button type="button" class="trellis-btn trellis-btn-sm" title="Grant badge"
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" title="Grant badge"
             data-method="PUT" data-prompt="Badge to grant {{email}}:"
             data-prompt-field="badge" data-post="/users/{{id}}/badges">Badge</button>
-          <button type="button" class="trellis-btn trellis-btn-sm" title="Revoke badge"
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" title="Revoke badge"
             data-method="DELETE" data-prompt="Badge to revoke from {{email}}:"
             data-prompt-field="badge" data-post="/users/{{id}}/badges">Revoke</button>
-          <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;"
             data-method="DELETE" data-post="/users/{{id}}"
             data-confirm="Delete user {{email}}?">Delete</button>
         </td>
@@ -455,7 +455,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <div data-detail-out style="margin-top:10px;display:none;"></div>
 
   <details style="margin-top:14px;">
-    <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">+ Add User</summary>
+    <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">+ Add User</summary>
     <div data-form style="margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;display:flex;gap:6px;flex-wrap:wrap;">
       <input name="name" placeholder="Name *" required style="padding:5px 8px;font-size:0.8rem;min-width:140px;">
       <input name="email" type="email" autocomplete="off" placeholder="Email *" required style="padding:5px 8px;font-size:0.8rem;min-width:180px;">
@@ -464,7 +464,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <select name="role" style="padding:5px 8px;font-size:0.8rem;">
         {{#each users.assignable_roles}}<option value="{{.}}">{{.}}</option>{{/each}}
       </select>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/users">Create</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/users">Create</button>
     </div>
   </details>
 </div>
@@ -485,7 +485,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <option value="1">Developers</option>
       <option value="0">Non-developers</option>
     </select>
-    <button type="button" class="trellis-btn trellis-btn-sm"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
       data-method="POST" data-post="/admin/network/users/sync"
       data-confirm="Sync the user directory from all reachable nodes?">⟳ Sync now</button>
   </div>
@@ -524,7 +524,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         </td>
         <td style="padding:6px;font-size:0.8rem;opacity:0.8;">{{last_activity}}</td>
         <td style="padding:6px;">
-          <button type="button" class="trellis-btn trellis-btn-sm"
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
             data-method="POST"
             data-prompt="New password for {{email}} on {{node.display_name}} (min 8 chars):"
             data-prompt-field="password"
@@ -551,23 +551,23 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         style="width:100px;height:100px;object-fit:cover;border-radius:4px;margin-bottom:8px;">
       <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
         {{#if user.avatar_url}}
-        <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;"
           data-method="DELETE" data-post="/profile/avatar">Remove Avatar</button>
         {{/if}}
         <details style="display:inline-block;">
-          <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">Upload New Avatar</summary>
+          <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">Upload New Avatar</summary>
           <div style="margin-top:6px;">
             <input type="file" name="avatar" data-file="avatar" accept="image/*" style="font-size:0.8rem;">
-            <button type="button" class="trellis-btn trellis-btn-sm" data-upload="/profile/avatar">Upload</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-upload="/profile/avatar">Upload</button>
           </div>
         </details>
         <details style="display:inline-block;">
-          <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">Choose from Existing</summary>
+          <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">Choose from Existing</summary>
           <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
             {{#each assets}}
             <div style="text-align:center;">
               <img src="{{url}}" style="width:48px;height:48px;object-fit:cover;border-radius:4px;display:block;">
-              <button type="button" class="trellis-btn trellis-btn-sm"
+              <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
                 data-method="POST" data-post="/profile/avatar/set"
                 data-body='{"asset_id":{{id}}}'>Use</button>
             </div>
@@ -581,7 +581,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <div style="margin-bottom:12px;">
       <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
       {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:4px;">{{description}}</div>{{/if}}
-      <textarea name="{{name}}" class="trellis-input"
+      <textarea name="{{name}}" class="tendrilmesh-input"
         style="width:100%;min-height:80px;box-sizing:border-box;"{{#if maxLength}} maxlength="{{maxLength}}"{{/if}}>{{value}}</textarea>
     </div>
     {{else}}
@@ -589,20 +589,20 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <div style="margin-bottom:12px;">
       <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
       {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:4px;">{{description}}</div>{{/if}}
-      <input type="url" name="{{name}}" value="{{value}}" class="trellis-input" style="width:100%;box-sizing:border-box;">
+      <input type="url" name="{{name}}" value="{{value}}" class="tendrilmesh-input" style="width:100%;box-sizing:border-box;">
     </div>
     {{else}}
     {{#ifeq type email}}
     <div style="margin-bottom:12px;">
       <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
       {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:4px;">{{description}}</div>{{/if}}
-      <input type="email" name="{{name}}" value="{{value}}" class="trellis-input" style="width:100%;box-sizing:border-box;">
+      <input type="email" name="{{name}}" value="{{value}}" class="tendrilmesh-input" style="width:100%;box-sizing:border-box;">
     </div>
     {{else}}
     <div style="margin-bottom:12px;">
       <label style="display:block;margin-bottom:4px;">{{label}}{{#if required}} *{{/if}}</label>
       {{#if description}}<div style="font-size:0.72rem;opacity:0.6;margin-bottom:4px;">{{description}}</div>{{/if}}
-      <input type="text" name="{{name}}" value="{{value}}" class="trellis-input" style="width:100%;box-sizing:border-box;">
+      <input type="text" name="{{name}}" value="{{value}}" class="tendrilmesh-input" style="width:100%;box-sizing:border-box;">
     </div>
     {{/ifeq}}
     {{/ifeq}}
@@ -612,29 +612,29 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 
   <div style="margin-bottom:12px;">
     <label style="display:block;margin-bottom:4px;">Name *</label>
-    <input type="text" name="name" value="{{user.name}}" required class="trellis-input" style="width:100%;box-sizing:border-box;">
+    <input type="text" name="name" value="{{user.name}}" required class="tendrilmesh-input" style="width:100%;box-sizing:border-box;">
   </div>
   <div style="margin-bottom:12px;">
     <label style="display:block;margin-bottom:4px;">Email *</label>
-    <input type="email" name="email" value="{{user.email}}" required class="trellis-input" style="width:100%;box-sizing:border-box;">
+    <input type="email" name="email" value="{{user.email}}" required class="tendrilmesh-input" style="width:100%;box-sizing:border-box;">
   </div>
   <div style="margin-bottom:12px;">
     <label style="display:block;margin-bottom:4px;">New password (leave blank to keep)</label>
-    <input type="password" name="password" autocomplete="new-password" class="trellis-input" style="width:100%;box-sizing:border-box;">
+    <input type="password" name="password" autocomplete="new-password" class="tendrilmesh-input" style="width:100%;box-sizing:border-box;">
   </div>
   <div style="margin-bottom:12px;">
     <label style="display:block;margin-bottom:4px;">Confirm new password</label>
-    <input type="password" name="password_confirmation" autocomplete="new-password" class="trellis-input" style="width:100%;box-sizing:border-box;">
+    <input type="password" name="password_confirmation" autocomplete="new-password" class="tendrilmesh-input" style="width:100%;box-sizing:border-box;">
   </div>
 
-  <button type="button" class="trellis-btn trellis-btn-sm" data-collect
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect
     data-method="PUT" data-post="/auth/profile">Save Profile</button>
 </div>
 ''',
   'commerce_admin': '''
-<div data-tab="orders" class="trellis-btn trellis-btn-sm" style="cursor:pointer;">Orders</div>
-<div data-tab="donations" class="trellis-btn trellis-btn-sm" style="cursor:pointer;">Donations</div>
-<div data-tab="settings" class="trellis-btn trellis-btn-sm" style="cursor:pointer;">Payment links</div>
+<div data-tab="orders" class="tendrilmesh-btn tendrilmesh-btn-sm" style="cursor:pointer;">Orders</div>
+<div data-tab="donations" class="tendrilmesh-btn tendrilmesh-btn-sm" style="cursor:pointer;">Donations</div>
+<div data-tab="settings" class="tendrilmesh-btn tendrilmesh-btn-sm" style="cursor:pointer;">Payment links</div>
 
 <div data-tab-pane="orders" style="display:none;">
   <select data-set="sale_status" data-refresh
@@ -667,7 +667,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <option value="fulfilled"{{#ifeq fulfillment_status fulfilled}} selected{{/ifeq}}>fulfilled</option>
         <option value="shipped"{{#ifeq fulfillment_status shipped}} selected{{/ifeq}}>shipped</option>
       </select>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect
         data-method="PUT" data-post="/admin/merch-sales/{{id}}">Save</button>
     </div>
   </div>
@@ -686,7 +686,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       · {{payment_method}} · {{status}}{{#if message}} — {{message}}{{/if}}
     </div>
     {{#if acknowledged}}{{else}}
-    <button type="button" class="trellis-btn trellis-btn-sm" style="margin-top:4px;"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="margin-top:4px;"
       data-method="PUT" data-post="/admin/donations/{{id}}"
       data-body='{"acknowledge":true}'>Acknowledge</button>
     {{/if}}
@@ -709,7 +709,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <label style="font-size:0.78rem;display:flex;gap:4px;align-items:center;white-space:nowrap;">
         <input type="checkbox" name="is_active"{{#if is_active}} checked{{/if}}> active
       </label>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect
         data-method="PUT" data-post="/admin/payment-settings">Save</button>
     </div>
   </div>
@@ -727,7 +727,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 </div>
 
 <details style="margin-bottom:10px;">
-  <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">+ Note</summary>
+  <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">+ Note</summary>
   <div data-form style="margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;">
     <select name="client_user_id" style="width:100%;margin-bottom:6px;padding:5px 8px;font-size:0.8rem;">
       <option value="">Select client…</option>
@@ -743,7 +743,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <option value="practitioner">Practitioner only</option>
       <option value="client_summary">Share summary with client</option>
     </select>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-collect
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect
       data-post="/booking/admin/notes">Save note</button>
   </div>
 </details>
@@ -761,7 +761,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     </span>
     <span style="flex:1;"></span>
     <details style="display:inline-block;">
-      <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">Edit</summary>
+      <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">Edit</summary>
       <div data-form style="margin-top:6px;padding:8px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;">
         <textarea name="body" rows="4"
           style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:6px 8px;font-size:0.85rem;background:var(--bg-secondary,#1a1a1a);border:1px solid var(--border);border-radius:4px;color:inherit;">{{body}}</textarea>
@@ -772,11 +772,11 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <select name="appointment_id" style="width:100%;margin-bottom:8px;padding:5px 8px;font-size:0.8rem;">
           {{#each appointment_options}}<option value="{{value}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
         </select>
-        <button type="button" class="trellis-btn trellis-btn-sm" data-collect
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect
           data-method="PUT" data-post="/booking/admin/notes/{{id}}">Update note</button>
       </div>
     </details>
-    <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;"
       data-method="DELETE" data-post="/booking/admin/notes/{{id}}"
       data-confirm="Delete this note?">Delete</button>
   </div>
@@ -790,11 +790,11 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'site_configurator': '''
 <div style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
   <div data-tab-bar style="display:flex;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border,#e9ecef);">
-    <button type="button" class="trellis-btn trellis-btn-sm" data-tab="pages">Pages and Routes</button>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-tab="users">User configuration</button>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-tab="website">Website configuration</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-tab="pages">Pages and Routes</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-tab="users">User configuration</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-tab="website">Website configuration</button>
     <span style="flex:1"></span>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-refresh>↻ Refresh</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-refresh>↻ Refresh</button>
   </div>
 
   <div data-tab-pane="pages" style="flex:1;overflow:hidden;">
@@ -803,7 +803,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <div style="width:220px;border-right:1px solid var(--border,#e9ecef);overflow-y:auto;padding:12px;">
       <div style="font-weight:600;margin-bottom:8px;">Pages</div>
       {{#each ws.pages}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="page={{slug}}" style="display:block;width:100%;text-align:left;margin-bottom:4px;{{#ifeq selected true}}font-weight:700;{{/ifeq}}">{{title}}</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="page={{slug}}" style="display:block;width:100%;text-align:left;margin-bottom:4px;{{#ifeq selected true}}font-weight:700;{{/ifeq}}">{{title}}</button>
       {{/each}}
     </div>
     <div style="flex:1;overflow-y:auto;padding:16px;">
@@ -819,7 +819,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
             {{#if editor}}
             <details style="position:relative;">
               <summary style="cursor:pointer;font-size:0.75rem;opacity:0.8;list-style:none;">✏️ Edit content</summary>
-              <div style="position:absolute;right:0;top:100%;z-index:6;background:var(--trellis-bg,#1a1a1a);border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:12px;width:340px;max-height:60vh;overflow-y:auto;">
+              <div style="position:absolute;right:0;top:100%;z-index:6;background:var(--tendrilmesh-bg,#1a1a1a);border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:12px;width:340px;max-height:60vh;overflow-y:auto;">
                 <div style="font-size:0.78rem;font-weight:600;margin-bottom:8px;">Edit content — {{editor.type}}</div>
                 <form data-form style="display:flex;flex-direction:column;gap:8px;">
                   {{#ifeq editor.method POST}}
@@ -840,12 +840,12 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
                   {{/ifeq}}
                   {{/ifeq}}
                   {{/each}}
-                  <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="{{editor.save_url}}" data-method="{{editor.method}}">Save content</button>
+                  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="{{editor.save_url}}" data-method="{{editor.method}}">Save content</button>
                 </form>
               </div>
             </details>
             {{/if}}
-            <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/pages/{{ws.page}}/sections/{{id}}" data-confirm="Delete this section?">❌</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/pages/{{ws.page}}/sections/{{id}}" data-confirm="Delete this section?">❌</button>
           </div>
         </div>
         {{/each}}
@@ -887,7 +887,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           <option value="">No parent</option>
           {{#each orgs.organization_units}}<option value="{{id}}">{{name}}</option>{{/each}}
         </select>
-        <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/organization-units">Create</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/organization-units">Create</button>
       </form>
     </details>
 
@@ -901,12 +901,12 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <div style="display:flex;gap:6px;">
           <details style="position:relative;">
             <summary style="cursor:pointer;font-size:0.75rem;opacity:0.8;list-style:none;">Members</summary>
-            <div style="position:absolute;right:0;top:100%;z-index:6;background:var(--trellis-bg,#1a1a1a);border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:12px;width:360px;">
+            <div style="position:absolute;right:0;top:100%;z-index:6;background:var(--tendrilmesh-bg,#1a1a1a);border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:12px;width:360px;">
               <div style="font-size:0.78rem;font-weight:600;margin-bottom:8px;">Members</div>
               {{#each member_rows}}
               <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:0.78rem;">
                 <span>{{name}} <small style="opacity:0.6;">{{email}}{{#if title}} · {{title}}{{/if}}</small></span>
-                <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="{{remove_url}}" data-confirm="Remove this member?">✕</button>
+                <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="{{remove_url}}" data-confirm="Remove this member?">✕</button>
               </div>
               {{else}}
               <div style="font-size:0.75rem;opacity:0.6;">No members yet.</div>
@@ -916,11 +916,11 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
                   {{#each member_options}}<option value="{{value}}">{{label}}</option>{{/each}}
                 </select>
                 <input name="title" type="text" placeholder="Title" style="width:90px;font-size:0.75rem;padding:4px 6px;">
-                <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/organization-units/{{id}}/members">Add</button>
+                <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/organization-units/{{id}}/members">Add</button>
               </form>
             </div>
           </details>
-          <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/organization-units/{{id}}" data-confirm="Delete this organization unit?">🗑</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/organization-units/{{id}}" data-confirm="Delete this organization unit?">🗑</button>
         </div>
       </div>
     </div>
@@ -935,7 +935,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <label style="font-size:0.78rem;font-weight:600;">Site title<input name="site_title" type="text" value="{{site.site.title}}" style="width:100%;margin-top:3px;padding:6px 8px;font-size:0.82rem;"></label>
       <label style="font-size:0.78rem;font-weight:600;">Site description<textarea name="site_description" rows="3" style="width:100%;margin-top:3px;padding:6px 8px;font-size:0.82rem;">{{site.site.description}}</textarea></label>
       <label style="font-size:0.78rem;font-weight:600;">Theme<input name="site_theme" type="text" value="{{site.site.theme}}" style="width:100%;margin-top:3px;padding:6px 8px;font-size:0.82rem;"></label>
-      <div><button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/site-config" data-method="PUT">💾 Save general settings</button></div>
+      <div><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/site-config" data-method="PUT">💾 Save general settings</button></div>
     </form>
 
     <h3 style="margin:0 0 8px 0;padding-top:16px;border-top:1px solid var(--border,#e9ecef);">🎨 Theme &amp; design tokens</h3>
@@ -944,7 +944,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       {{#each tokens.token_rows}}
       <label style="font-size:0.72rem;">{{category}}.{{key}}<input type="text" name="{{dot_key}}" value="{{value}}" style="width:100%;margin-top:2px;padding:5px 8px;font-size:0.78rem;"></label>
       {{/each}}
-      <div style="grid-column:1/-1;"><button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/design-tokens" data-method="PUT">💾 Save design tokens</button></div>
+      <div style="grid-column:1/-1;"><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/design-tokens" data-method="PUT">💾 Save design tokens</button></div>
     </form>
   </div>
 </div>
@@ -954,7 +954,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 <div style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;overflow-y:auto;">
   {{#if grid.week_label}}
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-    <span class="trellis-widget-title">Availability</span>
+    <span class="tendrilmesh-widget-title">Availability</span>
     <div style="display:flex;align-items:center;gap:6px;">
       <select name="provider_id" data-set="pid" data-refresh style="font-size:0.8rem;padding:2px 4px;">
         {{#each providers}}
@@ -962,15 +962,15 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         {{/each}}
       </select>
       <span style="font-size:0.8rem;font-weight:600;">{{grid.week_label}}</span>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-refresh>↻</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-refresh>↻</button>
     </div>
   </div>
 
   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
-    <button type="button" class="trellis-btn trellis-btn-sm" data-var="tool=open">+ Hours</button>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-var="tool=off">Block</button>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-var="tool=vacation">Vacation</button>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-var="tool=">Clear</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="tool=open">+ Hours</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="tool=off">Block</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="tool=vacation">Vacation</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="tool=">Clear</button>
     <span style="font-size:0.72rem;opacity:0.6;">pick a tool, then drag across a day (vacation: click a day)</span>
   </div>
 
@@ -990,7 +990,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     {{/each}}
   </div>
 
-  <div class="trellis-widget-title" style="margin-bottom:4px;">Weekly hours</div>
+  <div class="tendrilmesh-widget-title" style="margin-bottom:4px;">Weekly hours</div>
   {{#if grid.weekly_blocks}}
   <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px;">
     {{#each grid.weekly_blocks}}
@@ -1001,18 +1001,18 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <span style="opacity:0.6;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{skills_label}}</span>
       <span style="opacity:{{#ifeq active true}}1{{else}}0.4{{/ifeq}};">{{#ifeq active true}}active{{else}}inactive{{/ifeq}}</span>
       {{#ifeq active true}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="{{edit_url}}" data-method="PUT" data-body='{"active":0}'>Deactivate</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="{{edit_url}}" data-method="PUT" data-body='{"active":0}'>Deactivate</button>
       {{else}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="{{edit_url}}" data-method="PUT" data-body='{"active":1}'>Activate</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="{{edit_url}}" data-method="PUT" data-body='{"active":1}'>Activate</button>
       {{/ifeq}}
       <details style="position:relative;">
         <summary style="cursor:pointer;font-size:0.72rem;opacity:0.7;list-style:none;">edit</summary>
-        <form data-form style="position:absolute;right:0;top:100%;z-index:5;background:var(--trellis-bg,#1a1a1a);border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:8px;display:flex;gap:6px;align-items:center;width:280px;">
+        <form data-form style="position:absolute;right:0;top:100%;z-index:5;background:var(--tendrilmesh-bg,#1a1a1a);border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:8px;display:flex;gap:6px;align-items:center;width:280px;">
           <input name="service_ids" type="text" value="{{service_ids_csv}}" placeholder="service ids, comma-separated (empty = all)" style="flex:1;font-size:0.72rem;padding:4px 6px;">
-          <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="{{edit_url}}" data-method="PUT">Save</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="{{edit_url}}" data-method="PUT">Save</button>
         </form>
       </details>
-      <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="{{delete_url}}" data-confirm="Delete this availability block?">✕</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="{{delete_url}}" data-confirm="Delete this availability block?">✕</button>
     </div>
     {{/each}}
   </div>
@@ -1037,11 +1037,11 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <option value="">All services</option>
         {{#each grid.services}}<option value="{{id}}">{{label}}</option>{{/each}}
       </select>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/booking/admin/blocks">Add</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/booking/admin/blocks">Add</button>
     </form>
   </details>
 
-  <div class="trellis-widget-title" style="margin-bottom:4px;">Date overrides</div>
+  <div class="tendrilmesh-widget-title" style="margin-bottom:4px;">Date overrides</div>
   {{#if grid.date_blocks}}
   <div style="display:flex;flex-direction:column;gap:4px;">
     {{#each grid.date_blocks}}
@@ -1052,18 +1052,18 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <span style="opacity:0.6;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{skills_label}}</span>
       <span style="opacity:{{#ifeq active true}}1{{else}}0.4{{/ifeq}};">{{#ifeq active true}}active{{else}}inactive{{/ifeq}}</span>
       {{#ifeq active true}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="{{edit_url}}" data-method="PUT" data-body='{"active":0}'>Deactivate</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="{{edit_url}}" data-method="PUT" data-body='{"active":0}'>Deactivate</button>
       {{else}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="{{edit_url}}" data-method="PUT" data-body='{"active":1}'>Activate</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="{{edit_url}}" data-method="PUT" data-body='{"active":1}'>Activate</button>
       {{/ifeq}}
       <details style="position:relative;">
         <summary style="cursor:pointer;font-size:0.72rem;opacity:0.7;list-style:none;">edit</summary>
-        <form data-form style="position:absolute;right:0;top:100%;z-index:5;background:var(--trellis-bg,#1a1a1a);border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:8px;display:flex;gap:6px;align-items:center;width:280px;">
+        <form data-form style="position:absolute;right:0;top:100%;z-index:5;background:var(--tendrilmesh-bg,#1a1a1a);border:1px solid rgba(128,128,128,0.3);border-radius:6px;padding:8px;display:flex;gap:6px;align-items:center;width:280px;">
           <input name="service_ids" type="text" value="{{service_ids_csv}}" placeholder="service ids, comma-separated (empty = all)" style="flex:1;font-size:0.72rem;padding:4px 6px;">
-          <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="{{edit_url}}" data-method="PUT">Save</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="{{edit_url}}" data-method="PUT">Save</button>
         </form>
       </details>
-      <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="{{delete_url}}" data-confirm="Delete this availability block?">✕</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="{{delete_url}}" data-confirm="Delete this availability block?">✕</button>
     </div>
     {{/each}}
   </div>
@@ -1079,9 +1079,9 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   {{#if schedule.schedule.view}}
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
     <div style="display:flex;gap:4px;">
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=month" style="opacity:{{#ifeq schedule.schedule.view month}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view month}}700{{else}}400{{/ifeq}};">Month</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=week" style="opacity:{{#ifeq schedule.schedule.view week}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view week}}700{{else}}400{{/ifeq}};">Week</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="view=day" style="opacity:{{#ifeq schedule.schedule.view day}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view day}}700{{else}}400{{/ifeq}};">Day</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="view=month" style="opacity:{{#ifeq schedule.schedule.view month}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view month}}700{{else}}400{{/ifeq}};">Month</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="view=week" style="opacity:{{#ifeq schedule.schedule.view week}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view week}}700{{else}}400{{/ifeq}};">Week</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="view=day" style="opacity:{{#ifeq schedule.schedule.view day}}1{{else}}0.55{{/ifeq}};font-weight:{{#ifeq schedule.schedule.view day}}700{{else}}400{{/ifeq}};">Day</button>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <select name="provider_id" data-set="pid" data-refresh style="font-size:0.8rem;padding:2px 4px;">
@@ -1089,11 +1089,11 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <option value="{{id}}">{{name}}</option>
         {{/each}}
       </select>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.schedule.prev_cursor}}">‹</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.schedule.today_cursor}};day={{schedule.schedule.today_day}}">Today</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="cursor={{schedule.schedule.next_cursor}}">›</button>
-      <span class="trellis-widget-title" style="margin-left:8px;">{{schedule.schedule.period_label}}</span>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-refresh>↻</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="cursor={{schedule.schedule.prev_cursor}}">‹</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="cursor={{schedule.schedule.today_cursor}};day={{schedule.schedule.today_day}}">Today</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="cursor={{schedule.schedule.next_cursor}}">›</button>
+      <span class="tendrilmesh-widget-title" style="margin-left:8px;">{{schedule.schedule.period_label}}</span>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-refresh>↻</button>
     </div>
   </div>
 
@@ -1148,17 +1148,17 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <div style="min-width:52px;font-size:0.8rem;">{{time_label}}</div>
       <div style="flex:1;font-size:0.8rem;">{{client_name}} · {{service_name}} ({{status}}{{#ifeq intake_label intake pending}} · intake pending{{/ifeq}})</div>
       {{#ifeq status booked}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"confirmed"}'>Confirm</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"confirmed"}'>Confirm</button>
       {{/ifeq}}
       {{#ifeq status confirmed}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"completed"}'>Done</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"no_show"}'>No-show</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"completed"}'>Done</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"no_show"}'>No-show</button>
       {{/ifeq}}
       {{#ifeq status booked}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"cancelled"}'>Cancel</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"cancelled"}'>Cancel</button>
       {{/ifeq}}
       {{#ifeq status confirmed}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"cancelled"}'>Cancel</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"cancelled"}'>Cancel</button>
       {{/ifeq}}
     </div>
     {{else}}
@@ -1172,22 +1172,22 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <div style="margin-top:12px;border-top:1px solid rgba(128,128,128,0.25);padding-top:8px;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
       <div style="font-weight:600;font-size:0.85rem;">{{schedule.schedule.selected.title}}</div>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-var="day=">✕</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-var="day=">✕</button>
     </div>
     {{#each schedule.schedule.selected.appointments}}
     <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(128,128,128,0.12);">
       <div style="min-width:52px;font-size:0.8rem;">{{time_label}}</div>
       <div style="flex:1;font-size:0.8rem;">{{client_name}} · {{service_name}} ({{status}}{{#ifeq intake_label intake pending}} · intake pending{{/ifeq}})</div>
       {{#ifeq status booked}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"confirmed"}'>Confirm</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"completed"}'>Done</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"no_show"}'>No-show</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"cancelled"}'>Cancel</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"confirmed"}'>Confirm</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"completed"}'>Done</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"no_show"}'>No-show</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"cancelled"}'>Cancel</button>
       {{/ifeq}}
       {{#ifeq status confirmed}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"completed"}'>Done</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"no_show"}'>No-show</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"cancelled"}'>Cancel</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"completed"}'>Done</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"no_show"}'>No-show</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/booking/admin/appointments/{{id}}" data-method="PATCH" data-body='{"status":"cancelled"}'>Cancel</button>
       {{/ifeq}}
     </div>
     {{else}}
@@ -1204,9 +1204,9 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'timeline_manager': '''
 <div style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-    <span class="trellis-widget-title">Timeline</span>
+    <span class="tendrilmesh-widget-title">Timeline</span>
     <div style="display:flex;gap:6px;">
-      <button type="button" class="trellis-btn trellis-btn-sm" data-refresh>↻</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-refresh>↻</button>
     </div>
   </div>
 
@@ -1226,7 +1226,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <label style="font-size:0.75rem;">Description<textarea name="description" rows="3" style="width:100%;margin-top:2px;padding:5px 8px;font-size:0.8rem;"></textarea></label>
       </div>
       <div style="grid-column:1/-1;">
-        <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/timeline-entries">Create entry</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/timeline-entries">Create entry</button>
       </div>
     </form>
   </details>
@@ -1240,16 +1240,16 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <div style="font-size:0.8rem;opacity:0.75;margin:2px 0 6px;">{{meta_label}}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
       {{#ifeq status published}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/timeline-entries/{{id}}" data-method="PUT" data-body='{"status":"draft"}'>Unpublish</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/timeline-entries/{{id}}" data-method="PUT" data-body='{"status":"draft"}'>Unpublish</button>
       {{else}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/timeline-entries/{{id}}" data-method="PUT" data-body='{"status":"published"}'>Publish</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/timeline-entries/{{id}}" data-method="PUT" data-body='{"status":"published"}'>Publish</button>
       {{/ifeq}}
       {{#ifeq featured true}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/timeline-entries/{{id}}" data-method="PUT" data-body='{"featured":false}'>Unfeature</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/timeline-entries/{{id}}" data-method="PUT" data-body='{"featured":false}'>Unfeature</button>
       {{else}}
-      <button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/timeline-entries/{{id}}" data-method="PUT" data-body='{"featured":true}'>Feature</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/timeline-entries/{{id}}" data-method="PUT" data-body='{"featured":true}'>Feature</button>
       {{/ifeq}}
-      <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/timeline-entries/{{id}}" data-confirm="Delete this timeline entry?">Delete</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/timeline-entries/{{id}}" data-confirm="Delete this timeline entry?">Delete</button>
     </div>
   </div>
   {{else}}
@@ -1269,7 +1269,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <option value="INFO">Info</option>
       <option value="DEBUG">Debug</option>
     </select>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-refresh style="margin-left:auto;">↻</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-refresh style="margin-left:auto;">↻</button>
     <span style="font-size:0.75rem;opacity:0.6;">{{logs.total}} entries</span>
   </div>
   <div style="flex:1;overflow-y:auto;font-family:monospace;font-size:0.78rem;line-height:1.4;white-space:pre-wrap;color:inherit;">
@@ -1285,7 +1285,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'website_traffic_analytics': '''
 <div style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-    <span class="trellis-widget-title">🌐 Traffic Analytics</span>
+    <span class="tendrilmesh-widget-title">🌐 Traffic Analytics</span>
     <select name="days" data-set="days" data-refresh style="font-size:0.8rem;padding:2px 4px;">
       <option value="7">Last 7 days</option>
       <option value="30">Last 30 days</option>
@@ -1293,9 +1293,9 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     </select>
   </div>
 
-  <div data-tab="overview" class="trellis-btn trellis-btn-sm tab-button active" style="align-self:flex-start;margin-bottom:6px;">Overview</div>
-  <div data-tab="pages" class="trellis-btn trellis-btn-sm tab-button" style="align-self:flex-start;margin-bottom:6px;">Top Pages</div>
-  <div data-tab="referrers" class="trellis-btn trellis-btn-sm tab-button" style="align-self:flex-start;margin-bottom:6px;">Referrers</div>
+  <div data-tab="overview" class="tendrilmesh-btn tendrilmesh-btn-sm tab-button active" style="align-self:flex-start;margin-bottom:6px;">Overview</div>
+  <div data-tab="pages" class="tendrilmesh-btn tendrilmesh-btn-sm tab-button" style="align-self:flex-start;margin-bottom:6px;">Top Pages</div>
+  <div data-tab="referrers" class="tendrilmesh-btn tendrilmesh-btn-sm tab-button" style="align-self:flex-start;margin-bottom:6px;">Referrers</div>
 
   <div data-tab-pane="overview" style="flex:1;overflow-y:auto;">
     <div style="display:flex;gap:16px;margin-bottom:16px;flex-wrap:wrap;">
@@ -1357,9 +1357,9 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'page_sections': '''
 <div style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-    <span class="trellis-widget-title">/{{page}} sections</span>
+    <span class="tendrilmesh-widget-title">/{{page}} sections</span>
     <div style="display:flex;gap:6px;">
-      <button type="button" class="trellis-btn trellis-btn-sm" data-refresh>↻</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-refresh>↻</button>
     </div>
   </div>
 
@@ -1380,7 +1380,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <div class="opa-rich-body" contenteditable="true" style="min-height:140px"></div>
         <input type="hidden" name="html" value="">
       </div>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/pages/{{page}}/sections">Add</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/pages/{{page}}/sections">Add</button>
     </form>
   </details>
 
@@ -1389,7 +1389,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
       <span style="font-weight:600;font-size:0.8rem;opacity:0.8;">{{id}}</span>
       <span style="flex:1;"></span>
-      <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/pages/{{page}}/sections/{{id}}" data-confirm="Delete section '{{id}}'?">Delete</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/pages/{{page}}/sections/{{id}}" data-confirm="Delete section '{{id}}'?">Delete</button>
     </div>
     <div style="font-size:0.78rem;opacity:0.6;margin-bottom:4px;">{{preview}}</div>
     <details>
@@ -1409,7 +1409,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           <input type="hidden" name="html" value="">
         </div>
         <div style="display:flex;gap:6px;margin-top:6px;">
-          <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-method="PUT" data-post="/admin/pages/{{page}}/sections/{{id}}">Save</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-method="PUT" data-post="/admin/pages/{{page}}/sections/{{id}}">Save</button>
         </div>
       </form>
     </details>
@@ -1422,7 +1422,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 
   'reputation_trust': '''
 <div data-detail-scope style="display:flex;flex-direction:column;height:100%;font-size:0.85rem;">
-  <div class="trellis-widget-header"><span>🤝 REPUTATION &amp; TRUST</span></div>
+  <div class="tendrilmesh-widget-header"><span>🤝 REPUTATION &amp; TRUST</span></div>
   <div style="display:flex;gap:4px;padding:8px 16px 0;">
     <button type="button" class="tab-button active" data-tab="rep">My Reputation</button>
     <button type="button" class="tab-button" data-tab="rels">Trust Relationships</button>
@@ -1455,7 +1455,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         {{#each rep.stats_rows}}<tr><td>{{label}}</td><td>{{value}}</td></tr>{{/each}}
       </table>
 
-      <button type="button" class="trellis-btn trellis-btn-sm" data-detail="/reputation/token">Generate reputation token</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-detail="/reputation/token">Generate reputation token</button>
       <div data-detail-out style="margin-top:10px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;display:none;"></div>
 
       <h4 style="margin-top:20px;">Recent history</h4>
@@ -1477,7 +1477,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           <td>{{peer_name}}</td>
           <td>{{trust_label}}</td>
           <td>{{established_at}}</td>
-          <td><button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/trust/{{id}}" data-confirm="Revoke this trust relationship?">Revoke</button></td>
+          <td><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/trust/{{id}}" data-confirm="Revoke this trust relationship?">Revoke</button></td>
         </tr>
         {{else}}
         <tr><td colspan="4" class="content-item-meta">No trust relationships yet.</td></tr>
@@ -1517,7 +1517,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <form data-form style="max-width:520px;display:flex;flex-direction:column;gap:10px;">
         <label style="font-size:0.8rem;">Peer user ID<input name="peer_id" type="number" class="form-input" placeholder="Peer user ID" style="width:100%;"></label>
         <label style="font-size:0.8rem;">Peer reputation token<textarea name="peer_reputation_token" class="form-input" rows="3" placeholder="Peer reputation token" style="width:100%;"></textarea></label>
-        <div><button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/trust/establish">Establish trust</button></div>
+        <div><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/trust/establish">Establish trust</button></div>
       </form>
     </div>
 
@@ -1552,12 +1552,12 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         </div>
         <p style="margin:6px 0;white-space:pre-wrap;">{{body}}</p>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          {{#ifeq status new}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/messages/{{id}}/status">Mark read</button>
-          <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
-          {{#ifeq status read}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/messages/{{id}}/status">Mark new</button>
-          <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
-          {{#ifeq status archived}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/messages/{{id}}/status">Mark new</button>
-          <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/messages/{{id}}/status">Mark read</button>{{/ifeq}}
+          {{#ifeq status new}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/messages/{{id}}/status">Mark read</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
+          {{#ifeq status read}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/messages/{{id}}/status">Mark new</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
+          {{#ifeq status archived}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/messages/{{id}}/status">Mark new</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/messages/{{id}}/status">Mark read</button>{{/ifeq}}
         </div>
       </div>
       {{else}}
@@ -1582,10 +1582,10 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         </div>
         <p style="margin:6px 0;white-space:pre-wrap;">{{body}}</p>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          {{#ifeq status approved}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"approved"}' data-post="/admin/comments/{{id}}/status">Approve</button>{{/ifeq}}
-          {{#ifeq status rejected}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"rejected"}' data-post="/admin/comments/{{id}}/status">Reject</button>{{/ifeq}}
-          {{#ifeq status spam}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"spam"}' data-post="/admin/comments/{{id}}/status">Spam</button>{{/ifeq}}
-          <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/comments/{{id}}" data-confirm="Delete this comment?">Delete</button>
+          {{#ifeq status approved}}{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"approved"}' data-post="/admin/comments/{{id}}/status">Approve</button>{{/ifeq}}
+          {{#ifeq status rejected}}{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"rejected"}' data-post="/admin/comments/{{id}}/status">Reject</button>{{/ifeq}}
+          {{#ifeq status spam}}{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"spam"}' data-post="/admin/comments/{{id}}/status">Spam</button>{{/ifeq}}
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/comments/{{id}}" data-confirm="Delete this comment?">Delete</button>
         </div>
       </div>
       {{else}}
@@ -1618,8 +1618,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         </div>
         <p style="margin:6px 0;">{{city}} · joined {{joined_label}}</p>
         <div style="display:flex;gap:6px;">
-          {{#ifeq is_subscribed 1}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"is_subscribed":false}' data-post="/admin/fans/{{id}}">Unsubscribe</button>{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"is_subscribed":true}' data-post="/admin/fans/{{id}}">Subscribe</button>{{/ifeq}}
-          <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/fans/{{id}}" data-confirm="Delete this fan?">Delete</button>
+          {{#ifeq is_subscribed 1}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"is_subscribed":false}' data-post="/admin/fans/{{id}}">Unsubscribe</button>{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"is_subscribed":true}' data-post="/admin/fans/{{id}}">Subscribe</button>{{/ifeq}}
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/fans/{{id}}" data-confirm="Delete this fan?">Delete</button>
         </div>
       </div>
       {{else}}
@@ -1632,7 +1632,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <input name="name" placeholder="Group name" required style="flex:2;padding:5px 8px;font-size:0.8rem;">
         <input name="description" placeholder="Description (optional)" style="flex:3;padding:5px 8px;font-size:0.8rem;">
         <input name="status" type="hidden" value="active">
-        <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/fan-groups">Create</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/fan-groups">Create</button>
       </form>
       {{#each groups.data}}
       <div style="padding:8px 0;border-bottom:1px solid rgba(128,128,128,0.2);">
@@ -1642,8 +1642,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         </div>
         <div class="messages-row-meta">{{slug}} · {{status}} · {{description}}</div>
         <div style="display:flex;gap:6px;margin-top:6px;">
-          {{#ifeq status active}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/fan-groups/{{id}}">Archive</button>{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"active"}' data-post="/admin/fan-groups/{{id}}">Activate</button>{{/ifeq}}
-          <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/fan-groups/{{id}}" data-confirm="Delete this fan group?">Delete</button>
+          {{#ifeq status active}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/fan-groups/{{id}}">Archive</button>{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"active"}' data-post="/admin/fan-groups/{{id}}">Activate</button>{{/ifeq}}
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/fan-groups/{{id}}" data-confirm="Delete this fan group?">Delete</button>
         </div>
       </div>
       {{else}}
@@ -1675,10 +1675,10 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           {{#if license}}<div class="content-item-meta">License: {{license}}</div>{{/if}}
           <div class="content-item-meta">{{size_label}} · {{tags_label}} · {{created_label}}</div>
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
-            <button type="button" class="trellis-btn trellis-btn-sm" data-download="/digital-commons/resources/{{id}}/download" data-download-as="{{name}}">⬇</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-prompt="Rate 1–5:" data-prompt-field="rating" data-post="/digital-commons/resources/{{id}}/rate">★</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-post="/digital-commons/resources/{{id}}/share">📡</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/digital-commons/resources/{{id}}" data-confirm="Delete &quot;{{name}}&quot;?">🗑️</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-download="/digital-commons/resources/{{id}}/download" data-download-as="{{name}}">⬇</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-prompt="Rate 1–5:" data-prompt-field="rating" data-post="/digital-commons/resources/{{id}}/rate">★</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/digital-commons/resources/{{id}}/share">📡</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/digital-commons/resources/{{id}}" data-confirm="Delete &quot;{{name}}&quot;?">🗑️</button>
           </div>
         </div>
         {{else}}
@@ -1701,10 +1701,10 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           {{#if license}}<div class="content-item-meta">License: {{license}}</div>{{/if}}
           <div class="content-item-meta">{{size_label}} · {{tags_label}} · {{created_label}}</div>
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
-            <button type="button" class="trellis-btn trellis-btn-sm" data-download="/digital-commons/resources/{{id}}/download" data-download-as="{{name}}">⬇</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-prompt="Rate 1–5:" data-prompt-field="rating" data-post="/digital-commons/resources/{{id}}/rate">★</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-post="/digital-commons/resources/{{id}}/share">📡</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/digital-commons/resources/{{id}}" data-confirm="Delete &quot;{{name}}&quot;?">🗑️</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-download="/digital-commons/resources/{{id}}/download" data-download-as="{{name}}">⬇</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-prompt="Rate 1–5:" data-prompt-field="rating" data-post="/digital-commons/resources/{{id}}/rate">★</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/digital-commons/resources/{{id}}/share">📡</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/digital-commons/resources/{{id}}" data-confirm="Delete &quot;{{name}}&quot;?">🗑️</button>
           </div>
         </div>
         {{else}}
@@ -1722,10 +1722,10 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           {{#if license}}<div class="content-item-meta">License: {{license}}</div>{{/if}}
           <div class="content-item-meta">{{size_label}} · {{tags_label}} · {{created_label}}</div>
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
-            <button type="button" class="trellis-btn trellis-btn-sm" data-download="/digital-commons/resources/{{id}}/download" data-download-as="{{name}}">⬇</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-prompt="Rate 1–5:" data-prompt-field="rating" data-post="/digital-commons/resources/{{id}}/rate">★</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-post="/digital-commons/resources/{{id}}/share">📡</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/digital-commons/resources/{{id}}" data-confirm="Delete &quot;{{name}}&quot;?">🗑️</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-download="/digital-commons/resources/{{id}}/download" data-download-as="{{name}}">⬇</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-prompt="Rate 1–5:" data-prompt-field="rating" data-post="/digital-commons/resources/{{id}}/rate">★</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/digital-commons/resources/{{id}}/share">📡</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/digital-commons/resources/{{id}}" data-confirm="Delete &quot;{{name}}&quot;?">🗑️</button>
           </div>
         </div>
         {{else}}
@@ -1752,7 +1752,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           <option value="public">public</option><option value="private">private</option><option value="collaborative">collaborative</option>
         </select></label>
         <label style="font-size:0.8rem;">File<input name="file" type="file" class="form-input" style="width:100%;"></label>
-        <div><button type="button" class="trellis-btn trellis-btn-sm" data-upload="/digital-commons/resources">Create resource + upload</button></div>
+        <div><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-upload="/digital-commons/resources">Create resource + upload</button></div>
       </form>
     </div>
 
@@ -1760,15 +1760,15 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <form data-form data-collect data-post="/digital-commons/groups" style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
         <input name="name" placeholder="New group name *" required style="flex:2;min-width:160px;padding:6px 8px;font-size:0.85rem;">
         <input name="description" placeholder="Description (optional)" style="flex:3;min-width:200px;padding:6px 8px;font-size:0.85rem;">
-        <button type="button" class="trellis-btn trellis-btn-sm">Create group</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm">Create group</button>
       </form>
       {{#each groups.groups}}
       <div class="content-item" style="margin-bottom:10px;">
         <div class="content-item-title">👥 {{name}}</div>
         <div class="content-item-meta">{{member_count}} member{{#if member_count}}s{{/if}} · {{resource_count}} resource{{#if resource_count}}s{{/if}}{{#if description}} · {{description}}{{/if}}</div>
         <div style="display:flex;gap:8px;margin-top:6px;align-items:center;">
-          <button type="button" class="trellis-btn trellis-btn-sm" data-post="/digital-commons/groups/{{slug}}/join" data-method="POST" data-refresh>Join</button>
-          <button type="button" class="trellis-btn trellis-btn-sm" data-post="/digital-commons/groups/{{slug}}/leave" data-method="POST" data-refresh>Leave</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/digital-commons/groups/{{slug}}/join" data-method="POST" data-refresh>Join</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/digital-commons/groups/{{slug}}/leave" data-method="POST" data-refresh>Leave</button>
         </div>
       </div>
       {{else}}
@@ -2110,7 +2110,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <label style="flex:1;">Stock <input name="stock" type="number" min="0" /></label>
   </div>
   <label><input type="checkbox" name="active" checked /> Active</label>
-  <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/admin/store/catalog">Save product</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/admin/store/catalog">Save product</button>
 </form>
 </div>
 ''',
@@ -2225,7 +2225,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 <div data-form style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.82rem;">
   <span><strong>#{{order_number}}</strong> · {{guest_email}} · {{created_at}}</span>
   <span>{{status}} · {{total_cents}}¢
-    {{#ifeq status pending}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-post="/admin/store/orders/{{id}}/status" data-body='{"status":"paid"}'>Mark paid</button>{{/ifeq}}
+    {{#ifeq status pending}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-post="/admin/store/orders/{{id}}/status" data-body='{"status":"paid"}'>Mark paid</button>{{/ifeq}}
   </span>
 </div>
 {{else}}<p style="opacity:0.6;font-size:0.82rem;">No orders yet.</p>{{/each}}
@@ -2298,7 +2298,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 <div style="margin-top:10px;padding:8px;border:1px solid #334155;border-radius:6px;">
   <div style="font-size:0.75rem;margin-bottom:6px;">Tooth <strong>{{tooth}}</strong> — set condition:</div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;">
-    <button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"MOD"}}}'>Filling</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"AMALGAM"}}}'>Amalgam</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"CROWN"}}}'>Crown</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"SEAL"}}}'>Sealant</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"MISS"}}}'>Missing</button><button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":null}}}'>Clear</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"MOD"}}}'>Filling</button><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"AMALGAM"}}}'>Amalgam</button><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"CROWN"}}}'>Crown</button><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"SEAL"}}}'>Sealant</button><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":"MISS"}}}'>Missing</button><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PATCH" data-post="/vault/items/{{chart.item.id}}" data-body='{"fields_merge":{"odontogram":{"{{tooth}}":null}}}'>Clear</button>
   </div>
 </div>
 {{/if}}
@@ -2311,13 +2311,13 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'asset_library': '''
 <div>
   <details style="margin-bottom:12px;">
-    <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">+ Upload asset</summary>
+    <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">+ Upload asset</summary>
     <div data-form style="margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;">
       <input type="file" name="file" data-file="file" style="width:100%;margin-bottom:6px;">
       <input type="text" name="title" placeholder="Title" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <input type="text" name="tags" placeholder="Tags (comma separated)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <input type="text" name="description" placeholder="Description (optional)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
-      <button type="button" class="trellis-btn trellis-btn-sm" data-upload="/library/upload">Upload</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-upload="/library/upload">Upload</button>
     </div>
   </details>
 
@@ -2332,8 +2332,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         {{filename}} · {{kind}}{{#each tags}} · {{this}}{{/each}}
       </div>
     </div>
-    <a class="trellis-btn trellis-btn-sm" href="{{path}}" target="_blank" rel="noopener" style="text-decoration:none;">Open</a>
-    <button type="button" class="trellis-btn trellis-btn-sm"
+    <a class="tendrilmesh-btn tendrilmesh-btn-sm" href="{{path}}" target="_blank" rel="noopener" style="text-decoration:none;">Open</a>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
       data-method="DELETE" data-confirm="Delete this asset? The file stays on disk." data-post="/content/library/{{slug}}">Delete</button>
   </div>
   {{else}}
@@ -2344,12 +2344,12 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'release_dates': '''
 <div>
   <details style="margin-bottom:12px;">
-    <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">+ Add release date</summary>
+    <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">+ Add release date</summary>
     <div data-form style="margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;">
       <input type="text" name="title" placeholder="Title (e.g. Issue 12, Special edition)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <input type="date" name="date" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <input type="text" name="edition" placeholder="Edition label (optional, e.g. colour)" style="width:100%;margin-bottom:8px;box-sizing:border-box;">
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/content/releases">Add release</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/content/releases">Add release</button>
     </div>
   </details>
 
@@ -2361,7 +2361,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         {{date}}{{#if edition}} · {{edition}}{{/if}}{{#if status}} · {{status}}{{/if}}
       </div>
     </div>
-    <button type="button" class="trellis-btn trellis-btn-sm"
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
       data-method="DELETE" data-confirm="Delete this release date?" data-post="/content/releases/{{slug}}">Delete</button>
   </div>
   {{else}}
@@ -2372,7 +2372,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'pencraft_board': '''
 <div>
   <details style="margin-bottom:14px;">
-    <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">+ New document</summary>
+    <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">+ New document</summary>
     <div data-form style="margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;">
       <input type="text" name="title" placeholder="Title" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <select name="kind" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
@@ -2390,7 +2390,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <input type="text" name="assigned_to" placeholder="Assign to (name/email, optional)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <input type="text" name="media" placeholder="Media URLs, comma-separated (artwork/photo/doodle)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <textarea name="body" placeholder="Draft text or caption…" rows="5" style="width:100%;margin-bottom:8px;box-sizing:border-box;"></textarea>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/pencraft/docs">Create draft</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/pencraft/docs">Create draft</button>
     </div>
   </details>
 
@@ -2402,8 +2402,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         {{kind}}{{#if word_count}} · {{word_count}}w{{/if}}{{#if by_name}} · {{by_name}}{{/if}}{{#if assigned_to}} → {{assigned_to}}{{/if}}
       </div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;">
-        <button type="button" class="trellis-btn trellis-btn-sm" data-post="/pencraft/docs/{{slug}}/submit">Submit</button>
-        <button type="button" class="trellis-btn trellis-btn-sm" data-method="DELETE" data-confirm="Delete this draft?" data-post="/pencraft/docs/{{slug}}">✕</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/pencraft/docs/{{slug}}/submit">Submit</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="DELETE" data-confirm="Delete this draft?" data-post="/pencraft/docs/{{slug}}">✕</button>
       </div>
     </div>
     {{/each}}
@@ -2415,8 +2415,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         {{kind}}{{#if word_count}} · {{word_count}}w{{/if}}{{#if by_name}} · {{by_name}}{{/if}}
       </div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;">
-        <button type="button" class="trellis-btn trellis-btn-sm" data-post="/pencraft/docs/{{slug}}/approve">Approve</button>
-        <button type="button" class="trellis-btn trellis-btn-sm" data-prompt="What needs to change?" data-prompt-field="note" data-post="/pencraft/docs/{{slug}}/request-changes">Changes</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/pencraft/docs/{{slug}}/approve">Approve</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-prompt="What needs to change?" data-prompt-field="note" data-post="/pencraft/docs/{{slug}}/request-changes">Changes</button>
       </div>
     </div>
     {{/each}}
@@ -2428,7 +2428,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         {{kind}}{{#if reviewed_by}} · ✓ {{reviewed_by}}{{/if}}
       </div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;">
-        <button type="button" class="trellis-btn trellis-btn-sm" data-post="/pencraft/docs/{{slug}}/publish">Publish</button>
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/pencraft/docs/{{slug}}/publish">Publish</button>
       </div>
     </div>
     {{/each}}
@@ -2448,13 +2448,13 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 
   <h3 style="margin:18px 0 8px;font-size:0.9rem;">Issues</h3>
   <details style="margin-bottom:10px;">
-    <summary class="trellis-btn trellis-btn-sm" style="display:inline-block;cursor:pointer;">+ New issue</summary>
+    <summary class="tendrilmesh-btn tendrilmesh-btn-sm" style="display:inline-block;cursor:pointer;">+ New issue</summary>
     <div data-form style="margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;">
       <input type="text" name="title" placeholder="Issue title (e.g. Issue 12)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <input type="date" name="release_date" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <input type="text" name="edition" placeholder="Edition (e.g. colour, b&w)" style="width:100%;margin-bottom:6px;box-sizing:border-box;">
       <textarea name="notes" placeholder="Notes for the printer / layout" rows="2" style="width:100%;margin-bottom:8px;box-sizing:border-box;"></textarea>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-post="/pencraft/issues">Create issue</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-post="/pencraft/issues">Create issue</button>
     </div>
   </details>
 
@@ -2478,7 +2478,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
           {{title}} <span style="opacity:0.55;">· {{kind}} · {{status}}</span>
         </span>
-        <button type="button" class="trellis-btn trellis-btn-sm"
+        <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm"
           data-method="DELETE" data-confirm="Remove from this issue?" data-post="/pencraft/issues/{{issue_slug}}/items/{{slug}}">✕</button>
       </div>
       {{else}}
@@ -2498,8 +2498,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
         <option value="locked"{{#ifeq status locked}} selected{{/ifeq}}>locked</option>
         <option value="released"{{#ifeq status released}} selected{{/ifeq}}>released</option>
       </select>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-collect data-method="PUT" data-post="/pencraft/issues/{{slug}}">Save</button>
-      <button type="button" class="trellis-btn trellis-btn-sm" data-method="DELETE" data-confirm="Delete this issue? Documents are kept." data-post="/pencraft/issues/{{slug}}">Delete</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect data-method="PUT" data-post="/pencraft/issues/{{slug}}">Save</button>
+      <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="DELETE" data-confirm="Delete this issue? Documents are kept." data-post="/pencraft/issues/{{slug}}">Delete</button>
     </div>
   </div>
   {{else}}<p style="opacity:0.6;font-size:0.85rem;">No issues yet.</p>{{/each}}
@@ -2524,7 +2524,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
       <option value="refunded"{{#ifeq status refunded}} selected{{/ifeq}}>refunded</option>
       <option value="cancelled"{{#ifeq status cancelled}} selected{{/ifeq}}>cancelled</option>
     </select>
-    <button type="button" class="trellis-btn trellis-btn-sm" data-collect
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-collect
       data-method="PUT" data-post="/admin/store/orders/{{id}}/status">Save</button>
   </div>
 </div>
@@ -2548,14 +2548,14 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 <div data-form style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(128,128,128,0.15);font-size:0.85rem;gap:8px;">
   <span style="flex:1;"><strong>{{item.name}}</strong> · {{line_total_cents}}¢</span>
   <input name="qty" type="number" min="0" value="{{qty}}" style="width:56px;padding:4px;border-radius:6px;border:1px solid rgba(128,128,128,0.3);background:transparent;color:inherit;">
-  <button type="button" class="trellis-btn trellis-btn-sm" data-method="PATCH" data-post="/store/cart/items/{{id}}" data-collect>Update</button>
-  <button type="button" class="trellis-btn trellis-btn-sm" data-method="DELETE" data-post="/store/cart/items/{{id}}">Remove</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PATCH" data-post="/store/cart/items/{{id}}" data-collect>Update</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="DELETE" data-post="/store/cart/items/{{id}}">Remove</button>
 </div>
 {{else}}<p style="opacity:0.6;font-size:0.85rem;">Your cart is empty — pick a unit on the <a href="/units">floorplan</a>.</p>{{/each}}
 <p style="font-size:0.9rem;margin:10px 0;">Subtotal: <strong>{{subtotal_cents}}¢</strong></p>
 <form data-form="checkout" style="display:flex;flex-direction:column;gap:8px;max-width:340px;">
   <input name="guest_email" type="email" placeholder="Email for receipt" style="padding:7px;border-radius:6px;border:1px solid rgba(128,128,128,0.3);background:transparent;color:inherit;">
-  <button type="button" class="trellis-btn" data-post="/store/checkout" data-collect data-confirm="Place this order?">Checkout</button>
+  <button type="button" class="tendrilmesh-btn" data-post="/store/checkout" data-collect data-confirm="Place this order?">Checkout</button>
 </form>
 </div>
 ''',  'node_console': '''
@@ -2718,12 +2718,12 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           </div>
           <p style="margin:6px 0;white-space:pre-wrap;">{{body}}</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            {{#ifeq status new}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark read</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
-            {{#ifeq status read}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark new</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
-            {{#ifeq status archived}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark new</button>
-            <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark read</button>{{/ifeq}}
+            {{#ifeq status new}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark read</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
+            {{#ifeq status read}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark new</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"archived"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Archive</button>{{/ifeq}}
+            {{#ifeq status archived}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"new"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark new</button>
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"read"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/messages/{{id}}/status">Mark read</button>{{/ifeq}}
           </div>
         </div>
       {{else}}<p style="opacity:0.6;">No messages.</p>{{/each}}
@@ -2746,10 +2746,10 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           </div>
           <p style="margin:6px 0;white-space:pre-wrap;">{{body}}</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            {{#ifeq status approved}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"approved"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Approve</button>{{/ifeq}}
-            {{#ifeq status rejected}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"rejected"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Reject</button>{{/ifeq}}
-            {{#ifeq status spam}}{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"spam"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Spam</button>{{/ifeq}}
-            <button type="button" class="trellis-btn trellis-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}" data-confirm="Delete this comment?">Delete</button>
+            {{#ifeq status approved}}{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"approved"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Approve</button>{{/ifeq}}
+            {{#ifeq status rejected}}{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"rejected"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Reject</button>{{/ifeq}}
+            {{#ifeq status spam}}{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"spam"}' data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}/status">Spam</button>{{/ifeq}}
+            <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" style="color:#e07a7a;" data-method="DELETE" data-post="/admin/remote/nodes/{{node}}/proxy/admin/comments/{{id}}" data-confirm="Delete this comment?">Delete</button>
           </div>
         </div>
       {{else}}<p style="opacity:0.6;">No comments.</p>{{/each}}
@@ -2786,7 +2786,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
               <div style="margin-top:6px;font-size:0.8rem;opacity:0.85;">post by <strong>{{author_name}}</strong> · reported by {{reporter_name}} · {{date_label}}</div>
             </div>
             <div style="flex-shrink:0;">
-              {{#ifeq reviewed false}}<button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/remote/nodes/{{node}}/proxy/social/admin/reports/{{id}}/resolve" data-confirm="Mark this report as reviewed?">Resolve</button>{{else}}<button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/remote/nodes/{{node}}/proxy/social/admin/reports/{{id}}/reopen">Reopen</button>{{/ifeq}}
+              {{#ifeq reviewed false}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/remote/nodes/{{node}}/proxy/social/admin/reports/{{id}}/resolve" data-confirm="Mark this report as reviewed?">Resolve</button>{{else}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/remote/nodes/{{node}}/proxy/social/admin/reports/{{id}}/reopen">Reopen</button>{{/ifeq}}
             </div>
           </div>
           {{#if post_excerpt}}<p style="margin:8px 0 0;white-space:pre-wrap;line-height:1.45;opacity:0.9;">{{post_excerpt}}</p>{{/if}}
@@ -2922,7 +2922,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
             {{#each plans.plans}}<option value="{{id}}">{{name}} — {{price_cents}}¢</option>{{/each}}
           </select>
           <input name="description" placeholder="Description (optional)" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
-          <div style="grid-column:1/-1;"><button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/websites" data-collect data-confirm="Create this website?">Create website</button></div>
+          <div style="grid-column:1/-1;"><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/websites" data-collect data-confirm="Create this website?">Create website</button></div>
         </form>
       </details>
 
@@ -2940,11 +2940,11 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;">
-              <button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/websites/{{id}}/export" data-confirm="Queue a site export?">Export</button>
+              <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/websites/{{id}}/export" data-confirm="Queue a site export?">Export</button>
               {{#ifeq status active}}
-                <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"inactive"}' data-post="/admin/websites/{{id}}" data-confirm="Deactivate this website?">Deactivate</button>
+                <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"inactive"}' data-post="/admin/websites/{{id}}" data-confirm="Deactivate this website?">Deactivate</button>
               {{else}}
-                <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"status":"active"}' data-post="/admin/websites/{{id}}">Activate</button>
+                <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"status":"active"}' data-post="/admin/websites/{{id}}">Activate</button>
               {{/ifeq}}
             </div>
           </div>
@@ -2963,7 +2963,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           <input name="limits[pages]" required type="number" min="0" placeholder="Max pages" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
           <input name="limits[storage_mb]" required type="number" min="0" placeholder="Storage MB" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
           <input name="sort_order" type="number" min="0" placeholder="Sort order" style="padding:6px 9px;font-size:0.82rem;border-radius:6px;border:1px solid var(--border,rgba(128,128,128,0.3));background:transparent;color:inherit;">
-          <div style="grid-column:1/-1;"><button type="button" class="trellis-btn trellis-btn-sm" data-post="/admin/plans" data-collect data-confirm="Create this plan?">Create plan</button></div>
+          <div style="grid-column:1/-1;"><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-post="/admin/plans" data-collect data-confirm="Create this plan?">Create plan</button></div>
         </form>
       </details>
 
@@ -2975,7 +2975,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
           </div>
           <span style="font-size:0.82rem;">{{price_cents}}¢</span>
           <span style="font-size:0.72rem;border-radius:999px;padding:1px 9px;{{#ifeq is_active true}}background:rgba(80,160,80,0.15);{{else}}background:rgba(160,120,40,0.15);{{/ifeq}}">{{#ifeq is_active true}}active{{else}}inactive{{/ifeq}}</span>
-          <button type="button" class="trellis-btn trellis-btn-sm" data-method="PUT" data-body='{"is_active":{{#ifeq is_active true}}false{{else}}true{{/ifeq}}}' data-post="/admin/plans/{{id}}">{{#ifeq is_active true}}Deactivate{{else}}Activate{{/ifeq}}</button>
+          <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm" data-method="PUT" data-body='{"is_active":{{#ifeq is_active true}}false{{else}}true{{/ifeq}}}' data-post="/admin/plans/{{id}}">{{#ifeq is_active true}}Deactivate{{else}}Activate{{/ifeq}}</button>
         </div>
       {{else}}<p style="opacity:0.6;">No plans defined — the public wizard has nothing to sell.</p>{{/each}}
     </div>
@@ -3038,7 +3038,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <span class="office-line-label{{#if done}} office-line-label--done{{/if}}">{{text}}</span>
   {{#if due}}<span class="office-due{{#if due_overdue}} office-due--overdue{{else}}{{#if due_today}} office-due--today{{/if}}{{/if}}">{{due_label}}</span>{{/if}}
   {{#if list}}<span class="office-chip">{{list}}</span>{{/if}}
-  <span class="office-row-actions"><button type="button" class="trellis-btn trellis-btn-sm office-btn-danger-ghost" data-action="task-del" data-slug="{{slug}}">✕</button></span>
+  <span class="office-row-actions"><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-btn-danger-ghost" data-action="task-del" data-slug="{{slug}}">✕</button></span>
 </div>
 ''',
   // Office — generic pick-list row (meetings, events, shipments,
@@ -3066,8 +3066,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <span class="office-order-label{{#ifeq status shipped}} office-order-label--shipped{{/ifeq}}">{{label}}</span>
   {{#if packed_stamp}}<span class="office-stamp">packed by {{packed_by_name}}</span>{{/if}}
   {{#if shipped_stamp}}<span class="office-stamp">shipped by {{shipped_by_name}}</span>{{/if}}
-  {{#each actions}}<button type="button" class="trellis-btn trellis-btn-sm office-action{{#if primary}} office-action--primary{{else}} office-action--ghost{{/if}}" data-order-action="{{to}}">{{label}}</button>{{/each}}
-  {{#if can_delete}}<button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-order-del title="Remove order">✕</button>{{/if}}
+  {{#each actions}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-action{{#if primary}} office-action--primary{{else}} office-action--ghost{{/if}}" data-order-action="{{to}}">{{label}}</button>{{/each}}
+  {{#if can_delete}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-icon-danger" data-order-del title="Remove order">✕</button>{{/if}}
 </div>
 ''',
   // Office — meeting time-slot poll row (data-slot-vote / data-slot-pick).
@@ -3075,8 +3075,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 <div class="office-line-row office-line-row--boxed">
   <span class="office-slot-when">{{when}}</span>
   <span class="office-slot-counts">{{counts}}</span>
-  {{#each votes}}<button type="button" class="trellis-btn trellis-btn-sm office-action{{#if active}} office-action--active{{else}} office-action--ghost{{/if}}" data-slot-vote="{{value}}">{{label}}</button>{{/each}}
-  <button type="button" class="trellis-btn trellis-btn-sm office-action office-action--pick" data-slot-pick title="Schedule the meeting for this time">Pick</button>
+  {{#each votes}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-action{{#if active}} office-action--active{{else}} office-action--ghost{{/if}}" data-slot-vote="{{value}}">{{label}}</button>{{/each}}
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-action office-action--pick" data-slot-pick title="Schedule the meeting for this time">Pick</button>
 </div>
 ''',
   // Office — ledger entry row (data-ledger-edit / data-ledger-del).
@@ -3090,8 +3090,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   {{#if amount}}<span class="office-ledger-amount{{#if neg}} office-ledger-amount--neg{{/if}}">{{amount}}</span>{{/if}}
   <span class="office-ledger-bal">bal {{balance}}</span>
   <span class="office-ledger-by">{{created_by}}</span>
-  {{#if can_moderate}}<button type="button" class="trellis-btn trellis-btn-sm office-icon-ghost" data-ledger-edit data-slug="{{slug}}" title="Edit entry">✎</button>
-  <button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-ledger-del data-slug="{{slug}}">✕</button>{{/if}}
+  {{#if can_moderate}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-icon-ghost" data-ledger-edit data-slug="{{slug}}" title="Edit entry">✎</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-icon-danger" data-ledger-del data-slug="{{slug}}">✕</button>{{/if}}
 </div>
 ''',
   // Office — subscriber list row (data-sub-edit / data-sub-del).
@@ -3101,8 +3101,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <div class="office-sub-name{{#if lapsed}} office-sub-name--lapsed{{/if}}">{{name}}</div>
     <div class="office-sub-meta">{{meta}}</div>
   </div>
-  {{#if can_moderate}}<button type="button" class="trellis-btn trellis-btn-sm office-icon-ghost" data-sub-edit data-slug="{{slug}}" title="Edit subscriber">✎</button>
-  <button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-sub-del data-slug="{{slug}}">✕</button>{{/if}}
+  {{#if can_moderate}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-icon-ghost" data-sub-edit data-slug="{{slug}}" title="Edit subscriber">✎</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-icon-danger" data-sub-del data-slug="{{slug}}">✕</button>{{/if}}
 </div>
 ''',
   // Office — chat conversation list row.
@@ -3123,16 +3123,16 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <input type="text" class="office-form-input" data-field="title" placeholder="Meeting title (e.g. Weekly sync)">
   <div class="office-form-label">Proposed times — members vote yes / maybe / no:</div>
   <div class="office-form-slots" data-slot-rows></div>
-  <button type="button" class="trellis-btn trellis-btn-sm office-form-slot-add" data-add-slot>+ Add a time</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-form-slot-add" data-add-slot>+ Add a time</button>
   <div class="office-form-label">—or schedule for an exact time (no poll):</div>
   <input type="datetime-local" data-field="exact">
   <p class="office-form-hint">If an exact time is set it wins; otherwise the meeting opens as a poll over the proposed times.</p>
-  <button type="button" class="trellis-btn office-btn-primary" data-submit>Create meeting</button>
+  <button type="button" class="tendrilmesh-btn office-btn-primary" data-submit>Create meeting</button>
 </div>
 ''',
   // Office — one proposed-time row inside office_meeting_form.
   'office_slot_input_row': '''
-<div class="office-form-slot-row"><input type="datetime-local"><button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-slot-rm>✕</button></div>
+<div class="office-form-slot-row"><input type="datetime-local"><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-icon-danger" data-slot-rm>✕</button></div>
 ''',
   // Office — event create form. Venue options, the "+ New venue" row
   // and the notes rich-editor are injected into the marked containers.
@@ -3151,7 +3151,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <input type="number" data-field="expected" placeholder="Expected income (\$ — fundraising events)">
   <div class="office-form-label" style="margin:0.4rem 0 0.35rem;">Notes</div>
   <div data-notes></div>
-  <button type="button" class="trellis-btn office-btn-primary office-form-submit" data-submit>Create event</button>
+  <button type="button" class="tendrilmesh-btn office-btn-primary office-form-submit" data-submit>Create event</button>
 </div>
 ''',
   // Office — shipment batch create form. Consumable rows and the
@@ -3166,8 +3166,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <div class="office-form-label office-form-label--gap">Consumables used per package (packing auto-logs these to the ledger):</div>
   <div class="office-form-slots" data-cons-rows></div>
   <datalist id="ship-consumables" data-cons-datalist></datalist>
-  <button type="button" class="trellis-btn trellis-btn-sm office-form-add-gap" data-add-cons>+ Consumable</button>
-  <button type="button" class="trellis-btn office-btn-primary office-form-submit" data-submit>Create shipment</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-form-add-gap" data-add-cons>+ Consumable</button>
+  <button type="button" class="tendrilmesh-btn office-btn-primary office-form-submit" data-submit>Create shipment</button>
 </div>
 ''',
   // Office — one consumable row inside office_shipment_form.
@@ -3176,7 +3176,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <input type="text" class="office-form-cons-item" data-cons-item placeholder="Item" list="ship-consumables">
   <input type="number" step="any" min="0" class="office-form-cons-qty" data-cons-qty value="1">
   <input type="text" class="office-form-cons-unit" data-cons-unit placeholder="unit" value="count">
-  <button type="button" class="trellis-btn trellis-btn-sm office-icon-danger" data-cons-rm>✕</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-icon-danger" data-cons-rm>✕</button>
 </div>
 ''',
   // Office — subscriber add/edit form. Status/term selects, the term
@@ -3247,14 +3247,14 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   </div>
   <input type="text" data-field="website" placeholder="Website">
   <textarea rows="3" data-field="social_media" placeholder="One URL per line"></textarea>
-  <div class="office-img-row"><input type="text" data-field="floor_plan" placeholder="Floor plan image URL"><button type="button" class="trellis-btn trellis-btn-sm office-img-upload" data-upload-single="floor_plan">Upload</button></div>
-  <div class="office-img-row"><input type="text" data-field="cover_image" placeholder="Cover image URL"><button type="button" class="trellis-btn trellis-btn-sm office-img-upload" data-upload-single="cover_image">Upload</button></div>
+  <div class="office-img-row"><input type="text" data-field="floor_plan" placeholder="Floor plan image URL"><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-img-upload" data-upload-single="floor_plan">Upload</button></div>
+  <div class="office-img-row"><input type="text" data-field="cover_image" placeholder="Cover image URL"><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-img-upload" data-upload-single="cover_image">Upload</button></div>
   <textarea rows="3" data-field="interior_images" placeholder="One image URL per line"></textarea>
-  <button type="button" class="trellis-btn trellis-btn-sm office-btn-ghost office-form-add-gap" data-upload-interiors>Upload images</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-btn-ghost office-form-add-gap" data-upload-interiors>Upload images</button>
   <input type="text" data-field="notes" placeholder="Notes">
   <input type="text" data-field="setup_notes" placeholder="Load-in / setup notes">
   <input type="text" data-field="accessibility_notes" placeholder="Accessibility notes">
-  <button type="button" class="trellis-btn office-btn-primary office-form-submit" data-submit>Create venue</button>
+  <button type="button" class="tendrilmesh-btn office-btn-primary office-form-submit" data-submit>Create venue</button>
 </div>
 ''',
   // Office — project create form.
@@ -3268,7 +3268,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   </div>
   <div class="office-form-label" style="margin:0.4rem 0 0.35rem;">Notes</div>
   <div data-notes></div>
-  <button type="button" class="trellis-btn office-btn-primary office-form-submit" data-submit>Create project</button>
+  <button type="button" class="tendrilmesh-btn office-btn-primary office-form-submit" data-submit>Create project</button>
 </div>
 ''',
   // Office — one chat message column. Avatar is prepended by Dart;
@@ -3278,8 +3278,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   <div class="office-chat-meta">
     <span class="office-chat-sender{{#if mine}} office-chat-sender--mine{{/if}}">{{sender}}</span>
     <span class="office-chat-time">{{time}}</span>
-    <button type="button" class="trellis-btn trellis-btn-sm office-chat-act" data-msg-reply title="Reply">↩</button>
-    <button type="button" class="trellis-btn trellis-btn-sm office-chat-act" data-msg-react title="React">☺</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-chat-act" data-msg-reply title="Reply">↩</button>
+    <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-chat-act" data-msg-react title="React">☺</button>
   </div>
   {{#if reply_quote}}<div class="office-chat-quote">{{reply_quote}}</div>{{/if}}
   <div data-msg-extra></div>
@@ -3293,9 +3293,9 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 <div class="office-assembly-row" data-sort-item="{{doc_slug}}">
   <span class="office-assembly-index">{{index}}</span>
   <span class="office-assembly-title">{{title}}</span>
-  <button type="button" class="trellis-btn trellis-btn-sm office-assembly-btn" data-asm-move="-1" title="Move up">↑</button>
-  <button type="button" class="trellis-btn trellis-btn-sm office-assembly-btn" data-asm-move="1" title="Move down">↓</button>
-  <button type="button" class="trellis-btn trellis-btn-sm office-assembly-btn office-assembly-btn--danger" data-asm-remove title="Remove from issue">✕</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-assembly-btn" data-asm-move="-1" title="Move up">↑</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-assembly-btn" data-asm-move="1" title="Move down">↓</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-assembly-btn office-assembly-btn--danger" data-asm-remove title="Remove from issue">✕</button>
 </div>
 ''',
   // Office — chat poll card. Option vote wiring stays in Dart via
@@ -3303,7 +3303,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'office_poll_card': '''
 <div class="office-poll-card">
   <div class="office-poll-question">{{question}}</div>
-  {{#each options}}<button type="button" class="trellis-btn trellis-btn-sm office-poll-opt{{#if voted}} office-poll-opt--voted{{/if}}" data-poll-opt="{{id}}">{{label}}  ·  {{votes}}</button>{{/each}}
+  {{#each options}}<button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-poll-opt{{#if voted}} office-poll-opt--voted{{/if}}" data-poll-opt="{{id}}">{{label}}  ·  {{votes}}</button>{{/each}}
 </div>
 ''',
   // Office — video-call room picker panel. Rooms list is filled into
@@ -3316,8 +3316,8 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
     <p class="office-call-sub">Small-group calls run peer-to-peer between board members — nothing is recorded or routed through the server.</p>
     <div data-call-rooms></div>
     <div class="office-call-bar">
-      <button type="button" class="trellis-btn office-btn-modal" data-call-new>Start a call</button>
-      <button type="button" class="trellis-btn office-btn-modal office-muted" data-call-close>Close</button>
+      <button type="button" class="tendrilmesh-btn office-btn-modal" data-call-new>Start a call</button>
+      <button type="button" class="tendrilmesh-btn office-btn-modal office-muted" data-call-close>Close</button>
     </div>
   </div>
 </div>
@@ -3325,7 +3325,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   'office_call_room_row': '''
 <div class="office-call-room-row">
   <span class="office-call-room-name">{{label}}</span>
-  <button type="button" class="trellis-btn trellis-btn-sm office-btn-compact" data-call-join data-call-slug="{{slug}}">Join</button>
+  <button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-btn-compact" data-call-join data-call-slug="{{slug}}">Join</button>
 </div>
 ''',
   // Bulletin board — post card row for BindService-bound lists
@@ -3356,13 +3356,13 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
 </div>
 ''',
   // Domicile member-space chrome (Workstream X.9 / P.4) — mirrors
-  // trellis-node/storage/templates/domicile_*.html. The shell renders
+  // tendrilmesh-node/storage/templates/domicile_*.html. The shell renders
   // once per sign-in; app links re-render the fragment per bind update.
   'domicile_gate': '''
 <div class="domicile-gate" style="max-width:520px;margin:12vh auto;padding:0 1.5rem;text-align:center;font-family:system-ui,sans-serif;">
   <h1 style="font-size:1.6rem;margin-bottom:0.5rem;">{{site_name}}</h1>
   <p style="opacity:0.7;margin-bottom:1.5rem;">Member space — sign in to manage your account, notifications, and bookings.</p>
-  <button type="button" class="trellis-btn" data-domicile-signin>Sign in</button>
+  <button type="button" class="tendrilmesh-btn" data-domicile-signin>Sign in</button>
 </div>
 ''',
   'domicile_shell': '''
@@ -3381,7 +3381,7 @@ const Map<String, String> bundledTemplates = {  'node_monitor': '''
   </div>
   <div data-domicile-views></div>
   <div style="margin-top:2.5rem;text-align:center;">
-    <button type="button" class="trellis-btn" data-domicile-signout>Sign out</button>
+    <button type="button" class="tendrilmesh-btn" data-domicile-signout>Sign out</button>
   </div>
 </div>
 ''',

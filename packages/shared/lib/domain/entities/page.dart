@@ -1,4 +1,4 @@
-library trellis_shared.domain.entities;
+library tendrilmesh_shared.domain.entities;
 
 import 'section.dart';
 import 'page_meta.dart';

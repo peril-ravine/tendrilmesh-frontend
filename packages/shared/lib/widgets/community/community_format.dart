@@ -1,6 +1,6 @@
 /// Display helpers shared by community surfaces (bulletin board,
-/// organizations) and the trellis_village social widgets — kept in
-/// trellis_shared so non-village surfaces don't depend on the village
+/// organizations) and the tendrilmesh_village social widgets — kept in
+/// tendrilmesh_shared so non-village surfaces don't depend on the village
 /// package (Workstream X.3).
 
 /// Display name for a user map (`{id, name, avatar_path, bio}`).

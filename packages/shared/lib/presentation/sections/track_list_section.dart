@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.track_list;
+library tendrilmesh_shared.presentation.sections.track_list;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
@@ -101,7 +101,7 @@ Element renderTrackListSection(
       container.appendChild(itemEl);
     }
   }).catchError((Object e) {
-    TrellisLogger.error('trackList fetch failed', e);
+    TendrilMeshLogger.error('trackList fetch failed', e);
     final err = document.createElement('p') as HTMLElement
       ..className = 'track-list-empty'
       ..textContent = 'Could not load tracks.';

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.process_steps;
+library tendrilmesh_shared.presentation.sections.process_steps;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.overview_rep;
+library tendrilmesh_shared.presentation.opa.overview_rep;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -161,7 +161,7 @@ class OpaOverviewRep {
       final m = RegExp(r'HTTP (\d{3})').firstMatch(error!);
       final status = m == null ? null : int.tryParse(m.group(1)!);
       unavailable = status == 404 || status == 403;
-      TrellisLogger.debug('Overview rep $appId fetch failed: $e');
+      TendrilMeshLogger.debug('Overview rep $appId fetch failed: $e');
     }
   }
 
@@ -535,7 +535,7 @@ List<OpaOverviewRep> collectOverviewReps() {
     });
     return reps;
   } catch (e) {
-    TrellisLogger.debug('Overview reps unavailable: $e');
+    TendrilMeshLogger.debug('Overview reps unavailable: $e');
     return const [];
   }
 }

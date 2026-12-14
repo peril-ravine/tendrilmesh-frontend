@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:test/test.dart';
-import 'package:trellis_shared/domain/village_scene/village_scene_editor.dart';
-import 'package:trellis_shared/domain/village_scene/village_scene_generator.dart';
-import 'package:trellis_shared/domain/village_scene/village_scene_model.dart';
+import 'package:tendrilmesh_shared/domain/village_scene/village_scene_editor.dart';
+import 'package:tendrilmesh_shared/domain/village_scene/village_scene_generator.dart';
+import 'package:tendrilmesh_shared/domain/village_scene/village_scene_model.dart';
 
 VillageSceneTileSpec spec({
   int gx = 0,

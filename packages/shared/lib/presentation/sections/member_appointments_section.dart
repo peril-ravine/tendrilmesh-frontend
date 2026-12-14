@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_appointments;
+library tendrilmesh_shared.presentation.sections.member_appointments;
 
 import 'package:web/web.dart';
 
@@ -11,18 +11,18 @@ import 'member_section_common.dart';
 Element renderMemberAppointmentsSection(
     Section section, DesignTokens? designTokens) {
   final card = memberCard('Appointments', id: 'member-appointments');
-  final body = card.querySelector('.trellis-member-card-body') as HTMLElement;
+  final body = card.querySelector('.tendrilmesh-member-card-body') as HTMLElement;
 
   final list = document.createElement('div') as HTMLElement;
-  list.className = 'trellis-member-list';
+  list.className = 'tendrilmesh-member-list';
   body.appendChild(list);
 
   final intakeNote = document.createElement('p') as HTMLElement;
-  intakeNote.className = 'trellis-member-empty';
+  intakeNote.className = 'tendrilmesh-member-empty';
   body.appendChild(intakeNote);
 
   final note = document.createElement('p') as HTMLElement;
-  note.className = 'trellis-member-empty';
+  note.className = 'tendrilmesh-member-empty';
   note.textContent = 'Loading appointments…';
   body.appendChild(note);
 
@@ -37,7 +37,7 @@ Element renderMemberAppointmentsSection(
         sigOf: (a) =>
             '${a['starts_at'] ?? ''}|${a['status'] ?? ''}|${a['intake_status'] ?? ''}',
         update: (el, a) {
-          final value = el.querySelector('.trellis-member-row-value');
+          final value = el.querySelector('.tendrilmesh-member-row-value');
           if (value != null) writeText(value, _label(a));
         });
 
@@ -59,9 +59,9 @@ Element renderMemberAppointmentsSection(
 
 HTMLElement _buildRow(Map<String, dynamic> a) {
   final el = document.createElement('div') as HTMLElement;
-  el.className = 'trellis-member-row-item';
+  el.className = 'tendrilmesh-member-row-item';
   final value = document.createElement('span') as HTMLElement;
-  value.className = 'trellis-member-row-value';
+  value.className = 'tendrilmesh-member-row-value';
   value.textContent = _label(a);
   el.appendChild(value);
   return el;

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.client_notifications;
+library tendrilmesh_shared.presentation.sections.client_notifications;
 
 import 'package:web/web.dart';
 

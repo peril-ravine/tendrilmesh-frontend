@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:async';
 import 'dart:convert';
@@ -124,7 +124,7 @@ class OpaSiteView extends OpaView {
       _errors.remove('analytics');
     } catch (e) {
       _trafficError = '$e';
-      TrellisLogger.warn('Site traffic fetch failed: $e');
+      TendrilMeshLogger.warn('Site traffic fetch failed: $e');
     }
   }
 
@@ -139,7 +139,7 @@ class OpaSiteView extends OpaView {
       _errors.remove('tokens');
     } catch (e) {
       _errors['tokens'] = '$e';
-      TrellisLogger.debug('Design tokens unavailable: $e');
+      TendrilMeshLogger.debug('Design tokens unavailable: $e');
     }
   }
 
@@ -173,7 +173,7 @@ class OpaSiteView extends OpaView {
         _errors[key] =
             status != null ? 'HTTP $status — $detail' : detail;
       }
-      TrellisLogger.warn('Site view fetch $path failed: $e');
+      TendrilMeshLogger.warn('Site view fetch $path failed: $e');
     }
   }
 
@@ -229,7 +229,7 @@ class OpaSiteView extends OpaView {
       }
     } catch (e) {
       _contentMsg = 'Failed: $e';
-      TrellisLogger.warn('Site admin $method $path failed: $e');
+      TendrilMeshLogger.warn('Site admin $method $path failed: $e');
     } finally {
       _busy = false;
       rerender();

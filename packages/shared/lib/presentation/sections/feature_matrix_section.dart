@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.feature_matrix;
+library tendrilmesh_shared.presentation.sections.feature_matrix;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

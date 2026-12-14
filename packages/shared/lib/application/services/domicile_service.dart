@@ -1,4 +1,4 @@
-library trellis_shared.application.domicile_service;
+library tendrilmesh_shared.application.domicile_service;
 
 import 'dart:async';
 

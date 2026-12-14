@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.business_info;
+library tendrilmesh_shared.presentation.sections.business_info;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

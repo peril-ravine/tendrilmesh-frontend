@@ -46,7 +46,7 @@ class QueuedRequest {
 class OfflineOutbox {
   OfflineOutbox(this._client, {this.storageKey = defaultStorageKey});
 
-  static const defaultStorageKey = 'trellis.offline_outbox.v1';
+  static const defaultStorageKey = 'tendrilmesh.offline_outbox.v1';
 
   final ApiClient _client;
   final String storageKey;
@@ -64,7 +64,7 @@ class OfflineOutbox {
     );
     queue().add(entry);
     _persist();
-    TrellisLogger.info('OfflineOutbox: queued ${entry.method} ${entry.endpoint}');
+    TendrilMeshLogger.info('OfflineOutbox: queued ${entry.method} ${entry.endpoint}');
     return entry;
   }
 
@@ -101,7 +101,7 @@ class OfflineOutbox {
           _persist();
           sent++;
         } catch (e, st) {
-          TrellisLogger.error(
+          TendrilMeshLogger.error(
               'OfflineOutbox: replay failed for ${next.endpoint}', e, st);
           break;
         }

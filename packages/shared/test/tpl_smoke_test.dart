@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:trellis_shared/domain/template_renderer.dart';
+import 'package:tendrilmesh_shared/domain/template_renderer.dart';
 
 void main() {
   test('task row renders', () {
@@ -8,7 +8,7 @@ void main() {
   <span class="office-line-label{{#if done}} office-line-label--done{{/if}}">{{text}}</span>
   {{#if due}}<span class="office-due{{#if due_overdue}} office-due--overdue{{else}}{{#if due_today}} office-due--today{{/if}}{{/if}}">{{due_label}}</span>{{/if}}
   {{#if list}}<span class="office-chip">{{list}}</span>{{/if}}
-  <span class="office-row-actions"><button type="button" class="trellis-btn trellis-btn-sm office-btn-danger-ghost" data-action="task-del" data-slug="{{slug}}">✕</button></span>
+  <span class="office-row-actions"><button type="button" class="tendrilmesh-btn tendrilmesh-btn-sm office-btn-danger-ghost" data-action="task-del" data-slug="{{slug}}">✕</button></span>
 </div>''';
     final out = TemplateRenderer.render(html, {
       'slug': 'task-8-abc', 'done': false, 'text': 'Test task',

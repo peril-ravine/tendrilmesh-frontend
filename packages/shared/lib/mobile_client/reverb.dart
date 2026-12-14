@@ -5,10 +5,10 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../infrastructure/logger.dart';
 
-final _log = TrellisLogger.scope('reverb');
+final _log = TendrilMeshLogger.scope('reverb');
 
 /// Pusher-protocol client for Laravel Reverb, shared by the WASM and
-/// Flutter clients. Public channels only (Trellis broadcasts are
+/// Flutter clients. Public channels only (TendrilMesh broadcasts are
 /// capability-addressed by channel name).
 ///
 /// Failover: accepts an ordered list of candidate URLs (the node's

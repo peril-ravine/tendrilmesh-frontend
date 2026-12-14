@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:js_interop';
 
@@ -45,7 +45,7 @@ class OpaSeriesView extends OpaView {
       _error = null;
     } catch (e) {
       _error = 'Failed to load series: $e';
-      TrellisLogger.warn(_error!);
+      TendrilMeshLogger.warn(_error!);
     }
   }
 
@@ -306,7 +306,7 @@ class OpaSeriesView extends OpaView {
           .toList();
       if (_detail != null) rerender();
     }).catchError((Object e) {
-      TrellisLogger.warn('collection fetch failed: $e');
+      TendrilMeshLogger.warn('collection fetch failed: $e');
     });
   }
 
@@ -337,7 +337,7 @@ class OpaSeriesView extends OpaView {
       await load();
       rerender();
     } catch (e) {
-      TrellisLogger.warn('Series save failed: $e');
+      TendrilMeshLogger.warn('Series save failed: $e');
       web.window.alert('Save failed: $e');
     }
   }
@@ -354,7 +354,7 @@ class OpaSeriesView extends OpaView {
       OpaModal.close();
       await _openDetail(seriesId, refresh: true);
     } catch (e) {
-      TrellisLogger.warn('Section save failed: $e');
+      TendrilMeshLogger.warn('Section save failed: $e');
       web.window.alert('Save failed: $e');
     }
   }
@@ -372,7 +372,7 @@ class OpaSeriesView extends OpaView {
       _detailLoading = false;
       _detail = null;
       _detailId = null;
-      TrellisLogger.warn('Series detail failed: $e');
+      TendrilMeshLogger.warn('Series detail failed: $e');
       web.window.alert('Failed to load series: $e');
       rerender();
     }
@@ -389,7 +389,7 @@ class OpaSeriesView extends OpaView {
       await load();
       rerender();
     } catch (e) {
-      TrellisLogger.warn('Series delete failed: $e');
+      TendrilMeshLogger.warn('Series delete failed: $e');
       web.window.alert('Delete failed: $e');
     }
   }

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Trellis Frontend Build Script
+# TendrilMesh Frontend Build Script
 # Compiles Dart apps to JavaScript/WASM and copies assets to Laravel server
 
 set -e
@@ -11,14 +11,14 @@ DASHBOARD_DIR="$SCRIPT_DIR/apps/dashboard"
 DOMICILE_DIR="$SCRIPT_DIR/apps/domicile"
 OFFICE_DIR="$SCRIPT_DIR/apps/office"
 DESIGN_DIR="$SCRIPT_DIR/apps/design"
-CONTROL_SERVER_DIR="$SCRIPT_DIR/../trellis-control"
-# Canonical bundle home: trellis-node ships the compiled apps so every
+CONTROL_SERVER_DIR="$SCRIPT_DIR/../tendrilmesh-control"
+# Canonical bundle home: tendrilmesh-node ships the compiled apps so every
 # node serves identical WASM from the package — no per-node copies.
-# trellis-control keeps its own public/wasm for its Laravel app.
-NODE_WASM_DIR="$SCRIPT_DIR/../trellis-node/public/wasm"
+# tendrilmesh-control keeps its own public/wasm for its Laravel app.
+NODE_WASM_DIR="$SCRIPT_DIR/../tendrilmesh-node/public/wasm"
 PUBLIC_WASM_DIR="$CONTROL_SERVER_DIR/public/wasm"
 
-echo "🔨 Building Trellis Frontend Applications..."
+echo "🔨 Building TendrilMesh Frontend Applications..."
 
 # Create wasm directories if they don't exist
 mkdir -p "$NODE_WASM_DIR" "$PUBLIC_WASM_DIR"
@@ -41,7 +41,7 @@ cp "$FRONTEND_DIR/web/main.wasm" "$PUBLIC_WASM_DIR/frontend/"
 cp "$FRONTEND_DIR/web/main.mjs" "$PUBLIC_WASM_DIR/frontend/"
 cp "$FRONTEND_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/frontend/"
 cp "$FRONTEND_DIR/web/styles.css" "$PUBLIC_WASM_DIR/frontend/"
-cp "$SCRIPT_DIR/packages/shared/lib/presentation/styles/trellis.css" "$PUBLIC_WASM_DIR/frontend/"
+cp "$SCRIPT_DIR/packages/shared/lib/presentation/styles/tendrilmesh.css" "$PUBLIC_WASM_DIR/frontend/"
 cp -r "$PUBLIC_WASM_DIR/frontend" "$NODE_WASM_DIR/"
 
 # Build dashboard app using dart compile wasm
@@ -57,7 +57,7 @@ cp "$DASHBOARD_DIR/web/main.wasm" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/main.mjs" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/main.support.js" "$PUBLIC_WASM_DIR/dashboard/"
 cp "$DASHBOARD_DIR/web/dashboard.css" "$PUBLIC_WASM_DIR/dashboard/"
-cp "$DASHBOARD_DIR/web/trellistech.png" "$PUBLIC_WASM_DIR/dashboard/"
+cp "$DASHBOARD_DIR/web/tendrilmeshbrand.png" "$PUBLIC_WASM_DIR/dashboard/"
 cp -r "$PUBLIC_WASM_DIR/dashboard" "$NODE_WASM_DIR/"
 
 # Build domicile app (member self-service area) using dart compile wasm

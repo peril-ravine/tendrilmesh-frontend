@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.price_tiers;
+library tendrilmesh_shared.presentation.sections.price_tiers;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
@@ -7,7 +7,7 @@ import '../../infrastructure/logger.dart';
 
 /// Price tiers section renderer that preserves full styling and layouts cards 3-across
 Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
-  TrellisLogger.info('Initializing styled price tiers section: $section.id}');
+  TendrilMeshLogger.info('Initializing styled price tiers section: $section.id}');
 
   final container = document.createElement('div') as HTMLElement;
   container.className = 'price-tiers-section';
@@ -17,7 +17,7 @@ Element renderPriceTiersSection(Section section, DesignTokens? designTokens) {
   final styles = section.styles;
 
   // Config-driven overrides only — all static chrome lives in
-  // trellis.css under .price-tiers-*.
+  // tendrilmesh.css under .price-tiers-*.
   if (styles != null) {
     if (styles['backgroundColor'] != null) {
       container.style.backgroundColor = styles['backgroundColor'] as String;

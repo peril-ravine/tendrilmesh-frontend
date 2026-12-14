@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.project_detail;
+library tendrilmesh_shared.presentation.sections.project_detail;
 
 import 'dart:js_interop';
 
@@ -222,7 +222,7 @@ Element renderProjectDetailSection(
 
     container.appendChild(wrap);
   }).catchError((Object e) {
-    TrellisLogger.error('project detail fetch failed', e);
+    TendrilMeshLogger.error('project detail fetch failed', e);
     status('Project not found');
   });
 

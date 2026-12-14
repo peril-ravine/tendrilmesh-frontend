@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.showcase_galleries;
+library tendrilmesh_shared.presentation.sections.showcase_galleries;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
@@ -8,7 +8,7 @@ import '../../infrastructure/logger.dart';
 /// Showcase galleries section renderer
 Element renderShowcaseGalleriesSection(
     Section section, DesignTokens? designTokens) {
-  TrellisLogger.info('Initializing showcase galleries section: ${section.id}');
+  TendrilMeshLogger.info('Initializing showcase galleries section: ${section.id}');
 
   final container = document.createElement('div');
   container.className = 'showcase-galleries-section';
@@ -18,7 +18,7 @@ Element renderShowcaseGalleriesSection(
   final styles = section.styles;
 
   // Apply styles from section configuration — config-driven values
-  // only; all static chrome lives in trellis.css under .showcase-*.
+  // only; all static chrome lives in tendrilmesh.css under .showcase-*.
   final containerElement = container as HTMLElement;
   if (styles != null) {
     if (styles['backgroundColor'] != null) {
@@ -40,7 +40,7 @@ Element renderShowcaseGalleriesSection(
   final animateOnHover = config['animateOnHover'] as bool? ?? true;
   final theme = config['theme'] as String? ?? 'light';
 
-  // Apply theme via modifier class (static chrome in trellis.css).
+  // Apply theme via modifier class (static chrome in tendrilmesh.css).
   containerElement.classList.add(
       theme == 'dark' ? 'showcase-galleries-dark' : 'showcase-galleries-light');
 
@@ -69,7 +69,7 @@ Element renderShowcaseGalleriesSection(
 
   container.appendChild(grid);
 
-  TrellisLogger.info('Rendered ${items.length} showcase items');
+  TendrilMeshLogger.info('Rendered ${items.length} showcase items');
   return container;
 }
 

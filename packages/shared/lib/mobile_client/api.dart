@@ -7,10 +7,10 @@ import 'package:http_parser/http_parser.dart';
 import '../e2ee/e2ee.dart';
 import 'models.dart';
 
-/// Minimal REST client for a Trellis node — same JSON contract the WASM
+/// Minimal REST client for a TendrilMesh node — same JSON contract the WASM
 /// apps use. Pure Dart so it runs on Flutter without package:web.
-class TrellisApi {
-  TrellisApi({required String baseUrl})
+class TendrilMeshApi {
+  TendrilMeshApi({required String baseUrl})
       : baseUrl = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
 
   final String baseUrl;
@@ -30,7 +30,7 @@ class TrellisApi {
       final body = jsonDecode(res.body);
       if (body is Map && body['error'] != null) message = '${body['error']}';
     } catch (_) {}
-    throw TrellisApiException(res.statusCode, message);
+    throw TendrilMeshApiException(res.statusCode, message);
   }
 
   Map<String, dynamic> _decode(http.Response res) {
@@ -84,7 +84,7 @@ class TrellisApi {
 
   /// POST /api/conversations — direct (1 id) or group (2+ ids).
   /// Pass [e2ee] + [keyEnvelopes] + [e2eeDeviceId] for encrypted chats;
-  /// see package:trellis_shared/e2ee/e2ee.dart for the wrap protocol.
+  /// see package:tendrilmesh_shared/e2ee/e2ee.dart for the wrap protocol.
   Future<int> createConversation(List<int> participantIds,
       {String? subject,
       bool e2ee = false,
@@ -799,11 +799,11 @@ class TrellisApi {
   }
 }
 
-class TrellisApiException implements Exception {
+class TendrilMeshApiException implements Exception {
   final int statusCode;
   final String message;
-  const TrellisApiException(this.statusCode, this.message);
+  const TendrilMeshApiException(this.statusCode, this.message);
 
   @override
-  String toString() => 'TrellisApiException($statusCode): $message';
+  String toString() => 'TendrilMeshApiException($statusCode): $message';
 }

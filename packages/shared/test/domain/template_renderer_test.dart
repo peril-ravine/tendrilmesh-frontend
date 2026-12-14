@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
-import 'package:trellis_shared/domain/template_renderer.dart';
-import 'package:trellis_shared/widgets/templates/bundled_templates.dart';
+import 'package:tendrilmesh_shared/domain/template_renderer.dart';
+import 'package:tendrilmesh_shared/widgets/templates/bundled_templates.dart';
 
 void main() {
   test('interpolates escaped variables and dotted paths', () {

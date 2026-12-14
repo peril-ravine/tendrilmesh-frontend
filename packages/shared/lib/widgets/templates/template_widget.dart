@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 import 'package:web/web.dart';
 import 'dart:js_interop';
 
@@ -89,7 +89,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   final styleClassName = styleResolver.generateClassName(resolvedStyles);
 
   final card = document.createElement('div') as HTMLDivElement;
-  card.className = 'trellis-widget-card template-widget $styleClassName';
+  card.className = 'tendrilmesh-widget-card template-widget $styleClassName';
   card.style.width = w;
   card.style.height = h;
   card.style.display = 'flex';
@@ -100,7 +100,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
   card.append(header);
 
   final pane = document.createElement('div') as HTMLDivElement
-    ..className = 'trellis-widget-content template-body';
+    ..className = 'tendrilmesh-widget-content template-body';
   pane.style.flex = '1';
   pane.style.overflowY = 'auto';
   pane.style.padding = '12px 16px';
@@ -347,7 +347,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
         await tick();
       }
     } catch (e, st) {
-      TrellisLogger.error('[tpl:$templateKey] tick failed: $e\n$st');
+      TendrilMeshLogger.error('[tpl:$templateKey] tick failed: $e\n$st');
       // Keep the last good render on transient API failures.
     }
   }
@@ -940,7 +940,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       final dt = dragEvent.dataTransfer;
       if (dt != null) {
         dt.setData('text/plain', item.getAttribute('data-drag-type')!);
-        dt.setData('application/x-trellis-type',
+        dt.setData('application/x-tendrilmesh-type',
             item.getAttribute('data-drag-type')!);
         dt.effectAllowed = 'copy';
       }
@@ -980,7 +980,7 @@ HTMLDivElement initializeTemplateWidget(Map<String, dynamic> config) {
       if (dt == null) {
         return;
       }
-      final type = dt.getData('application/x-trellis-type');
+      final type = dt.getData('application/x-tendrilmesh-type');
       final fallback = dt.getData('text/plain');
       final dragged = (type.isNotEmpty) ? type : fallback;
       if (dragged.isEmpty) {
@@ -1534,7 +1534,7 @@ Future<void> _fireGlobalAction(Element el, String url) async {
     if (done != null && done.isNotEmpty) {
       el.textContent = done;
     }
-    window.dispatchEvent(CustomEvent('trellis:action-done',
+    window.dispatchEvent(CustomEvent('tendrilmesh:action-done',
         CustomEventInit(detail: {'url': url}.jsify())));
   } catch (_) {
     // Optional failure feedback: data-fail swaps the element's label.

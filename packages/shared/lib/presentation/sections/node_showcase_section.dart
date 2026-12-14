@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.node_showcase;
+library tendrilmesh_shared.presentation.sections.node_showcase;
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -40,7 +40,7 @@ class _NodeShowcase {
     final content = _content();
 
     final container = document.createElement('div') as HTMLDivElement
-      ..className = 'node-showcase trellis-widget-content';
+      ..className = 'node-showcase tendrilmesh-widget-content';
 
     final header = document.createElement('div') as HTMLDivElement
       ..className = 'node-showcase-header';
@@ -109,7 +109,7 @@ class _NodeShowcase {
     final content = _content();
     final maxItems = (content['maxItems'] as num?)?.toInt() ?? 3;
     final emptyText = content['emptyText']?.toString() ??
-        'No Trellis sites are online right now — check back soon.';
+        'No TendrilMesh sites are online right now — check back soon.';
 
     final shown = nodes.take(math.min(math.max(maxItems, 1), 6)).toList();
     final String statusText;
@@ -120,7 +120,7 @@ class _NodeShowcase {
           : emptyText;
       statusShown = true;
     } else if (online != null) {
-      statusText = '$online Trellis nodes online';
+      statusText = '$online TendrilMesh nodes online';
       statusShown = true;
     } else {
       statusText = '';
@@ -190,7 +190,7 @@ class _NodeShowcase {
     if (image.isNotEmpty) {
       media.appendChild(document.createElement('img') as HTMLImageElement
         ..src = image
-        ..alt = node['name']?.toString() ?? 'Trellis site'
+        ..alt = node['name']?.toString() ?? 'TendrilMesh site'
         ..loading = 'lazy');
     } else {
       media.appendChild(document.createElement('span') as HTMLSpanElement
@@ -203,7 +203,7 @@ class _NodeShowcase {
       ..className = 'node-card-body';
     body.appendChild(document.createElement('h3') as HTMLHeadingElement
       ..className = 'node-card-name'
-      ..textContent = node['name']?.toString() ?? 'Trellis node');
+      ..textContent = node['name']?.toString() ?? 'TendrilMesh node');
 
     final description = node['description']?.toString() ?? '';
     if (description.isNotEmpty) {

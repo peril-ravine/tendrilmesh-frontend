@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.network_stats;
+library tendrilmesh_shared.presentation.sections.network_stats;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -39,7 +39,7 @@ class _NetworkStats {
     final content = _content();
 
     final container = document.createElement('div') as HTMLDivElement
-      ..className = 'network-stats trellis-widget-content';
+      ..className = 'network-stats tendrilmesh-widget-content';
 
     final header = document.createElement('div') as HTMLDivElement
       ..className = 'network-stats-header';

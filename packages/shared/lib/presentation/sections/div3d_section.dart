@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.div3d;
+library tendrilmesh_shared.presentation.sections.div3d;
 
 import 'dart:js_interop';
 import 'dart:math' as math;
@@ -46,7 +46,7 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
   viewport.id = section.id;
 
   final List<Div3DItem> items = [];
-  final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
+  final orchestratorChannel = BroadcastChannel('tendrilmesh:canvas_orchestration');
   final random = math.Random();
 
   // Responsive: on mobile the 3D physics/transform loop is suspended and the
@@ -137,7 +137,7 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               .getElementById('widget-render-$itemId') as HTMLDivElement?;
 
           if (widgetRenderContainer != null) {
-            TrellisLogger.info(
+            TendrilMeshLogger.info(
                 'Found DOM node for element id: widget-render-$itemId');
 
             // Honor the app's declared canvas size — the 3D physics uses
@@ -168,7 +168,7 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
             widgetRenderContainer.classList.add('div3d-widget-card');
 
             final headerBar = document.createElement('div') as HTMLDivElement;
-            headerBar.className = 'trellis-widget-header div3d-widget-header';
+            headerBar.className = 'tendrilmesh-widget-header div3d-widget-header';
 
             final leftSection =
                 document.createElement('div') as HTMLDivElement
@@ -194,7 +194,7 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
                 document.createElement('button') as HTMLButtonElement;
             maxButton.id = 'max-btn-$itemId';
             maxButton.className =
-                'trellis-widget-control-btn maximize div3d-widget-control-btn';
+                'tendrilmesh-widget-control-btn maximize div3d-widget-control-btn';
             maxButton.innerText = '🗖';
 
             controlSection.appendChild(maxButton);
@@ -206,7 +206,7 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
               final openButton =
                   document.createElement('button') as HTMLButtonElement;
               openButton.className =
-                  'trellis-widget-control-btn open div3d-widget-control-btn';
+                  'tendrilmesh-widget-control-btn open div3d-widget-control-btn';
               openButton.innerText = '↗';
               openButton.title = 'Open $itemTitle';
               openButton.addEventListener(
@@ -292,7 +292,7 @@ Element renderDiv3DSection(Section section, DesignTokens? designTokens) {
 
             items.add(newItem);
           } else {
-            TrellisLogger.error(
+            TendrilMeshLogger.error(
                 'Missing registered widget element id: widget-render-$itemId');
           }
         }

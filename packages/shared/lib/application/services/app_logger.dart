@@ -1,4 +1,4 @@
-library trellis_shared.application.services.app_logger;
+library tendrilmesh_shared.application.services.app_logger;
 
 import '../../domain/logging/log_bus.dart';
 import '../../domain/logging/log_entry.dart';
@@ -21,9 +21,9 @@ abstract class LogTransport {
 /// and scoped subsystem loggers. Platform-neutral — register an
 /// [AppLogger] in the service locator and attach transports
 /// (`WebLogTransport` on web) at app start. The static
-/// `TrellisLogger` facade delegates here for convenience.
+/// `TendrilMeshLogger` facade delegates here for convenience.
 class AppLogger {
-  static const String _prefix = '[Trellis]';
+  static const String _prefix = '[TendrilMesh]';
 
   static const int DEBUG = 0;
   static const int INFO = 1;

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.view;
+library tendrilmesh_shared.presentation.opa.view;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -43,7 +43,7 @@ abstract class OpaView {
   }
 
   static final web.BroadcastChannel _channel =
-      web.BroadcastChannel('trellis:canvas_orchestration');
+      web.BroadcastChannel('tendrilmesh:canvas_orchestration');
 
   /// Render the view's HTML into [container] and mount it.
   void paint(web.Element container) {
@@ -63,8 +63,8 @@ class OpaNavItem {
 }
 
 /// OPA navigation — mirrors PerilRavine's dashboard nav ordering, extended
-/// with Merchandise per the Trellis port.
-/// Mutable so optional packages (trellis_village) can splice their nav
+/// with Merchandise per the TendrilMesh port.
+/// Mutable so optional packages (tendrilmesh_village) can splice their nav
 /// items in at install time — village inserts at index 1.
 final List<OpaNavItem> opaAllNavItems = [
   OpaNavItem('overview', 'Overview', '📊'),

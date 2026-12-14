@@ -1,4 +1,4 @@
-library trellis_shared.presentation.widget_visibility_picker;
+library tendrilmesh_shared.presentation.widget_visibility_picker;
 
 import 'dart:js_interop';
 
@@ -40,7 +40,7 @@ WidgetVisibilityService? _serviceOrNull() {
 void _openPicker() {
   final service = _serviceOrNull();
   if (service == null) {
-    TrellisLogger.warn('WidgetVisibilityService not registered');
+    TendrilMeshLogger.warn('WidgetVisibilityService not registered');
     return;
   }
 

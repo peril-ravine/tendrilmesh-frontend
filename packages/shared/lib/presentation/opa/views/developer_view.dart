@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:convert';
 import 'dart:js_interop';
@@ -11,7 +11,7 @@ import '../../opa/ui_kit.dart';
 
 /// Developer tab — admin/superAdmin diagnostics hub: support-ticket
 /// triage, server logs, and runtime summaries. Visible on both
-/// trellis-control and node kernels; ticket endpoints prefer the
+/// tendrilmesh-control and node kernels; ticket endpoints prefer the
 /// control aggregate and fall back to node-local /support/tickets.
 class OpaDeveloperView extends OpaView {
   String _tab = 'tickets';
@@ -72,7 +72,7 @@ class OpaDeveloperView extends OpaView {
       _error = null;
     } catch (e) {
       _error = 'Failed to load tickets: $e';
-      TrellisLogger.warn(_error!);
+      TendrilMeshLogger.warn(_error!);
     }
   }
 
@@ -84,7 +84,7 @@ class OpaDeveloperView extends OpaView {
           ? raw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
           : [];
     } catch (e) {
-      TrellisLogger.warn('Developer logs failed: $e');
+      TendrilMeshLogger.warn('Developer logs failed: $e');
       _logs = [];
     }
   }
@@ -105,14 +105,14 @@ class OpaDeveloperView extends OpaView {
       final s = await _supportSummary();
       if (s != null) _diag['support'] = [s];
     } catch (err) {
-      TrellisLogger.warn('Diagnostics support failed: $err');
+      TendrilMeshLogger.warn('Diagnostics support failed: $err');
     }
     await Future.wait(endpoints.entries.map((e) async {
       try {
         final data = await api.getJson(e.value);
         _diag[e.key] = [data];
       } catch (err) {
-        TrellisLogger.warn('Diagnostics ${e.key} failed: $err');
+        TendrilMeshLogger.warn('Diagnostics ${e.key} failed: $err');
       }
     }));
     if (_diag.isEmpty) {
@@ -303,7 +303,7 @@ class OpaDeveloperView extends OpaView {
   /// widget streamed, rendered as a read-only list.
   String _renderUiLogs() {
     final buf = StringBuffer();
-    final entries = TrellisLogger.getLogs();
+    final entries = TendrilMeshLogger.getLogs();
     if (entries.isEmpty) {
       buf.write(OpaWidgets.emptyState('No UI log entries.'));
       return buf.toString();

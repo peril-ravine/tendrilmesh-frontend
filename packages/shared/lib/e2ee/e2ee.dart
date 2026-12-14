@@ -1,4 +1,4 @@
-/// End-to-end encryption primitives for Trellis chat.
+/// End-to-end encryption primitives for TendrilMesh chat.
 ///
 /// Pure-Dart implementation on package:cryptography so it runs
 /// identically on Flutter (mobile/desktop) and Flutter web (WASM).
@@ -15,7 +15,7 @@
 ///   - Messages are AES-256-GCM under the conversation key with
 ///     aad = "trellis-e2ee-msg:v1:{convId}:{senderId}" so ciphertext
 ///     can't be replayed across conversations or senders.
-library trellis_shared.e2ee.e2ee;
+library tendrilmesh_shared.e2ee.e2ee;
 
 import 'dart:convert';
 import 'dart:typed_data';

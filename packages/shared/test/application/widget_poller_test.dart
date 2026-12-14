@@ -1,7 +1,7 @@
 @TestOn('browser')
 library;
 
-import 'package:trellis_shared/application/services/widget_poller.dart';
+import 'package:tendrilmesh_shared/application/services/widget_poller.dart';
 import 'package:test/test.dart';
 
 void main() {

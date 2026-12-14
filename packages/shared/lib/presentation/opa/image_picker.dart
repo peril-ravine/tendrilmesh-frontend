@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.image_picker;
+library tendrilmesh_shared.presentation.opa.image_picker;
 
 import 'dart:async';
 import 'dart:convert';
@@ -174,7 +174,7 @@ class OpaImagePicker {
             (a) => !pinnedUrls.contains('${a['url'] ?? ''}')),
       ];
     } catch (e) {
-      TrellisLogger.warn('Image picker: failed to load media library: $e');
+      TendrilMeshLogger.warn('Image picker: failed to load media library: $e');
       _assets = [];
       _status = 'Could not load your media library — you can still upload.';
     } finally {

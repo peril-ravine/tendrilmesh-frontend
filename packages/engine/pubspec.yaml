@@ -1,5 +1,5 @@
-name: trellis_engine
-description: Standalone 2D/3D game engine for Trellis — WebGL renderer, scene graph, sprite pipeline. Zero trellis deps (Workstream X.3f).
+name: tendrilmesh_engine
+description: Standalone 2D/3D game engine for TendrilMesh — WebGL renderer, scene graph, sprite pipeline. Zero tendrilmesh deps (Workstream X.3f).
 version: 0.1.0
 publish_to: none
 

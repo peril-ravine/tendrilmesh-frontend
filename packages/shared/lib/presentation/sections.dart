@@ -62,7 +62,7 @@ export 'sections/series_detail_section.dart';
 export 'sections/series_list_section.dart';
 export 'sections/project_detail_section.dart';
 export 'sections/bio_page_section.dart';
-// Village/social/referral sections moved to the trellis_village
+// Village/social/referral sections moved to the tendrilmesh_village
 // package (Workstream X.3).
 export 'sections/node_showcase_section.dart';
 export 'sections/network_stats_section.dart';

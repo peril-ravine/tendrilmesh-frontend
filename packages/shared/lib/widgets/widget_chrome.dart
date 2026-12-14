@@ -1,4 +1,4 @@
-library trellis_shared.widgets.widget_chrome;
+library tendrilmesh_shared.widgets.widget_chrome;
 
 import 'package:web/web.dart' as web;
 
@@ -70,11 +70,11 @@ String? widgetChromeErrorText(Map<String, dynamic> config) {
 
 /// Standard widget header — icon + title (+ optional subtitle line).
 /// Used by template widgets and opt-in imperative cards; returns a
-/// `.trellis-widget-header` element matching existing chrome styles.
+/// `.tendrilmesh-widget-header` element matching existing chrome styles.
 web.HTMLElement widgetChromeHeader(Map<String, dynamic> config,
     {String? title, String? icon}) {
   final header = web.document.createElement('div') as web.HTMLDivElement
-    ..className = 'trellis-widget-header';
+    ..className = 'tendrilmesh-widget-header';
   final line = web.document.createElement('span') as web.HTMLSpanElement
     ..innerText =
         '${icon ?? widgetChromeIcon(config)} ${title ?? widgetChromeTitle(config)}';
@@ -82,7 +82,7 @@ web.HTMLElement widgetChromeHeader(Map<String, dynamic> config,
   final subtitle = widgetChromeSubtitle(config);
   if (subtitle != null) {
     final sub = web.document.createElement('span') as web.HTMLSpanElement
-      ..className = 'trellis-widget-subtitle'
+      ..className = 'tendrilmesh-widget-subtitle'
       ..innerText = subtitle;
     header.appendChild(sub);
   }

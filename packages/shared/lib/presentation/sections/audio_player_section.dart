@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.audio_player;
+library tendrilmesh_shared.presentation.sections.audio_player;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

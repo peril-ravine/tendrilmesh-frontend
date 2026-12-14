@@ -1,4 +1,4 @@
-library trellis_shared.domain.entities;
+library tendrilmesh_shared.domain.entities;
 
 import '../value_objects/color_scheme.dart';
 import '../value_objects/design_tokens.dart';

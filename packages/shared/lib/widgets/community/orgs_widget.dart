@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 import 'package:web/web.dart';
 
 import '../../presentation/sections/client_portal_common.dart';

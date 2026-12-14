@@ -41,7 +41,7 @@ For each section renderer, OPA view, and shared widget:
 - [ ] Template-driven where it produces markup (or justified exception)
 - [ ] Subscribes only to the channels it needs; unsubscribes on dispose
 - [ ] Handles missing/failed data gracefully (empty state, not crash)
-- [ ] Stylistically uniform with siblings (trellis.css classes, ui_kit)
+- [ ] Stylistically uniform with siblings (tendrilmesh.css classes, ui_kit)
 - [ ] No dead code, no duplicated helpers that exist elsewhere
 
 ## Inventory
@@ -130,7 +130,7 @@ Automated flags:
   timers); switched to `nodeApiClient()` like the other sections.
 - `village_render` (3.6k, FP widget) — reviewed: canvas renderer with
   proper dispose/onWidgetRemoved paths. Style deep-dive done (see
-  stylistic-uniformity section): static chrome moved to trellis.css,
+  stylistic-uniformity section): static chrome moved to tendrilmesh.css,
   ~60 style sets → 11 legitimately dynamic ones.
 
 ### innerHTML sweep — resolved
@@ -192,7 +192,7 @@ above).
 
 ## Stylistic-uniformity pass (inline styles → CSS)
 
-Rule: static chrome lives in `trellis.css` (public surfaces) or
+Rule: static chrome lives in `tendrilmesh.css` (public surfaces) or
 `apps/dashboard/web/dashboard.css` (dashboard surfaces); inline styles
 are reserved for config/data-driven values (colors from site-def,
 widths/heights, display toggles, per-frame transforms).
@@ -200,14 +200,14 @@ widths/heights, display toggles, per-frame transforms).
 Migrated this pass:
 
 - `village_social_widget` — ~35 cssText blocks → `.village-social-*`
-  classes in trellis.css (the widget's entire chrome was inline).
+  classes in tendrilmesh.css (the widget's entire chrome was inline).
 - `village_map_section` — overview card, zoom controls, hint →
   `.village-map-overview-*` / `.village-map-controls` classes.
   Canvas `fillStyle`/`strokeStyle` hex values stay (canvas can't use
   CSS classes).
 - `price_tiers_section` — the whole section was inline-styled with
   class names that had no CSS rules; now `.price-tiers-*` /
-  `.price-tier-*` in trellis.css. Only config `backgroundColor` /
+  `.price-tier-*` in tendrilmesh.css. Only config `backgroundColor` /
   `paddingY` overrides stay inline.
 - `showcase_galleries_section` — same story; `.showcase-*` classes.
   JS mouseenter/leave hover handlers replaced by pure CSS `:hover`
@@ -225,14 +225,14 @@ Migrated this pass:
   `.div3d-widget-header*`, `.div3d-widget-control-btn` in
   dashboard.css. NOTE: widget cards mount to `document.body` (3D
   space) so scoped viewport selectors can't reach them — the new
-  rules are deliberately unscoped, like `.trellis-widget-header`.
+  rules are deliberately unscoped, like `.tendrilmesh-widget-header`.
   Per-frame RAF position/transform/zIndex stays inline.
 
 Verified already-compliant: `div2d_section`/`cockpit_section` were
 already class-driven; `social_feed`/`login_modal`/`client_intake`/
 `retro_desktop` style sets are display toggles + dynamic px values;
 `village_render` deep-dive completed: card/pane chrome was duplicating
-`.trellis-widget-card`/`.trellis-widget-content` (removed); canvas
+`.tendrilmesh-widget-card`/`.tendrilmesh-widget-content` (removed); canvas
 elements consolidated under `.village-walkthrough`/`.village-known-map`;
 section micro-layout moved to utility classes (`.village-form-stack`,
 `.village-actions`, `.village-inline-row`, `.village-petition-row`,
@@ -253,7 +253,7 @@ Fixed (were leaking on every widget detach):
 
 - `div3dControlbar`, `div2dControlbar`, `cockpitControlbar`,
   `opaControlbar` — window `click` (outside-click drawer close) now
-  named + removed; each `BroadcastChannel('trellis:canvas_orchestration')`
+  named + removed; each `BroadcastChannel('tendrilmesh:canvas_orchestration')`
   is `close()`d on detach.
 - `animated_hero` — global `resize` removed on detach.
 - `reading_progress` — global `scroll` + `resize` removed on detach.

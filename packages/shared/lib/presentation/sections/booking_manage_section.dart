@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.booking_manage;
+library tendrilmesh_shared.presentation.sections.booking_manage;
 
 import 'package:web/web.dart';
 import 'dart:js_interop';

@@ -41,8 +41,8 @@ packages/
     │   │   │   └── login_modal_module.dart
     │   │   ├── modules.dart
     │   │   └── styles
-    │   │       └── trellis.css
-    │   └── trellis_shared.dart
+    │   │       └── tendrilmesh.css
+    │   └── tendrilmesh_shared.dart
     ├── pubspec.lock
     ├── pubspec.yaml
     └── test

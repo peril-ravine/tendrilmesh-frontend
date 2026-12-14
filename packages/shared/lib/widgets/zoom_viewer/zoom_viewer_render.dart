@@ -15,7 +15,7 @@ HTMLDivElement initializeZoomViewerRenderer(Map<String, dynamic> config) {
   final alt = config['alt']?.toString() ?? 'image';
 
   final card = document.createElement('div') as HTMLDivElement;
-  card.className = 'trellis-widget-card zoom-viewer-card';
+  card.className = 'tendrilmesh-widget-card zoom-viewer-card';
   card.style.width = width;
   card.style.height = height;
   card.style.position = 'relative';

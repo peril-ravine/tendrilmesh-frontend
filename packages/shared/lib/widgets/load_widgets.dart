@@ -1,4 +1,4 @@
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 import 'package:web/web.dart';
 import 'dart:js_interop';
 import 'dart:async';
@@ -65,7 +65,7 @@ final Map<String, Map<String, dynamic>> availableWidgets = {
     }
   },
   // village_control / village_widget / village_social moved to the
-  // trellis_village package (Workstream X.3).
+  // tendrilmesh_village package (Workstream X.3).
   'geo_map': {
     'renderer': (Map<String, dynamic> config) {
       return initializeGeoMapRenderer(config);
@@ -253,12 +253,12 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         final currentUserRole = authService.userRole;
 
         if (!permissionService.canAccessSection(key, currentUserRole)) {
-          TrellisLogger.warn(
+          TendrilMeshLogger.warn(
               'Widget permission denied: widget=$key, user_role=$currentUserRole');
           return; // Skip widget loading
         }
       } catch (e) {
-        TrellisLogger.error('Permission service error', e);
+        TendrilMeshLogger.error('Permission service error', e);
         // Fallback: load widget if permission service fails
       }
 
@@ -275,7 +275,7 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
       // Dependency-gated widgets whose backend state doesn't hold are
       // unavailable — skip them like hidden widgets.
       if (unmetDeps.contains(key)) {
-        TrellisLogger.debug('Widget dependency unmet: $key');
+        TendrilMeshLogger.debug('Widget dependency unmet: $key');
         return;
       }
 
@@ -284,14 +284,14 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
       try {
         final visibility = locator.get<WidgetVisibilityService>();
         if (visibility.isHidden(key)) {
-          TrellisLogger.debug('Widget hidden by user preference: $key');
+          TendrilMeshLogger.debug('Widget hidden by user preference: $key');
           return;
         }
       } catch (_) {
         // Visibility service not registered (e.g. frontend app) — show all.
       }
 
-      TrellisLogger.debug('Loading widget: $key');
+      TendrilMeshLogger.debug('Loading widget: $key');
       if (value is! Map<String, dynamic>) return;
       final String category = value['category'] as String? ?? 'general';
 
@@ -328,7 +328,7 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         // template, so new widgets ship as site-def + template alone.
         final widgetEntry = resolveWidgetRenderer(key, configMap);
         if (widgetEntry == null) {
-          TrellisLogger.warn('No renderer for widget: $key');
+          TendrilMeshLogger.warn('No renderer for widget: $key');
           return;
         }
 
@@ -349,7 +349,7 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
           _watchDependency(element, spec, key);
         }
       } catch (e) {
-        TrellisLogger.error('Failed executing layout wrapper for $key: $e');
+        TendrilMeshLogger.error('Failed executing layout wrapper for $key: $e');
       }
     }
   });
@@ -365,7 +365,7 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
         'icon': catMeta['icon']?.toString() ?? ''
       });
     } else {
-      TrellisLogger.debug('No metadata found for category $catKey');
+      TendrilMeshLogger.debug('No metadata found for category $catKey');
       flatCategoryPayload
           .add({'id': catKey, 'title': catKey.toUpperCase(), 'icon': ''});
     }
@@ -374,8 +374,8 @@ Future<void> _loadDashboardWidgets(Map<String, dynamic> dashboardConfig,
   // 3. Dispatch over the broadcast channel
   Future.microtask(() {
     final orchestratorChannel =
-        BroadcastChannel('trellis:canvas_orchestration');
-    TrellisLogger.debug(
+        BroadcastChannel('tendrilmesh:canvas_orchestration');
+    TendrilMeshLogger.debug(
         'Posting category and widget data to canvas orchestration channel: Categories - ${flatCategoryPayload.length}, Widgets - ${activeWidgetsList.length}');
 
     // Send the control bar sync package

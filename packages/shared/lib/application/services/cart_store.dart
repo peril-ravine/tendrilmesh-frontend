@@ -3,15 +3,15 @@ import 'dart:convert';
 import 'package:web/web.dart';
 
 /// Client-side shopping cart — port of PerilRavine's cart Pinia store.
-/// Items persist in localStorage (`trellis.cart`) as
+/// Items persist in localStorage (`tendrilmesh.cart`) as
 /// `{id, name, price, image_url, quantity}` where `id` is the merch slug.
 class CartStore {
   CartStore._();
 
-  static const String storageKey = 'trellis.cart';
+  static const String storageKey = 'tendrilmesh.cart';
   static final CartStore instance = CartStore._();
 
-  static const String _changedEvent = 'trellis:cart-changed';
+  static const String _changedEvent = 'tendrilmesh:cart-changed';
 
   List<Map<String, dynamic>> _items = [];
   bool _loaded = false;

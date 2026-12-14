@@ -1,4 +1,4 @@
-library trellis_shared.application.widget_poller;
+library tendrilmesh_shared.application.widget_poller;
 
 import 'dart:async';
 
@@ -42,7 +42,7 @@ class WidgetPoller {
       try {
         await entry.tick();
       } catch (e) {
-        TrellisLogger.debug('WidgetPoller tick failed: $e');
+        TendrilMeshLogger.debug('WidgetPoller tick failed: $e');
       }
     }
   }

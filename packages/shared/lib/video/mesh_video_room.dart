@@ -1,4 +1,4 @@
-library trellis_shared.video.mesh_video_room;
+library tendrilmesh_shared.video.mesh_video_room;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -11,7 +11,7 @@ import '../infrastructure/websocket_client.dart';
 import 'video_room.dart';
 import 'call_sas.dart';
 
-final _log = TrellisLogger.scope('video');
+final _log = TendrilMeshLogger.scope('video');
 
 /// WebRTC mesh video room.
 ///

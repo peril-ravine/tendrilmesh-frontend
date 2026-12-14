@@ -1,4 +1,4 @@
-library trellis_shared.application.layout_mode_service;
+library tendrilmesh_shared.application.layout_mode_service;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -24,7 +24,7 @@ class LayoutModeService {
   /// Width (px) at/above which desktop mode is used.
   static const int breakpoint = 1024;
 
-  static const String _channelName = 'trellis:canvas_orchestration';
+  static const String _channelName = 'tendrilmesh:canvas_orchestration';
 
   LayoutMode _mode = LayoutMode.desktop;
   final StreamController<LayoutMode> _modeController =
@@ -78,7 +78,7 @@ class LayoutModeService {
           : 'layout-mobile');
     }
 
-    TrellisLogger.info('Layout mode: ${mode.name}');
+    TendrilMeshLogger.info('Layout mode: ${mode.name}');
     _modeController.add(mode);
 
     if (broadcast) {

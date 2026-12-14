@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'package:web/web.dart';
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 import '../../presentation/sections/opa_section.dart'
     show opaViewFactories, opaViewLivePrefixes;
 import '../../presentation/opa/opa_view.dart';
@@ -28,7 +28,7 @@ HTMLDivElement initializeOpaViewRenderer(Map<String, dynamic> config,
   final styleClassName = styleResolver.generateClassName(resolvedStyles);
 
   final card = document.createElement('div') as HTMLDivElement;
-  card.className = 'trellis-widget-card opa-view-card $styleClassName';
+  card.className = 'tendrilmesh-widget-card opa-view-card $styleClassName';
   card.style.width = w;
   card.style.height = h;
   card.style.display = 'flex';

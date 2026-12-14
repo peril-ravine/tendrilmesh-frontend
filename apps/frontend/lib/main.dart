@@ -1,31 +1,31 @@
-library trellis_frontend;
+library tendrilmesh_frontend;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart';
-import 'package:trellis_shared/trellis_shared.dart';
-import 'package:trellis_village/trellis_village.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
+import 'package:tendrilmesh_village/tendrilmesh_village.dart';
 
 import 'wizard.dart';
 
 // Set debug logging for development
 void main() {
   final appLogger = AppLogger()
-    ..setLevel(TrellisLogger.DEBUG)
+    ..setLevel(TendrilMeshLogger.DEBUG)
     ..addTransport(WebLogTransport());
   locator.register<AppLogger>(appLogger);
-  TrellisLogger.attach(appLogger);
-  final app = TrellisFrontend();
+  TendrilMeshLogger.attach(appLogger);
+  final app = TendrilMeshFrontend();
   app.init().catchError((error, stackTrace) {
-    TrellisLogger.error(
-        'Failed to initialize Trellis Frontend', error, stackTrace);
+    TendrilMeshLogger.error(
+        'Failed to initialize TendrilMesh Frontend', error, stackTrace);
   });
 }
 
 /// Main frontend application
-class TrellisFrontend {
+class TendrilMeshFrontend {
   late ConfigService _configService;
   late ApiClient _apiClient;
   WebSocketClient? _wsClient;
@@ -56,10 +56,10 @@ class TrellisFrontend {
         if (data['user'] != null) {
           storage.setItem('current_user', jsonEncode(data['user']));
         }
-        TrellisLogger.userAction('magic_login_success');
+        TendrilMeshLogger.userAction('magic_login_success');
       }
     } catch (error) {
-      TrellisLogger.error('Magic-link redemption failed', error);
+      TendrilMeshLogger.error('Magic-link redemption failed', error);
     } finally {
       // Strip the token from the URL regardless of outcome.
       final uri = Uri.base;
@@ -76,7 +76,7 @@ class TrellisFrontend {
 
   /// Initialize the application
   Future<void> init() async {
-    TrellisLogger.initStep('Starting Trellis Frontend initialization');
+    TendrilMeshLogger.initStep('Starting TendrilMesh Frontend initialization');
 
     // Village + social surface (X.3) — registers section/widget renderers
     // into the shared registries; surfaces self-gate via /village/info.
@@ -84,7 +84,7 @@ class TrellisFrontend {
 
     try {
       // Get configuration from meta tags
-      TrellisLogger.initStep('Reading configuration from meta tags');
+      TendrilMeshLogger.initStep('Reading configuration from meta tags');
       final apiUrl = document
               .querySelector('meta[name="api-url"]')
               ?.getAttribute('content') ??
@@ -107,11 +107,11 @@ class TrellisFrontend {
               ?.getAttribute('content') ??
           window.location.hostname;
 
-      TrellisLogger.debug(
+      TendrilMeshLogger.debug(
           'Configuration loaded: API URL=$apiUrl, WS URL=$wsUrl, Domain=$domain');
 
       // Initialize services
-      TrellisLogger.initStep('Initializing API client');
+      TendrilMeshLogger.initStep('Initializing API client');
       final apiClient = ApiClient(baseUrl: apiUrl);
       _apiClient = apiClient;
       // Hydrate any persisted tokens so an authenticated visitor gets
@@ -130,7 +130,7 @@ class TrellisFrontend {
       // Sections read site.brand/site.social through the locator once
       // config is cached (footer identity, social links, booking CTA).
       locator.register<ConfigService>(_configService);
-      TrellisLogger.info('API client initialized');
+      TendrilMeshLogger.info('API client initialized');
 
       // Analytics: begin a session (emits session_start once per browser).
       // Fire-and-forget — never blocks or breaks rendering.
@@ -138,13 +138,13 @@ class TrellisFrontend {
       _analytics!.start();
 
       // Initialize WebSocket (optional - fail gracefully if not available)
-      TrellisLogger.initStep('Initializing WebSocket connection');
+      TendrilMeshLogger.initStep('Initializing WebSocket connection');
       try {
         if (wsUrl.isEmpty) {
           throw Exception('ws-url meta tag content is missing');
         }
 
-        TrellisLogger.debug('Connecting to WebSocket: $wsUrl');
+        TendrilMeshLogger.debug('Connecting to WebSocket: $wsUrl');
         _wsClient = WebSocketClient(url: wsUrl, urls: wsUrls);
 
         // Subscribe to your channels
@@ -154,9 +154,9 @@ class TrellisFrontend {
 
         // Listen for WebSocket updates
         _wsClient!.configUpdates.listen(_handleConfigUpdate);
-        TrellisLogger.info('WebSocket connection established');
+        TendrilMeshLogger.info('WebSocket connection established');
       } catch (e) {
-        TrellisLogger.warn('WebSocket connection failed: $e');
+        TendrilMeshLogger.warn('WebSocket connection failed: $e');
         _wsClient = null;
         // Continue without WebSocket - polling fallback below keeps content fresh
       }
@@ -177,35 +177,35 @@ class TrellisFrontend {
       }
 
       // Initialize section registry
-      TrellisLogger.initStep('Initializing section registry');
+      TendrilMeshLogger.initStep('Initializing section registry');
       _sectionRegistry = SectionRegistry();
       final int sectionCount = _registerSections();
-      TrellisLogger.info(
+      TendrilMeshLogger.info(
           'Section registry initialized with ${sectionCount}sections');
 
       // Load configuration
-      TrellisLogger.initStep('Loading site configuration');
+      TendrilMeshLogger.initStep('Loading site configuration');
       _siteConfig = await _configService.loadConfig();
       // Seed the dedupe key with the exact bytes just fetched — without
       // this the first content.updated/polled refresh always looks
       // "different" (null baseline) and re-renders the whole page,
       // wiping mounted widgets like the village first-person scene.
       _lastConfigJson = _apiClient.lastPageConfigRaw;
-      TrellisLogger.configLoad(domain, true);
-      TrellisLogger.info('Loaded ${_siteConfig.pages.length} pages');
+      TendrilMeshLogger.configLoad(domain, true);
+      TendrilMeshLogger.info('Loaded ${_siteConfig.pages.length} pages');
 
       // Set design tokens on section registry
       _sectionRegistry.setDesignTokens(_siteConfig.designTokens);
-      TrellisLogger.info('Set design tokens on section registry');
+      TendrilMeshLogger.info('Set design tokens on section registry');
 
       // Render initial page
-      TrellisLogger.initStep('Rendering initial page');
+      TendrilMeshLogger.initStep('Rendering initial page');
       _renderCurrentPage();
 
-      TrellisLogger.initComplete();
+      TendrilMeshLogger.initComplete();
     } catch (e, stackTrace) {
-      TrellisLogger.initFailed(e.toString());
-      TrellisLogger.error('Initialization error', e, stackTrace);
+      TendrilMeshLogger.initFailed(e.toString());
+      TendrilMeshLogger.error('Initialization error', e, stackTrace);
       rethrow;
     }
   }
@@ -226,7 +226,7 @@ class TrellisFrontend {
   void _renderCurrentPage() {
     final container = document.getElementById('app');
     if (container == null) {
-      TrellisLogger.error('App container not found');
+      TendrilMeshLogger.error('App container not found');
       return;
     }
     final currentPath = window.location.pathname;
@@ -251,7 +251,7 @@ class TrellisFrontend {
   void _renderCurrentPageInner() {
     final container = document.getElementById('app');
     if (container == null) {
-      TrellisLogger.error('App container not found');
+      TendrilMeshLogger.error('App container not found');
       return;
     }
 
@@ -265,7 +265,7 @@ class TrellisFrontend {
     _generateStyleClasses();
 
     final currentPath = window.location.pathname;
-    TrellisLogger.pageNavigation('previous', currentPath);
+    TendrilMeshLogger.pageNavigation('previous', currentPath);
 
     // Gateway/Domicile swap: the tavern gateway (`/`) is the public face;
     // signed-in villagers get their domicile instead. `/domicile` is
@@ -289,7 +289,7 @@ class TrellisFrontend {
     if (currentPath == '/build' ||
         currentPath == '/get-started' ||
         currentPath == '/sitebuilder') {
-      TrellisLogger.info('Rendering Build-a-Website wizard');
+      TendrilMeshLogger.info('Rendering Build-a-Website wizard');
       _analytics?.trackPageview('build-wizard');
       final wizard = BuildWebsiteWizard(_apiClient);
       container.appendChild(wizard.render() as Node);
@@ -309,7 +309,7 @@ class TrellisFrontend {
     }
 
     if (page != null) {
-      TrellisLogger.info('Rendering page: ${page.title} (${page.slug})');
+      TendrilMeshLogger.info('Rendering page: ${page.title} (${page.slug})');
       // Update page title and SEO meta tags
       _updatePageSeo(page);
 
@@ -325,11 +325,11 @@ class TrellisFrontend {
       // the network, then try to enrich with DB-merged content in the
       // background. This keeps first paint fast and degrades gracefully.
       _renderSections(container, page.sections);
-      TrellisLogger.info('Rendered ${page.sections.length} static sections');
+      TendrilMeshLogger.info('Rendered ${page.sections.length} static sections');
 
       _enrichWithRenderingConfig(container, currentPath, page.sections);
     } else {
-      TrellisLogger.warn('Page not found for route: $currentPath');
+      TendrilMeshLogger.warn('Page not found for route: $currentPath');
       container.textContent = 'Page not found';
     }
   }
@@ -373,10 +373,10 @@ class TrellisFrontend {
       }).toList();
 
       _renderSections(container, sections);
-      TrellisLogger.info(
+      TendrilMeshLogger.info(
           'Rendered dynamic page ${page.slug} with $collection/$slug');
     }).catchError((e) {
-      TrellisLogger.warn('Dynamic content fetch failed for $collection/$slug: $e');
+      TendrilMeshLogger.warn('Dynamic content fetch failed for $collection/$slug: $e');
     });
   }
 
@@ -415,7 +415,7 @@ class TrellisFrontend {
       // in-progress form input. Only repaint when the payload actually
       // differs (e.g. an admin saved an override mid-session).
       if (_sectionsEqual(merged, rendered)) {
-        TrellisLogger.debug(
+        TendrilMeshLogger.debug(
             'rendering-config identical to static render — skipping repaint');
         return;
       }
@@ -424,11 +424,11 @@ class TrellisFrontend {
       if (window.location.pathname != route) return;
 
       _renderSections(container, merged);
-      TrellisLogger.info(
+      TendrilMeshLogger.info(
           'Enriched with ${merged.length} DB-merged sections from rendering-config');
     }).catchError((e) {
       // Anonymous visitor (401) or offline — static sections already showing.
-      TrellisLogger.debug('rendering-config enrichment skipped: $e');
+      TendrilMeshLogger.debug('rendering-config enrichment skipped: $e');
     });
   }
 
@@ -471,7 +471,7 @@ class TrellisFrontend {
         root.style.setProperty('--radius-$key', value);
       });
 
-      TrellisLogger.info('Applied design tokens to CSS variables');
+      TendrilMeshLogger.info('Applied design tokens to CSS variables');
     }
   }
 
@@ -479,19 +479,19 @@ class TrellisFrontend {
   void _generateStyleClasses() {
     final head = document.head;
     if (head == null) {
-      TrellisLogger.error('Head element not found');
+      TendrilMeshLogger.error('Head element not found');
       return;
     }
 
     // Remove existing style element if present
-    final existingStyle = document.getElementById('trellis-style-classes');
+    final existingStyle = document.getElementById('tendrilmesh-style-classes');
     if (existingStyle != null) {
       existingStyle.remove();
     }
 
     // Create style element
     final styleElement = document.createElement('style') as HTMLStyleElement;
-    styleElement.id = 'trellis-style-classes';
+    styleElement.id = 'tendrilmesh-style-classes';
 
     // Generate CSS classes
     final css = _generateCSS();
@@ -499,7 +499,7 @@ class TrellisFrontend {
     styleElement.textContent = css;
     head.appendChild(styleElement);
 
-    TrellisLogger.info('Generated CSS classes in head');
+    TendrilMeshLogger.info('Generated CSS classes in head');
   }
 
   /// Generate CSS content for style classes
@@ -613,7 +613,7 @@ class TrellisFrontend {
     _updateMetaTag('name', 'robots',
         pageSeo?.robots ?? siteSeo?.robots ?? 'index, follow');
 
-    TrellisLogger.debug('Updated SEO meta tags for page: ${page.slug}');
+    TendrilMeshLogger.debug('Updated SEO meta tags for page: ${page.slug}');
   }
 
   /// Helper to update a meta tag
@@ -623,7 +623,7 @@ class TrellisFrontend {
     if (metaTag != null) {
       metaTag.setAttribute('content', content);
     } else {
-      TrellisLogger.warn('Meta tag not found: $selector');
+      TendrilMeshLogger.warn('Meta tag not found: $selector');
     }
   }
 
@@ -634,26 +634,26 @@ class TrellisFrontend {
     if (linkTag != null) {
       linkTag.setAttribute('href', href);
     } else {
-      TrellisLogger.warn('Link tag not found: $selector');
+      TendrilMeshLogger.warn('Link tag not found: $selector');
     }
   }
 
   /// Handle configuration updates from WebSocket
   void _handleConfigUpdate(Map<String, dynamic> event) {
-    // TrellisLogger.debug('Received config update: $event');
+    // TendrilMeshLogger.debug('Received config update: $event');
 
     if (event['type'] == 'config-updated' ||
         event['event'] == 'config-updated') {
       final configData = event['config'] as Map<String, dynamic>?;
       if (configData != null) {
-        TrellisLogger.info('Processing config update');
+        TendrilMeshLogger.info('Processing config update');
         _siteConfig = SiteConfig.fromJson(configData);
         _configService.updateConfig(_siteConfig);
         _renderCurrentPage();
       }
     } else if (event['type'] == 'page-changed' ||
         event['event'] == 'page-changed') {
-      TrellisLogger.info('Processing page change event');
+      TendrilMeshLogger.info('Processing page change event');
       _renderCurrentPage();
     } else if (event['type'] == 'content.updated' ||
         event['event'] == 'content.updated') {
@@ -674,7 +674,7 @@ class TrellisFrontend {
       final raw = await _apiClient.get('/page-config');
       _handlePolledConfig({'event': 'page-config', 'data': raw});
     } catch (e) {
-      TrellisLogger.debug('Content-update refresh failed: $e');
+      TendrilMeshLogger.debug('Content-update refresh failed: $e');
     }
   }
 
@@ -697,10 +697,10 @@ class TrellisFrontend {
       final updated = SiteConfig.fromJson(json);
       _siteConfig = updated;
       _configService.updateConfig(updated);
-      TrellisLogger.info('Applied polled config update');
+      TendrilMeshLogger.info('Applied polled config update');
       _renderCurrentPage();
     } catch (e, st) {
-      TrellisLogger.error('Failed to apply polled config', e, st);
+      TendrilMeshLogger.error('Failed to apply polled config', e, st);
     }
   }
 }

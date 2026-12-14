@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:trellis_shared/video/call_sas.dart';
+import 'package:tendrilmesh_shared/video/call_sas.dart';
 
 void main() {
   test('derives a stable XXXX-XXXX code from an SDP fingerprint', () async {

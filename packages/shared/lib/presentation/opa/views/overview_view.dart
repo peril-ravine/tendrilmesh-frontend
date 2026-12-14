@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -340,7 +340,7 @@ class OpaOverviewView extends OpaView {
     } catch (e) {
       _posting = false;
       _statusError = 'Could not post: $e';
-      TrellisLogger.warn('Status post failed: $e');
+      TendrilMeshLogger.warn('Status post failed: $e');
       rerender();
     }
   }

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_common;
+library tendrilmesh_shared.presentation.sections.member_common;
 
 import 'dart:js_interop';
 
@@ -21,14 +21,14 @@ export '../../application/services/domicile_service.dart';
 /// The standard member-space card: titled section with a body pane.
 HTMLElement memberCard(String title, {String? id}) {
   final card = document.createElement('section') as HTMLElement;
-  card.className = 'trellis-member-card';
+  card.className = 'tendrilmesh-member-card';
   if (id != null) card.id = id;
   final h = document.createElement('h2') as HTMLElement;
-  h.className = 'trellis-member-card-title';
+  h.className = 'tendrilmesh-member-card-title';
   h.textContent = title;
   card.appendChild(h);
   final body = document.createElement('div') as HTMLElement;
-  body.className = 'trellis-member-card-body';
+  body.className = 'tendrilmesh-member-card-body';
   card.appendChild(body);
   return card;
 }
@@ -36,13 +36,13 @@ HTMLElement memberCard(String title, {String? id}) {
 /// A row inside a member card: label + value, diff-gated.
 HTMLElement memberRow(String label, {String? id}) {
   final row = document.createElement('div') as HTMLElement;
-  row.className = 'trellis-member-row';
+  row.className = 'tendrilmesh-member-row';
   if (id != null) row.id = id;
   final l = document.createElement('span') as HTMLElement;
-  l.className = 'trellis-member-row-label';
+  l.className = 'tendrilmesh-member-row-label';
   l.textContent = label;
   final v = document.createElement('span') as HTMLElement;
-  v.className = 'trellis-member-row-value';
+  v.className = 'tendrilmesh-member-row-value';
   v.textContent = '…';
   row..appendChild(l)..appendChild(v);
   return row;

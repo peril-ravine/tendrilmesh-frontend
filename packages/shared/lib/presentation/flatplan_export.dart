@@ -29,7 +29,7 @@ class FlatplanExport {
     bar.className = 'fp-export-bar';
     for (final (label, kind) in [('PNG', 'png'), ('SVG', 'svg')]) {
       final b = document.createElement('button') as HTMLButtonElement
-        ..className = 'trellis-btn trellis-btn-sm'
+        ..className = 'tendrilmesh-btn tendrilmesh-btn-sm'
         ..textContent = label
         ..style.cssText =
             'font-size:0.62rem;padding:0.1rem 0.4rem;opacity:0.85;';

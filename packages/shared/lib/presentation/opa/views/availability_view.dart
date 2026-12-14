@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views.availability;
+library tendrilmesh_shared.presentation.opa.views.availability;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -49,7 +49,7 @@ class OpaAvailabilityView extends OpaView {
           .toList();
     } catch (e) {
       _err = 'Could not load providers: $e';
-      TrellisLogger.warn('Availability providers failed: $e');
+      TendrilMeshLogger.warn('Availability providers failed: $e');
       return;
     }
     if (_providers.isEmpty) {
@@ -72,7 +72,7 @@ class OpaAvailabilityView extends OpaView {
           .map((e) => e.cast<String, dynamic>())
           .toList();
     } catch (e) {
-      TrellisLogger.warn('Availability services failed: $e');
+      TendrilMeshLogger.warn('Availability services failed: $e');
       _services = [];
     }
   }
@@ -86,7 +86,7 @@ class OpaAvailabilityView extends OpaView {
           .map((e) => e.cast<String, dynamic>())
           .toList();
     } catch (e) {
-      TrellisLogger.warn('Availability blocks failed: $e');
+      TendrilMeshLogger.warn('Availability blocks failed: $e');
       _blocks = [];
     }
   }
@@ -101,7 +101,7 @@ class OpaAvailabilityView extends OpaView {
           : [];
       _weekLabel = '${d['week_label'] ?? ''}';
     } catch (e) {
-      TrellisLogger.warn('Availability grid failed: $e');
+      TendrilMeshLogger.warn('Availability grid failed: $e');
       _days = [];
     }
   }
@@ -826,7 +826,7 @@ class OpaAvailabilityView extends OpaView {
           await _refresh();
         } catch (e) {
           showErr('Save failed: $e');
-          TrellisLogger.warn('Availability block save failed: $e');
+          TendrilMeshLogger.warn('Availability block save failed: $e');
         }
       }());
     }).toJS);
@@ -986,7 +986,7 @@ class OpaAvailabilityView extends OpaView {
           await _refresh();
         } catch (e) {
           showErr('Save failed: $e');
-          TrellisLogger.warn('Availability service save failed: $e');
+          TendrilMeshLogger.warn('Availability service save failed: $e');
         }
       }());
     }).toJS);

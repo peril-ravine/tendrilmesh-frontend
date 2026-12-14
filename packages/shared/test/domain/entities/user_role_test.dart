@@ -1,4 +1,4 @@
-import 'package:trellis_shared/domain/models/user_role.dart';
+import 'package:tendrilmesh_shared/domain/models/user_role.dart';
 import 'package:test/test.dart';
 
 void main() {

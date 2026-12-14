@@ -1,4 +1,4 @@
-library trellis_shared.presentation.site_brand;
+library tendrilmesh_shared.presentation.site_brand;
 
 import '../application/services/config_service.dart';
 import '../application/services/service_locator.dart';

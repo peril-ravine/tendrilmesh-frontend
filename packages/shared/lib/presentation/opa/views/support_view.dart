@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:js_interop';
 
@@ -10,7 +10,7 @@ import '../../opa/ui_kit.dart';
 
 /// Support tab — submit technical issues and track their status.
 /// Backed by /api/support/tickets (node) which also forwards to
-/// trellis-control for admin triage.
+/// tendrilmesh-control for admin triage.
 class OpaSupportView extends OpaView {
   List<Map<String, dynamic>> _tickets = [];
   Map<String, dynamic>? _summary;
@@ -49,7 +49,7 @@ class OpaSupportView extends OpaView {
       _error = null;
     } catch (e) {
       _error = 'Failed to load tickets: $e';
-      TrellisLogger.warn(_error!);
+      TendrilMeshLogger.warn(_error!);
     }
   }
 

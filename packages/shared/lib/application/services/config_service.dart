@@ -1,4 +1,4 @@
-library trellis_shared.application.services;
+library tendrilmesh_shared.application.services;
 
 import '../../domain/entities/site_config.dart';
 import '../../infrastructure/api_client.dart';

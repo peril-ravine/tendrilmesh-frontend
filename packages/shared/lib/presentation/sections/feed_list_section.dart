@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.feed_list;
+library tendrilmesh_shared.presentation.sections.feed_list;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -248,7 +248,7 @@ Element renderFeedListSection(
           if (item != null) next.add(item);
         }
       } catch (e) {
-        TrellisLogger.error('feed fetch failed: ${source.key}', e);
+        TendrilMeshLogger.error('feed fetch failed: ${source.key}', e);
       }
     }));
     items
@@ -563,7 +563,7 @@ Element _liveStats(ApiClient client) {
       set('UNIQUE_RESOLVED_NODES', data['unique_nodes']);
       set('ACTIVE_CONNECTIONS', data['active_connections']);
     } catch (e) {
-      TrellisLogger.error('live stats fetch failed', e);
+      TendrilMeshLogger.error('live stats fetch failed', e);
       for (final v in rows.values) {
         if (v.textContent != 'OFFLINE') v.textContent = 'OFFLINE';
       }

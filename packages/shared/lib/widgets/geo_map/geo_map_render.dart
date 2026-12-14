@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 import 'package:web/web.dart';
 
 /// `geo_map` dashboard widget (H.3 primitive 8, client half).
@@ -42,7 +42,7 @@ HTMLDivElement initializeGeoMapRenderer(Map<String, dynamic> config) {
   final styleClassName = styleResolver.generateClassName(resolvedStyles);
 
   final card = document.createElement('div') as HTMLDivElement;
-  card.className = 'trellis-widget-card geo-map-card $styleClassName';
+  card.className = 'tendrilmesh-widget-card geo-map-card $styleClassName';
   card.style.width = width;
   card.style.height = height;
   card.style.position = 'relative';

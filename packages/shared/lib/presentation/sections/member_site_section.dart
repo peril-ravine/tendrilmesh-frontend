@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_site;
+library tendrilmesh_shared.presentation.sections.member_site;
 
 import 'package:web/web.dart';
 
@@ -11,18 +11,18 @@ import 'member_section_common.dart';
 Element renderMemberSiteSection(
     Section section, DesignTokens? designTokens) {
   final card = memberCard('Your sites', id: 'member-site');
-  final body = card.querySelector('.trellis-member-card-body') as HTMLElement;
+  final body = card.querySelector('.tendrilmesh-member-card-body') as HTMLElement;
 
   final sitesList = document.createElement('div') as HTMLElement;
-  sitesList.className = 'trellis-member-list';
+  sitesList.className = 'tendrilmesh-member-list';
   body.appendChild(sitesList);
 
   final requestsList = document.createElement('div') as HTMLElement;
-  requestsList.className = 'trellis-member-list';
+  requestsList.className = 'tendrilmesh-member-list';
   body.appendChild(requestsList);
 
   final note = document.createElement('p') as HTMLElement;
-  note.className = 'trellis-member-empty';
+  note.className = 'tendrilmesh-member-empty';
   note.textContent = 'Loading…';
   body.appendChild(note);
 
@@ -37,11 +37,11 @@ Element renderMemberSiteSection(
         keyOf: (s) => '${s['domain'] ?? ''}',
         sigOf: (s) => '${s['domain'] ?? ''}',
         update: (el, s) {
-          final value = el.querySelector('.trellis-member-row-value');
+          final value = el.querySelector('.tendrilmesh-member-row-value');
           if (value != null) {
             writeText(value, 'Live — ${s['domain'] ?? ''}');
           }
-          final link = el.querySelector('a.trellis-member-row-link');
+          final link = el.querySelector('a.tendrilmesh-member-row-link');
           if (link != null) {
             (link as HTMLAnchorElement).href =
                 'https://${s['domain'] ?? ''}';
@@ -53,7 +53,7 @@ Element renderMemberSiteSection(
         keyOf: (r) => '${r['id'] ?? r['domain'] ?? ''}',
         sigOf: (r) => '${r['status'] ?? ''}|${r['domain'] ?? ''}',
         update: (el, r) {
-          final value = el.querySelector('.trellis-member-row-value');
+          final value = el.querySelector('.tendrilmesh-member-row-value');
           if (value != null) writeText(value, _requestLabel(r));
         });
 
@@ -73,13 +73,13 @@ Element renderMemberSiteSection(
 
 HTMLElement _siteRow(Map<String, dynamic> s) {
   final el = document.createElement('div') as HTMLElement;
-  el.className = 'trellis-member-row-item';
+  el.className = 'tendrilmesh-member-row-item';
   final value = document.createElement('span') as HTMLElement;
-  value.className = 'trellis-member-row-value';
+  value.className = 'tendrilmesh-member-row-value';
   value.textContent = 'Live — ${s['domain'] ?? ''}';
   el.appendChild(value);
   final link = document.createElement('a') as HTMLAnchorElement;
-  link.className = 'trellis-member-row-link';
+  link.className = 'tendrilmesh-member-row-link';
   link.textContent = 'Open';
   link.href = 'https://${s['domain'] ?? ''}';
   link.target = '_blank';
@@ -89,9 +89,9 @@ HTMLElement _siteRow(Map<String, dynamic> s) {
 
 HTMLElement _requestRow(Map<String, dynamic> r) {
   final el = document.createElement('div') as HTMLElement;
-  el.className = 'trellis-member-row-item';
+  el.className = 'tendrilmesh-member-row-item';
   final value = document.createElement('span') as HTMLElement;
-  value.className = 'trellis-member-row-value';
+  value.className = 'tendrilmesh-member-row-value';
   value.textContent = _requestLabel(r);
   el.appendChild(value);
   return el;

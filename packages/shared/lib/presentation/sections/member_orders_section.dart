@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_orders;
+library tendrilmesh_shared.presentation.sections.member_orders;
 
 import 'package:web/web.dart';
 
@@ -11,14 +11,14 @@ import 'member_section_common.dart';
 Element renderMemberOrdersSection(
     Section section, DesignTokens? designTokens) {
   final card = memberCard('Orders', id: 'member-orders');
-  final body = card.querySelector('.trellis-member-card-body') as HTMLElement;
+  final body = card.querySelector('.tendrilmesh-member-card-body') as HTMLElement;
 
   final list = document.createElement('div') as HTMLElement;
-  list.className = 'trellis-member-list';
+  list.className = 'tendrilmesh-member-list';
   body.appendChild(list);
 
   final note = document.createElement('p') as HTMLElement;
-  note.className = 'trellis-member-empty';
+  note.className = 'tendrilmesh-member-empty';
   note.textContent = 'Loading orders…';
   body.appendChild(note);
 
@@ -33,7 +33,7 @@ Element renderMemberOrdersSection(
         sigOf: (o) =>
             '${o['status'] ?? ''}|${o['total_cents'] ?? o['total'] ?? ''}|${o['created_at'] ?? o['created'] ?? ''}',
         update: (el, o) {
-          final value = el.querySelector('.trellis-member-row-value');
+          final value = el.querySelector('.tendrilmesh-member-row-value');
           if (value != null) writeText(value, _label(o));
         });
 
@@ -46,9 +46,9 @@ Element renderMemberOrdersSection(
 
 HTMLElement _buildRow(Map<String, dynamic> o) {
   final el = document.createElement('div') as HTMLElement;
-  el.className = 'trellis-member-row-item';
+  el.className = 'tendrilmesh-member-row-item';
   final value = document.createElement('span') as HTMLElement;
-  value.className = 'trellis-member-row-value';
+  value.className = 'tendrilmesh-member-row-value';
   value.textContent = _label(o);
   el.appendChild(value);
   return el;

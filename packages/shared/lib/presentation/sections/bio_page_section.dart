@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.bio_page;
+library tendrilmesh_shared.presentation.sections.bio_page;
 
 import 'dart:js_interop';
 

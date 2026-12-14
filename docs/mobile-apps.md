@@ -1,11 +1,11 @@
 # Mobile app strategy
 
-Two Flutter app families, both built on **trellis-flutter-toolbox**
-(`trellis_node.dart` barrel → `TrellisNodeApp`/`NodeAppConfig`). Web apps
+Two Flutter app families, both built on **tendrilmesh-flutter-toolbox**
+(`tendrilmesh_node.dart` barrel → `TendrilMeshNodeApp`/`NodeAppConfig`). Web apps
 remain WASM bundles (frontend/dashboard/domicile/office); mobile is
 native Flutter.
 
-## 1. Node apps — `Nodes/<Node>/trellis-mobile`
+## 1. Node apps — `Nodes/<Node>/tendrilmesh-mobile`
 
 One thin shell per node, generated from the node's **site definition**.
 The site-def carries a `mobile` manifest:
@@ -26,31 +26,31 @@ The site-def carries a `mobile` manifest:
 ### Scaffolding a new node app
 
 ```sh
-cd trellis-flutter-toolbox
+cd tendrilmesh-flutter-toolbox
 dart run tool/create_node_app.dart <node-dir|site-def.json> \
-    [--base-url https://example.com] [--name trellis_x_mobile] \
-    [--dir trellis-mobile] [--no-create]
+    [--base-url https://example.com] [--name tendrilmesh_x_mobile] \
+    [--dir tendrilmesh-mobile] [--no-create]
 ```
 
 Reads the site-def's `mobile` block + `site.title`/`domain`, writes the
 shell, and runs `flutter create` for platform scaffolding (skip with
-`--no-create`). Generated so far: `trellis_bmh_private_mobile`,
-`trellis_allysonvollmer_mobile`, `trellis_perilravine_mobile`,
-`trellis_thevillage_mobile` — all installed and exercised on-device.
+`--no-create`). Generated so far: `tendrilmesh_bmh_private_mobile`,
+`tendrilmesh_allysonvollmer_mobile`, `tendrilmesh_perilravine_mobile`,
+`tendrilmesh_thevillage_mobile` — all installed and exercised on-device.
 
-## 2. Control app — `trellis-control-mobile`
+## 2. Control app — `tendrilmesh-control-mobile`
 
-Fleet/operator console. Same `TrellisNodeApp` shell with
+Fleet/operator console. Same `TendrilMeshNodeApp` shell with
 `editableNodeUrl: true` (operator can point at any node) and
 `gateNodeSwitchOnSuperAdmin: true` — cross-node switching is gated on the
-superadmin role. Renamed from `trellis-mobile` when the per-node app
+superadmin role. Renamed from `tendrilmesh-mobile` when the per-node app
 family took that name.
 
 ## Shared infrastructure
 
-- `trellis_shared/node/` — `api.dart`, `models.dart`, `reverb.dart`
+- `tendrilmesh_shared/node/` — `api.dart`, `models.dart`, `reverb.dart`
   (promoted out of the toolkit; WASM and Flutter clients share them).
-- `trellis_flutter_toolkit/lib/src/node/` — `node_app.dart` (shell +
+- `tendrilmesh_flutter_toolkit/lib/src/node/` — `node_app.dart` (shell +
   config), `chat_home.dart`, `thread_screen.dart`, `call_screen.dart`,
   `mesh_video_room.dart`, `brand.dart`.
 - Realtime: `ReverbClient` accepts the node's ordered `ws_urls` list and

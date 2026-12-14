@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.stats_counter;
+library tendrilmesh_shared.presentation.sections.stats_counter;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

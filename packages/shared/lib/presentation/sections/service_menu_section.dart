@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.service_menu;
+library tendrilmesh_shared.presentation.sections.service_menu;
 
 import 'dart:async';
 

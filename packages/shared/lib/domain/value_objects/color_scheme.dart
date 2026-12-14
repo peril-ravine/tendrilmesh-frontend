@@ -1,4 +1,4 @@
-library trellis_shared.domain.value_objects;
+library tendrilmesh_shared.domain.value_objects;
 
 /// Color scheme value object
 class ColorScheme {

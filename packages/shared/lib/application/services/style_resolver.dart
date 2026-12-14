@@ -1,4 +1,4 @@
-library trellis_shared.application.services;
+library tendrilmesh_shared.application.services;
 
 import '../../domain/value_objects/design_tokens.dart';
 import '../../infrastructure/logger.dart';
@@ -18,7 +18,7 @@ class StyleResolver {
 
     final parts = tokenRef.split('.');
     if (parts.length < 3) {
-      TrellisLogger.warn('Invalid token reference: $tokenRef');
+      TendrilMeshLogger.warn('Invalid token reference: $tokenRef');
       return fallback;
     }
 
@@ -40,12 +40,12 @@ class StyleResolver {
         value = designTokens.getBorderRadius(key, fallback);
         break;
       default:
-        TrellisLogger.warn('Unknown token category: $category in $tokenRef');
+        TendrilMeshLogger.warn('Unknown token category: $category in $tokenRef');
         return fallback;
     }
 
     if (value.isEmpty) {
-      TrellisLogger.warn('Token not found: $tokenRef, using fallback: $fallback');
+      TendrilMeshLogger.warn('Token not found: $tokenRef, using fallback: $fallback');
     }
 
     return value.isEmpty ? fallback : value;

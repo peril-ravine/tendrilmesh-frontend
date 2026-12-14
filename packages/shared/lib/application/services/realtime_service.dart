@@ -1,4 +1,4 @@
-library trellis_shared.application.realtime_service;
+library tendrilmesh_shared.application.realtime_service;
 
 import 'dart:async';
 import 'package:web/web.dart' as web;
@@ -6,7 +6,7 @@ import '../../infrastructure/api_client.dart';
 import '../../infrastructure/websocket_client.dart';
 import '../../infrastructure/logger.dart';
 
-final _log = TrellisLogger.scope('realtime');
+final _log = TendrilMeshLogger.scope('realtime');
 
 /// Unified real-time source with graceful degradation for the LAMP target.
 ///

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views.widget_view;
+library tendrilmesh_shared.presentation.opa.views.widget_view;
 
 import 'package:web/web.dart' as web;
 

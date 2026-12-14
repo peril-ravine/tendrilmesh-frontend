@@ -8,7 +8,7 @@
 /// Keep [WidgetMeta.emoji] in sync with [WidgetMeta.icon] — the emoji
 /// is for text-only surfaces (OPA nav, overview tiles) while `icon` is
 /// the phosphor class used by dashboard chrome.
-library trellis_shared.widgets.widget_registry;
+library tendrilmesh_shared.widgets.widget_registry;
 
 class WidgetMeta {
   const WidgetMeta({required this.title, required this.icon, this.emoji = '🧩'});
@@ -23,7 +23,7 @@ class WidgetMeta {
   final String emoji;
 }
 
-/// Mutable so optional packages (e.g. trellis_village) can register
+/// Mutable so optional packages (e.g. tendrilmesh_village) can register
 /// their widget metadata at install time.
 final Map<String, WidgetMeta> widgetRegistry = {
   // ── Administration ──────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import 'package:trellis_shared/presentation/village/village_explorer.dart';
+import 'package:tendrilmesh_shared/presentation/village/village_explorer.dart';
 import 'package:test/test.dart';
 
 void main() {

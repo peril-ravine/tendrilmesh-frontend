@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 
 /// One server channel a dashboard widget depends on.
 class WidgetSmokeProbe {

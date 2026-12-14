@@ -1,5 +1,5 @@
-name: trellis_shared
-description: Shared domain and infrastructure layer for Trellis applications
+name: tendrilmesh_shared
+description: Shared domain and infrastructure layer for TendrilMesh applications
 version: 1.0.0
 publish_to: none
 

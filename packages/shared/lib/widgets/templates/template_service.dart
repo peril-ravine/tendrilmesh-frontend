@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:web/web.dart' as web;
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 
 import 'bundled_templates.dart';
 
@@ -57,14 +57,14 @@ class _CachedTemplate {
 /// resolves site-definition overrides → local files → trusted peers;
 /// bundled copies remain the offline/first-load fallback.
 class TemplateService {
-  static const _lsPrefix = 'trellis_tpl_';
+  static const _lsPrefix = 'tendrilmesh_tpl_';
   static const _revalidateAfter = Duration(seconds: 30);
 
   static final Map<String, _CachedTemplate> _memory = {};
   static final Map<String, DateTime> _lastRevalidate = {};
 
   /// Extra bundled templates registered by optional packages
-  /// (e.g. trellis_village) — merged over [bundledTemplates] so server
+  /// (e.g. tendrilmesh_village) — merged over [bundledTemplates] so server
   /// fetches still win and package templates fill gaps.
   static final Map<String, String> extraBundled = {};
   static final StreamController<String> _updates =

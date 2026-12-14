@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.tour_dates;
+library tendrilmesh_shared.presentation.sections.tour_dates;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

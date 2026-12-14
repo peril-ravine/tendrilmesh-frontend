@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.cockpit;
+library tendrilmesh_shared.presentation.sections.cockpit;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -42,7 +42,7 @@ class CockpitItem {
 /// Render a cockpit dashboard section.
 ///
 /// Widgets self-register by broadcasting `register-canvas-item` messages on
-/// the `trellis:canvas_orchestration` channel (see the dashboard app's widget
+/// the `tendrilmesh:canvas_orchestration` channel (see the dashboard app's widget
 /// loader). This renderer mounts a small tile per app into a flat CSS grid;
 /// clicking a tile opens the app's full widget in a stage overlay. Apps
 /// with an `overview` spec in the site config get live OPA overview rep
@@ -65,7 +65,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
   // (still accept registrations) from "detached by a layout switch"
   // (go inert so we don't mutate widgets owned by another layout).
   bool viewportWasConnected = false;
-  final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
+  final orchestratorChannel = BroadcastChannel('tendrilmesh:canvas_orchestration');
 
   /// Live overview reps backing the tiles — rep → its tile element, so a
   /// poll can patch each card in place without touching the DOM structure.
@@ -125,7 +125,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
     try {
       parsed = OpaOverviewRep.parse(appId, title, icon, spec);
     } catch (e) {
-      TrellisLogger.debug('Cockpit rep parse failed for $appId: $e');
+      TendrilMeshLogger.debug('Cockpit rep parse failed for $appId: $e');
       return const [];
     }
     WidgetVisibilityService? vis;
@@ -175,7 +175,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
         if (tile.isConnected) rep.updateDom(tile);
       });
     } catch (e) {
-      TrellisLogger.debug('Cockpit rep refresh failed: $e');
+      TendrilMeshLogger.debug('Cockpit rep refresh failed: $e');
     }
   }
 
@@ -218,7 +218,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
         final widgetRenderContainer =
             document.getElementById('widget-render-$itemId') as HTMLDivElement?;
         if (widgetRenderContainer == null) {
-          TrellisLogger.error(
+          TendrilMeshLogger.error(
               'Missing registered widget element id: widget-render-$itemId');
           return;
         }
@@ -250,7 +250,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
 
         // Header bar: icon + title on the left, maximize control on the right
         final headerBar = document.createElement('div') as HTMLDivElement;
-        headerBar.className = 'trellis-widget-header cockpit-widget-header';
+        headerBar.className = 'tendrilmesh-widget-header cockpit-widget-header';
 
         final leftSection = document.createElement('div') as HTMLDivElement;
         leftSection.className = 'cockpit-widget-header-left';
@@ -268,7 +268,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
         final maxButton =
             document.createElement('button') as HTMLButtonElement;
         maxButton.id = 'max-btn-$itemId';
-        maxButton.className = 'trellis-widget-control-btn maximize';
+        maxButton.className = 'tendrilmesh-widget-control-btn maximize';
         maxButton.innerText = '🗖';
         maxButton.title = 'Maximize';
         headerBar.appendChild(maxButton);
@@ -279,7 +279,7 @@ Element renderCockpitSection(Section section, DesignTokens? designTokens) {
         if (target != null) {
           final openButton =
               document.createElement('button') as HTMLButtonElement;
-          openButton.className = 'trellis-widget-control-btn open';
+          openButton.className = 'tendrilmesh-widget-control-btn open';
           openButton.innerText = '↗';
           openButton.title = 'Open $itemTitle';
           openButton.addEventListener(

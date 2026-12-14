@@ -1,4 +1,4 @@
-library trellis_shared.presentation.layout_switcher;
+library tendrilmesh_shared.presentation.layout_switcher;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -54,7 +54,7 @@ Element buildDashboardLayoutSwitcher(DashboardLayoutService? service) {
             e.stopPropagation();
             final svc = resolved ?? _serviceOrNull();
             if (svc == null) {
-              TrellisLogger.warn('DashboardLayoutService not registered');
+              TendrilMeshLogger.warn('DashboardLayoutService not registered');
               return;
             }
             svc.setLayout(layout);
@@ -118,7 +118,7 @@ Element _buildThemeToggle() {
         e.stopPropagation();
         final svc = service();
         if (svc == null) {
-          TrellisLogger.warn('DashboardThemeService not registered');
+          TendrilMeshLogger.warn('DashboardThemeService not registered');
           return;
         }
         svc.setTheme(svc.toggleTarget);

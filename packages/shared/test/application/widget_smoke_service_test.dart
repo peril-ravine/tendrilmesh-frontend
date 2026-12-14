@@ -1,9 +1,9 @@
 @TestOn('browser')
 library;
 
-import 'package:trellis_shared/application/services/service_locator.dart';
-import 'package:trellis_shared/infrastructure/api_client.dart';
-import 'package:trellis_shared/widgets/widget_smoke/widget_smoke_service.dart';
+import 'package:tendrilmesh_shared/application/services/service_locator.dart';
+import 'package:tendrilmesh_shared/infrastructure/api_client.dart';
+import 'package:tendrilmesh_shared/widgets/widget_smoke/widget_smoke_service.dart';
 import 'package:test/test.dart';
 
 /// ApiClient stub — [get] resolves '{}' for every endpoint except those

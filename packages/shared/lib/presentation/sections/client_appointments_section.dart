@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.client_appointments;
+library tendrilmesh_shared.presentation.sections.client_appointments;
 
 import 'package:web/web.dart';
 

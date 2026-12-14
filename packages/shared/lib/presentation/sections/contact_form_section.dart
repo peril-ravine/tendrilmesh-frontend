@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.contact_form;
+library tendrilmesh_shared.presentation.sections.contact_form;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -22,7 +22,7 @@ import '../../infrastructure/logger.dart';
 Element renderContactFormSection(
     Section section, DesignTokens? designTokens) {
   final container = document.createElement('div');
-  container.className = 'contact-form trellis-widget-content';
+  container.className = 'contact-form tendrilmesh-widget-content';
 
   final content = section.content as Map<String, dynamic>? ?? const {};
   final config = section.config as Map<String, dynamic>? ?? const {};
@@ -131,12 +131,12 @@ Element renderContactFormSection(
       status.className = 'contact-form-status contact-form-ok';
       status.style.display = 'block';
       form.reset();
-      TrellisLogger.userAction('contact_form_submit');
+      TendrilMeshLogger.userAction('contact_form_submit');
     } catch (e) {
       status.textContent = apiErrorMessage(e);
       status.className = 'contact-form-status contact-form-error';
       status.style.display = 'block';
-      TrellisLogger.error('Contact form submit failed', e);
+      TendrilMeshLogger.error('Contact form submit failed', e);
     } finally {
       submit.disabled = false;
     }

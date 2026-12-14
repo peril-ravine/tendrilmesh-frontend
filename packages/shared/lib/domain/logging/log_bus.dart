@@ -1,4 +1,4 @@
-library trellis_shared.domain.logging.log_bus;
+library tendrilmesh_shared.domain.logging.log_bus;
 
 import 'dart:async';
 

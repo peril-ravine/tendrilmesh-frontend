@@ -1,4 +1,4 @@
-library trellis_shared.infrastructure.web_log_transport;
+library tendrilmesh_shared.infrastructure.web_log_transport;
 
 import 'dart:convert';
 import 'dart:js_interop';
@@ -8,16 +8,16 @@ import 'package:web/web.dart';
 import '../application/services/app_logger.dart';
 import '../domain/logging/log_entry.dart';
 
-/// Web presentation transport for [TrellisLogger]: persists entries to
+/// Web presentation transport for [TendrilMeshLogger]: persists entries to
 /// localStorage (`ui_logs`, bounded) and rebroadcasts them on the
-/// `trellis:logger_stream` BroadcastChannel consumed by the log viewer.
-/// Register once at app start: `TrellisLogger.addTransport(WebLogTransport())`.
+/// `tendrilmesh:logger_stream` BroadcastChannel consumed by the log viewer.
+/// Register once at app start: `TendrilMeshLogger.addTransport(WebLogTransport())`.
 class WebLogTransport implements LogTransport {
   static const String _logKey = 'ui_logs';
   static const int _maxLogEntries = 1000;
 
   late final BroadcastChannel _logChannel =
-      BroadcastChannel('trellis:logger_stream');
+      BroadcastChannel('tendrilmesh:logger_stream');
 
   @override
   void onLog(LogEntry entry) {

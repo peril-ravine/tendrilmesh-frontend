@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.booking_picker;
+library tendrilmesh_shared.presentation.sections.booking_picker;
 
 import 'dart:async';
 import 'dart:math';

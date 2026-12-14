@@ -510,7 +510,7 @@ class FlatplanEditor {
 
     for (final t in ['doc', 'asset', 'text', 'shape']) {
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '+ $t')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ $t')
         ..style.cssText = 'font-size:0.72rem;';
       b.onClick.listen((_) {
         var ps = workPages();
@@ -545,7 +545,7 @@ class FlatplanEditor {
       bar.append(b);
     }
     final autoBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Auto-place docs')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Auto-place docs')
       ..style.cssText = 'font-size:0.72rem;';
     autoBtn.title =
         'Place issue documents not yet on the flatplan, in assembly order';
@@ -602,7 +602,7 @@ class FlatplanEditor {
     });
     bar.append(tplSel);
     final tplSave = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Save as template')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Save as template')
       ..style.cssText = 'font-size:0.72rem;';
     tplSave.title = 'Store the current layout as a reusable template';
     tplSave.onClick.listen((_) {
@@ -618,7 +618,7 @@ class FlatplanEditor {
     });
     bar.append(tplSave);
     final tplDel = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '✕ template')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '✕ template')
       ..style.cssText = 'font-size:0.72rem;';
     tplDel.title = 'Delete the selected template (admin only)';
     tplDel.onClick.listen((_) {
@@ -641,7 +641,7 @@ class FlatplanEditor {
     });
     bar.append(tplDel);
     final addPage = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '+ page')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ page')
       ..style.cssText = 'font-size:0.72rem;';
     addPage.onClick.listen((_) {
       final ps = workPages();
@@ -660,7 +660,7 @@ class FlatplanEditor {
       ('↷ redo', _redoStep, 'Redo (Ctrl+Shift+Z)'),
     ]) {
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: label)
         ..style.cssText = 'font-size:0.72rem;'
         ..title = tip;
       (b as HTMLButtonElement).disabled =
@@ -670,26 +670,26 @@ class FlatplanEditor {
       bar.append(b);
     }
     final zoomOut = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '−')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '−')
       ..style.cssText = 'font-size:0.72rem;';
     zoomOut.onClick.listen((_) => _setZoom(_zoom - 0.1));
     bar.append(zoomOut);
     bar.append(_el('span', text: '${(_zoom * 100).round()}%')
       ..style.cssText = 'font-size:0.75rem;opacity:0.7;min-width:2.6rem;text-align:center;');
     final zoomIn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '+')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+')
       ..style.cssText = 'font-size:0.72rem;';
     zoomIn.onClick.listen((_) => _setZoom(_zoom + 0.1));
     bar.append(zoomIn);
     final zoomFit = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'fit')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'fit')
       ..style.cssText = 'font-size:0.72rem;';
     zoomFit.title = 'Reset zoom to 100%';
     zoomFit.onClick.listen((_) => _setZoom(1.0));
     bar.append(zoomFit);
 
     bar.append(_el('span')..style.cssText = 'flex:1;');
-    final save = _el('button', className: 'trellis-btn', text: 'Save flatplan')
+    final save = _el('button', className: 'tendrilmesh-btn', text: 'Save flatplan')
       ..style.cssText = 'font-size:0.85rem;';
     save.onClick.listen((_) => _guard(() async {
           await api.putJson('/pencraft/issues/$slug/flatplan',
@@ -699,7 +699,7 @@ class FlatplanEditor {
           status('Flatplan saved.');
           requestRerender();
         }));
-    final cancel = _el('button', className: 'trellis-btn', text: 'Cancel')
+    final cancel = _el('button', className: 'tendrilmesh-btn', text: 'Cancel')
       ..style.cssText = 'font-size:0.85rem;opacity:0.7;';
     cancel.onClick.listen((_) {
       close();
@@ -978,7 +978,7 @@ class FlatplanEditor {
         ..style.cssText =
             'display:flex;gap:0.4rem;margin-bottom:0.45rem;';
       final pickBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: '🖼 Library…')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '🖼 Library…')
         ..style.cssText = 'font-size:0.75rem;flex-shrink:0;';
       pickBtn.onClick.listen((_) {
         OpaImagePicker.open(
@@ -1268,7 +1268,7 @@ class FlatplanEditor {
     }
     kitRow.append(kitSel);
     final kitApply = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Apply')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Apply')
       ..style.cssText = 'font-size:0.72rem;flex-shrink:0;';
     kitApply.onClick.listen((_) {
       final slug = kitSel.value;
@@ -1296,7 +1296,7 @@ class FlatplanEditor {
     });
     kitRow.append(kitApply);
     final kitSave = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Save as kit')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Save as kit')
       ..style.cssText = 'font-size:0.72rem;flex-shrink:0;';
     kitSave.title = 'Store this frame\'s style as a reusable brand kit';
     kitSave.onClick.listen((_) {
@@ -1323,7 +1323,7 @@ class FlatplanEditor {
           'display:flex;gap:0.4rem;margin-bottom:0.45rem;';
     for (final (label, dir) in [('Send back', -1), ('Bring forward', 1)]) {
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: label)
         ..style.cssText = 'font-size:0.72rem;';
       b.onClick.listen((_) => commit(() {
             for (final p in workPages) {
@@ -1358,7 +1358,7 @@ class FlatplanEditor {
         ('top', 'top'), ('v-center', 'middleY'), ('bottom', 'bottom'),
       ]) {
         final b = _el('button',
-            className: 'trellis-btn trellis-btn-sm', text: label)
+            className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: label)
           ..style.cssText = 'font-size:0.68rem;padding:0.2rem 0.45rem;';
         b.onClick.listen((_) => commit(() => _alignFrames(mode, workPages)));
         alignRow.append(b);
@@ -1374,7 +1374,7 @@ class FlatplanEditor {
         ('⇹ horizontal', 'distX'), ('⇵ vertical', 'distY'),
       ]) {
         final b = _el('button',
-            className: 'trellis-btn trellis-btn-sm', text: label)
+            className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: label)
           ..style.cssText = 'font-size:0.68rem;padding:0.2rem 0.45rem;'
           '${selCount < 3 ? 'opacity:0.4;' : ''}';
         (b as HTMLButtonElement).disabled = selCount < 3;
@@ -1392,7 +1392,7 @@ class FlatplanEditor {
     grpRow.append(_el('span', text: 'group')
       ..style.cssText = 'font-size:0.72rem;opacity:0.6;width:52px;');
     final grpBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm',
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm',
         text: selCount > 1 ? 'Group $selCount selected' : 'Group')
       ..style.cssText =
           'font-size:0.68rem;padding:0.2rem 0.45rem;${selCount < 2 ? 'opacity:0.4;' : ''}';
@@ -1409,7 +1409,7 @@ class FlatplanEditor {
     final curGrp = '${f['group'] ?? ''}';
     if (curGrp.isNotEmpty) {
       final unBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Ungroup')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Ungroup')
         ..style.cssText = 'font-size:0.68rem;padding:0.2rem 0.45rem;';
       unBtn.onClick.listen((_) => commit(() {
             for (final p in workPages) {
@@ -1429,7 +1429,7 @@ class FlatplanEditor {
 
     // Delete frame
     final del = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Delete frame')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Delete frame')
       ..style.cssText = 'font-size:0.75rem;color:crimson;margin-top:0.5rem;';
     del.onClick.listen((_) => commit(() {
           for (final p in workPages) {

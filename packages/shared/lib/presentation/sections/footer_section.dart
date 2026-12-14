@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.footer;
+library tendrilmesh_shared.presentation.sections.footer;
 
 import 'dart:js_interop';
 
@@ -219,7 +219,7 @@ Element _renderNoirFooter(Section section) {
         status.classList.add('is-ok');
         form.reset();
       } catch (e) {
-        TrellisLogger.error('newsletter subscribe failed', e);
+        TendrilMeshLogger.error('newsletter subscribe failed', e);
         status.textContent = 'Could not subscribe.';
         status.classList.add('is-error');
       }

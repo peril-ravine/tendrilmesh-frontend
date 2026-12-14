@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:trellis_shared/e2ee/e2ee.dart';
+import 'package:tendrilmesh_shared/e2ee/e2ee.dart';
 
 void main() {
   test('epoch rotation roundtrip', () async {

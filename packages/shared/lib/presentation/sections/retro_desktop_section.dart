@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.retro_desktop;
+library tendrilmesh_shared.presentation.sections.retro_desktop;
 
 import 'dart:js_interop';
 

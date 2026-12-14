@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.commerce_panel;
+library tendrilmesh_shared.presentation.sections.commerce_panel;
 
 import 'dart:convert';
 import 'dart:async';
@@ -187,12 +187,12 @@ Element renderCommercePanelSection(
             'Order recorded — we will be in touch with payment details.';
         status.className = 'commerce-form-status commerce-form-ok';
         status.style.display = 'block';
-        TrellisLogger.userAction('commerce_checkout', {'slug': slug});
+        TendrilMeshLogger.userAction('commerce_checkout', {'slug': slug});
       } catch (e) {
         status.textContent = apiErrorMessage(e, 'Checkout failed — please try again.');
         status.className = 'commerce-form-status commerce-form-error';
         status.style.display = 'block';
-        TrellisLogger.error('Commerce checkout failed', e);
+        TendrilMeshLogger.error('Commerce checkout failed', e);
       } finally {
         submit.disabled = false;
       }
@@ -231,7 +231,7 @@ Element renderCommercePanelSection(
       .then((item) {
     build(item);
   }).catchError((e) {
-    TrellisLogger.warn('Commerce panel fetch failed for $collection/$slug: $e');
+    TendrilMeshLogger.warn('Commerce panel fetch failed for $collection/$slug: $e');
     placeholder.remove();
   });
 

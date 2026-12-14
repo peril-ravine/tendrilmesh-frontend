@@ -1,4 +1,4 @@
-library trellis_shared.domain.value_objects;
+library tendrilmesh_shared.domain.value_objects;
 
 /// Design tokens value object for styling
 class DesignTokens {

@@ -1,9 +1,9 @@
-library trellis_shared.presentation.opa.network_view;
+library tendrilmesh_shared.presentation.opa.network_view;
 
 import '../../opa/opa_view.dart';
 
 /// OPA "Network" view — mesh/node status at a glance. Primary target is
-/// Trellis-Control (node registry + village gap-report collation); on
+/// TendrilMesh-Control (node registry + village gap-report collation); on
 /// node kernels the village endpoints still render what exists.
 class OpaNetworkView extends OpaView {
   List<dynamic>? _nodes;

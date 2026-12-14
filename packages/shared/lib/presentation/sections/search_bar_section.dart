@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.search_bar;
+library tendrilmesh_shared.presentation.sections.search_bar;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -135,7 +135,7 @@ Future<void> _runSearch(
       results.appendChild(note);
     }
   } catch (e) {
-    TrellisLogger.error('Search failed', e);
+    TendrilMeshLogger.error('Search failed', e);
     results.textContent = '';
     final note = document.createElement('p') as HTMLElement
       ..className = 'search-note search-error'

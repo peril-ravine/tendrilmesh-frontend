@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
-import 'package:trellis_engine/core/math.dart';
-import 'package:trellis_engine/scene/scene_graph.dart';
+import 'package:tendrilmesh_engine/core/math.dart';
+import 'package:tendrilmesh_engine/scene/scene_graph.dart';
 
 void main() {
   group('Mat4', () {

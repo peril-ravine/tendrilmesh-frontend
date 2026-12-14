@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.markdown;
+library tendrilmesh_shared.presentation.opa.markdown;
 
 import 'package:web/web.dart' as web;
 

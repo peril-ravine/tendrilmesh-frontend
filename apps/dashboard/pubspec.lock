@@ -465,6 +465,27 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
+  tendrilmesh_engine:
+    dependency: transitive
+    description:
+      path: "../../packages/engine"
+      relative: true
+    source: path
+    version: "0.1.0"
+  tendrilmesh_shared:
+    dependency: "direct main"
+    description:
+      path: "../../packages/shared"
+      relative: true
+    source: path
+    version: "1.0.0"
+  tendrilmesh_village:
+    dependency: "direct main"
+    description:
+      path: "../../../tendrilmesh-village"
+      relative: true
+    source: path
+    version: "1.0.0"
   term_glyph:
     dependency: transitive
     description:
@@ -497,27 +518,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.18"
-  trellis_engine:
-    dependency: transitive
-    description:
-      path: "../../packages/engine"
-      relative: true
-    source: path
-    version: "0.1.0"
-  trellis_shared:
-    dependency: "direct main"
-    description:
-      path: "../../packages/shared"
-      relative: true
-    source: path
-    version: "1.0.0"
-  trellis_village:
-    dependency: "direct main"
-    description:
-      path: "../../../trellis-village"
-      relative: true
-    source: path
-    version: "1.0.0"
   typed_data:
     dependency: transitive
     description:

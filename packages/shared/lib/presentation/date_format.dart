@@ -1,4 +1,4 @@
-library trellis_shared.presentation.date_format;
+library tendrilmesh_shared.presentation.date_format;
 
 /// Shared display-date formatting for API timestamps.
 ///

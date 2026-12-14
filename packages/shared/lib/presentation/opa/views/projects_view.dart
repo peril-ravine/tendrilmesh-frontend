@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:js_interop';
 
@@ -72,7 +72,7 @@ class OpaProjectsView extends OpaView {
       _error = null;
     } catch (e) {
       _error = 'Failed to load projects: $e';
-      TrellisLogger.warn(_error!);
+      TendrilMeshLogger.warn(_error!);
     }
   }
 
@@ -575,7 +575,7 @@ class OpaProjectsView extends OpaView {
           .toList();
       if (_slug != null) rerender();
     }).catchError((Object e) {
-      TrellisLogger.warn('collection fetch failed: $e');
+      TendrilMeshLogger.warn('collection fetch failed: $e');
     });
   }
 
@@ -607,7 +607,7 @@ class OpaProjectsView extends OpaView {
     } catch (e) {
       _wsLoading = false;
       _slug = null;
-      TrellisLogger.warn('Project workspace failed: $e');
+      TendrilMeshLogger.warn('Project workspace failed: $e');
       web.window.alert('Failed to load project: $e');
       rerender();
     }
@@ -643,7 +643,7 @@ class OpaProjectsView extends OpaView {
       await load();
       rerender();
     } catch (e) {
-      TrellisLogger.warn('Workspace refresh failed: $e');
+      TendrilMeshLogger.warn('Workspace refresh failed: $e');
     }
   }
 
@@ -668,7 +668,7 @@ class OpaProjectsView extends OpaView {
         await _refreshWorkspace();
       }
     } catch (e) {
-      TrellisLogger.warn('Project save failed: $e');
+      TendrilMeshLogger.warn('Project save failed: $e');
       web.window.alert('Save failed: $e');
     }
   }
@@ -700,7 +700,7 @@ class OpaProjectsView extends OpaView {
       }
       await _refreshWorkspace();
     } catch (e) {
-      TrellisLogger.warn('Post save failed: $e');
+      TendrilMeshLogger.warn('Post save failed: $e');
       web.window.alert('Save failed: $e');
     }
   }
@@ -759,7 +759,7 @@ class OpaProjectsView extends OpaView {
       }
       await _refreshWorkspace();
     } catch (e) {
-      TrellisLogger.warn('Milestone save failed: $e');
+      TendrilMeshLogger.warn('Milestone save failed: $e');
       web.window.alert('Save failed: $e');
     }
   }

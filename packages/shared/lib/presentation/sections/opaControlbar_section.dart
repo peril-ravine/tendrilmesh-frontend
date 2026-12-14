@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.opaControlBar;
+library tendrilmesh_shared.presentation.sections.opaControlBar;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -15,7 +15,7 @@ import '../opa/opa_view.dart';
 /// Unlike the widget-oriented control bars (div3d / div2d / cockpit), the
 /// OPA control bar is a navigation bar: the layout switcher plus one button
 /// per [opaNavItems] destination (purpose-filtered via site config). Buttons broadcast `navigate` messages on
-/// the `trellis:canvas_orchestration` channel which the paired `opa`
+/// the `tendrilmesh:canvas_orchestration` channel which the paired `opa`
 /// section consumes to switch tabs. A notification area mirrors the other
 /// control bars so Reverb events still surface.
 Element renderOpaControlBarSection(
@@ -27,7 +27,7 @@ Element renderOpaControlBarSection(
   // Layout switcher: 3D / 2D / Cockpit / OPA
   controlBar.appendChild(buildDashboardLayoutSwitcher(null));
 
-  final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
+  final orchestratorChannel = BroadcastChannel('tendrilmesh:canvas_orchestration');
 
   void broadcast(Map<String, Object?> data) {
     orchestratorChannel.postMessage(data.jsify());

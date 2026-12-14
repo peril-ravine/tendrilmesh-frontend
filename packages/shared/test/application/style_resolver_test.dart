@@ -1,8 +1,8 @@
 @TestOn('browser')
 library;
 
-import 'package:trellis_shared/application/services/style_resolver.dart';
-import 'package:trellis_shared/domain/value_objects/design_tokens.dart';
+import 'package:tendrilmesh_shared/application/services/style_resolver.dart';
+import 'package:tendrilmesh_shared/domain/value_objects/design_tokens.dart';
 import 'package:test/test.dart';
 
 DesignTokens _tokens() => DesignTokens(

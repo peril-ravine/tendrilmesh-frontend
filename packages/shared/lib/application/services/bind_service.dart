@@ -1,4 +1,4 @@
-library trellis_shared.application.bind_service;
+library tendrilmesh_shared.application.bind_service;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -9,7 +9,7 @@ import 'package:web/web.dart' as web;
 import '../../widgets/templates/template_service.dart';
 import '../../infrastructure/logger.dart';
 
-final _log = TrellisLogger.scope('bind');
+final _log = TendrilMeshLogger.scope('bind');
 
 /// Fetches bound data for a set of keys — the host app wires this to
 /// its API (e.g. `GET /api/bind?keys=…`). Returns the `bind_data`
@@ -17,7 +17,7 @@ final _log = TrellisLogger.scope('bind');
 typedef BindFetcher =
     Future<Map<String, dynamic>> Function(Set<String> keys);
 
-/// Render-on-change data binding — the Trellis port of the 2015–17
+/// Render-on-change data binding — the TendrilMesh port of the 2015–17
 /// prototype's `bind-data`/`fetchData`/`update_bind_elements` model
 /// (see Roadmap Workstream K).
 ///
@@ -58,7 +58,7 @@ class BindService {
   /// stagger so a batch feels alive rather than instantaneous.
   final bool stagger;
 
-  /// Adds `.trellis-bind-flash` to nodes whose content changed.
+  /// Adds `.tendrilmesh-bind-flash` to nodes whose content changed.
   final bool flash;
 
   final Map<String, List<web.Element>> _targets = {};
@@ -373,8 +373,8 @@ class BindService {
       {required bool isHtml}) {
     // Mark targets as bound-once-applied so views can distinguish
     // "loading" from "genuinely empty" (e.g. :empty + .office-bind-empty).
-    if (!el.classList.contains('trellis-bind-loaded')) {
-      el.classList.add('trellis-bind-loaded');
+    if (!el.classList.contains('tendrilmesh-bind-loaded')) {
+      el.classList.add('tendrilmesh-bind-loaded');
     }
     final delay = stagger ? _rng.nextInt(250) : 0;
     if (delay == 0) {
@@ -422,9 +422,9 @@ class BindService {
 
   void _flashEl(web.Element el) {
     if (!flash) return;
-    el.classList.add('trellis-bind-flash');
+    el.classList.add('tendrilmesh-bind-flash');
     Timer(const Duration(seconds: 4), () {
-      if (el.isConnected) el.classList.remove('trellis-bind-flash');
+      if (el.isConnected) el.classList.remove('tendrilmesh-bind-flash');
     });
   }
 

@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.masonry_gallery;
+library tendrilmesh_shared.presentation.sections.masonry_gallery;
 
 import 'dart:js_interop';
 

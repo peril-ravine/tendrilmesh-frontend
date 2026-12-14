@@ -1,4 +1,4 @@
-library trellis_shared.domain.logging.log_entry;
+library tendrilmesh_shared.domain.logging.log_entry;
 
 /// One structured log record — the currency passed between the
 /// platform-neutral log bus and whatever transport displays it.

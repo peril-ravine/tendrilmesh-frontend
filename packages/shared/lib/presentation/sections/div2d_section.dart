@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.div2d;
+library tendrilmesh_shared.presentation.sections.div2d;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -24,7 +24,7 @@ class Div2DItem {
 /// Render a 2D dashboard section.
 ///
 /// Widgets self-register by broadcasting `register-canvas-item` messages on
-/// the `trellis:canvas_orchestration` channel (see the dashboard app's widget
+/// the `tendrilmesh:canvas_orchestration` channel (see the dashboard app's widget
 /// loader). This renderer groups widgets into per-category CSS grids inside
 /// the viewport and decorates each with a header bar (icon, title).
 ///
@@ -46,7 +46,7 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
   // (still accept registrations) from "detached by a layout switch"
   // (go inert so we don't mutate widgets owned by another layout).
   bool viewportWasConnected = false;
-  final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
+  final orchestratorChannel = BroadcastChannel('tendrilmesh:canvas_orchestration');
 
   HTMLDivElement categoryBlockFor(String category, String title) {
     final existing = categoryBlocks[category];
@@ -143,7 +143,7 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
         final widgetRenderContainer =
             document.getElementById('widget-render-$itemId') as HTMLDivElement?;
         if (widgetRenderContainer == null) {
-          TrellisLogger.error(
+          TendrilMeshLogger.error(
               'Missing registered widget element id: widget-render-$itemId');
           return;
         }
@@ -168,7 +168,7 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
 
         // Header bar: icon + title
         final headerBar = document.createElement('div') as HTMLDivElement;
-        headerBar.className = 'trellis-widget-header div2d-widget-header';
+        headerBar.className = 'tendrilmesh-widget-header div2d-widget-header';
 
         final iconEl = document.createElement('i') as HTMLElement;
         iconEl.className = 'widget-header-icon $itemIcon';
@@ -185,7 +185,7 @@ Element renderDiv2DSection(Section section, DesignTokens? designTokens) {
         if (target != null) {
           final openButton =
               document.createElement('button') as HTMLButtonElement;
-          openButton.className = 'trellis-widget-control-btn open';
+          openButton.className = 'tendrilmesh-widget-control-btn open';
           openButton.innerText = '↗';
           openButton.title = 'Open $itemTitle';
           openButton.addEventListener(

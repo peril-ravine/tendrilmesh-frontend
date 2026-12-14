@@ -1,11 +1,11 @@
-library trellis_frontend.wizard;
+library tendrilmesh_frontend.wizard;
 
 import 'dart:js_interop';
 
 import 'package:web/web.dart';
-import 'package:trellis_shared/trellis_shared.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
 
-/// "Get a Trellis powered site!" builder — anonymous multi-step wizard that
+/// "Get a TendrilMesh powered site!" builder — anonymous multi-step wizard that
 /// produces a complete site-definition and submits it as a website request.
 /// An admin reviews and provisions it from the dashboard, so the visitor
 /// never touches JSON, hosting, or deploys.
@@ -25,7 +25,7 @@ class BuildWebsiteWizard {
     'domain': '',
   };
   String _layoutId = 'classic';
-  String _themeId = 'trellis';
+  String _themeId = 'tendrilmesh';
   String _primaryPurpose = 'brochure';
   final Set<String> _secondary = {};
   String? _selectedPlanSlug;
@@ -43,13 +43,13 @@ class BuildWebsiteWizard {
   /// Build the wizard element. Kicks off a background `/plans` fetch.
   HTMLDivElement render() {
     _root = document.createElement('div') as HTMLDivElement
-      ..className = 'trellis-wizard';
+      ..className = 'tendrilmesh-wizard';
     _root.style.maxWidth = '780px';
     _root.style.margin = '40px auto';
     _root.style.padding = '24px';
 
     final title = document.createElement('h1') as HTMLHeadingElement
-      ..textContent = 'Get a Trellis powered site!';
+      ..textContent = 'Get a TendrilMesh powered site!';
     _root.append(title);
 
     final subtitle = document.createElement('p') as HTMLParagraphElement
@@ -87,7 +87,7 @@ class BuildWebsiteWizard {
       _plansLoaded = true;
       if (_step == 4) _renderStep();
     }).catchError((e) {
-      TrellisLogger.debug('Wizard: failed to load plans: $e');
+      TendrilMeshLogger.debug('Wizard: failed to load plans: $e');
       _plansFailed = true;
       if (_step == 4) _renderStep();
     });
@@ -445,7 +445,7 @@ class BuildWebsiteWizard {
     final done = document.createElement('div') as HTMLDivElement;
     done.innerHTML = '''
       <h2>You're all set!</h2>
-      <p>We've received your site request and sent a confirmation to your email. Our team will review it and get your Trellis powered site built — you'll hear from us soon.</p>
+      <p>We've received your site request and sent a confirmation to your email. Our team will review it and get your TendrilMesh powered site built — you'll hear from us soon.</p>
       ${token != null ? '<p><strong>Reference:</strong> ${_esc(token)}</p>' : ''}
     '''
         .toJS;
@@ -557,7 +557,7 @@ class BuildWebsiteWizard {
     return {
       'site': {
         'title': name,
-        'description': '$name — built with Trellis',
+        'description': '$name — built with TendrilMesh',
         'theme': 'default',
         'domain': domain,
         'designTokens': {
@@ -707,7 +707,7 @@ class BuildWebsiteWizard {
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
-    return '$slug.trellis.site';
+    return '$slug.tendrilmesh.site';
   }
 
   String get _websiteType => switch (_layoutId) {
@@ -816,7 +816,7 @@ class BuildWebsiteWizard {
   }
 
   void _toast(String msg) {
-    TrellisLogger.warn('Wizard: $msg');
+    TendrilMeshLogger.warn('Wizard: $msg');
     window.alert(msg);
   }
 
@@ -866,7 +866,7 @@ class _Sec {
       ]});
   static _Sec footer() => const _Sec('main-footer', 'footer',
       {'showLogin': true},
-      {'text': '<span class="right-floated-item">&copy; 2026. Built with Trellis.</span>'});
+      {'text': '<span class="right-floated-item">&copy; 2026. Built with TendrilMesh.</span>'});
   static _Sec body(String id, String html,
           [Map<String, dynamic> config = const {}]) =>
       _Sec(id, 'body', {'layout': 'full-width', ...config}, html);
@@ -1020,7 +1020,7 @@ class _Theme {
 
 /// Colour themes — each writes the site's design tokens.
 final List<_Theme> _themes = [
-  _Theme('trellis', 'Trellis teal', 'Calm professional blues and greens.', {
+  _Theme('tendrilmesh', 'TendrilMesh teal', 'Calm professional blues and greens.', {
     'primary': '#0f5257',
     'secondary': '#0b3c49',
     'accent': '#2b9348',

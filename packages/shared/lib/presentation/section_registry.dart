@@ -1,4 +1,4 @@
-library trellis_shared.presentation.section_registry;
+library tendrilmesh_shared.presentation.section_registry;
 
 import 'package:web/web.dart';
 import '../domain/entities/section.dart';
@@ -186,7 +186,7 @@ final Map<String, Map<String, dynamic>> availableSections = {
     'category': 'Frontend',
     'renderer': renderBioPageSection
   },
-  // Village + social + referral sections live in the trellis_village
+  // Village + social + referral sections live in the tendrilmesh_village
   // package (Workstream X.3) — apps that install it register these
   // renderers into availableSections at startup.
   'nodeShowcase': {

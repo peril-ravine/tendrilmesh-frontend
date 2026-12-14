@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.series_detail;
+library tendrilmesh_shared.presentation.sections.series_detail;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -189,7 +189,7 @@ Element renderSeriesDetailSection(
 
     container.appendChild(wrap);
   }).catchError((Object e) {
-    TrellisLogger.error('series detail fetch failed', e);
+    TendrilMeshLogger.error('series detail fetch failed', e);
     status('series-missing', 'Series not found',
         link: '/series', linkText: '← Back to Series');
   });

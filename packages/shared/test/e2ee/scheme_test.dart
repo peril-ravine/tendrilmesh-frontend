@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:test/test.dart';
-import 'package:trellis_shared/e2ee/e2ee.dart';
+import 'package:tendrilmesh_shared/e2ee/e2ee.dart';
 
 /// A trivial test KEM standing in for a future PQC suite: the
 /// "encapsulation" is a fixed 8-byte tag plus a shared secret derived

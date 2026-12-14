@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.cockpitControlBar;
+library tendrilmesh_shared.presentation.sections.cockpitControlBar;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -12,7 +12,7 @@ import '../layout_switcher.dart';
 ///
 /// Mirrors [renderDiv2DControlBarSection] but uses `cockpit` CSS classes and
 /// mounts the layout switcher so the user can move between 3D / 2D / Cockpit.
-/// It listens on the `trellis:canvas_orchestration` channel: category and
+/// It listens on the `tendrilmesh:canvas_orchestration` channel: category and
 /// widget buttons broadcast `focus` / `focus-item` actions that the paired
 /// `cockpit` section consumes, and `notification` actions populate the drawer.
 Element renderCockpitControlBarSection(
@@ -33,7 +33,7 @@ Element renderCockpitControlBarSection(
   final notifications =
       ControlBarNotifications.attach(controlBar, prefix: 'cockpit');
 
-  final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
+  final orchestratorChannel = BroadcastChannel('tendrilmesh:canvas_orchestration');
   onWidgetRemoved(controlBar, () {
     notifications.dispose();
     orchestratorChannel.close();

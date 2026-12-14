@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.countdown;
+library tendrilmesh_shared.presentation.sections.countdown;
 
 import 'dart:async';
 
@@ -50,7 +50,7 @@ class _Countdown {
     final content = _content();
 
     _container = document.createElement('div') as HTMLDivElement
-      ..className = 'countdown-section trellis-widget-content';
+      ..className = 'countdown-section tendrilmesh-widget-content';
 
     final title = content['title']?.toString() ?? '';
     if (title.isNotEmpty) {

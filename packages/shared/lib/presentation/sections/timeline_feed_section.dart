@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.timeline_feed;
+library tendrilmesh_shared.presentation.sections.timeline_feed;
 
 import 'dart:js_interop';
 
@@ -161,7 +161,7 @@ Element renderTimelineFeedSection(
     renderFilters();
     render();
   }).catchError((Object e) {
-    TrellisLogger.error('timelineFeed fetch failed', e);
+    TendrilMeshLogger.error('timelineFeed fetch failed', e);
     final err = document.createElement('p') as HTMLElement
       ..className = 'timeline-empty'
       ..textContent = 'Could not load timeline.';

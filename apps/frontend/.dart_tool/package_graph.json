@@ -1,14 +1,14 @@
 {
   "roots": [
-    "trellis_frontend"
+    "tendrilmesh_frontend"
   ],
   "packages": [
     {
-      "name": "trellis_frontend",
+      "name": "tendrilmesh_frontend",
       "version": "1.0.0",
       "dependencies": [
-        "trellis_shared",
-        "trellis_village",
+        "tendrilmesh_shared",
+        "tendrilmesh_village",
         "web"
       ],
       "devDependencies": [
@@ -91,20 +91,20 @@
       "dependencies": []
     },
     {
-      "name": "trellis_village",
+      "name": "tendrilmesh_village",
       "version": "1.0.0",
       "dependencies": [
         "cryptography",
         "http",
         "http_parser",
-        "trellis_engine",
-        "trellis_shared",
+        "tendrilmesh_engine",
+        "tendrilmesh_shared",
         "web",
         "web_socket_channel"
       ]
     },
     {
-      "name": "trellis_shared",
+      "name": "tendrilmesh_shared",
       "version": "1.0.0",
       "dependencies": [
         "cryptography",
@@ -467,7 +467,7 @@
       ]
     },
     {
-      "name": "trellis_engine",
+      "name": "tendrilmesh_engine",
       "version": "0.1.0",
       "dependencies": [
         "web"

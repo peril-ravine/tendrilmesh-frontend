@@ -1,11 +1,11 @@
-# Trellis Frontend
+# TendrilMesh Frontend
 
-Dart applications for the Trellis content management system, compiled to WebAssembly/JavaScript.
+Dart applications for the TendrilMesh content management system, compiled to WebAssembly/JavaScript.
 
 ## Structure
 
 ```
-trellis-frontend/
+tendrilmesh-frontend/
 ├── packages/
 │   └── shared/          # Shared DDD layers (domain, application, infrastructure, presentation)
 ├── apps/
@@ -37,7 +37,7 @@ The project follows Domain-Driven Design (DDD) principles:
 
 - **Frontend** (`apps/frontend`): Renders public pages from JSON site configuration served by the node.
 - **Dashboard** (`apps/dashboard`): Authenticated management UI (user/admin/superAdmin — superAdmin is the network administrator, admin manages the Control website, user sees member surfaces only). Handles its own auth via the API (401 interceptor → refresh → login) and switches between a desktop 3D widget layout and a flat mobile layout at runtime.
-- **Domicile** (`apps/domicile`): Member self-service app — account profile, village standing, and the member's Trellis site/request status.
+- **Domicile** (`apps/domicile`): Member self-service app — account profile, village standing, and the member's TendrilMesh site/request status.
 - **Office** (`apps/office`): Editorial workspace — issue picker, document editing/workflow, issue assembly, submission intake, chat, and video rooms for board members.
 
 ## Building
@@ -51,7 +51,7 @@ Run the build script to compile Dart to JavaScript and copy assets to the Larave
 This will:
 1. Fetch deps for the shared package
 2. Compile all four apps to WASM (`dart compile wasm`)
-3. Copy bundles to the canonical home `../trellis-node/public/wasm/{frontend,dashboard,domicile,office}/` and to `../trellis-control/public/wasm/{...}/`
+3. Copy bundles to the canonical home `../tendrilmesh-node/public/wasm/{frontend,dashboard,domicile,office}/` and to `../tendrilmesh-control/public/wasm/{...}/`
 
 ## Development
 
@@ -76,9 +76,9 @@ apps at once, use `./dart_update.sh`.
 
 Production builds compile to WebAssembly via `dart compile wasm` (driven by
 `build.sh`), emitting `main.wasm` + `main.mjs` + `main.support.js` into
-`trellis-node/public/wasm/{frontend,dashboard,domicile,office}/` (canonical —
+`tendrilmesh-node/public/wasm/{frontend,dashboard,domicile,office}/` (canonical —
 every node serves identical bundles) and mirrored into
-`trellis-control/public/wasm/`. The `build.yaml` dart2js config is used only
+`tendrilmesh-control/public/wasm/`. The `build.yaml` dart2js config is used only
 for `build_runner serve` during local development.
 
 ## Rendering conventions
@@ -97,6 +97,6 @@ services, and global listeners/timers/channels clean up via
 The platform-wide code guide — paradigms, repo map, conventions, site
 generation, P2P mesh, dashboard architecture — lives at:
 
-`/home/bruce/Documents/Trellis/04 PROJECTS/01 TRELLIS/docs/Manuals/Trellis-Code-Guide.md`
+`/home/bruce/Documents/TendrilMesh/04 PROJECTS/01 TENDRILMESH/docs/Manuals/TendrilMesh-Code-Guide.md`
 
 Consult it before structural changes; update it when the architecture moves.

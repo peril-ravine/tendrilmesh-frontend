@@ -1,4 +1,4 @@
-library trellis_shared.infrastructure.api_client;
+library tendrilmesh_shared.infrastructure.api_client;
 
 import 'dart:collection';
 import 'dart:convert';
@@ -8,7 +8,7 @@ import 'dart:js_interop';
 import '../domain/entities/site_config.dart';
 import 'logger.dart';
 
-final _log = TrellisLogger.scope('api');
+final _log = TendrilMeshLogger.scope('api');
 
 /// Thrown when a request fails authentication after refresh has been exhausted.
 class UnauthorizedException implements Exception {
@@ -182,7 +182,7 @@ class ApiClient {
     // Capture standard network lifecycle hook natively for WebAssembly
     xhr.onload = (Event event) {
       final status = xhr.status;
-      TrellisLogger.apiResponse(url, status);
+      TendrilMeshLogger.apiResponse(url, status);
 
       if (status >= 200 && status < 300) {
         completer.complete(xhr.responseText);
@@ -193,13 +193,13 @@ class ApiClient {
     }.toJS; // package:web callback wrapper definition require explicit .toJS cast on listeners
 
     xhr.onerror = (Event event) {
-      TrellisLogger.apiResponse(url, 500, 'Network request failed entirely');
+      TendrilMeshLogger.apiResponse(url, 500, 'Network request failed entirely');
       completer.completeError(
           Exception('Network error occurred on target endpoint context'));
     }.toJS;
 
     xhr.ontimeout = (Event event) {
-      TrellisLogger.apiResponse(url, 0, 'Request timed out');
+      TendrilMeshLogger.apiResponse(url, 0, 'Request timed out');
       completer.completeError(Exception('Request timed out — please try again.'));
     }.toJS;
 
@@ -282,7 +282,7 @@ class ApiClient {
   /// Fetch page configuration for current domain and route
   Future<SiteConfig> fetchPageConfig() async {
     final url = '$_baseUrl/page-config';
-    TrellisLogger.apiRequest('GET', url);
+    TendrilMeshLogger.apiRequest('GET', url);
 
     try {
       final response = await _makeRequest('GET', url);
@@ -298,7 +298,7 @@ class ApiClient {
   /// Fetch full site configuration
   Future<SiteConfig> fetchSiteConfig() async {
     final url = '$_baseUrl/site-config';
-    TrellisLogger.apiRequest('GET', url);
+    TendrilMeshLogger.apiRequest('GET', url);
 
     try {
       final response = await _makeRequest('GET', url);
@@ -313,7 +313,7 @@ class ApiClient {
   /// Generic GET request returning text response string
   Future<String> get(String endpoint) async {
     final url = '$_baseUrl$endpoint';
-    TrellisLogger.apiRequest('GET', url);
+    TendrilMeshLogger.apiRequest('GET', url);
 
     try {
       return await _makeRequest('GET', url);
@@ -326,7 +326,7 @@ class ApiClient {
   /// Generic POST request
   Future<String> post(String endpoint, {Map<String, dynamic>? body}) async {
     final url = '$_baseUrl$endpoint';
-    TrellisLogger.apiRequest('POST', url);
+    TendrilMeshLogger.apiRequest('POST', url);
 
     try {
       return await _makeRequest('POST', url, body: body);
@@ -339,7 +339,7 @@ class ApiClient {
   /// Generic PUT request
   Future<String> put(String endpoint, {Map<String, dynamic>? body}) async {
     final url = '$_baseUrl$endpoint';
-    TrellisLogger.apiRequest('PUT', url);
+    TendrilMeshLogger.apiRequest('PUT', url);
 
     try {
       return await _makeRequest('PUT', url, body: body);
@@ -352,7 +352,7 @@ class ApiClient {
   /// Generic PATCH request
   Future<String> patch(String endpoint, {Map<String, dynamic>? body}) async {
     final url = '$_baseUrl$endpoint';
-    TrellisLogger.apiRequest('PATCH', url);
+    TendrilMeshLogger.apiRequest('PATCH', url);
 
     try {
       return await _makeRequest('PATCH', url, body: body);
@@ -365,7 +365,7 @@ class ApiClient {
   /// Generic DELETE request
   Future<String> delete(String endpoint) async {
     final url = '$_baseUrl$endpoint';
-    TrellisLogger.apiRequest('DELETE', url);
+    TendrilMeshLogger.apiRequest('DELETE', url);
 
     try {
       return await _makeRequest('DELETE', url);
@@ -381,7 +381,7 @@ class ApiClient {
       String endpoint, File file, String fieldName,
       {Map<String, String>? fields}) async {
     final url = '$_baseUrl$endpoint';
-    TrellisLogger.apiRequest('POST', url);
+    TendrilMeshLogger.apiRequest('POST', url);
 
     final completer = Completer<String>();
     final xhr = XMLHttpRequest();
@@ -401,7 +401,7 @@ class ApiClient {
 
     xhr.onload = (Event event) {
       final status = xhr.status;
-      TrellisLogger.apiResponse(url, status);
+      TendrilMeshLogger.apiResponse(url, status);
 
       if (status >= 200 && status < 300) {
         completer.complete(xhr.responseText);
@@ -411,13 +411,13 @@ class ApiClient {
     }.toJS;
 
     xhr.onerror = (Event event) {
-      TrellisLogger.apiResponse(url, 500, 'Network request failed entirely');
+      TendrilMeshLogger.apiResponse(url, 500, 'Network request failed entirely');
       completer.completeError(
           Exception('Network error occurred on target endpoint context'));
     }.toJS;
 
     xhr.ontimeout = (Event event) {
-      TrellisLogger.apiResponse(url, 0, 'Upload timed out');
+      TendrilMeshLogger.apiResponse(url, 0, 'Upload timed out');
       completer.completeError(Exception('Upload timed out — please try again.'));
     }.toJS;
 
@@ -429,7 +429,7 @@ class ApiClient {
   Future<String> uploadAssetFile(String endpoint, File file, String assetType,
       String assetCategory) async {
     final url = '$_baseUrl$endpoint';
-    TrellisLogger.apiRequest('POST', url);
+    TendrilMeshLogger.apiRequest('POST', url);
 
     final completer = Completer<String>();
     final xhr = XMLHttpRequest();
@@ -449,7 +449,7 @@ class ApiClient {
 
     xhr.onload = (Event event) {
       final status = xhr.status;
-      TrellisLogger.apiResponse(url, status);
+      TendrilMeshLogger.apiResponse(url, status);
 
       if (status >= 200 && status < 300) {
         completer.complete(xhr.responseText);
@@ -459,13 +459,13 @@ class ApiClient {
     }.toJS;
 
     xhr.onerror = (Event event) {
-      TrellisLogger.apiResponse(url, 500, 'Network request failed entirely');
+      TendrilMeshLogger.apiResponse(url, 500, 'Network request failed entirely');
       completer.completeError(Exception(
           'Network error occurred on target asset multipart upload context'));
     }.toJS;
 
     xhr.ontimeout = (Event event) {
-      TrellisLogger.apiResponse(url, 0, 'Upload timed out');
+      TendrilMeshLogger.apiResponse(url, 0, 'Upload timed out');
       completer.completeError(Exception('Upload timed out — please try again.'));
     }.toJS;
 

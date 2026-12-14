@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.newsletter_form;
+library tendrilmesh_shared.presentation.sections.newsletter_form;
 
 import 'package:web/web.dart';
 
@@ -76,12 +76,12 @@ Element renderNewsletterFormSection(
       status.className = 'newsletter-form-status newsletter-form-ok';
       status.style.display = 'block';
       form.reset();
-      TrellisLogger.userAction('newsletter_subscribe');
+      TendrilMeshLogger.userAction('newsletter_subscribe');
     } catch (e) {
       status.textContent = apiErrorMessage(e);
       status.className = 'newsletter-form-status newsletter-form-error';
       status.style.display = 'block';
-      TrellisLogger.error('Newsletter subscribe failed', e);
+      TendrilMeshLogger.error('Newsletter subscribe failed', e);
     } finally {
       submitButton.disabled = false;
     }

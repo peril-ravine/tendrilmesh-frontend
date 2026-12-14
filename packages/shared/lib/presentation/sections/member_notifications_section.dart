@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_notifications;
+library tendrilmesh_shared.presentation.sections.member_notifications;
 
 import 'dart:js_interop';
 
@@ -13,21 +13,21 @@ import 'member_section_common.dart';
 Element renderMemberNotificationsSection(
     Section section, DesignTokens? designTokens) {
   final card = memberCard('Notifications', id: 'member-notifications');
-  final body = card.querySelector('.trellis-member-card-body') as HTMLElement;
+  final body = card.querySelector('.tendrilmesh-member-card-body') as HTMLElement;
 
   final list = document.createElement('div') as HTMLElement;
-  list.className = 'trellis-member-list';
+  list.className = 'tendrilmesh-member-list';
   body.appendChild(list);
 
   final empty = document.createElement('p') as HTMLElement;
-  empty.className = 'trellis-member-empty';
+  empty.className = 'tendrilmesh-member-empty';
   empty.textContent = 'No notifications yet.';
   empty.hidden = true.toJS;
   body.appendChild(empty);
 
   final readAll = document.createElement('button') as HTMLButtonElement;
   readAll.type = 'button';
-  readAll.className = 'trellis-btn trellis-btn--ghost';
+  readAll.className = 'tendrilmesh-btn tendrilmesh-btn--ghost';
   readAll.textContent = 'Mark all read';
   readAll.hidden = true.toJS;
   body.appendChild(readAll);
@@ -44,7 +44,7 @@ Element renderMemberNotificationsSection(
             '${n['read_at'] ?? ''}|${n['title'] ?? n['body'] ?? ''}',
         update: (el, n) {
           final value =
-              el.querySelector('.trellis-member-row-value');
+              el.querySelector('.tendrilmesh-member-row-value');
           if (value != null) {
             writeText(value, _label(n));
           }
@@ -71,16 +71,16 @@ Element renderMemberNotificationsSection(
 
 HTMLElement _buildRow(Map<String, dynamic> n) {
   final el = document.createElement('div') as HTMLElement;
-  el.className = 'trellis-member-row-item is-unread';
+  el.className = 'tendrilmesh-member-row-item is-unread';
   final value = document.createElement('span') as HTMLElement;
-  value.className = 'trellis-member-row-value';
+  value.className = 'tendrilmesh-member-row-value';
   value.textContent = _label(n);
   el.appendChild(value);
   final id = '${n['id'] ?? ''}';
   if (n['read_at'] == null && id.isNotEmpty) {
     final mark = document.createElement('button') as HTMLButtonElement;
     mark.type = 'button';
-    mark.className = 'trellis-member-row-action';
+    mark.className = 'tendrilmesh-member-row-action';
     mark.textContent = 'Mark read';
     final api = domicileService().client;
     mark.onClick.listen((_) async {

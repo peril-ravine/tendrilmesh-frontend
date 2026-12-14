@@ -1,4 +1,4 @@
-library trellis_shared.application.widget_visibility_service;
+library tendrilmesh_shared.application.widget_visibility_service;
 
 import 'dart:async';
 import 'dart:convert';
@@ -19,13 +19,13 @@ import 'service_locator.dart';
 /// with the filtered widget set; [load_widgets] consults [isHidden] before
 /// registering each app — role permissions still apply first.
 class WidgetVisibilityService {
-  static const String storageKey = 'trellis.dashboard.hiddenWidgets';
+  static const String storageKey = 'tendrilmesh.dashboard.hiddenWidgets';
   static const String preferenceKey = 'hidden_widgets';
 
   /// Overview representative cards get their own per-user toggle set so a
   /// user can hide individual stat/sparkline/bars cards without hiding the
   /// whole dashboard app they summarize.
-  static const String repStorageKey = 'trellis.dashboard.hiddenOverviewReps';
+  static const String repStorageKey = 'tendrilmesh.dashboard.hiddenOverviewReps';
   static const String repPreferenceKey = 'hidden_overview_reps';
 
   final Set<String> _hidden = {};
@@ -78,10 +78,10 @@ class WidgetVisibilityService {
         }
       }
     } catch (e) {
-      TrellisLogger.warn('Could not read hidden widgets preference: $e');
+      TendrilMeshLogger.warn('Could not read hidden widgets preference: $e');
     }
 
-    TrellisLogger.info('Hidden dashboard widgets: ${_hidden.length}');
+    TendrilMeshLogger.info('Hidden dashboard widgets: ${_hidden.length}');
     unawaited(_syncFromServer());
   }
 
@@ -122,7 +122,7 @@ class WidgetVisibilityService {
         }
       }
     } catch (e) {
-      TrellisLogger.debug('Hidden widgets server sync skipped: $e');
+      TendrilMeshLogger.debug('Hidden widgets server sync skipped: $e');
     }
   }
 
@@ -134,7 +134,7 @@ class WidgetVisibilityService {
     }
     _persistLocal();
     unawaited(_persistRemote());
-    TrellisLogger.info(
+    TendrilMeshLogger.info(
         'Widget ${_hidden.contains(widgetId) ? 'hidden' : 'shown'}: $widgetId');
     _changes.add(Set.unmodifiable(_hidden));
   }
@@ -147,7 +147,7 @@ class WidgetVisibilityService {
     }
     _persistLocal();
     unawaited(_persistRemote());
-    TrellisLogger.info(
+    TendrilMeshLogger.info(
         'Overview rep ${_hiddenReps.contains(repId) ? 'hidden' : 'shown'}: $repId');
     _changes.add(Set.unmodifiable(_hidden));
   }
@@ -158,7 +158,7 @@ class WidgetVisibilityService {
       window.localStorage.setItem(
           repStorageKey, jsonEncode(_hiddenReps.toList()));
     } catch (e) {
-      TrellisLogger.warn('Could not persist hidden widgets: $e');
+      TendrilMeshLogger.warn('Could not persist hidden widgets: $e');
     }
   }
 
@@ -180,7 +180,7 @@ class WidgetVisibilityService {
       _remotePreferences[preferenceKey] = _hidden.toList();
       _remotePreferences[repPreferenceKey] = _hiddenReps.toList();
     } catch (e) {
-      TrellisLogger.warn('Could not persist hidden widgets remotely: $e');
+      TendrilMeshLogger.warn('Could not persist hidden widgets remotely: $e');
     }
   }
 

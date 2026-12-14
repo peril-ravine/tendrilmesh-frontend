@@ -4,7 +4,7 @@
 /// Platform storage is injected so the same code runs on Flutter
 /// (flutter_secure_storage) and web (localStorage/IndexedDB):
 ///
-library trellis_shared.e2ee.e2ee_session;
+library tendrilmesh_shared.e2ee.e2ee_session;
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -13,7 +13,7 @@ import '../mobile_client/api.dart';
 import 'e2ee.dart';
 
 /// Minimal transport the session needs — kept abstract so both the
-/// Flutter [TrellisApi] client and the web-only ApiClient can drive it
+/// Flutter [TendrilMeshApi] client and the web-only ApiClient can drive it
 /// (ApiClient can't be imported here: it uses dart:js_interop).
 abstract class E2eeApi {
   /// PUT /api/e2ee/key
@@ -38,10 +38,10 @@ abstract class E2eeApi {
   Future<Map<String, dynamic>> conversationDetail(int conversationId);
 }
 
-/// [E2eeApi] over the pure-Dart [TrellisApi] (Flutter toolbox).
-class TrellisApiE2ee implements E2eeApi {
-  TrellisApiE2ee(this.api);
-  final TrellisApi api;
+/// [E2eeApi] over the pure-Dart [TendrilMeshApi] (Flutter toolbox).
+class TendrilMeshApiE2ee implements E2eeApi {
+  TendrilMeshApiE2ee(this.api);
+  final TendrilMeshApi api;
 
   @override
   Future<void> registerE2eeKey(String deviceId, String publicKeyB64) =>

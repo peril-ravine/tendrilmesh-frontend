@@ -1,4 +1,4 @@
-library trellis_shared.presentation.components.canvas_engines.registry;
+library tendrilmesh_shared.presentation.components.canvas_engines.registry;
 
 import 'canvas_engine.dart';
 import 'procedural_tree_engine.dart';

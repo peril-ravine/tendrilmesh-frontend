@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.series_list;
+library tendrilmesh_shared.presentation.sections.series_list;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';
@@ -62,7 +62,7 @@ Element renderSeriesListSection(
     }
     container.appendChild(grid);
   }).catchError((Object e) {
-    TrellisLogger.error('series list fetch failed', e);
+    TendrilMeshLogger.error('series list fetch failed', e);
   });
 
   return container;

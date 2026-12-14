@@ -1,13 +1,13 @@
-library trellis_shared.infrastructure.logger;
+library tendrilmesh_shared.infrastructure.logger;
 
 import '../application/services/app_logger.dart';
 
 /// Static logging facade — thin delegate over the registered
-/// [AppLogger] so existing `TrellisLogger.x` call sites keep working.
+/// [AppLogger] so existing `TendrilMeshLogger.x` call sites keep working.
 /// Apps register the service in the locator and attach transports at
 /// startup; until then a private default instance keeps logging
 /// functional (console + memory only).
-class TrellisLogger {
+class TendrilMeshLogger {
   static AppLogger? _app;
 
   /// The backing service — lazily created so the facade works without

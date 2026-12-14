@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.waveform_player;
+library tendrilmesh_shared.presentation.sections.waveform_player;
 
 import 'dart:js_interop';
 import 'dart:math' as math;

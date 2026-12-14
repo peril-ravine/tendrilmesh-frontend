@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.reading_progress;
+library tendrilmesh_shared.presentation.sections.reading_progress;
 
 import 'dart:js_interop';
 

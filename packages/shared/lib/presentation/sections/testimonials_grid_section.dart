@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.testimonials_grid;
+library tendrilmesh_shared.presentation.sections.testimonials_grid;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

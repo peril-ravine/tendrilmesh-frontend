@@ -1,8 +1,8 @@
 import 'package:test/test.dart';
-import 'package:trellis_shared/infrastructure/logger.dart';
-import 'package:trellis_shared/domain/logging/log_bus.dart';
-import 'package:trellis_shared/domain/logging/log_entry.dart';
-import 'package:trellis_shared/application/services/app_logger.dart';
+import 'package:tendrilmesh_shared/infrastructure/logger.dart';
+import 'package:tendrilmesh_shared/domain/logging/log_bus.dart';
+import 'package:tendrilmesh_shared/domain/logging/log_entry.dart';
+import 'package:tendrilmesh_shared/application/services/app_logger.dart';
 
 LogEntry _entry(String msg, [String? source]) => LogEntry(
     timestamp: '2026-01-01T00:00:00Z',
@@ -62,14 +62,14 @@ void main() {
 
     test('facade delegates to attached service', () {
       final logger = AppLogger()..setLevel(AppLogger.ERROR);
-      TrellisLogger.attach(logger);
+      TendrilMeshLogger.attach(logger);
       final got = <LogEntry>[];
       logger.addTransport(_CollectingTransport(got));
-      TrellisLogger.warn('dropped');
-      TrellisLogger.error('kept');
+      TendrilMeshLogger.warn('dropped');
+      TendrilMeshLogger.error('kept');
       expect(got.map((e) => e.message), ['kept']);
       // restore a default facade for other tests
-      TrellisLogger.attach(AppLogger());
+      TendrilMeshLogger.attach(AppLogger());
     });
   });
 }

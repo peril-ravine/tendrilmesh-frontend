@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.client_profile;
+library tendrilmesh_shared.presentation.sections.client_profile;
 
 import 'package:web/web.dart';
 import 'dart:convert';

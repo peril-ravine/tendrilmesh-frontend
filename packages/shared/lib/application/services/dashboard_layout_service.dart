@@ -1,4 +1,4 @@
-library trellis_shared.application.dashboard_layout_service;
+library tendrilmesh_shared.application.dashboard_layout_service;
 
 import 'dart:async';
 import 'package:web/web.dart';
@@ -51,7 +51,7 @@ enum DashboardLayout {
 /// declare every layout pair; sections whose type maps to a different
 /// layout are filtered out before rendering.
 class DashboardLayoutService {
-  static const String storageKey = 'trellis.dashboard.layout';
+  static const String storageKey = 'tendrilmesh.dashboard.layout';
   static const String preferenceKey = 'dashboard_layout';
   static const DashboardLayout defaultLayout = DashboardLayout.opa;
 
@@ -93,10 +93,10 @@ class DashboardLayoutService {
         }
       }
     } catch (e) {
-      TrellisLogger.warn('Could not read dashboard layout preference: $e');
+      TendrilMeshLogger.warn('Could not read dashboard layout preference: $e');
     }
 
-    TrellisLogger.info('Dashboard layout: ${_layout.name}');
+    TendrilMeshLogger.info('Dashboard layout: ${_layout.name}');
     unawaited(_syncFromServer());
   }
 
@@ -121,7 +121,7 @@ class DashboardLayoutService {
         _applyLocal(parsed);
       }
     } catch (e) {
-      TrellisLogger.debug('Dashboard layout server sync skipped: $e');
+      TendrilMeshLogger.debug('Dashboard layout server sync skipped: $e');
     }
   }
 
@@ -150,10 +150,10 @@ class DashboardLayoutService {
     try {
       window.localStorage.setItem(storageKey, layout.name);
     } catch (e) {
-      TrellisLogger.warn('Could not persist dashboard layout: $e');
+      TendrilMeshLogger.warn('Could not persist dashboard layout: $e');
     }
 
-    TrellisLogger.info('Dashboard layout changed: ${layout.name}');
+    TendrilMeshLogger.info('Dashboard layout changed: ${layout.name}');
     _changes.add(layout);
   }
 
@@ -173,7 +173,7 @@ class DashboardLayoutService {
       });
       _remotePreferences[preferenceKey] = layout.name;
     } catch (e) {
-      TrellisLogger.warn('Could not persist dashboard layout remotely: $e');
+      TendrilMeshLogger.warn('Could not persist dashboard layout remotely: $e');
     }
   }
 

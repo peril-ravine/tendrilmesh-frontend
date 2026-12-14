@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.account_profile;
+library tendrilmesh_shared.presentation.sections.account_profile;
 
 import 'package:web/web.dart';
 
@@ -13,19 +13,19 @@ import 'member_section_common.dart';
 Element renderAccountProfileSection(
     Section section, DesignTokens? designTokens) {
   final card = memberCard('Account', id: 'member-account');
-  final body = card.querySelector('.trellis-member-card-body') as HTMLElement;
+  final body = card.querySelector('.tendrilmesh-member-card-body') as HTMLElement;
 
   HTMLInputElement field(String label, String key,
       {String type = 'text', String hint = ''}) {
     final wrap = document.createElement('label') as HTMLElement;
-    wrap.className = 'trellis-member-field';
+    wrap.className = 'tendrilmesh-member-field';
     final l = document.createElement('span') as HTMLElement;
-    l.className = 'trellis-member-field-label';
+    l.className = 'tendrilmesh-member-field-label';
     l.textContent = label;
     wrap.appendChild(l);
     final input = document.createElement('input') as HTMLInputElement;
     input.type = type;
-    input.className = 'trellis-member-input';
+    input.className = 'tendrilmesh-member-input';
     input.setAttribute('data-field', key);
     input.autocomplete = switch (key) {
       'email' => 'email',
@@ -35,7 +35,7 @@ Element renderAccountProfileSection(
     wrap.appendChild(input);
     if (hint.isNotEmpty) {
       final h = document.createElement('span') as HTMLElement;
-      h.className = 'trellis-member-field-hint';
+      h.className = 'tendrilmesh-member-field-hint';
       h.textContent = hint;
       wrap.appendChild(h);
     }
@@ -44,19 +44,19 @@ Element renderAccountProfileSection(
   }
 
   final roleLine = memberRow('Role')
-    ..className = 'trellis-member-row trellis-member-role';
+    ..className = 'tendrilmesh-member-row tendrilmesh-member-role';
   body.appendChild(roleLine);
 
   final name = field('Display name', 'name');
   final email = field('Email', 'email', type: 'email');
   final bioWrap = document.createElement('label') as HTMLElement;
-  bioWrap.className = 'trellis-member-field';
+  bioWrap.className = 'tendrilmesh-member-field';
   final bioLabel = document.createElement('span') as HTMLElement;
-  bioLabel.className = 'trellis-member-field-label';
+  bioLabel.className = 'tendrilmesh-member-field-label';
   bioLabel.textContent = 'Bio';
   bioWrap.appendChild(bioLabel);
   final bio = document.createElement('textarea') as HTMLTextAreaElement;
-  bio.className = 'trellis-member-input trellis-member-bio';
+  bio.className = 'tendrilmesh-member-input tendrilmesh-member-bio';
   bio.setAttribute('data-field', 'bio');
   bioWrap.appendChild(bio);
   body.appendChild(bioWrap);
@@ -64,14 +64,14 @@ Element renderAccountProfileSection(
       type: 'password', hint: 'Leave blank to keep your current password');
 
   final actions = document.createElement('div') as HTMLElement;
-  actions.className = 'trellis-member-actions';
+  actions.className = 'tendrilmesh-member-actions';
   body.appendChild(actions);
   final save = document.createElement('button') as HTMLButtonElement;
   save.type = 'button';
-  save.className = 'trellis-btn';
+  save.className = 'tendrilmesh-btn';
   save.textContent = 'Save changes';
   final status = document.createElement('span') as HTMLElement;
-  status.className = 'trellis-member-status';
+  status.className = 'tendrilmesh-member-status';
   actions
     ..appendChild(save)
     ..appendChild(status);
@@ -81,7 +81,7 @@ Element renderAccountProfileSection(
   // Profile values — bind channel, focus-guarded.
   body.appendChild(bindAnchor('profile'));
   svc.bind.registerMapHandler('profile', (p) {
-    final roleEl = roleLine.querySelector('.trellis-member-row-value');
+    final roleEl = roleLine.querySelector('.tendrilmesh-member-row-value');
     if (roleEl != null) {
       writeText(roleEl, (p['role'] ?? 'member').toString());
     }

@@ -1,4 +1,4 @@
-library trellis_office;
+library tendrilmesh_office;
 
 import 'dart:async';
 import 'dart:convert';
@@ -6,26 +6,26 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:web/web.dart';
-import 'package:trellis_shared/e2ee/e2ee.dart';
-import 'package:trellis_shared/e2ee/e2ee_session.dart';
-import 'package:trellis_shared/trellis_shared.dart';
-import 'package:trellis_shared/presentation/dom.dart';
-import 'package:trellis_shared/presentation/opa/ui_kit.dart';
-import 'package:trellis_shared/presentation/opa/markdown.dart';
-import 'package:trellis_shared/presentation/opa/image_picker.dart';
-import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
-import 'package:trellis_shared/mobile_client/models.dart' show kQuickReactions;
-import 'package:trellis_shared/domain/value_objects/design_tokens.dart';
-import 'package:trellis_shared/widgets/templates/bundled_templates.dart';
+import 'package:tendrilmesh_shared/e2ee/e2ee.dart';
+import 'package:tendrilmesh_shared/e2ee/e2ee_session.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
+import 'package:tendrilmesh_shared/presentation/dom.dart';
+import 'package:tendrilmesh_shared/presentation/opa/ui_kit.dart';
+import 'package:tendrilmesh_shared/presentation/opa/markdown.dart';
+import 'package:tendrilmesh_shared/presentation/opa/image_picker.dart';
+import 'package:tendrilmesh_shared/presentation/sections/client_portal_common.dart';
+import 'package:tendrilmesh_shared/mobile_client/models.dart' show kQuickReactions;
+import 'package:tendrilmesh_shared/domain/value_objects/design_tokens.dart';
+import 'package:tendrilmesh_shared/widgets/templates/bundled_templates.dart';
 
 void main() {
   final appLogger = AppLogger()
-    ..setLevel(TrellisLogger.INFO)
+    ..setLevel(TendrilMeshLogger.INFO)
     ..addTransport(WebLogTransport());
   locator.register<AppLogger>(appLogger);
-  TrellisLogger.attach(appLogger);
+  TendrilMeshLogger.attach(appLogger);
   OfficeApp().init().catchError((error, stackTrace) {
-    TrellisLogger.error('Failed to initialize Office', error, stackTrace);
+    TendrilMeshLogger.error('Failed to initialize Office', error, stackTrace);
   });
 }
 
@@ -1597,7 +1597,7 @@ class OfficeApp {
               text: 'The board workspace — issues, drafts, and the '
                   'next edition. Sign in to continue.')
           ..style.cssText = 'opacity:0.7;margin-bottom:1.5rem;');
-    final btn = _el('button', className: 'trellis-btn', text: 'Sign in');
+    final btn = _el('button', className: 'tendrilmesh-btn', text: 'Sign in');
     btn.onClick.listen((_) => showPortalSignIn());
     wrap.append(btn);
     host.append(wrap);
@@ -1645,13 +1645,13 @@ class OfficeApp {
     head.append(issueSel);
 
     final newIssueBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Issue')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ Issue')
           ..style.cssText = 'font-size:0.8rem;';
     newIssueBtn.onClick.listen((_) => _showIssueForm(host));
     head.append(newIssueBtn);
 
     // Profile — avatar button in the header, available on every tab.
-    final meBtn = _el('button', className: 'trellis-btn trellis-btn-sm')
+    final meBtn = _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm')
       ..style.cssText =
           'display:flex;align-items:center;padding:0.15rem;border-radius:50%;margin-left:auto;';
     meBtn.title = 'Profile';
@@ -1666,7 +1666,7 @@ class OfficeApp {
     head.append(who);
 
     final helpBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '?')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '?')
       ..style.cssText = 'font-size:0.9rem;';
     helpBtn.title = 'How Office works';
     helpBtn.onClick.listen((_) => _showHelp(document.getElementById('app') as HTMLElement));
@@ -1675,7 +1675,7 @@ class OfficeApp {
     // Tech support — life-preserver button opens a ticket form backed
     // by /api/support/tickets (admins triage in the dashboard).
     final supportBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '🛟')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '🛟')
       ..style.cssText = 'font-size:0.9rem;';
     supportBtn.title = 'Report a problem';
     supportBtn.onClick.listen((_) => _showSupportTicket());
@@ -1698,7 +1698,7 @@ class OfficeApp {
         final url = '${dl?['url'] ?? ''}';
         if (url.isEmpty) return;
         final a = document.createElement('a') as HTMLAnchorElement
-          ..className = 'trellis-btn trellis-btn-sm'
+          ..className = 'tendrilmesh-btn tendrilmesh-btn-sm'
           ..style.cssText = 'font-size:0.8rem;text-decoration:none;'
           ..href = url
           ..text = '${dl?['label'] ?? 'Get the app'}';
@@ -1707,7 +1707,7 @@ class OfficeApp {
     }());
 
     final outBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Sign out')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Sign out')
       ..style.cssText = 'font-size:0.8rem;';
     outBtn.onClick.listen((_) async {
       await _auth.logout();
@@ -1819,7 +1819,7 @@ class OfficeApp {
           'display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;padding:0.6rem 1.25rem;border-bottom:1px solid rgba(0,0,0,0.09);';
     for (final entry in _statusLabels.entries) {
       final chip = _el('button',
-          className: 'trellis-btn trellis-btn-sm',
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm',
           text: entry.value)
         ..style.cssText =
             'font-size:0.78rem;${_statusFilter == entry.key ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
@@ -1835,12 +1835,12 @@ class OfficeApp {
     final spacer = _el('span')..style.cssText = 'flex:1;';
     bar.append(spacer);
     final subBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ Submission')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ Submission')
           ..style.cssText = 'font-size:0.8rem;';
     subBtn.onClick.listen((_) => _showDocForm(host, isSubmission: true));
     bar.append(subBtn);
     final refreshBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: '↻')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '↻')
           ..style.cssText = 'font-size:0.8rem;';
     refreshBtn.onClick.listen((_) => _guard(() async {
           await _loadAllData();
@@ -1941,7 +1941,7 @@ class OfficeApp {
     strip.append(_el('span',
         text: 'Couldn\'t load this view — $err'));
     final retry = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Retry')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Retry')
       ..style.cssText = 'font-size:0.78rem;';
     retry.onClick.listen((_) => _guard(() async {
           _status('Loading…');
@@ -1966,7 +1966,7 @@ class OfficeApp {
       _bind.glean(host);
       unawaited(_bind.refresh());
     } catch (e, st) {
-      TrellisLogger.error('Office render failed', e, st);
+      TendrilMeshLogger.error('Office render failed', e, st);
       host.append(_el('div',
               text: 'Something went wrong rendering this view.\n\n$e',
               className: 'office-shell')
@@ -1985,7 +1985,7 @@ class OfficeApp {
     for (final t in _moduleTabs) {
       final active = _view == t.$1;
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm'
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm'
               '${active ? ' office-tab-active' : ''}',
           text: t.$2)
         ..style.cssText =
@@ -2419,7 +2419,7 @@ class OfficeApp {
     ]) {
       final active = _deskTab == t.$1;
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: t.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: t.$2)
         ..style.cssText =
             'font-size:0.78rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
       b.onClick.listen((_) {
@@ -2513,7 +2513,7 @@ class OfficeApp {
     void act(String label, Future<void> Function() fn,
         {bool danger = false}) {
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: label)
         ..style.cssText =
             'font-size:0.82rem;${danger ? 'color:crimson;' : ''}';
       b.onClick.listen((_) => _guard(fn));
@@ -2669,11 +2669,11 @@ class OfficeApp {
     }
 
     final prev = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '‹')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '‹')
       ..style.cssText = 'font-size:0.9rem;padding:0.15rem 0.6rem;';
     prev.onClick.listen((_) => navMonth(-1));
     final next = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '›')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '›')
       ..style.cssText = 'font-size:0.9rem;padding:0.15rem 0.6rem;';
     next.onClick.listen((_) => navMonth(1));
     const months = [
@@ -2687,7 +2687,7 @@ class OfficeApp {
         ..style.cssText = 'font-weight:700;min-width:150px;text-align:center;')
       ..append(next);
     final todayBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Today')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Today')
       ..style.cssText = 'font-size:0.75rem;';
     todayBtn.onClick.listen((_) {
       final n = DateTime.now();
@@ -2699,7 +2699,7 @@ class OfficeApp {
     bar.append(todayBtn);
     bar.append(_el('span')..style.cssText = 'flex:1;');
     final addFeed = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Add calendar…')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Add calendar…')
       ..style.cssText = 'font-size:0.75rem;';
     addFeed.title =
         'Subscribe to an online calendar (Google, Apple, or any published .ics/iCal feed)';
@@ -2950,7 +2950,7 @@ class OfficeApp {
     final dueInput = document.createElement('input') as HTMLInputElement
       ..type = 'date';
     final addBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Add')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Add')
           ..style.cssText = 'font-size:0.82rem;';
     Future<void> addTask() async {
       final text = textInput.value.trim();
@@ -2991,7 +2991,7 @@ class OfficeApp {
     for (final s in _taskScopes) {
       final active = _taskScope == s.$1;
       final chip = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: s.$2)
         ..style.cssText =
             'font-size:0.78rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
       chip.onClick.listen((_) => _guard(() async {
@@ -3086,7 +3086,7 @@ class OfficeApp {
     for (final s in _meetScopes) {
       final active = _meetScope == s.$1;
       final chip = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: s.$2)
         ..style.cssText =
             'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       chip.onClick.listen((_) => _guard(() async {
@@ -3265,7 +3265,7 @@ class OfficeApp {
       final dtInput = document.createElement('input') as HTMLInputElement
         ..type = 'datetime-local';
       final setBtn =
-          _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Set time')
+          _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Set time')
             ..style.cssText = 'font-size:0.8rem;';
       setBtn.onClick.listen((_) => _guard(() async {
             if (dtInput.value.isEmpty) {
@@ -3347,7 +3347,7 @@ class OfficeApp {
 
     // Save agenda+minutes+absent
     final saveBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save agenda & minutes')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Save agenda & minutes')
           ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
     saveBtn.onClick.listen((_) => _guard(() async {
           await _api.putJson('/studio/meetings/$slug', body: {
@@ -3611,7 +3611,7 @@ class OfficeApp {
     for (final f in [('', 'All'), ..._ledgerKinds]) {
       final active = _ledgerKindFilter == f.$1;
       final chip = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: f.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: f.$2)
         ..style.cssText =
             'font-size:0.75rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
       chip.onClick.listen((_) => _guard(() async {
@@ -3872,11 +3872,11 @@ class OfficeApp {
 
     final btnRow = _el('div', className: 'office-import-btnrow');
     final cancel = _el('button',
-        className: 'trellis-btn trellis-btn-sm office-btn-compact',
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm office-btn-compact',
         text: 'Cancel');
     cancel.onClick.listen((_) => overlay.remove());
     final go = _el('button',
-        className: 'trellis-btn office-btn-modal', text: 'Import');
+        className: 'tendrilmesh-btn office-btn-modal', text: 'Import');
     go.onClick.listen((_) => _guard(() async {
           go.setAttribute('disabled', '');
           final entries = <Map<String, dynamic>>[];
@@ -4122,7 +4122,7 @@ class OfficeApp {
         _el('div', className: 'office-form-actions office-form-actions--tight');
     final submit =
         _el('button',
-            className: 'trellis-btn office-btn-grow',
+            className: 'tendrilmesh-btn office-btn-grow',
             text: editingEntry == null ? 'Record' : 'Save')
           ..style.cssText = 'font-size:0.85rem;';
     submit.onClick.listen((_) => _guard(() async {
@@ -4180,7 +4180,7 @@ class OfficeApp {
     btnRow.append(submit);
     if (editingEntry != null) {
       final cancel =
-          _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
+          _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Cancel')
             ..style.cssText = 'font-size:0.8rem;';
       cancel.onClick.listen((_) {
         _ledgerEditing = null;
@@ -4364,7 +4364,7 @@ class OfficeApp {
     ]) {
       final isActive = _subStatusFilter == f.$1;
       final chip = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: f.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: f.$2)
         ..style.cssText =
             'font-size:0.75rem;${isActive ? 'outline:2px solid currentColor;' : 'opacity:0.65;'}';
       chip.onClick.listen((_) => _guard(() async {
@@ -4513,7 +4513,7 @@ class OfficeApp {
 
     final btnRow = form.querySelector('[data-actions]') as HTMLElement? ??
         _el('div', className: 'office-form-actions');
-    final save = _el('button', className: 'trellis-btn', text: 'Save')
+    final save = _el('button', className: 'tendrilmesh-btn', text: 'Save')
       ..style.cssText = 'font-size:0.85rem;';
     save.onClick.listen((_) => _guard(() async {
           final specErrors = officeFormValidate(
@@ -4567,7 +4567,7 @@ class OfficeApp {
     btnRow.append(save);
     if (_subEditing != null) {
       final cancel = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Cancel')
         ..style.cssText = 'font-size:0.8rem;';
       cancel.onClick.listen((_) {
         _subEditing = null;
@@ -4683,11 +4683,11 @@ class OfficeApp {
 
     final btnRow = _el('div', className: 'office-import-btnrow');
     final cancel = _el('button',
-        className: 'trellis-btn trellis-btn-sm office-btn-compact',
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm office-btn-compact',
         text: 'Cancel');
     cancel.onClick.listen((_) => overlay.remove());
     final go = _el('button',
-        className: 'trellis-btn office-btn-modal', text: 'Import');
+        className: 'tendrilmesh-btn office-btn-modal', text: 'Import');
     go.onClick.listen((_) => _guard(() async {
           go.setAttribute('disabled', '');
           final entries = <Map<String, dynamic>>[];
@@ -4786,7 +4786,7 @@ class OfficeApp {
     for (final s in _shipScopes) {
       final active = _shipScope == s.$1;
       final chip = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: s.$2)
         ..style.cssText =
             'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       chip.onClick.listen((_) => _guard(() async {
@@ -5029,7 +5029,7 @@ class OfficeApp {
         ..placeholder = 'Add an order (name + address…)'
         ..style.cssText = 'flex:1;';
       final addBtn =
-          _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Add')
+          _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Add')
             ..style.cssText = 'font-size:0.8rem;';
       Future<void> addOrder() async {
         final label = labelInput.value.trim();
@@ -5187,7 +5187,7 @@ class OfficeApp {
     for (final s in [('events', 'Events'), ('venues', 'Venues')]) {
       final active = _eventSection == s.$1;
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: s.$2)
         ..style.cssText =
             'font-size:0.72rem;flex:1;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       b.onClick.listen((_) => _guard(() async {
@@ -5212,7 +5212,7 @@ class OfficeApp {
     for (final s in _eventScopes) {
       final active = _eventScope == s.$1;
       final chip = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: s.$2)
         ..style.cssText =
             'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       chip.onClick.listen((_) => _guard(() async {
@@ -5426,7 +5426,7 @@ class OfficeApp {
 
     // Save fields + notes
     final saveBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save details')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Save details')
           ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
     saveBtn.onClick.listen((_) => _guard(() async {
           final dollars = double.tryParse(expI.value);
@@ -5496,7 +5496,7 @@ class OfficeApp {
     for (final s in [('events', 'Events'), ('venues', 'Venues')]) {
       final active = _eventSection == s.$1;
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: s.$2)
         ..style.cssText =
             'font-size:0.72rem;flex:1;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       b.onClick.listen((_) => _guard(() async {
@@ -5509,7 +5509,7 @@ class OfficeApp {
     }
     list.append(sectionRow);
     final newBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '+ Venue')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ Venue')
       ..style.cssText = 'font-size:0.78rem;width:100%;margin-bottom:0.5rem;';
     newBtn.onClick.listen((_) => _guard(() async {
           _venueFormOpen = true;
@@ -5688,7 +5688,7 @@ class OfficeApp {
       ..placeholder = 'What was it like? (optional)'
       ..style.cssText = 'flex:1;min-width:180px;';
     final rateBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Rate')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Rate')
       ..style.cssText = 'font-size:0.8rem;';
     rateBtn.onClick.listen((_) => _guard(() async {
           await _api.postJson('/studio/venues/$slug/rate', body: {
@@ -5732,7 +5732,7 @@ class OfficeApp {
       ..style.cssText =
           'display:flex;gap:0.5rem;margin-top:1.25rem;flex-wrap:wrap;';
     final editBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Edit venue')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Edit venue')
       ..style.cssText = 'font-size:0.8rem;';
     editBtn.onClick.listen((_) => _guard(() async {
           _venueFormOpen = true;
@@ -5742,7 +5742,7 @@ class OfficeApp {
     adminRow.append(editBtn);
     if (_isAdmin && '${v['status']}' != 'archived') {
         final archBtn = _el('button',
-            className: 'trellis-btn trellis-btn-sm', text: 'Archive')
+            className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Archive')
           ..style.cssText = 'font-size:0.8rem;color:crimson;';
         archBtn.onClick.listen((_) => _guard(() async {
               if (!window.confirm('Archive "${v['name']}"? It disappears from pickers and lists.')) {
@@ -5770,7 +5770,7 @@ class OfficeApp {
       ..style.cssText = 'margin:-0.3rem 0 0.5rem;';
 
     final btn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '+ New venue')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ New venue')
       ..style.cssText = 'font-size:0.75rem;opacity:0.75;';
     btn.onClick.listen((_) {
       // Build lazily on click — _modal's MutationObserver cleans itself
@@ -5790,7 +5790,7 @@ class OfficeApp {
           ..className = 'office-img-input';
         final up = _el('button',
             className:
-                'trellis-btn trellis-btn-sm office-btn-compact office-img-upload',
+                'tendrilmesh-btn tendrilmesh-btn-sm office-btn-compact office-img-upload',
             text: 'Upload');
         up.onClick.listen((_) => _guard(() async {
               final url = await _pickRichImage();
@@ -5814,7 +5814,7 @@ class OfficeApp {
           ..placeholder = 'One image URL per line';
         final up = _el('button',
             className:
-                'trellis-btn trellis-btn-sm office-btn-compact office-img-upload office-img-upload--block',
+                'tendrilmesh-btn tendrilmesh-btn-sm office-btn-compact office-img-upload office-img-upload--block',
             text: 'Upload images');
         up.onClick.listen((_) => _guard(() async {
               final input = document.createElement('input') as HTMLInputElement
@@ -6135,7 +6135,7 @@ class OfficeApp {
     }
     if (v != null) {
       final cancel = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Cancel')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Cancel')
         ..style.cssText = 'font-size:0.8rem;margin-left:0.5rem;';
       cancel.onClick.listen((_) => _guard(() async {
             _venueFormOpen = false;
@@ -6178,7 +6178,7 @@ class OfficeApp {
     for (final s in _projScopes) {
       final active = _projScope == s.$1;
       final chip = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: s.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: s.$2)
         ..style.cssText =
             'font-size:0.7rem;padding:0.1rem 0.5rem;${active ? 'outline:2px solid currentColor;' : 'opacity:0.6;'}';
       chip.onClick.listen((_) => _guard(() async {
@@ -6320,7 +6320,7 @@ class OfficeApp {
     detail.append(bodyWrap);
 
     final saveBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save details')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Save details')
           ..style.cssText = 'font-size:0.8rem;margin-top:0.6rem;';
     saveBtn.onClick.listen((_) => _guard(() async {
           final title = titleI.value.trim();
@@ -6441,7 +6441,7 @@ class OfficeApp {
     picker.append(typeSel);
     picker.append(itemSel);
     final addBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Link')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Link')
           ..style.cssText = 'font-size:0.78rem;';
     addBtn.onClick.listen((_) => _guard(() async {
           final type = _linkPickerType;
@@ -6546,7 +6546,7 @@ class OfficeApp {
     ]) {
       final active = _rightTab == t.$1;
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: t.$2)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: t.$2)
         ..style.cssText =
             'font-size:0.8rem;border-radius:6px 6px 0 0;${active ? 'background:rgba(0,0,0,0.09);' : 'opacity:0.6;'}';
       b.onClick.listen((_) {
@@ -6579,7 +6579,7 @@ class OfficeApp {
                   : 'Select a document to edit.')
           ..style.cssText = 'opacity:0.65;font-size:0.9rem;');
       final btn =
-          _el('button', className: 'trellis-btn trellis-btn-sm', text: '+ New document')
+          _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ New document')
             ..style.cssText = 'font-size:0.8rem;margin-top:0.5rem;';
       btn.onClick.listen((_) => _showDocForm(
           document.getElementById('app') as HTMLElement));
@@ -6699,7 +6699,7 @@ class OfficeApp {
       ..style.cssText =
           'font-size:0.75rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;opacity:0.7;');
     final addMedia = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '🖼 Add media…')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '🖼 Add media…')
       ..style.cssText = 'font-size:0.72rem;';
     addMedia.onClick.listen((_) {
       OpaImagePicker.open(assetType: 'image', onSelect: (url) {
@@ -6721,7 +6721,7 @@ class OfficeApp {
     void act(String label, Future<void> Function() fn,
         {bool danger = false}) {
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: label)
         ..style.cssText =
             'font-size:0.82rem;${danger ? 'color:crimson;' : ''}';
       b.onClick.listen((_) => _guard(fn));
@@ -6828,7 +6828,7 @@ class OfficeApp {
       ..placeholder = 'Add a review note…'
       ..style.cssText = 'flex:1;';
     final noteBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Add note')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Add note')
       ..style.cssText = 'font-size:0.78rem;';
     Future<void> postNote() async {
       final note = noteI.value.trim();
@@ -6985,7 +6985,7 @@ class OfficeApp {
     foot.append(statusSel);
 
     final saveBtn =
-        _el('button', className: 'trellis-btn trellis-btn-sm', text: 'Save order + status')
+        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Save order + status')
           ..style.cssText = 'font-size:0.82rem;';
     saveBtn.onClick.listen((_) => _guard(() async {
           // DOM order is authoritative — drag and arrows already
@@ -7172,7 +7172,7 @@ class OfficeApp {
           'Pages: each flatplan page as a sheet face · Fold: physical sheets with front/back pairing';
       bar.append(viewSeg);
       final framesBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Edit layout')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Edit layout')
         ..style.cssText = 'font-size:0.78rem;';
       framesBtn.onClick.listen((_) {
         _fpEditor.editing = true;
@@ -7181,14 +7181,14 @@ class OfficeApp {
       });
       bar.append(framesBtn);
       final printBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Print / PDF')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Print / PDF')
         ..style.cssText = 'font-size:0.78rem;';
       printBtn.onClick.listen((_) => _guard(() async {
             _flatplanPrint();
           }));
       bar.append(printBtn);
       final duplexPrintBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Print fold order')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Print fold order')
         ..style.cssText = 'font-size:0.78rem;';
       duplexPrintBtn.title =
           'Print in press order: each sheet\'s front then back (1,12,2,11…)';
@@ -7197,7 +7197,7 @@ class OfficeApp {
           }));
       bar.append(duplexPrintBtn);
       final linkBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Copy link')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Copy link')
         ..style.cssText = 'font-size:0.78rem;';
       linkBtn.title =
           'Copy a link that opens this flatplan view directly';
@@ -7217,7 +7217,7 @@ class OfficeApp {
       bar.append(linkBtn);
     }
     final focusBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm',
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm',
         text: _fpFocus ? '✕ Exit focus' : '⛶ Focus')
       ..style.cssText = 'font-size:0.78rem;';
     focusBtn.title =
@@ -7363,9 +7363,9 @@ class OfficeApp {
     if (existing != null) return existing;
     final s = E2eeSession(
       loadState: () async =>
-          window.localStorage.getItem('trellis.e2ee'),
+          window.localStorage.getItem('tendrilmesh.e2ee'),
       saveState: (state) async =>
-          window.localStorage.setItem('trellis.e2ee', state),
+          window.localStorage.setItem('tendrilmesh.e2ee', state),
     );
     _e2ee = s;
     final uid = (user['id'] as num?)?.toInt() ?? 0;
@@ -7393,7 +7393,7 @@ class OfficeApp {
     try {
       await session.keyForConversation(_OfficeE2eeApi(_api), detail);
     } catch (e) {
-      TrellisLogger.debug('E2EE key unlock failed: $e');
+      TendrilMeshLogger.debug('E2EE key unlock failed: $e');
       return;
     }
     _chatE2eeOn = true;
@@ -7605,12 +7605,12 @@ class OfficeApp {
       ..style.cssText = 'font-size:0.95rem;');
     bar.append(_el('span')..style.cssText = 'flex:1;');
     final newBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'New')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'New')
       ..style.cssText = 'font-size:0.78rem;';
     newBtn.onClick.listen((_) => _showMemberPicker());
     bar.append(newBtn);
     final callBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '📞 Call')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '📞 Call')
       ..style.cssText = 'font-size:0.78rem;';
     callBtn.onClick.listen((_) => _showCallPanel(
         document.getElementById('app') as HTMLElement, user));
@@ -7712,13 +7712,13 @@ class OfficeApp {
       });
     });
     final attachBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '📎')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '📎')
       ..style.cssText = 'font-size:0.85rem;';
     attachBtn.title = 'Send an image or video';
     attachBtn.onClick.listen((_) => fileInput.click());
 
     final pollBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '📊')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '📊')
       ..style.cssText = 'font-size:0.85rem;';
     pollBtn.title = 'Start a poll';
     pollBtn.onClick.listen((_) => _showPollComposer());
@@ -7726,13 +7726,13 @@ class OfficeApp {
     // Per-conversation call — lives in the composer bar (was the thread
     // header button, which scrolled away). Shown only inside a thread.
     final convCallBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '📞')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '📞')
       ..style.cssText = 'font-size:0.85rem;display:none;';
     convCallBtn.title = 'Start a call';
     convCallBtn.onClick.listen((_) => _startConvCall());
     _chatCallBtn = convCallBtn;
 
-    final sendBtn = _el('button', className: 'trellis-btn', text: 'Send')
+    final sendBtn = _el('button', className: 'tendrilmesh-btn', text: 'Send')
       ..style.cssText = 'font-size:0.85rem;';
     void send() {
       final bodyText = input.value.trim();
@@ -8100,13 +8100,13 @@ class OfficeApp {
     }
 
     final decline =
-        _el('button', className: 'trellis-btn', text: 'Decline')
+        _el('button', className: 'tendrilmesh-btn', text: 'Decline')
           ..style.cssText = 'font-size:0.9rem;';
     decline.onClick.listen((_) => dismiss());
     bar.append(decline);
 
     final answer = _el('button',
-        className: 'trellis-btn trellis-btn-primary', text: 'Answer')
+        className: 'tendrilmesh-btn tendrilmesh-btn-primary', text: 'Answer')
       ..style.cssText = 'font-size:0.9rem;';
     answer.onClick.listen((_) {
       dismiss();
@@ -8177,7 +8177,7 @@ class OfficeApp {
         unawaited(_guard(_flushChatQueue));
       }
     } catch (e) {
-      TrellisLogger.debug('Office chat refresh failed: $e');
+      TendrilMeshLogger.debug('Office chat refresh failed: $e');
     }
   }
 
@@ -8423,7 +8423,7 @@ class OfficeApp {
     final header = _el('div')
       ..style.cssText = 'display:flex;gap:0.4rem;align-items:center;';
     final back = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: '‹')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '‹')
       ..style.cssText = 'font-size:0.78rem;';
     back.onClick.listen((_) {
       _chatConvId = null;
@@ -8441,7 +8441,7 @@ class OfficeApp {
             'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.85rem;font-weight:600;');
       if ('${headDetail['type']}' != 'direct') {
         final rename = _el('button',
-            className: 'trellis-btn trellis-btn-sm', text: '✎')
+            className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '✎')
           ..style.cssText = 'font-size:0.72rem;padding:0.05rem 0.4rem;'
               ..title = 'Rename chat';
         rename.onClick.listen((_) => _renameConv());
@@ -8490,7 +8490,7 @@ class OfficeApp {
                 text: 'Replying to ${rt['sender_name'] ?? 'message'}: ${(rt['body'] ?? rt['preview'] ?? '').toString().length > 60 ? '${(rt['body'] ?? '').toString().substring(0, 60)}…' : (rt['body'] ?? '')}')
             ..style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0.8;');
         final cancel = _el('button',
-            className: 'trellis-btn trellis-btn-sm', text: '✕')
+            className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '✕')
           ..style.cssText = 'font-size:0.7rem;padding:0.05rem 0.4rem;';
         cancel.onClick.listen((_) {
           _chatReplyTo = null;
@@ -8858,7 +8858,7 @@ class OfficeApp {
         ..placeholder = 'Option ${opts.length + 1}';
       final del = _el('button',
           className:
-              'trellis-btn trellis-btn-sm office-poll-opt-del',
+              'tendrilmesh-btn tendrilmesh-btn-sm office-poll-opt-del',
           text: '✕')
         ..title = 'Remove option';
       del.onClick.listen((_) {
@@ -8879,7 +8879,7 @@ class OfficeApp {
     addOpt();
     addOpt();
     final addBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm office-poll-add',
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm office-poll-add',
         text: '＋ Add option');
     addBtn.onClick.listen((_) => addOpt(focus: true));
 
@@ -8937,7 +8937,7 @@ class OfficeApp {
       ..accept = 'image/*'
       ..style.display = 'none';
     final changeBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm office-btn-compact',
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm office-btn-compact',
         text: 'Change photo');
     changeBtn.onClick.listen((_) => avatarI.click());
     avatarI.onChange.listen((_) {
@@ -8959,7 +8959,7 @@ class OfficeApp {
     });
     final removeBtn = _el('button',
         className:
-            'trellis-btn trellis-btn-sm office-btn-compact office-muted',
+            'tendrilmesh-btn tendrilmesh-btn-sm office-btn-compact office-muted',
         text: 'Remove');
     removeBtn.onClick.listen((_) => _guard(() async {
           await _api.delete('/profile/avatar');
@@ -9084,7 +9084,7 @@ class OfficeApp {
 
     // Inject a create button into the modal's action bar.
     final createBtn = _el('button',
-        className: 'trellis-btn office-btn-modal', text: 'Start');
+        className: 'tendrilmesh-btn office-btn-modal', text: 'Start');
     createBtn.onClick.listen((_) => _guard(() async {
           final ids = <int>[];
           for (final cb in queryAllElements(listBox, 'input[type="checkbox"]')) {
@@ -9278,7 +9278,7 @@ class OfficeApp {
     final spacer = _el('span')..style.cssText = 'flex:1;';
     head.append(spacer);
     final leaveBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Leave')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Leave')
       ..style.cssText = 'font-size:0.8rem;';
     leaveBtn.onClick.listen((_) async {
       await _videoRoom?.leave();
@@ -9342,7 +9342,7 @@ class OfficeApp {
     bool micOn = true, camOn = true;
     void ctl(String label, bool Function() get, void Function(bool) set) {
       final b = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: label)
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: label)
         ..style.cssText =
             'font-size:0.85rem;background:rgba(255,255,255,0.12);color:#eee;';
       void refresh() => b.textContent = '$label ${get() ? 'on' : 'off'}';
@@ -9616,7 +9616,7 @@ class OfficeApp {
 
   /// Small inline ? button that opens help for [topic] only.
   HTMLElement _helpBtn(String topic) {
-    final b = _el('button', className: 'trellis-btn trellis-btn-sm', text: '?')
+    final b = _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '?')
       ..style.cssText =
           'font-size:0.8rem;padding:0.05rem 0.45rem;opacity:0.6;';
     b.title = 'Help';
@@ -9698,7 +9698,7 @@ class OfficeApp {
         final grid = _el('div', className: 'office-media-grid');
         renderMediaGrid(grid);
         final add = _el('button',
-            className: 'trellis-btn trellis-btn-sm', text: '🖼 Add file…')
+            className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '🖼 Add file…')
           ..style.cssText = 'font-size:0.78rem;margin-bottom:0.6rem;';
         add.onClick.listen((_) {
           OpaImagePicker.open(assetType: 'image', onSelect: (url) {
@@ -9745,7 +9745,7 @@ class OfficeApp {
         form = OpaDom.html(formHtml) as HTMLElement;
       }
     } catch (e) {
-      TrellisLogger.warn('office_doc_form template render failed: $e');
+      TendrilMeshLogger.warn('office_doc_form template render failed: $e');
     }
     if (form == null) {
       _status('Form template unavailable.', true);
@@ -9828,13 +9828,13 @@ class OfficeApp {
     }
     final bar = _el('div', className: 'office-modal-actions');
     for (final (label, fn) in actions) {
-      final b = _el('button', className: 'trellis-btn', text: label);
+      final b = _el('button', className: 'tendrilmesh-btn', text: label);
       b.onClick.listen((_) => _guard(fn));
       bar.append(b);
     }
     if (showCancel) {
       final cancel = _el('button',
-          className: 'trellis-btn office-modal-cancel', text: 'Cancel');
+          className: 'tendrilmesh-btn office-modal-cancel', text: 'Cancel');
       cancel.onClick.listen((_) => overlay.remove());
       bar.append(cancel);
     }
@@ -9946,7 +9946,7 @@ class OfficeApp {
 }
 
 /// [E2eeApi] over the web-only [ApiClient] (XHTMLRequest transport —
-/// can't use the pure-Dart TrellisApi on WASM).
+/// can't use the pure-Dart TendrilMeshApi on WASM).
 class _OfficeE2eeApi implements E2eeApi {
   _OfficeE2eeApi(this._api);
   final ApiClient _api;

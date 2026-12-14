@@ -15,7 +15,7 @@
 ///     for other suites. The tagged payload is
 ///     `kemCiphertext || aesGcmBox` — the suite's [ciphertextLength]
 ///     prefix is split off before the AES-GCM box is opened.
-library trellis_shared.e2ee.e2ee_schemes;
+library tendrilmesh_shared.e2ee.e2ee_schemes;
 
 import 'dart:convert';
 import 'dart:typed_data';

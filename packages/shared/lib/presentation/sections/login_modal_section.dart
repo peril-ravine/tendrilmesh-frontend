@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.login_modal;
+library tendrilmesh_shared.presentation.sections.login_modal;
 
 import 'dart:convert';
 import 'dart:js_interop';
@@ -35,7 +35,7 @@ Element _renderLoginModal() {
   modalHeader.className = 'login-modal-header';
 
   final title = document.createElement('h2');
-  title.textContent = 'Login to Trellis';
+  title.textContent = 'Login to TendrilMesh';
   modalHeader.append(title);
 
   final closeButton = document.createElement('button');
@@ -78,7 +78,7 @@ Element _renderFullPageLogin() {
   header.className = 'login-header';
 
   final title = document.createElement('h1');
-  title.textContent = 'Trellis Dashboard';
+  title.textContent = 'TendrilMesh Dashboard';
   header.append(title);
 
   container.append(header);
@@ -390,8 +390,8 @@ String _postAuthRedirect() {
   // Portal sections set this before opening the modal so clients return
   // to the page they were on instead of the practitioner dashboard.
   final w = window as JSObject;
-  final override = w.getProperty<JSAny?>('__trellisPostAuthNext'.toJS);
-  w.setProperty('__trellisPostAuthNext'.toJS, null);
+  final override = w.getProperty<JSAny?>('__tendrilMeshPostAuthNext'.toJS);
+  w.setProperty('__tendrilMeshPostAuthNext'.toJS, null);
   if (override is JSString) {
     final path = override.toDart;
     if (path.startsWith('/') && !path.startsWith('//')) return path;
@@ -402,7 +402,7 @@ String _postAuthRedirect() {
 /// Handle login
 void _handleLogin(String email, String password, Element errorMessage,
     bool isFullPage, HTMLButtonElement submitButton) {
-  TrellisLogger.userAction('login_attempt');
+  TendrilMeshLogger.userAction('login_attempt');
 
   submitButton.disabled = true;
   final apiUrl =
@@ -422,7 +422,7 @@ void _handleLogin(String email, String password, Element errorMessage,
       }
       storage.setItem('current_user', jsonEncode(data['user']));
 
-      TrellisLogger.userAction('login_success');
+      TendrilMeshLogger.userAction('login_success');
 
       if (!isFullPage) {
         _closeModal(document.getElementById('login-modal')!);
@@ -439,7 +439,7 @@ void _handleLogin(String email, String password, Element errorMessage,
     submitButton.disabled = false;
     errorMessage.textContent = apiErrorMessage(error, 'An error occurred. Please try again.');
     (errorMessage as HTMLElement).style.display = 'block';
-    TrellisLogger.error('Login failed: $error');
+    TendrilMeshLogger.error('Login failed: $error');
   });
 }
 
@@ -448,7 +448,7 @@ void _handleLogin(String email, String password, Element errorMessage,
 /// the flow stays testable without a mailbox.
 void _handleMagicLink(String email, Element errorMessage,
     Element statusMessage, bool isFullPage, HTMLButtonElement submitButton) {
-  TrellisLogger.userAction('magic_link_request');
+  TendrilMeshLogger.userAction('magic_link_request');
 
   submitButton.disabled = true;
   (errorMessage as HTMLElement).style.display = 'none';
@@ -473,12 +473,12 @@ void _handleMagicLink(String email, Element errorMessage,
           'Check your email — the sign-in link works once and expires in 15 minutes.';
     }
     statusMessage.style.display = 'block';
-    TrellisLogger.userAction('magic_link_sent');
+    TendrilMeshLogger.userAction('magic_link_sent');
   }).catchError((error) {
     submitButton.disabled = false;
     errorMessage.textContent = apiErrorMessage(error, 'An error occurred. Please try again.');
     errorMessage.style.display = 'block';
-    TrellisLogger.error('Magic-link request failed: $error');
+    TendrilMeshLogger.error('Magic-link request failed: $error');
   });
 }
 
@@ -486,7 +486,7 @@ void _handleMagicLink(String email, Element errorMessage,
 void _handleRegistration(String name, String email, String password,
     String passwordConfirm, Element errorMessage, bool isFullPage,
     HTMLButtonElement submitButton) {
-  TrellisLogger.userAction('register_attempt');
+  TendrilMeshLogger.userAction('register_attempt');
 
   if (password != passwordConfirm) {
     errorMessage.textContent = 'Passwords do not match';
@@ -514,7 +514,7 @@ void _handleRegistration(String name, String email, String password,
       }
       storage.setItem('current_user', jsonEncode(data['user']));
 
-      TrellisLogger.userAction('register_success');
+      TendrilMeshLogger.userAction('register_success');
 
       if (!isFullPage) {
         _closeModal(document.getElementById('login-modal')!);
@@ -532,7 +532,7 @@ void _handleRegistration(String name, String email, String password,
     errorMessage.textContent = apiErrorMessage(error, 'An error occurred. Please try again.');
     (errorMessage as HTMLElement).style.display = 'block';
     submitButton.disabled = false;
-    TrellisLogger.error('Registration failed: $error');
+    TendrilMeshLogger.error('Registration failed: $error');
   });
 }
 

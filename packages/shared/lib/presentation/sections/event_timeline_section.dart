@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.event_timeline;
+library tendrilmesh_shared.presentation.sections.event_timeline;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

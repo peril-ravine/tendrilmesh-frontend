@@ -1,4 +1,4 @@
-library trellis_shared.video.video_room;
+library tendrilmesh_shared.video.video_room;
 
 import 'package:web/web.dart' as web;
 

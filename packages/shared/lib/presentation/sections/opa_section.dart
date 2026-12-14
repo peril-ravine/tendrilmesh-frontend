@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.opa;
+library tendrilmesh_shared.presentation.sections.opa;
 
 import 'dart:async';
 import 'dart:js_interop';
@@ -48,8 +48,8 @@ List<OpaFieldDef> _stdFields(String titleField) => [
 
 /// Cheap endpoint each tab needs to be useful. Probed once when the OPA
 /// stage mounts — tabs whose backend 404s (e.g. node-only APIs on
-/// trellis-control) are hidden so each server shows only what it serves.
-/// Mutable so optional packages (trellis_village) register their tab
+/// tendrilmesh-control) are hidden so each server shows only what it serves.
+/// Mutable so optional packages (tendrilmesh_village) register their tab
 /// probes/dependencies at install time.
 final Map<String, String> opaTabProbes = {
   'projects': '/content/projects',
@@ -61,7 +61,7 @@ final Map<String, String> opaTabProbes = {
   'fanbase': '/admin/fans?per_page=1',
   'comments': '/admin/comments?per_page=1',
   'support': '/support/tickets?per_page=1',
-  // Served by both trellis-control and the node kernel — the developer
+  // Served by both tendrilmesh-control and the node kernel — the developer
   // view degrades per-section inside (ticket endpoints fall back to
   // node-local /support/tickets).
   'network': '/admin/nodes?per_page=1',
@@ -200,7 +200,7 @@ final Map<String, Set<String>> opaViewLivePrefixes = {
 ///
 /// Behaves like the PerilRavine dashboard's ViewRouter: the active tab is
 /// synced to `location.hash` (`#projects`), views lazy-mount on first
-/// visit, and `navigate` broadcasts on `trellis:canvas_orchestration`
+/// visit, and `navigate` broadcasts on `tendrilmesh:canvas_orchestration`
 /// switch tabs. Navigating away from a tab calls its `destroy()` so
 /// timers/subscriptions don't leak.
 Element renderOpaSection(Section section, DesignTokens? designTokens) {
@@ -213,7 +213,7 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   stage.appendChild(viewport);
 
   final orchestratorChannel =
-      BroadcastChannel('trellis:canvas_orchestration');
+      BroadcastChannel('tendrilmesh:canvas_orchestration');
 
   // A bogus or unavailable hash must not leave the stage blank — only
   // accept tabs that exist in the nav.

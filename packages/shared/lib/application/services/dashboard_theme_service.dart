@@ -1,4 +1,4 @@
-library trellis_shared.application.dashboard_theme_service;
+library tendrilmesh_shared.application.dashboard_theme_service;
 
 import 'dart:async';
 import 'package:web/web.dart';
@@ -40,7 +40,7 @@ enum DashboardTheme {
 /// authenticated) wins over the `localStorage` cache, which is the
 /// fallback for anonymous visitors. Changes broadcast on [changes].
 class DashboardThemeService {
-  static const String storageKey = 'trellis.dashboard.theme';
+  static const String storageKey = 'tendrilmesh.dashboard.theme';
   static const String preferenceKey = 'dashboard_theme';
   static const DashboardTheme defaultTheme = DashboardTheme.light;
 
@@ -79,11 +79,11 @@ class DashboardThemeService {
         }
       }
     } catch (e) {
-      TrellisLogger.warn('Could not read dashboard theme preference: $e');
+      TendrilMeshLogger.warn('Could not read dashboard theme preference: $e');
     }
 
     _applyDocument();
-    TrellisLogger.info('Dashboard theme: ${_theme.name}');
+    TendrilMeshLogger.info('Dashboard theme: ${_theme.name}');
     unawaited(_syncFromServer());
   }
 
@@ -108,7 +108,7 @@ class DashboardThemeService {
         _applyLocal(parsed);
       }
     } catch (e) {
-      TrellisLogger.debug('Dashboard theme server sync skipped: $e');
+      TendrilMeshLogger.debug('Dashboard theme server sync skipped: $e');
     }
   }
 
@@ -126,11 +126,11 @@ class DashboardThemeService {
     try {
       window.localStorage.setItem(storageKey, theme.name);
     } catch (e) {
-      TrellisLogger.warn('Could not persist dashboard theme: $e');
+      TendrilMeshLogger.warn('Could not persist dashboard theme: $e');
     }
 
     _applyDocument();
-    TrellisLogger.info('Dashboard theme changed: ${theme.name}');
+    TendrilMeshLogger.info('Dashboard theme changed: ${theme.name}');
     _changes.add(theme);
   }
 
@@ -139,7 +139,7 @@ class DashboardThemeService {
       document.documentElement
           ?.setAttribute('data-dashboard-theme', _theme.name);
     } catch (e) {
-      TrellisLogger.warn('Could not apply dashboard theme: $e');
+      TendrilMeshLogger.warn('Could not apply dashboard theme: $e');
     }
   }
 
@@ -159,7 +159,7 @@ class DashboardThemeService {
       });
       _remotePreferences[preferenceKey] = _theme.name;
     } catch (e) {
-      TrellisLogger.warn('Could not persist dashboard theme remotely: $e');
+      TendrilMeshLogger.warn('Could not persist dashboard theme remotely: $e');
     }
   }
 

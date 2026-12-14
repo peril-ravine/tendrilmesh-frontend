@@ -1,4 +1,4 @@
-library trellis_shared.presentation.dom;
+library tendrilmesh_shared.presentation.dom;
 
 import 'dart:async';
 import 'dart:js_interop';

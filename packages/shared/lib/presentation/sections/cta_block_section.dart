@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.cta_block;
+library tendrilmesh_shared.presentation.sections.cta_block;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

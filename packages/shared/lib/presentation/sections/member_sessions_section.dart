@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_sessions;
+library tendrilmesh_shared.presentation.sections.member_sessions;
 
 import 'package:web/web.dart';
 
@@ -12,14 +12,14 @@ import 'member_section_common.dart';
 Element renderMemberSessionsSection(
     Section section, DesignTokens? designTokens) {
   final card = memberCard('Sessions', id: 'member-sessions');
-  final body = card.querySelector('.trellis-member-card-body') as HTMLElement;
+  final body = card.querySelector('.tendrilmesh-member-card-body') as HTMLElement;
 
   final list = document.createElement('div') as HTMLElement;
-  list.className = 'trellis-member-list';
+  list.className = 'tendrilmesh-member-list';
   body.appendChild(list);
 
   final note = document.createElement('p') as HTMLElement;
-  note.className = 'trellis-member-empty';
+  note.className = 'tendrilmesh-member-empty';
   note.textContent = 'Loading sessions…';
   body.appendChild(note);
 
@@ -34,7 +34,7 @@ Element renderMemberSessionsSection(
         sigOf: (s) =>
             '${s['last_used_at'] ?? ''}|${s['current'] ?? false}',
         update: (el, s) {
-          final value = el.querySelector('.trellis-member-row-value');
+          final value = el.querySelector('.tendrilmesh-member-row-value');
           if (value != null) writeText(value, _label(s));
           el.classList.toggle('is-current', s['current'] == true);
         });
@@ -48,17 +48,17 @@ Element renderMemberSessionsSection(
 
 HTMLElement _buildRow(Map<String, dynamic> s) {
   final el = document.createElement('div') as HTMLElement;
-  el.className = 'trellis-member-row-item';
+  el.className = 'tendrilmesh-member-row-item';
   if (s['current'] == true) el.classList.add('is-current');
   final value = document.createElement('span') as HTMLElement;
-  value.className = 'trellis-member-row-value';
+  value.className = 'tendrilmesh-member-row-value';
   value.textContent = _label(s);
   el.appendChild(value);
 
   if (s['current'] != true) {
     final revoke = document.createElement('button') as HTMLButtonElement;
     revoke.type = 'button';
-    revoke.className = 'trellis-member-row-action trellis-member-row-action--danger';
+    revoke.className = 'tendrilmesh-member-row-action tendrilmesh-member-row-action--danger';
     revoke.textContent = 'Revoke';
     final id = (s['id'] ?? 0).toString();
     revoke.onClick.listen((_) async {

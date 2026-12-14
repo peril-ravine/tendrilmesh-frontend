@@ -1,4 +1,4 @@
-library trellis_shared.presentation.opa.views;
+library tendrilmesh_shared.presentation.opa.views;
 
 import 'dart:js_interop';
 
@@ -32,7 +32,7 @@ class OpaCommentsView extends OpaView {
       _error = null;
     } catch (e) {
       _error = 'Failed to load comments: $e';
-      TrellisLogger.warn(_error!);
+      TendrilMeshLogger.warn(_error!);
     }
   }
 

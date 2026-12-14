@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.paywall;
+library tendrilmesh_shared.presentation.sections.paywall;
 
 import 'dart:js_interop';
 

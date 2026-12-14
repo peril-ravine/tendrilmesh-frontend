@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.div3dControlBar;
+library tendrilmesh_shared.presentation.sections.div3dControlBar;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -26,7 +26,7 @@ Element renderDiv3DControlBarSection(
   final notifications =
       ControlBarNotifications.attach(controlBar, prefix: 'div3d', flash: true);
 
-  final orchestratorChannel = BroadcastChannel('trellis:canvas_orchestration');
+  final orchestratorChannel = BroadcastChannel('tendrilmesh:canvas_orchestration');
   onWidgetRemoved(controlBar, () {
     notifications.dispose();
     orchestratorChannel.close();

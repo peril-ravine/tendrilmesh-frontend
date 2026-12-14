@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.client_portal_common;
+library tendrilmesh_shared.presentation.sections.client_portal_common;
 
 import 'package:web/web.dart';
 import 'dart:js_interop';
@@ -71,7 +71,7 @@ Element? portalSignInPrompt(Map<String, dynamic> content,
 /// practitioner dashboard).
 void showPortalSignIn() {
   (window as JSObject).setProperty(
-      '__trellisPostAuthNext'.toJS, window.location.pathname.toJS);
+      '__tendrilMeshPostAuthNext'.toJS, window.location.pathname.toJS);
   document.getElementById('login-modal')?.remove();
   document.body?.append(renderLoginModalSection());
 }

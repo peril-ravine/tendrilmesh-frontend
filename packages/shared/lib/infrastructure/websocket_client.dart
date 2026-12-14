@@ -1,11 +1,11 @@
-library trellis_shared.infrastructure.websocket_client;
+library tendrilmesh_shared.infrastructure.websocket_client;
 
 import 'dart:async';
 import 'dart:convert';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'logger.dart';
 
-final _log = TrellisLogger.scope('ws');
+final _log = TendrilMeshLogger.scope('ws');
 
 /// WebSocket client for real-time updates.
 ///
@@ -70,16 +70,16 @@ class WebSocketClient {
       _onMessage,
       onError: (error) {
         _log.error('WebSocket error', error);
-        TrellisLogger.wsConnection(url, false);
+        TendrilMeshLogger.wsConnection(url, false);
         _onDrop();
       },
       onDone: () {
         _log.warn('WebSocket connection closed');
-        TrellisLogger.wsConnection(url, false);
+        TendrilMeshLogger.wsConnection(url, false);
         _onDrop();
       },
     );
-    TrellisLogger.wsConnection(url, true);
+    TendrilMeshLogger.wsConnection(url, true);
   }
 
   void _onMessage(dynamic data) {

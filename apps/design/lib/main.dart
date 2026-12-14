@@ -1,21 +1,21 @@
-library trellis_design;
+library tendrilmesh_design;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:web/web.dart';
-import 'package:trellis_shared/trellis_shared.dart';
-import 'package:trellis_shared/presentation/sections/client_portal_common.dart';
+import 'package:tendrilmesh_shared/tendrilmesh_shared.dart';
+import 'package:tendrilmesh_shared/presentation/sections/client_portal_common.dart';
 
 void main() {
   final appLogger = AppLogger()
-    ..setLevel(TrellisLogger.INFO)
+    ..setLevel(TendrilMeshLogger.INFO)
     ..addTransport(WebLogTransport());
   locator.register<AppLogger>(appLogger);
-  TrellisLogger.attach(appLogger);
+  TendrilMeshLogger.attach(appLogger);
   DesignApp().init().catchError((error, stackTrace) {
-    TrellisLogger.error('Failed to initialize Design', error, stackTrace);
+    TendrilMeshLogger.error('Failed to initialize Design', error, stackTrace);
   });
 }
 
@@ -181,7 +181,7 @@ class DesignApp {
               text: 'The flatplan workspace — proof sheets and press '
                   'order for the next edition. Sign in to continue.')
           ..style.cssText = 'opacity:0.7;margin-bottom:1.5rem;');
-    final btn = _el('button', className: 'trellis-btn', text: 'Sign in');
+    final btn = _el('button', className: 'tendrilmesh-btn', text: 'Sign in');
     btn.onClick.listen((_) => showPortalSignIn());
     wrap.append(btn);
     host.append(wrap);
@@ -250,12 +250,12 @@ class DesignApp {
     head.append(_el('span')..style.cssText = 'flex:1;');
 
     final printBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Print / PDF')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Print / PDF')
       ..style.cssText = 'font-size:0.78rem;';
     printBtn.onClick.listen((_) => _guard(() => _print()));
     head.append(printBtn);
     final foldPrintBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm', text: 'Print fold order')
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Print fold order')
       ..style.cssText = 'font-size:0.78rem;';
     foldPrintBtn.title =
         'Print in press order: each sheet\'s front then back (1,12,2,11…)';
@@ -263,7 +263,7 @@ class DesignApp {
     head.append(foldPrintBtn);
 
     final editBtn = _el('button',
-        className: 'trellis-btn trellis-btn-sm',
+        className: 'tendrilmesh-btn tendrilmesh-btn-sm',
         text: _fpEditor.editing ? 'Done editing' : 'Edit layout')
       ..style.cssText = 'font-size:0.78rem;';
     editBtn.onClick.listen((_) {
@@ -277,7 +277,7 @@ class DesignApp {
     head.append(editBtn);
     if (!_fpEditor.editing && _issueSlug != null) {
       final linkBtn = _el('button',
-          className: 'trellis-btn trellis-btn-sm', text: 'Copy link')
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Copy link')
         ..style.cssText = 'font-size:0.78rem;';
       linkBtn.title = 'Copy a link that opens this flatplan directly';
       linkBtn.onClick.listen((_) async {
@@ -307,7 +307,7 @@ class DesignApp {
             'padding:0.75rem 1rem;border:1px solid crimson;border-radius:8px;color:crimson;font-size:0.85rem;margin-bottom:1rem;'
         ..append(_el('span', text: 'Could not load: $_loadError'))
         ..append(_el('button',
-                className: 'trellis-btn trellis-btn-sm', text: 'Retry')
+                className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Retry')
             ..style.cssText = 'margin-left:0.75rem;font-size:0.78rem;'
             ..onClick.listen((_) async {
               _loadError = null;

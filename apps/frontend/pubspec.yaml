@@ -1,5 +1,5 @@
-name: trellis_frontend
-description: Trellis Frontend Application - Page Generation
+name: tendrilmesh_frontend
+description: TendrilMesh Frontend Application - Page Generation
 version: 1.0.0
 publish_to: none
 
@@ -7,10 +7,10 @@ environment:
   sdk: '>=3.4.0 <4.0.0'
 
 dependencies:
-  trellis_shared:
+  tendrilmesh_shared:
     path: ../../packages/shared
-  trellis_village:
-    path: ../../../trellis-village
+  tendrilmesh_village:
+    path: ../../../tendrilmesh-village
   web: ^1.1.1
 
 dev_dependencies:

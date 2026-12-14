@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.member_cards;
+library tendrilmesh_shared.presentation.sections.member_cards;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

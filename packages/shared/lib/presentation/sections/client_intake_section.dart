@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.client_intake;
+library tendrilmesh_shared.presentation.sections.client_intake;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -262,7 +262,7 @@ Element renderClientIntakeSection(
         }
       }
     } catch (e) {
-      TrellisLogger.warn('Intake load failed: $e');
+      TendrilMeshLogger.warn('Intake load failed: $e');
       statusLine.textContent = 'Could not load your intake form.';
     }
   }
@@ -287,7 +287,7 @@ Future<bool> _save(ApiClient client, Map<String, dynamic> payload,
     }
     return true;
   } catch (e) {
-    TrellisLogger.warn('Intake save failed: $e');
+    TendrilMeshLogger.warn('Intake save failed: $e');
     return false;
   }
 }

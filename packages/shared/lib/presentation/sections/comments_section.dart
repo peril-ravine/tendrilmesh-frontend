@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.comments;
+library tendrilmesh_shared.presentation.sections.comments;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -23,7 +23,7 @@ import '../date_format.dart';
 /// `POST /api/comments` (they enter the moderation queue).
 Element renderCommentsSection(Section section, DesignTokens? designTokens) {
   final container = document.createElement('div');
-  container.className = 'comments-section trellis-widget-content';
+  container.className = 'comments-section tendrilmesh-widget-content';
 
   final content = section.content is Map
       ? (section.content as Map).cast<String, dynamic>()
@@ -167,7 +167,7 @@ Element renderCommentsSection(Section section, DesignTokens? designTokens) {
         listEl.appendChild(item);
       }
     }).catchError((e) {
-      TrellisLogger.debug('Comments load failed: $e');
+      TendrilMeshLogger.debug('Comments load failed: $e');
       final note = document.createElement('p') as HTMLParagraphElement
         ..className = 'comments-empty'
         ..textContent = 'Comments unavailable — please try again later.';
@@ -216,7 +216,7 @@ Element renderCommentsSection(Section section, DesignTokens? designTokens) {
       status.textContent = apiErrorMessage(e);
       status.className = 'comments-form-status comments-form-error';
       status.style.display = 'block';
-      TrellisLogger.error('Comment submit failed', e);
+      TendrilMeshLogger.error('Comment submit failed', e);
     } finally {
       submit.disabled = false;
     }

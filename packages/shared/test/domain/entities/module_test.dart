@@ -1,4 +1,4 @@
-import 'package:trellis_shared/domain/entities/section.dart';
+import 'package:tendrilmesh_shared/domain/entities/section.dart';
 import 'package:test/test.dart';
 
 void main() {

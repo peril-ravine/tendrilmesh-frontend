@@ -1,4 +1,4 @@
-library trellis_shared.presentation.widget_navigation;
+library tendrilmesh_shared.presentation.widget_navigation;
 
 import 'package:web/web.dart';
 
@@ -32,11 +32,11 @@ void navigateToWidgetTarget(String target) {
 /// Clears inline styles and removes header bars / state classes left behind
 /// by a previous layout (3D physics transforms, cockpit/3D maximize overlays,
 /// stale span/dim classes). Layout-injected headers are direct children with
-/// the `trellis-widget-header` class — widget-owned headers live inside
-/// `.trellis-widget-content` and are untouched.
+/// the `tendrilmesh-widget-header` class — widget-owned headers live inside
+/// `.tendrilmesh-widget-content` and are untouched.
 void resetWidgetForGridMount(HTMLDivElement element) {
   final staleHeaders =
-      element.querySelectorAll(':scope > .trellis-widget-header');
+      element.querySelectorAll(':scope > .tendrilmesh-widget-header');
   for (var i = staleHeaders.length - 1; i >= 0; i--) {
     (staleHeaders.item(i) as Element?)?.remove();
   }

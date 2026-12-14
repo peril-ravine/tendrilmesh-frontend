@@ -1,4 +1,4 @@
-library trellis_shared.widgets.office_manifest;
+library tendrilmesh_shared.widgets.office_manifest;
 
 import 'dart:async';
 
@@ -308,7 +308,7 @@ web.HTMLElement? officeActionBar(
     if (handler == null || a.id.isEmpty) continue;
     final btn = web.document.createElement('button') as web.HTMLButtonElement
       ..className =
-          'trellis-btn trellis-btn-sm${a.primary ? ' trellis-btn-primary' : ''}'
+          'tendrilmesh-btn tendrilmesh-btn-sm${a.primary ? ' tendrilmesh-btn-primary' : ''}'
       ..textContent = a.icon == null ? a.label : '${a.icon} ${a.label}'
       ..style.fontSize = '0.78rem';
     if (a.danger) btn.style.color = 'crimson';

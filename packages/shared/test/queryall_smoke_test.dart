@@ -4,7 +4,7 @@ library;
 import 'dart:js_interop';
 import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
-import 'package:trellis_shared/presentation/dom.dart';
+import 'package:tendrilmesh_shared/presentation/dom.dart';
 
 void main() {
   test('queryAllElements iterates querySelectorAll matches', () {

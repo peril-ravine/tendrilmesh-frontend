@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sectionns.body;
+library tendrilmesh_shared.presentation.sectionns.body;
 
 import 'dart:js_interop';
 

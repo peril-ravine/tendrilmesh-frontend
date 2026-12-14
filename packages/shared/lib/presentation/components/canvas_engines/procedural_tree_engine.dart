@@ -1,4 +1,4 @@
-library trellis_shared.presentation.components.canvas_engines.procedural_tree;
+library tendrilmesh_shared.presentation.components.canvas_engines.procedural_tree;
 
 import 'dart:js_interop';
 import 'dart:math' as math;

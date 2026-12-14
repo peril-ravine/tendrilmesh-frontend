@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.video_embed;
+library tendrilmesh_shared.presentation.sections.video_embed;
 
 import 'package:web/web.dart';
 import '../../domain/entities/section.dart';

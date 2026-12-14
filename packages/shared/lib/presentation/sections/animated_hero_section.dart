@@ -1,4 +1,4 @@
-library trellis_shared.presentation.sections.animated_hero;
+library tendrilmesh_shared.presentation.sections.animated_hero;
 
 import 'dart:js_interop';
 import 'package:web/web.dart';
@@ -11,7 +11,7 @@ import '../../widgets/widget_lifecycle.dart';
 
 /// Shell structural renderer container hosting configurable animation systems
 Element renderAnimatedHeroSection(Section section, DesignTokens? designTokens) {
-  TrellisLogger.info(
+  TendrilMeshLogger.info(
       'Mounting abstract animated hero shell section: ${section.id}');
 
   final container = document.createElement('div');
@@ -102,7 +102,7 @@ Element renderAnimatedHeroSection(Section section, DesignTokens? designTokens) {
       backgroundColor: bgColor,
     );
   } else {
-    TrellisLogger.warn(
+    TendrilMeshLogger.warn(
         'Requested canvas engine "$engineTargetKey" was not discovered in components registry mappings.');
   }
 

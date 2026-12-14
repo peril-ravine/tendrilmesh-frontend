@@ -4,7 +4,7 @@ library;
 import 'dart:js_interop';
 import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
-import 'package:trellis_shared/presentation/opa/markdown.dart';
+import 'package:tendrilmesh_shared/presentation/opa/markdown.dart';
 
 web.Element _dom(String html) {
   final tpl = web.document.createElement('template') as web.HTMLTemplateElement;
