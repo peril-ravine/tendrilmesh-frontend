@@ -82,7 +82,9 @@ void liveUpdateWidget(
   } catch (_) {
     return;
   }
-  if (!realtime.isLive) return;
+  // Subscribe regardless of current socket state — WebSocketClient queues
+  // channel subs and applies them on (re)connect, and isLive only becomes
+  // true after the handshake which may still be in flight here.
 
   final domain = web.window.location.hostname;
   for (final channel in [

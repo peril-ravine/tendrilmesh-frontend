@@ -167,14 +167,15 @@ class TendrilMeshFrontend {
       _realtime = RealtimeService(apiClient: apiClient, wsClient: _wsClient);
       // Sections (feed, etc.) consume live broadcasts through the locator.
       locator.register<RealtimeService>(_realtime!);
-      if (!_realtime!.isLive) {
-        _realtime!.pollEndpoint(
-          'page-config',
-          '/page-config',
-          interval: const Duration(seconds: 30),
-        );
-        _realtime!.events.listen(_handlePolledConfig);
-      }
+      // pollEndpoint self-gates: it only ticks while the socket is down
+      // and disarms the moment it connects — registering unconditionally
+      // keeps the fallback armed for mid-session drops too.
+      _realtime!.pollEndpoint(
+        'page-config',
+        '/page-config',
+        interval: const Duration(seconds: 30),
+      );
+      _realtime!.events.listen(_handlePolledConfig);
 
       // Initialize section registry
       TendrilMeshLogger.initStep('Initializing section registry');

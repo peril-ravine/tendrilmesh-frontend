@@ -8,6 +8,8 @@ import 'package:web/web.dart' as web;
 
 import '../../widgets/templates/template_service.dart';
 import '../../infrastructure/logger.dart';
+import 'realtime_service.dart';
+import 'service_locator.dart';
 
 final _log = TendrilMeshLogger.scope('bind');
 
@@ -430,14 +432,27 @@ class BindService {
 
   // ------------------------------------------------ polling
 
-  /// Start periodic refresh — skips hidden tabs like WidgetPoller.
+  /// Start periodic refresh — skips hidden tabs like WidgetPoller and
+  /// stays dormant while the realtime socket is live (mutations already
+  /// arrive as broadcasts; polling is the no-socket fallback).
   /// Call [refresh] manually from realtime events for instant updates.
   void startPolling({Duration interval = const Duration(seconds: 30)}) {
     stopPolling();
     _pollTimer = Timer.periodic(interval, (_) {
-      if (web.document.hidden) return;
+      if (web.document.hidden || _socketLive()) return;
       unawaited(refresh());
     });
+  }
+
+  /// Whether the realtime transport is currently connected. Missing
+  /// locator/service (isolated tests) reads as "not live" so polling
+  /// still runs.
+  bool _socketLive() {
+    try {
+      return locator.get<RealtimeService>().isLive;
+    } catch (_) {
+      return false;
+    }
   }
 
   void stopPolling() {

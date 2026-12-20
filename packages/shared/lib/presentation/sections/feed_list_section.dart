@@ -269,18 +269,19 @@ Element renderFeedListSection(
       tick: refreshFeed);
   try {
     final realtime = locator.get<RealtimeService>();
-    if (!realtime.isLive) {
-      late final Timer pollTimer;
-      pollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-        if (!container.isConnected) {
-          pollTimer.cancel();
-          return;
-        }
-        if (document.hidden) return;
-        unawaited(refreshFeed());
-      });
-      onWidgetRemoved(container, pollTimer.cancel);
-    }
+    // Always armed but dormant while the socket is live — broadcasts
+    // already refresh the feed; the timer only fires when the
+    // realtime transport is down (or drops mid-session).
+    late final Timer pollTimer;
+    pollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!container.isConnected) {
+        pollTimer.cancel();
+        return;
+      }
+      if (realtime.isLive || document.hidden) return;
+      unawaited(refreshFeed());
+    });
+    onWidgetRemoved(container, pollTimer.cancel);
   } catch (_) {
     // No RealtimeService registered (isolated tests) — initial load only.
   }
@@ -574,8 +575,11 @@ Element _liveStats(ApiClient client) {
 
   // Self-cleaning refresh: the section has no destroy lifecycle, so the
   // timer cancels itself once the box leaves the DOM (page re-render).
+  // /stats has no broadcast channel, so polling is the only transport —
+  // but at a slow cadence that skips hidden tabs, keeping request volume
+  // low on connection-sensitive hosts.
   late final Timer timer;
-  timer = Timer.periodic(const Duration(seconds: 15), (_) {
+  timer = Timer.periodic(const Duration(seconds: 60), (_) {
     if (!box.isConnected) {
       timer.cancel();
       return;

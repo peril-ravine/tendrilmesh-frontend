@@ -444,53 +444,52 @@ Element renderOpaSection(Section section, DesignTokens? designTokens) {
   unawaited(_probeCapabilities());
 
   // Live updates: when the server broadcasts a mutation matching the
-  // active tab, reload that view in place. No-op without a live socket —
-  // views keep their own refresh actions as the fallback.
+  // active tab, reload that view in place. Subscriptions are queued by
+  // the socket client and applied on (re)connect, so wiring them up
+  // unconditionally is safe even while the handshake is in flight.
   try {
     final realtime = locator.get<RealtimeService>();
-    if (realtime.isLive) {
-      final domain = window.location.hostname;
-      for (final channel
-          in ['content-updates.$domain', 'site-updates.$domain']) {
-        realtime.subscribe(channel);
-      }
-      Timer? debounce;
-      Timer? depDebounce;
-      final sub = realtime.events.listen((event) {
-        final name = (event['event'] ?? event['type'])?.toString() ?? '';
-        final isMutation = name == 'content.updated';
-        final isConfig =
-            name == 'config-updated' || name == 'page-changed';
-        final isVillage = name == 'village-updated';
-        if (!isMutation && !isConfig && !isVillage) return;
-        // Dependency-gated tabs can flip on any of these — re-check
-        // them (debounced) so e.g. unhosting hides the Village tab.
-        depDebounce?.cancel();
-        depDebounce = Timer(const Duration(milliseconds: 700), () {
-          unawaited(_probeDependencies());
-        });
-        // Widget-backed tabs manage their own refresh — skip the
-        // view-level reload so unrelated mutations don't remount them.
-        if (opaWidgetTabConfig(activeTab) != null) return;
-        if (isMutation &&
-            !liveEventMatches(event, opaViewLivePrefixes[activeTab])) {
-          return;
-        }
-        final view = currentView;
-        if (view == null || !loaded.contains(activeTab)) return;
-        debounce?.cancel();
-        debounce = Timer(const Duration(milliseconds: 500), () {
-          unawaited(view.load().then((_) {
-            if (view == currentView && stage.isConnected) paint(view);
-          }));
-        });
-      });
-      onWidgetRemoved(stage, () {
-        unawaited(sub.cancel());
-        debounce?.cancel();
-        depDebounce?.cancel();
-      });
+    final domain = window.location.hostname;
+    for (final channel
+        in ['content-updates.$domain', 'site-updates.$domain']) {
+      realtime.subscribe(channel);
     }
+    Timer? debounce;
+    Timer? depDebounce;
+    final sub = realtime.events.listen((event) {
+      final name = (event['event'] ?? event['type'])?.toString() ?? '';
+      final isMutation = name == 'content.updated';
+      final isConfig =
+          name == 'config-updated' || name == 'page-changed';
+      final isVillage = name == 'village-updated';
+      if (!isMutation && !isConfig && !isVillage) return;
+      // Dependency-gated tabs can flip on any of these — re-check
+      // them (debounced) so e.g. unhosting hides the Village tab.
+      depDebounce?.cancel();
+      depDebounce = Timer(const Duration(milliseconds: 700), () {
+        unawaited(_probeDependencies());
+      });
+      // Widget-backed tabs manage their own refresh — skip the
+      // view-level reload so unrelated mutations don't remount them.
+      if (opaWidgetTabConfig(activeTab) != null) return;
+      if (isMutation &&
+          !liveEventMatches(event, opaViewLivePrefixes[activeTab])) {
+        return;
+      }
+      final view = currentView;
+      if (view == null || !loaded.contains(activeTab)) return;
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 500), () {
+        unawaited(view.load().then((_) {
+          if (view == currentView && stage.isConnected) paint(view);
+        }));
+      });
+    });
+    onWidgetRemoved(stage, () {
+      unawaited(sub.cancel());
+      debounce?.cancel();
+      depDebounce?.cancel();
+    });
   } catch (_) {
     // RealtimeService not registered — live updates simply stay off.
   }
