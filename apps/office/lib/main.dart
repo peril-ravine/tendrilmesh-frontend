@@ -652,6 +652,7 @@ class OfficeApp {
   bool _venueFormOpen = false;
   List<Map<String, dynamic>> _projects = [];
   List<Map<String, dynamic>> _siteProjects = [];
+  List<Map<String, dynamic>> _siteEvents = [];
   Map<String, dynamic>? _project;
   String _projScope = 'active';
   bool _projFormOpen = false;
@@ -1140,7 +1141,16 @@ class OfficeApp {
     // same payload the bound rows render from.
     if (bd.containsKey('meetings')) _meetings = itemsOf('meetings');
     if (bd.containsKey('shipments')) _shipments = itemsOf('shipments');
-    if (bd.containsKey('events')) _events = itemsOf('events');
+    if (bd.containsKey('events')) {
+      _events = itemsOf('events');
+      final ev = bd['events'];
+      if (ev is Map) {
+        _siteEvents = ((ev['site_events'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+      }
+    }
     if (bd.containsKey('venues')) _venues = itemsOf('venues');
     if (bd.containsKey('projects')) {
       _projects = itemsOf('projects');
@@ -1334,6 +1344,88 @@ class OfficeApp {
             await _loadProjects();
             await _bind.refresh(force: true);
             _status('Tracking "${sp['title']}" — project created in Office.');
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      btns.append(track);
+      card.append(btns);
+      wrap.append(card);
+    }
+    return wrap;
+  }
+
+  /// "Website events" — the public `events` collection surfaced in the
+  /// office so real listings sit next to studio planning. "Track"
+  /// creates a studio event prefilled from the site listing.
+  HTMLElement _siteEventsSection() {
+    final wrap = _el('div')
+      ..style.cssText = 'margin-top:0.9rem;border-top:1px solid rgba(0,0,0,0.12);padding-top:0.6rem;';
+    wrap.append(_el('div', text: 'Website events')
+      ..style.cssText =
+          'font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.6;margin-bottom:0.4rem;');
+    if (_siteEvents.isEmpty) {
+      wrap.append(_el('p', text: 'No published site events.')
+        ..style.cssText = 'opacity:0.55;font-size:0.8rem;margin:0;');
+      return wrap;
+    }
+    for (final se in _siteEvents) {
+      final slug = '${se['slug']}';
+      final card = _el('div')
+        ..style.cssText =
+            'border:1px solid rgba(0,0,0,0.14);border-radius:8px;padding:0.45rem 0.55rem;margin-bottom:0.4rem;font-size:0.83rem;';
+      final head = _el('div')
+        ..style.cssText =
+            'display:flex;align-items:baseline;gap:0.4rem;';
+      head.append(_el('span', text: '${se['title'] ?? '(untitled)'}')
+        ..style.cssText =
+            'flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+      final meta = [
+        '${se['eventDate'] ?? ''}',
+        '${se['venue'] ?? ''}'.isNotEmpty
+            ? '${se['venue']}'
+            : '${se['location'] ?? ''}',
+        '${se['eventType'] ?? ''}',
+      ].where((s) => s.isNotEmpty).join(' · ');
+      if (meta.isNotEmpty) {
+        head.append(_el('span', text: meta)
+          ..style.cssText = 'font-size:0.68rem;opacity:0.6;flex-shrink:0;');
+      }
+      card.append(head);
+      final btns = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.35rem;margin-top:0.4rem;';
+      final open = _el('button',
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Open')
+        ..style.cssText = 'font-size:0.72rem;padding:0.1rem 0.5rem;';
+      open.onClick.listen((_) {
+        window.location.assign('${se['url'] ?? '/events/$slug'}');
+      });
+      btns.append(open);
+      final track = _el('button',
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Track')
+        ..style.cssText = 'font-size:0.72rem;padding:0.1rem 0.5rem;';
+      track.onClick.listen((_) => _guard(() async {
+            final date = '${se['eventDate'] ?? ''}';
+            if (date.isEmpty) {
+              _status('"${se['title']}" has no date — set one on the site first.', true);
+              return;
+            }
+            final venue = '${se['venue'] ?? ''}'.isNotEmpty
+                ? '${se['venue']}'
+                : '${se['location'] ?? ''}';
+            final data = await _api.postJson('/studio/events', body: {
+              'title': '${se['title'] ?? '(untitled)'}',
+              'event_date': date,
+              'start_time': '${se['startTime'] ?? ''}'.isEmpty
+                  ? null
+                  : '${se['startTime']}',
+              'location': venue,
+              'notes': 'Tracked from site event ${se['url'] ?? '/events/$slug'}',
+            });
+            final evSlug = '${(data['event'] as Map?)?['slug'] ?? ''}';
+            await _loadEvents();
+            if (evSlug.isNotEmpty) await _loadEvent(evSlug);
+            _status('Tracking "${se['title']}" — event created in Office.');
             _rerender(document.getElementById('app') as HTMLElement,
                 _lastUser!);
           }));
@@ -1558,6 +1650,10 @@ class OfficeApp {
   Future<void> _loadEvents() async {
     final data = await _api.getJson('/studio/events?scope=$_eventScope');
     _events = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    _siteEvents = ((data['site_events'] as List?) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
@@ -5342,6 +5438,9 @@ class OfficeApp {
                 : 'No events — plan a concert, gig, or fair.',
             className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    if (_eventSection == 'events') {
+      list.append(_siteEventsSection());
+    }
     pane.append(list);
 
     final detail = _el('div')
