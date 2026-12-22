@@ -1048,6 +1048,9 @@ class OfficeApp {
   // NOTE: call _loadAllData directly inside _guard'd callbacks —
   // _guard holds _busy, so a nested _guard(_loadAllData) would no-op.
   Future<void> _loadAllData() async {
+        // Publication pipeline data only loads when the module is on —
+        // other nodes have no issues and shouldn't pay for the calls.
+        if (!_officeModules.contains('publication')) return;
         final data = await _api.getJson('/pencraft/issues');
         _issues = ((data['issues'] as List?) ?? const [])
             .whereType<Map>()
@@ -1824,35 +1827,38 @@ class OfficeApp {
     head.append(_el('strong', text: 'Office')
       ..style.cssText = 'font-size:1.1rem;');
 
-    // Issue picker
-    final issueSel = document.createElement('select') as HTMLSelectElement
-      ..style.cssText = 'max-width:260px;';
-    for (final i in _issues) {
-      final opt = document.createElement('option') as HTMLOptionElement
-        ..value = '${i['slug']}'
-        ..text = '${i['title']}${i['status'] == 'released' ? ' (released)' : ''}';
-      if ('${i['slug']}' == _issueSlug) opt.selected = true;
-      issueSel.append(opt);
-    }
-    issueSel.onChange.listen((_) {
-      _issueSlug = issueSel.value;
-      _guard(() async {
-        try {
-          await _loadIssueDetail();
-          _loadErrors.remove('publication');
-        } catch (e) {
-          _loadErrors['publication'] = '$e';
-        }
-        _rerender(host, user);
+    // Issue picker — only when the publication module is enabled;
+    // it's a newspaper-pipeline concept, not generic office chrome.
+    if (_officeModules.contains('publication')) {
+      final issueSel = document.createElement('select') as HTMLSelectElement
+        ..style.cssText = 'max-width:260px;';
+      for (final i in _issues) {
+        final opt = document.createElement('option') as HTMLOptionElement
+          ..value = '${i['slug']}'
+          ..text = '${i['title']}${i['status'] == 'released' ? ' (released)' : ''}';
+        if ('${i['slug']}' == _issueSlug) opt.selected = true;
+        issueSel.append(opt);
+      }
+      issueSel.onChange.listen((_) {
+        _issueSlug = issueSel.value;
+        _guard(() async {
+          try {
+            await _loadIssueDetail();
+            _loadErrors.remove('publication');
+          } catch (e) {
+            _loadErrors['publication'] = '$e';
+          }
+          _rerender(host, user);
+        });
       });
-    });
-    head.append(issueSel);
+      head.append(issueSel);
 
-    final newIssueBtn =
-        _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ Issue')
-          ..style.cssText = 'font-size:0.8rem;';
-    newIssueBtn.onClick.listen((_) => _showIssueForm(host));
-    head.append(newIssueBtn);
+      final newIssueBtn =
+          _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: '+ Issue')
+            ..style.cssText = 'font-size:0.8rem;';
+      newIssueBtn.onClick.listen((_) => _showIssueForm(host));
+      head.append(newIssueBtn);
+    }
 
     // Profile — avatar button in the header, available on every tab.
     final meBtn = _el('button', className: 'tendrilmesh-btn tendrilmesh-btn-sm')
