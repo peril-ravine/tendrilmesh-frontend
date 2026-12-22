@@ -651,6 +651,7 @@ class OfficeApp {
   Map<String, dynamic>? _venue;
   bool _venueFormOpen = false;
   List<Map<String, dynamic>> _projects = [];
+  List<Map<String, dynamic>> _siteProjects = [];
   Map<String, dynamic>? _project;
   String _projScope = 'active';
   bool _projFormOpen = false;
@@ -1141,7 +1142,16 @@ class OfficeApp {
     if (bd.containsKey('shipments')) _shipments = itemsOf('shipments');
     if (bd.containsKey('events')) _events = itemsOf('events');
     if (bd.containsKey('venues')) _venues = itemsOf('venues');
-    if (bd.containsKey('projects')) _projects = itemsOf('projects');
+    if (bd.containsKey('projects')) {
+      _projects = itemsOf('projects');
+      final p = bd['projects'];
+      if (p is Map) {
+        _siteProjects = ((p['site_projects'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>())
+            .toList();
+      }
+    }
     if (bd.containsKey('subscribers')) _subscribers = itemsOf('subscribers');
   }
 
@@ -1262,6 +1272,76 @@ class OfficeApp {
           '${v['location'] ?? ''}${avg != null ? ' · ${_stars(avg)} ($count)' : ''}',
       'selected': slug == '${_venue?['slug']}' && !_venueFormOpen,
     };
+  }
+
+  /// "Website projects" — the public `projects` collection surfaced in
+  /// the office so real site work is visible next to studio containers.
+  /// "Track" creates a studio project pre-linked to the content item.
+  HTMLElement _siteProjectsSection() {
+    final wrap = _el('div')
+      ..style.cssText = 'margin-top:0.9rem;border-top:1px solid rgba(0,0,0,0.12);padding-top:0.6rem;';
+    wrap.append(_el('div', text: 'Website projects')
+      ..style.cssText =
+          'font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.6;margin-bottom:0.4rem;');
+    if (_siteProjects.isEmpty) {
+      wrap.append(_el('p', text: 'No published site projects.')
+        ..style.cssText = 'opacity:0.55;font-size:0.8rem;margin:0;');
+      return wrap;
+    }
+    for (final sp in _siteProjects) {
+      final slug = '${sp['slug']}';
+      final card = _el('div')
+        ..style.cssText =
+            'border:1px solid rgba(0,0,0,0.14);border-radius:8px;padding:0.45rem 0.55rem;margin-bottom:0.4rem;font-size:0.83rem;';
+      final head = _el('div')
+        ..style.cssText =
+            'display:flex;align-items:baseline;gap:0.4rem;';
+      head.append(_el('span', text: '${sp['title'] ?? '(untitled)'}')
+        ..style.cssText =
+            'flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+      final type = '${sp['projectType'] ?? ''}';
+      if (type.isNotEmpty) {
+        head.append(_el('span', text: type)
+          ..style.cssText = 'font-size:0.68rem;opacity:0.6;flex-shrink:0;');
+      }
+      card.append(head);
+      final excerpt = '${sp['excerpt'] ?? ''}';
+      if (excerpt.isNotEmpty) {
+        card.append(_el('div', text: excerpt)
+          ..style.cssText =
+              'opacity:0.65;font-size:0.76rem;margin-top:0.15rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;');
+      }
+      final btns = _el('div')
+        ..style.cssText =
+            'display:flex;gap:0.35rem;margin-top:0.4rem;';
+      final open = _el('button',
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Open')
+        ..style.cssText = 'font-size:0.72rem;padding:0.1rem 0.5rem;';
+      open.onClick.listen((_) {
+        window.location.assign('${sp['url'] ?? '/projects/$slug'}');
+      });
+      btns.append(open);
+      final track = _el('button',
+          className: 'tendrilmesh-btn tendrilmesh-btn-sm', text: 'Track')
+        ..style.cssText = 'font-size:0.72rem;padding:0.1rem 0.5rem;';
+      track.onClick.listen((_) => _guard(() async {
+            await _api.postJson('/studio/projects', body: {
+              'title': '${sp['title'] ?? '(untitled)'}',
+              'links': [
+                {'type': 'content', 'slug': 'projects/$slug'},
+              ],
+            });
+            await _loadProjects();
+            await _bind.refresh(force: true);
+            _status('Tracking "${sp['title']}" — project created in Office.');
+            _rerender(document.getElementById('app') as HTMLElement,
+                _lastUser!);
+          }));
+      btns.append(track);
+      card.append(btns);
+      wrap.append(card);
+    }
+    return wrap;
   }
 
   /// Template vars for one bound project row.
@@ -1509,6 +1589,10 @@ class OfficeApp {
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    _siteProjects = ((data['site_projects'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
     _bind.invalidate('projects');
   }
 
@@ -1577,6 +1661,30 @@ class OfficeApp {
             };
           })
               .toList();
+        case 'content':
+          // Public site content — slug form is `collection/item`.
+          const collections = [
+            'projects', 'blog', 'songs', 'events', 'merch', 'gallery',
+          ];
+          final cands = <Map<String, dynamic>>[];
+          for (final coll in collections) {
+            try {
+              final d = await _api.getJson('/api/content/$coll');
+              for (final e in ((d['items'] as List?) ?? const [])
+                  .whereType<Map>()) {
+                final itemSlug = '${e['slug'] ?? ''}';
+                if (itemSlug.isEmpty) continue;
+                cands.add({
+                  'slug': '$coll/$itemSlug',
+                  'title': '${e['title'] ?? '(untitled)'}',
+                  'sub': coll,
+                });
+              }
+            } catch (_) {
+              // Collection may not exist on this node — skip it.
+            }
+          }
+          _linkCandidates[type] = cands;
       }
     } catch (e) {
       _linkCandidates[type] = const [];
@@ -6156,7 +6264,7 @@ class OfficeApp {
     ('all', 'All'),
   ];
   static const _projStages = ['active', 'paused', 'done', 'archived'];
-  static const _linkTypes = ['task', 'note', 'meeting', 'event', 'doc'];
+  static const _linkTypes = ['task', 'note', 'meeting', 'event', 'doc', 'content'];
 
   HTMLElement _projectsPane() {
     final pane = _el('div', className: 'office-split')
@@ -6198,6 +6306,7 @@ class OfficeApp {
             text: 'No projects — group related tasks, notes, and articles.',
             className: 'office-bind-empty')
         ..style.cssText = 'opacity:0.6;font-size:0.85rem;padding:0.5rem;');
+    list.append(_siteProjectsSection());
     pane.append(list);
 
     final detail = _el('div')
@@ -6371,8 +6480,18 @@ class OfficeApp {
       chip.append(_el('span', text: type)
         ..style.cssText =
             'font-size:0.68rem;font-weight:700;text-transform:uppercase;opacity:0.55;width:52px;flex-shrink:0;');
-      chip.append(_el('span', text: '${m['title'] ?? '(untitled)'}')
-        ..style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+      final titleEl = _el('span', text: '${m['title'] ?? '(untitled)'}')
+        ..style.cssText =
+            'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      final linkUrl = '${m['url'] ?? ''}';
+      if (linkUrl.isNotEmpty) {
+        titleEl.style.cursor = 'pointer';
+        titleEl.style.textDecoration = 'underline';
+        titleEl.onClick.listen((_) {
+          window.location.assign(linkUrl);
+        });
+      }
+      chip.append(titleEl);
       chip.append(_el('span', text: '${m['sub'] ?? ''}')
         ..style.cssText = 'font-size:0.72rem;opacity:0.6;');
       final rm = _el('button', text: '✕')
